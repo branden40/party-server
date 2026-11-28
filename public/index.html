@@ -106704,7 +106704,7 @@ body .ed549-back { background: var(--r55-glass2); -webkit-backdrop-filter: blur(
 .gfx .rp-scenewhole556, #rpStage .rp-scenewhole556{ -webkit-mask-image:none !important; mask-image:none !important; }
 </style>
 <style id="rpRizz570Css">
-/* ================= [RP-V7.570] RIZZ THE TIGER — HOME MASCOT =================
+/* ================= [RP-V7.572] RIZZ THE TIGER — HOME MASCOT =================
    Pure black app, true-red accent (#e02424, the app's live red). Rizz's layer
    is fixed, parked above the bottom nav (#tabbar is z-40; sheets/modals ride
    45+), and the container never takes pointer events — only Rizz himself and
@@ -106714,7 +106714,10 @@ body .ed549-back { background: var(--r55-glass2); -webkit-backdrop-filter: blur(
 #rpRizzActor570 { position: absolute; left: 0; bottom: 0; width: 78px; height: 156px; pointer-events: auto; cursor: pointer; transform: translateX(-120px); transform-origin: 0 100%; -webkit-tap-highlight-color: transparent; }
 #rpRizzActor570.rpz-anim { transition: transform 2.8s linear; }
 #rpRizzActor570.rpz-animfast { transition: transform 1.5s ease-in-out; }
-#rpRizzImg570 { width: 100%; height: 100%; object-fit: contain; display: block; -webkit-mask-image: radial-gradient(ellipse 94% 94% at 50% 50%, #000 64%, transparent 99%); mask-image: radial-gradient(ellipse 94% 94% at 50% 50%, #000 64%, transparent 99%); }
+#rpRizzImg570 { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+#rpRizzCanvas572 { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; visibility: hidden; }
+#rpRizzShadow572 { position: absolute; left: 4%; bottom: -2px; width: 92%; height: 15px; background: radial-gradient(ellipse at center, rgba(0,0,0,.62) 0%, rgba(0,0,0,0) 66%); filter: blur(2.5px); pointer-events: none; }
+.rpz-vid572 { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 #rpRizzImg570.rpz-bob { animation: rpzBob570 .3s ease-in-out infinite; }
 #rpRizzImg570.rpz-idle { animation: rpzIdle570 2.6s ease-in-out infinite; }
 @keyframes rpzBob570 { 0%,100% { transform: translateY(0) rotate(-1.4deg); } 50% { transform: translateY(-5px) rotate(1.4deg); } }
@@ -106730,7 +106733,7 @@ body .ed549-back { background: var(--r55-glass2); -webkit-backdrop-filter: blur(
 #rpRizz570.rpz-rm #rpRizzBubble570 { transition-duration: .01s !important; }
 </style>
 <script>
-/* ================= [RP-V7.570] RIZZ THE TIGER — animated Home host =================
+/* ================= [RP-V7.572] RIZZ THE TIGER — animated Home host =================
    Branden (Nov 28, 2026): picked the Tiger from 24 concepts, named him Rizz —
    "make him animated on Home Screen walking making poses and he's the one
    that announces things." HOME SCREEN ONLY (#screen-home243). Announcements
@@ -106755,7 +106758,7 @@ var RP_RIZZ570 = {
 window.RP_RIZZ570 = RP_RIZZ570;
 (function () {
   "use strict";
-  var TAG = "[RP-V7.570]";
+  var TAG = "[RP-V7.572]";
   function $(id) { return document.getElementById(id); }
   var TIPS570 = [
     { pose: "point", text: "Psst — 62 RP AI looks are waiting in the camera. Tap \u2728 and try one on your next pic!" },
@@ -106854,9 +106857,11 @@ window.RP_RIZZ570 = RP_RIZZ570;
     if (rz.built) return; rz.built = true;
     box = document.createElement("div"); box.id = "rpRizz570"; box.className = "rpz-hide";
     if (rz.rm) box.className += " rpz-rm";
-    box.innerHTML = '<div id="rpRizzActor570"><div id="rpRizzBubble570"><span id="rpRizzText570"></span><button type="button" id="rpRizzX570" aria-label="Dismiss Rizz">\u2715</button></div><img id="rpRizzImg570" alt="Rizz the Tiger" draggable="false" /></div>';
+    box.innerHTML = '<div id="rpRizzActor570"><div id="rpRizzShadow572"></div><canvas id="rpRizzCanvas572" width="240" height="480"></canvas><img id="rpRizzImg570" alt="Rizz the Tiger" draggable="false" /><div id="rpRizzBubble570"><span id="rpRizzText570"></span><button type="button" id="rpRizzX570" aria-label="Dismiss Rizz">\u2715</button></div></div>';
     document.body.appendChild(box);
     actor = $("rpRizzActor570"); img = $("rpRizzImg570"); bubble = $("rpRizzBubble570"); textEl = $("rpRizzText570");
+    cnv = $("rpRizzCanvas572"); if (cnv) cctx = cnv.getContext("2d");
+    makeVids();
     setPose("hero");
     actor.addEventListener("click", function (ev) { if (ev.target && ev.target.id === "rpRizzX570") return; onTapRizz(); });
     $("rpRizzX570").addEventListener("click", function (ev) { ev.stopPropagation(); onDismiss(); });
@@ -106864,12 +106869,9 @@ window.RP_RIZZ570 = RP_RIZZ570;
   function setPose(p) {
     if (rz.pose === p) return; rz.pose = p;
     if (img) img.src = RP_RIZZ570[p] || RP_RIZZ570.hero;
+    useClip(p);
   }
-  function setBob(mode) { // "", "bob", "idle"
-    if (!img) return;
-    var want = mode === "bob" ? "rpz-bob" : mode === "idle" ? "rpz-idle" : "";
-    if (img.className !== want) img.className = want;
-  }
+  function setBob(mode) { /* [RP-V7.572] real video motion — no CSS bob. */ }
   function setBubble(on, text) {
     if (text != null && textEl && textEl.textContent !== text) textEl.textContent = text;
     if (rz.bubbleOn === on) return; rz.bubbleOn = on;
@@ -106947,7 +106949,8 @@ window.RP_RIZZ570 = RP_RIZZ570;
     build();
     var active = homeActive() === "screen-home243" && !document.hidden;
     setBoxHidden(!active);
-    if (!active) return; // frozen: virtual clock does not advance off-Home
+    if (!active) { pauseClip(); return; } // frozen: virtual clock does not advance off-Home
+    resumeClip();
     rz.vnow += 200;
     if (rz.state === "idle") {
       if (rz.perched) { rz.state = "perch"; return; }
@@ -106958,6 +106961,65 @@ window.RP_RIZZ570 = RP_RIZZ570;
       return;
     }
     if (rz.vnow >= rz.deadline && rz.state !== "perch") advance(false);
+  }
+  /* ================= [RP-V7.572] REAL VIDEO, KEYED FREE =================
+     Branden (Nov 28, 2026): the stills read as "moving inside a picture
+     frame" — he wants Rizz free, blending with the screen, with real-life-
+     like movement. So each pose is now a real looping clip (walk cycle,
+     wave, megaphone announce, point-and-wink, breathing idle) drawn through
+     a luma key: max-channel soft band (14..64) with a core boost, the same
+     keying idea as the gift player, at 240x480 / ~30fps for a 156px actor.
+     The black around him becomes true alpha, so he stands ON the screen —
+     over the feed, over everything — with a soft shadow under his feet.
+     Fallback: until a clip's first keyed frame lands, the V7.570 still
+     shows; if video fails outright he behaves exactly as V7.570 did. */
+  var CLIPS572 = { hero: "/rizz-idle.mp4", walk: "/rizz-walk.mp4", wave: "/rizz-wave.mp4", announce: "/rizz-announce.mp4", point: "/rizz-point.mp4" };
+  var vids = {}, curVid = null, cnv = null, cctx = null, keyOn = false, flip572 = false;
+  function makeVids() {
+    if (rz.rm) return; // reduced motion: stills only, as V7.570
+    Object.keys(CLIPS572).forEach(function (k) {
+      var v = document.createElement("video");
+      v.muted = true; v.loop = true; v.playsInline = true;
+      v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+      v.preload = "auto"; v.src = CLIPS572[k]; v.className = "rpz-vid572";
+      box.appendChild(v); vids[k] = v;
+    });
+    requestAnimationFrame(keyLoop572);
+  }
+  function useClip(p) {
+    var v = vids[p] || null;
+    if (curVid && curVid !== v) { try { curVid.pause(); } catch (e) { } }
+    curVid = v;
+    keyOn = false;
+    if (cnv) cnv.style.visibility = "hidden";
+    if (img) img.style.visibility = "visible";
+    if (v) { try { var pr = v.play(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+  }
+  function pauseClip() { if (curVid && !curVid.paused) { try { curVid.pause(); } catch (e) { } } }
+  function resumeClip() {
+    if (curVid && curVid.paused) { try { var pr = curVid.play(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
+  }
+  function keyLoop572() {
+    requestAnimationFrame(keyLoop572);
+    if (!cnv || !cctx || !curVid) return;
+    if (box.classList.contains("rpz-hide") || document.hidden) return;
+    if (curVid.readyState < 2) return;
+    flip572 = !flip572; if (flip572) return; // ~30fps is plenty at 156px
+    try {
+      cctx.drawImage(curVid, 0, 0, 240, 480);
+      var im = cctx.getImageData(0, 0, 240, 480), d = im.data;
+      for (var i = 0; i < d.length; i += 4) {
+        var m = d[i]; if (d[i + 1] > m) m = d[i + 1]; if (d[i + 2] > m) m = d[i + 2];
+        var a;
+        if (m <= 14) a = 0;
+        else if (m >= 64) a = 255;
+        else { var t = (m - 14) / 50; a = Math.round(255 * t * t * (3 - 2 * t)); }
+        if (a > 0 && a < 255) a = Math.round(255 * Math.pow(a / 255, 0.75));
+        d[i + 3] = a;
+      }
+      cctx.putImageData(im, 0, 0);
+      if (!keyOn) { keyOn = true; cnv.style.visibility = "visible"; if (img) img.style.visibility = "hidden"; }
+    } catch (e) { }
   }
   setInterval(tick, 200);
   window.__rpRizz570 = rz; // rig handle (read-only state peek)
