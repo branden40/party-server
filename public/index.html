@@ -107027,5 +107027,318 @@ window.RP_RIZZ570 = RP_RIZZ570;
 })();
 </script>
 
+<!-- [RP-V7.573] Rizz Assistant — tap Rizz, ask him anything about the Plaza; he answers and drives the app. -->
+<style>
+#rpAsk573 { position: fixed; inset: 0; z-index: 99990; display: none; }
+#rpAsk573.rpa-open { display: block; }
+#rpAsk573 .rpa-shade { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+#rpAsk573 .rpa-panel { position: absolute; left: 0; right: 0; bottom: 0; height: 78%; max-height: 640px; background: #0b0b0d; border-top: 2px solid #e82127; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 -12px 44px rgba(0,0,0,.6); }
+#rpAsk573 .rpa-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #121214; border-bottom: 1px solid #232326; }
+#rpAsk573 .rpa-head video { width: 44px; height: 56px; object-fit: cover; border-radius: 10px; background: #000; }
+#rpAsk573 .rpa-head b { color: #fff; font-size: 16px; display: block; }
+#rpAsk573 .rpa-head span { color: #9a9aa2; font-size: 12px; }
+#rpAsk573 .rpa-x { margin-left: auto; background: #1d1d20; color: #fff; border: 1px solid #333; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; cursor: pointer; }
+#rpAsk573 .rpa-thread { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
+#rpAsk573 .rpa-msg { max-width: 86%; padding: 9px 12px; border-radius: 14px; font-size: 14.5px; line-height: 1.42; white-space: pre-wrap; word-break: break-word; }
+#rpAsk573 .rpa-rizz { align-self: flex-start; background: #1b1b1f; color: #f2f2f4; border: 1px solid #2b2b30; border-bottom-left-radius: 4px; }
+#rpAsk573 .rpa-me { align-self: flex-end; background: #e82127; color: #fff; border-bottom-right-radius: 4px; }
+#rpAsk573 .rpa-acts { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 6px; max-width: 92%; }
+#rpAsk573 .rpa-act { background: #fff; color: #111; border: none; padding: 8px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+#rpAsk573 .rpa-act.red { background: #e82127; color: #fff; }
+#rpAsk573 .rpa-typing { align-self: flex-start; color: #9a9aa2; font-size: 13px; padding: 4px 6px; }
+#rpAsk573 .rpa-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px 2px; scrollbar-width: none; }
+#rpAsk573 .rpa-chips::-webkit-scrollbar { display: none; }
+#rpAsk573 .rpa-chip { flex: 0 0 auto; background: #17171a; color: #e8e8ea; border: 1px solid #2e2e33; padding: 7px 11px; border-radius: 999px; font-size: 13px; cursor: pointer; }
+#rpAsk573 .rpa-bar { display: flex; gap: 8px; padding: 10px; background: #121214; border-top: 1px solid #232326; }
+#rpAsk573 .rpa-in { flex: 1; background: #1b1b1f; border: 1px solid #2e2e33; color: #fff; border-radius: 999px; padding: 11px 14px; font-size: 15px; outline: none; }
+#rpAsk573 .rpa-send { background: #e82127; color: #fff; border: none; border-radius: 999px; padding: 0 18px; font-size: 15px; font-weight: 700; cursor: pointer; }
+</style>
+<div id="rpAsk573" aria-hidden="true">
+  <div class="rpa-shade"></div>
+  <div class="rpa-panel" role="dialog" aria-label="Rizz, your Plaza assistant">
+    <div class="rpa-head">
+      <video src="/rizz-wave.mp4" autoplay loop muted playsinline></video>
+      <div><b>Rizz</b><span>Your Plaza assistant — ask me anything</span></div>
+      <button type="button" class="rpa-x" id="rpAskX573" aria-label="Close Rizz assistant">✕</button>
+    </div>
+    <div class="rpa-thread" id="rpAskThread573"></div>
+    <div class="rpa-chips" id="rpAskChips573"></div>
+    <div class="rpa-bar">
+      <input class="rpa-in" id="rpAskIn573" type="text" placeholder="Ask Rizz… or say “take me to church”" autocomplete="off" />
+      <button type="button" class="rpa-send" id="rpAskSend573">Ask</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  /* [RP-V7.573] Rizz Assistant. Tap Rizz -> this sheet. He answers from REAL
+     Plaza data (live directory, events API, the live gift catalog) and a
+     built-in Plaza knowledge base, and he DRIVES the app: tab bar clicks,
+     lobby room cards, Store, Premium, Go Live — the app's own controls. */
+  var $ = function (id) { return document.getElementById(id); };
+  var sheet, thread, input, greeted = false, busy = false;
+
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function tabBtn(name) { return document.querySelector('#tabbar .tab-btn[data-tab="' + name + '"]'); }
+  function goTab(name) { var b = tabBtn(name); if (b) { b.click(); return true; } return false; }
+  function closeSheet() { if (sheet) { sheet.classList.remove("rpa-open"); sheet.setAttribute("aria-hidden", "true"); } }
+  function act(fn) { closeSheet(); setTimeout(function () { try { fn(); } catch (e) { } }, 260); }
+
+  function addMsg(text, who) {
+    var d = document.createElement("div");
+    d.className = "rpa-msg " + (who === "me" ? "rpa-me" : "rpa-rizz");
+    d.textContent = text;
+    thread.appendChild(d); thread.scrollTop = thread.scrollHeight;
+    return d;
+  }
+  function addActs(list) {
+    if (!list || !list.length) return;
+    var row = document.createElement("div"); row.className = "rpa-acts";
+    list.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "rpa-act" + (a.red ? " red" : "");
+      b.textContent = a.label;
+      b.addEventListener("click", function () { runAction(a); });
+      row.appendChild(b);
+    });
+    thread.appendChild(row); thread.scrollTop = thread.scrollHeight;
+  }
+  function say(text, acts) { addMsg(text, "rizz"); addActs(acts); }
+
+  function runAction(a) {
+    if (!a) return;
+    if (a.kind === "tab") act(function () { goTab(a.arg); });
+    else if (a.kind === "store") act(function () { if (typeof window.rpStoreOpen === "function") window.rpStoreOpen(); else if (typeof window.show === "function") window.show("screen-store"); });
+    else if (a.kind === "premium") act(function () { if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium(); else if (typeof openPremiumSheet === "function") openPremiumSheet(); });
+    else if (a.kind === "golive") act(function () { if (typeof goLive === "function") goLive(); else if (typeof openLiveSetup === "function") openLiveSetup(); else goTab("live"); });
+    else if (a.kind === "create") act(function () { goTab("create"); });
+    else if (a.kind === "room") act(function () { enterRoomByName(a.arg); });
+    else if (a.kind === "ask") { input.value = a.arg; send(); }
+  }
+
+  function enterRoomByName(name) {
+    goTab("home");
+    setTimeout(function () {
+      var cards = document.querySelectorAll("#roomList .room-card");
+      var want = String(name || "").toLowerCase();
+      for (var i = 0; i < cards.length; i++) {
+        var h = cards[i].querySelector("h3");
+        if (h && h.textContent.toLowerCase().indexOf(want) >= 0) { cards[i].click(); return; }
+      }
+    }, 420);
+  }
+
+  /* ---------- real data answers ---------- */
+  function liveList() {
+    try { if (typeof liveDirectoryList === "function") return liveDirectoryList() || []; } catch (e) { }
+    return [];
+  }
+  function answerLives() {
+    var list = liveList();
+    if (!list.length) {
+      say("Nobody's live this second — the Plaza's quiet right now. Want me to take you to the Plaza so you can catch the next one, or start your own live?", [
+        { label: "Open the Plaza", kind: "tab", arg: "live" },
+        { label: "🎥 Go Live", kind: "golive", red: true }
+      ]);
+      return;
+    }
+    var lines = list.slice(0, 6).map(function (e, i) {
+      var nm = e.name || e.hostName || e.title || "A live";
+      var vw = (e.viewers != null ? " · " + e.viewers + " watching" : "");
+      return (i + 1) + ". " + nm + vw;
+    });
+    say("Live right now on the Plaza:\n" + lines.join("\n") + "\nTap below and I'll take you straight there.", [
+      { label: "Open the Plaza", kind: "tab", arg: "live", red: true }
+    ]);
+  }
+  function answerEvents() {
+    function done(events) {
+      var up = (events || []).filter(function (ev) { return ev.status === "live" || ev.status === "scheduled"; }).slice(0, 5);
+      if (!up.length) { say("No Plaza events on the board right now. Hosts can create one from the Live area — want me to take you there?", [{ label: "Open the Plaza", kind: "tab", arg: "live" }]); return; }
+      var lines = up.map(function (ev) {
+        var when = ev.status === "live" ? "🔴 Live now" : "📅 " + new Date(ev.startsAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
+        return "• " + ev.title + " — " + when + " · 👥 " + (ev.regCount || 0);
+      });
+      say("Coming up on the Plaza:\n" + lines.join("\n"), [{ label: "Open the Plaza", kind: "tab", arg: "live", red: true }]);
+    }
+    var tok = "";
+    try { var acct = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); if (acct && acct.token) tok = acct.token; } catch (e) { }
+    fetch("/api/events554", { headers: tok ? { "Authorization": "Bearer " + tok } : {} })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { done(j && j.ok ? j.events : []); })
+      .catch(function () { done([]); });
+  }
+  function giftByText(t) {
+    var shop = null;
+    try { if (typeof GIFT_SHOP !== "undefined") shop = GIFT_SHOP; } catch (e) { }
+    if (!shop || !shop.length) return null;
+    var best = null;
+    shop.forEach(function (g) {
+      var nm = String(g.name || "").toLowerCase();
+      if (nm && t.indexOf(nm) >= 0) best = g;
+    });
+    return best;
+  }
+  function fmtCents(c) { return Number(c || 0).toLocaleString("en-US") + " charms"; }
+
+  /* ---------- knowledge base (settled Plaza facts) ---------- */
+  var KB = [
+    { k: ["premium", "subscribe", "subscription", "upgrade"], a: "Premium is $9.99/month or $59.99/year — it unlocks the premium RP AI looks and more. Want me to open it?", acts: [{ label: "Open Premium", kind: "premium", red: true }] },
+    { k: ["business ad", "advertise", "ads"], a: "Business Ads are $19.99/month and run across the Plaza (never in the church rooms). You can open Premium to see both plans.", acts: [{ label: "See the plans", kind: "premium" }] },
+    { k: ["cash out", "cashout", "get paid", "payout", "withdraw"], a: "Creators cash out for real money through Stripe Connect once they reach $20 — 100 charms = $1. Live hosts keep 70% of gift charms, auction and Store sellers keep 90%." },
+    { k: ["earn", "make money", "get money"], a: "Ways to earn on the Plaza: live gifts (you keep 70%), gifts on your posts and stories (70%), live auctions (90%) and the Plaza Store (90%). Cash out with Stripe Connect at $20 — 100 charms = $1." },
+    { k: ["charm", "buy charms", "get charms"], a: "Charms are the Plaza's currency — 100 charms = $1. You send them as gifts in lives, on posts and in stories. Your balance and charm packs live on your profile and in the Store.", acts: [{ label: "My Profile", kind: "tab", arg: "profile" }, { label: "Open the Store", kind: "store" }] },
+    { k: ["battle", "match", "pk"], a: "Battles run inside regular lives — hosts face off and viewers' gifts fill the pot. Pots are charms-only. Jump into the Plaza and tap a live to watch one, or go live and start your own.", acts: [{ label: "Open the Plaza", kind: "tab", arg: "live" }] },
+    { k: ["daily pot", "pot"], a: "The Daily Pot bursts at a secret moment between 7 and 9 PM ET — be in a live when it pops. Pots are charms-only." },
+    { k: ["gift", "send a gift", "gifting"], a: "Gifts live in lives (tap 🎁 while watching), and on posts, reels and stories too. There are 125+ gifts — the biggest is Avalanche Run at 120,000 charms. Hosts keep 70% of gift charms on lives and posts." },
+    { k: ["auction", "sell live", "whatnot"], a: "Live auctions run in the auction room lives — sellers keep 90%. Want me to take you to Auctions?", acts: [{ label: "Open Auctions", kind: "tab", arg: "auctions", red: true }] },
+    { k: ["store", "shop", "buy"], a: "The Plaza Store is where members sell — sellers keep 90%. Want me to open it?", acts: [{ label: "Open the Store", kind: "store", red: true }] },
+    { k: ["church", "fellowship", "prayer", "bible", "faith", "god", "jesus"], a: "Christian Fellowship is the Plaza's church room — it's always free, with no selling or auctions, just fellowship, Bible talk and prayer. There's a Prayer Room too. Want me to take you in?", acts: [{ label: "Take me to Fellowship", kind: "room", arg: "Christian Fellowship", red: true }] },
+    { k: ["dating", "singles", "meet", "faith match", "date"], a: "Dating lives inside the meet & greet rooms — Love Lounge, Serious Singles and Faith Match. Your dating profile only exists inside those rooms. Want me to take you to the rooms?", acts: [{ label: "Show me the rooms", kind: "tab", arg: "home", red: true }] },
+    { k: ["ai filter", "rp ai", "filter", "lens", "restyle"], a: "RP AI is in the camera: open the camera, pick an RP AI look from the tray, snap or record, and it restyles your photo or video. There are 62 looks — styles, templates and fun ones." , acts: [{ label: "Open the camera", kind: "create", red: true }] },
+    { k: ["post", "upload", "make a video", "record"], a: "Tap the + in the middle of the bar to record or upload — you can edit, add a sound and post from there.", acts: [{ label: "Open the camera", kind: "create", red: true }] },
+    { k: ["go live", "start a live", "stream", "broadcast"], a: "Let's get you on stage — opening the live setup now.", acts: [{ label: "🎥 Go Live", kind: "golive", red: true }], go: "golive" },
+    { k: ["event", "events", "party", "schedule"], a: null, fn: answerEvents },
+    { k: ["who owns", "owner", "who made", "rp"], a: "Rizz Plaza is RP's Plaza — he built the whole thing: lives, battles, gifts, auctions, the Store, dating rooms and the Fellowship, all in one app. I'm Rizz, his tiger. 🐯" },
+    { k: ["18", "age", "old"], a: "Rizz Plaza is 18+ only — every member is an adult, and the dating rooms ask for ID verification." },
+    { k: ["star ladder", "ladder", "rank", "tier", "level"], a: "The Star Ladder is the host ranking: climb from New Face all the way to Plaza Legend at 200,000 Star Points, earned from your lives and gifts." },
+    { k: ["charm drop", "drops"], a: "Charm Drops rain charms in big-gift lives — when a Treasure Chest, Volcano, Aura Clash, T-Rex, Rizz Universe or Universe lands, viewers get 30 seconds to grab a share." },
+    { k: ["refer", "invite", "friend"], a: "Inviting pays: when a friend you invited buys their first charm pack you both get 500 charms, and a seller you bring in earns you 2,000 charms on their first sale." },
+    { k: ["help", "support", "contact", "problem"], a: "For account help, email support@rizzplaza.com. For anything in the app — where things are, how features work — just ask me." },
+    { k: ["hello", "hi", "hey", "yo "], a: "Hey! 🐯 I'm Rizz. Ask me anything about the Plaza, or tell me where to take you — lives, church, dating rooms, the Store, anywhere." },
+    { k: ["thank"], a: "Anytime. That's what I'm here for. 🐯" },
+    { k: ["who are you", "your name", "mascot", "tiger"], a: "I'm Rizz — the Plaza's tiger and your assistant. I live on the Home screen, I announce what's happening, and now I answer questions and drive the app for you. Tap me anytime." }
+  ];
+
+  var NAV = [
+    { k: ["church", "fellowship"], room: "Christian Fellowship", label: "Christian Fellowship" },
+    { k: ["prayer room"], room: "Prayer", label: "the Prayer Room" },
+    { k: ["love lounge"], room: "Love Lounge", label: "Love Lounge" },
+    { k: ["serious singles", "singles room"], room: "Serious Singles", label: "Serious Singles" },
+    { k: ["faith match"], room: "Faith", label: "Faith Match" },
+    { k: ["home", "lobby", "rooms"], tab: "home", label: "Home" },
+    { k: ["plaza", "lives", "live room", "watch live"], tab: "live", label: "the Plaza" },
+    { k: ["reels", "moments", "videos"], tab: "moments", label: "Reels" },
+    { k: ["auction"], tab: "auctions", label: "Auctions" },
+    { k: ["inbox", "messages", "dm", "dms", "chats"], tab: "inbox", label: "your messages" },
+    { k: ["profile", "my page", "my account"], tab: "profile", label: "your profile" },
+    { k: ["friends", "find friends", "people"], tab: "friends", label: "Friends" },
+    { k: ["store", "shop"], store: true, label: "the Store" },
+    { k: ["premium"], premium: true, label: "Premium" }
+  ];
+
+  function route(raw) {
+    var t = " " + String(raw || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ") + " ";
+
+    /* navigation commands first: "take me to…", "open…", "go to…", "show me…" */
+    var wantsNav = /(take me|open|go to|show me|bring me|jump to|head to|let s go)/.test(t);
+    if (wantsNav || t.indexOf(" go live") >= 0) {
+      for (var i = 0; i < NAV.length; i++) {
+        var n = NAV[i], hit = false;
+        for (var j = 0; j < n.k.length; j++) if (t.indexOf(n.k[j]) >= 0) { hit = true; break; }
+        if (!hit) continue;
+        if (n.room) { say("Taking you to " + n.label + " — hold on. 🐯", []); runAction({ kind: "room", arg: n.room }); return; }
+        if (n.tab) { say("Taking you to " + n.label + ". 🐯", []); runAction({ kind: "tab", arg: n.tab }); return; }
+        if (n.store) { say("Opening the Store for you. 🐯", []); runAction({ kind: "store" }); return; }
+        if (n.premium) { say("Opening Premium. 🐯", []); runAction({ kind: "premium" }); return; }
+      }
+      if (t.indexOf(" go live") >= 0 || t.indexOf("start a live") >= 0) { say("Let's get you on stage. 🐯", []); runAction({ kind: "golive" }); return; }
+    }
+
+    if (/(who s live|who is live|anyone live|what s live|live now)/.test(t)) { answerLives(); return; }
+    if (/(event|events|coming up|happening)/.test(t)) { answerEvents(); return; }
+
+    var g = giftByText(t);
+    if (g && /(cost|price|much|gift)/.test(t)) { say(g.icon + " " + g.name + " is " + fmtCents(g.cents) + ". You can send it from the 🎁 panel in a live, or on a post or story.", [{ label: "Open the Plaza", kind: "tab", arg: "live" }]); return; }
+    if (/(most expensive|biggest gift|priciest)/.test(t)) {
+      var shop = null; try { if (typeof GIFT_SHOP !== "undefined") shop = GIFT_SHOP; } catch (e) { }
+      if (shop && shop.length) {
+        var top = shop.slice().sort(function (a, b) { return (b.cents || 0) - (a.cents || 0); })[0];
+        say("The biggest gift in the shop is " + (top.icon || "🎁") + " " + top.name + " at " + fmtCents(top.cents) + ". When it lands in a live, the whole room feels it.");
+        return;
+      }
+    }
+
+    for (var m = 0; m < KB.length; m++) {
+      var e = KB[m], match = false;
+      for (var q = 0; q < e.k.length; q++) if (t.indexOf(e.k[q]) >= 0) { match = true; break; }
+      if (!match) continue;
+      if (e.fn) { e.fn(); return; }
+      say(e.a, e.acts);
+      if (e.go) runAction({ kind: e.go });
+      return;
+    }
+
+    say("That one's outside my Plaza brain for now — I know everything about the Plaza itself: lives, gifts, battles, auctions, the Store, dating rooms, church, Premium and earning. Try me on any of those, or tell me where to take you.", [
+      { label: "Who's live?", kind: "ask", arg: "who's live" },
+      { label: "Events", kind: "ask", arg: "what events are coming up" },
+      { label: "Take me to church", kind: "room", arg: "Christian Fellowship" },
+      { label: "🎥 Go Live", kind: "golive", red: true }
+    ]);
+  }
+
+  function send() {
+    if (busy) return;
+    var v = (input.value || "").trim();
+    if (!v) return;
+    input.value = "";
+    addMsg(v, "me");
+    busy = true;
+    var tp = document.createElement("div");
+    tp.className = "rpa-typing"; tp.textContent = "Rizz is thinking…";
+    thread.appendChild(tp); thread.scrollTop = thread.scrollHeight;
+    setTimeout(function () {
+      tp.remove(); busy = false;
+      try { route(v); } catch (e) { say("My whiskers glitched on that one — try me again."); }
+    }, 480);
+  }
+
+  function build() {
+    sheet = $("rpAsk573"); thread = $("rpAskThread573"); input = $("rpAskIn573");
+    if (!sheet) return;
+    sheet.querySelector(".rpa-shade").addEventListener("click", closeSheet);
+    $("rpAskX573").addEventListener("click", closeSheet);
+    $("rpAskSend573").addEventListener("click", send);
+    input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") send(); });
+    var chips = $("rpAskChips573");
+    [["Who's live?", "who's live"], ["Events", "what events are coming up"], ["Take me to church", null], ["How do I earn?", "how do i earn"], ["Premium", "premium"], ["🎥 Go Live", null]].forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "rpa-chip"; b.textContent = c[0];
+      b.addEventListener("click", function () {
+        if (c[0] === "Take me to church") runAction({ kind: "room", arg: "Christian Fellowship" });
+        else if (c[0] === "🎥 Go Live") runAction({ kind: "golive" });
+        else { input.value = c[1]; send(); }
+      });
+      chips.appendChild(b);
+    });
+    /* Tap Rizz himself -> open the assistant (capture phase, before his walk-cycle tap handler). */
+    document.addEventListener("click", function (ev) {
+      var actor = $("rpRizzActor570");
+      if (!actor || !ev.target || !actor.contains(ev.target)) return;
+      if (ev.target.id === "rpRizzX570") return;
+      if (sheet.classList.contains("rpa-open")) return;
+      ev.stopPropagation(); ev.preventDefault();
+      openSheet();
+    }, true);
+  }
+  function openSheet() {
+    if (!sheet) build();
+    if (!sheet) return;
+    sheet.classList.add("rpa-open"); sheet.setAttribute("aria-hidden", "false");
+    if (!greeted) {
+      greeted = true;
+      say("Hey, I'm Rizz 🐯 — your Plaza assistant. Ask me anything about the Plaza, or tell me where to take you: lives, church, dating rooms, auctions, the Store… I drive, you ride.");
+    }
+    setTimeout(function () { try { input.focus(); } catch (e) { } }, 120);
+  }
+  window.rpRizzAsk573 = openSheet;
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);
+  else build();
+})();
+</script>
+<!-- [/RP-V7.573] -->
+
 </body>
 </html>
