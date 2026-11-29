@@ -107228,6 +107228,45 @@ window.RP_RIZZ570 = RP_RIZZ570;
     { k: ["premium"], premium: true, label: "Premium" }
   ];
 
+
+  /* [RP-V7.574] The full AI brain: questions the Plaza brain can't answer
+     go to the server (POST /api/rizz/ask, the member's own token). On any
+     failure or the daily cap, Rizz falls back to the honest Plaza line. */
+  var rzHist574 = [];
+  function plazaFallback574() {
+    say("That one's outside my Plaza brain for now \u2014 I know everything about the Plaza itself: lives, gifts, battles, auctions, the Store, dating rooms, church, Premium and earning. Try me on any of those, or tell me where to take you.", [
+      { label: "Who's live?", kind: "ask", arg: "who's live" },
+      { label: "Events", kind: "ask", arg: "what events are coming up" },
+      { label: "Take me to church", kind: "room", arg: "Christian Fellowship" },
+      { label: "\uD83C\uDFA5 Go Live", kind: "golive", red: true }
+    ]);
+  }
+  function brainAsk574(raw) {
+    var tp = document.createElement("div");
+    tp.className = "rpa-typing"; tp.textContent = "Rizz is thinking\u2026";
+    thread.appendChild(tp); thread.scrollTop = thread.scrollHeight;
+    busy = true;
+    var tok = "";
+    try { var acct = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); if (acct && acct.token) tok = acct.token; } catch (e) { }
+    fetch("/api/rizz/ask", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok }, body: JSON.stringify({ q: raw, history: rzHist574.slice(-6) }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        tp.remove(); busy = false;
+        if (j && j.ok && j.answer) {
+          rzHist574.push({ role: "user", content: String(raw).slice(0, 500) });
+          rzHist574.push({ role: "assistant", content: String(j.answer).slice(0, 500) });
+          if (rzHist574.length > 8) rzHist574 = rzHist574.slice(-8);
+          say(String(j.answer).slice(0, 1500));
+        } else if (j && j.error === "daily-cap") {
+          say("I've answered a whole lot of big questions today \u2014 my brain needs a breather until tomorrow. Inside the Plaza I'm still all yours: lives, gifts, rooms, the Store, anything.", [
+            { label: "Who's live?", kind: "ask", arg: "who's live" },
+            { label: "Take me to church", kind: "room", arg: "Christian Fellowship" }
+          ]);
+        } else plazaFallback574();
+      })
+      .catch(function () { tp.remove(); busy = false; plazaFallback574(); });
+  }
+
   function route(raw) {
     var t = " " + String(raw || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ") + " ";
 
@@ -107270,12 +107309,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
       return;
     }
 
-    say("That one's outside my Plaza brain for now — I know everything about the Plaza itself: lives, gifts, battles, auctions, the Store, dating rooms, church, Premium and earning. Try me on any of those, or tell me where to take you.", [
-      { label: "Who's live?", kind: "ask", arg: "who's live" },
-      { label: "Events", kind: "ask", arg: "what events are coming up" },
-      { label: "Take me to church", kind: "room", arg: "Christian Fellowship" },
-      { label: "🎥 Go Live", kind: "golive", red: true }
-    ]);
+    brainAsk574(raw);
   }
 
   function send() {
