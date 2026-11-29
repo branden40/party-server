@@ -86319,7 +86319,7 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
 .sv-rail button { background: none; border: none; color: #fff; font-family: inherit; cursor: pointer; font-size: 27px; line-height: 1; text-align: center; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
 .sv-rail small { display: block; font-size: 12px; font-weight: 800; margin-top: 3px; }
 .sv-rail .sv-like.on { color: #fe2c2c; }
-.sv-rail .sv-repost.on { color: #25d0a5; } /* [RP-V7.409] reposted state, the rail's teal */
+.sv-rail .sv-repost.on { color: #25d0a5; } .sv-rail .sv-comment[hidden] { display: none !important; } /* [RP-V7.576] */ /* [RP-V7.409] reposted state, the rail's teal */
 .sv-bottom { position: absolute; left: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; gap: 12px; }
 .sv-replybar { position: absolute; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; gap: 8px; }
 .sv-replybar[hidden] { display: none; }
@@ -86958,6 +86958,7 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
       '<div class="sv-sticker450" hidden></div>' + // [RP-V7.450] sticker overlay — above the tap zones, painted per story by paintSticker450
       '<div class="sv-rail">' +
       '<button type="button" class="sv-like">❤️<small>0</small></button>' +
+      '<button type="button" class="sv-comment" aria-label="Comment" data-i18n-al="act_comment">💬<small data-i18n="act_comment">Comment</small></button>' + // [RP-V7.576] comment button — one shared viewer, so it rides video AND photo stories; tap focuses the reply box
       '<button type="button" class="sv-gift" aria-label="Gift" data-i18n-al="act_gift">🎁<small class="gc262" data-gc262="" style="display:none"></small></button>' + // [RP-V7.409] the count span re-keys to each story in showStory
       '<button type="button" class="sv-share"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M13.3 4.3 20 10.6l-6.7 6.3v-3.9c-4.9 0-7.9 1.5-9.8 4.4.2-6 3.3-10.1 9.8-10.6z\"/></svg><small data-i18n="act_share">Share</small></button>' + // [RP-V7.409] the RPICO share glyph (was a link-chain), and onShare now sends a real story link
       '<button type="button" class="sv-save rp-save349" data-save349=""><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path class=\"bf\" d=\"M6.5 4h11v16L12 15.9 6.5 20z\"/></svg><small class="sv-lb349" data-i18n="act_save">Save</small></button>' + // [RP-V7.409] by-reference Save — data-save349 re-points per story in showStory; the RpSave349 delegated handler owns the tap
@@ -86980,6 +86981,7 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
     d.querySelector(".sv-del").addEventListener("click", onDeleteStory);
     d.querySelector(".sv-chip").addEventListener("click", openAuthorSheet);
     d.querySelector(".sv-like").addEventListener("click", onLike);
+    d.querySelector(".sv-comment").addEventListener("click", onComment576); // [RP-V7.576]
     d.querySelector(".sv-gift").addEventListener("click", onGift);
     d.querySelector(".sv-share").addEventListener("click", onShare);
     d.querySelector(".sv-repost").addEventListener("click", onRepost); // [RP-V7.409] (.sv-save needs no wire — RpSave349's delegated handler owns every .rp-save349 tap)
@@ -87460,11 +87462,17 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
      shows which story it answers. Focusing the box holds the story
      (photo timer and video both pause); a successful send clears
      the box and resumes; tapping away resumes too. */
+  function onComment576() { // [RP-V7.576] 💬 tap: jump straight to the reply box — focusing it holds the story (replyHold) so they can type
+    if (!V.replyIn || !V.replyBar || V.replyBar.hidden) return;
+    try { V.replyIn.focus({ preventScroll: true }); } catch (e) { try { V.replyIn.focus(); } catch (e2) { } }
+    try { V.replyIn.scrollIntoView({ block: "nearest" }); } catch (e) { }
+  }
   function paintReply() {
     var c = cur(); if (!c || !V.replyBar) return;
     var show = !c.entry.isSelf;
     V.replyBar.hidden = !show;
     V.el.classList.toggle("has-reply", show);
+    var cb576 = V.el.querySelector(".sv-comment"); if (cb576) cb576.hidden = !show; // [RP-V7.576] comment button shows exactly when the reply box does (never on your own story)
     if (show) V.replyIn.placeholder = rpTf("story_reply_ph", { name: ((c.story.repostOf && c.story.repostOf.authorName) || c.entry.author.name) }); // [RP-V7.409] on a repost the reply answers the original author
     if (V.replyHeld) viewerPause();
   }
