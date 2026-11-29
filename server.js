@@ -7342,6 +7342,9 @@ const SOUND_TRACKS = {
   dnbvocal31: { family: "music" }, dnbvocal32: { family: "music" },
   dnbvocal33: { family: "music" }, dnbvocal34: { family: "music" },
   dnbvocal35: { family: "music" },
+  // [RP-V7.580] Reshod — original artist tracks (public/audio)
+  onmycool: { family: "music" }, letemknow: { family: "music" },
+  brickbybrick: { family: "music" }, aintnotime: { family: "music" },
 };
 function soundCleanId(v) {
   const s = String(v || "");
