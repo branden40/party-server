@@ -9988,7 +9988,7 @@ function fyUserRec(sig, userId, create) {
   let rec = sig.users[userId];
   if (!rec) {
     if (!create) return null;
-    rec = sig.users[userId] = { authorAff: {}, liked: {}, seenFull: {}, liveSigAt: {}, storySigDay: {}, pliked: {}, reposted: {}, styleAff: {}, interest: {} }; // [RP-V7.451] interest: per-reel feedback choices
+    rec = sig.users[userId] = { authorAff: {}, liked: {}, seenFull: {}, liveSigAt: {}, storySigDay: {}, pliked: {}, reposted: {}, styleAff: {}, interest: {}, cmt: {}, svd: {}, shr: {} }; // [RP-V7.577] cmt/svd/shr: brain-training guards // [RP-V7.451] interest: per-reel feedback choices
   }
   if (!rec.authorAff) rec.authorAff = {};
   if (!rec.liked) rec.liked = {};
@@ -9999,6 +9999,9 @@ function fyUserRec(sig, userId, create) {
   if (!rec.reposted) rec.reposted = {}; // [RP-V7.89] repost exactly-once guard (kind:id)
   if (!rec.styleAff) rec.styleAff = {}; // [RP-V7.89] style affinity (tags + families)
   if (!rec.interest || typeof rec.interest !== "object") rec.interest = {}; // [RP-V7.451] { [reelId]: "in" | "out" }
+  if (!rec.cmt || typeof rec.cmt !== "object") rec.cmt = {}; // [RP-V7.577] commented-post guard (kind:id)
+  if (!rec.svd || typeof rec.svd !== "object") rec.svd = {}; // [RP-V7.577] saved-post brain guard (kind:id)
+  if (!rec.shr || typeof rec.shr !== "object") rec.shr = {}; // [RP-V7.577] shared-post day guard (kind:id -> day)
   return rec;
 }
 function reelAuthorKeyFor(accountsDb, reel) {
@@ -10666,6 +10669,59 @@ app.post("/api/reels/signal", (req, res) => {
   writeReelSignals(sig);
   res.json({ ok: true });
 });
+
+// ---------------------------------------------------------------------------
+// [RP-V7.577] BRAIN TRAINING, part 1 — Branden (Nov 28, 2026): "Start
+// training the brain and algorithms" (he picked BOTH brains). The
+// ranking brain already learned from likes, watches and explicit
+// feedback; it now also learns from three more REAL member actions,
+// through the same reel-signals store, the same fyBump /
+// fyBumpStyleKeys math, the same clamps and 7-day half-life decay,
+// and the same notSelf rule as every other signal:
+//   comment on a reel or photo -> +2 author & style, once per member
+//                                 per post (urec.cmt guard)
+//   save a reel or photo       -> +3 on save, -3 on unsave (mirror
+//                                 semantics, exactly like likes;
+//                                 urec.svd guard)
+//   share a feed post          -> +3, once per member per post per
+//                                 day (urec.shr guard)
+// Bookkeeping can NEVER break the action itself — the like endpoints'
+// standing rule — so every call site is a plain call into this
+// helper, which swallows its own errors. Trending and Viral stay
+// GLOBAL: nothing here personalizes them or adds any pin/override.
+// ---------------------------------------------------------------------------
+const BRAIN_CMT577 = 2, BRAIN_SAVE577 = 3, BRAIN_SHARE577 = 3;
+function brainPrune577(map, keep) {
+  const ks = Object.keys(map);
+  if (ks.length <= keep) return;
+  for (let i = 0; i < ks.length - keep; i++) delete map[ks[i]];
+}
+function brainLearn577(ctx, kind, id, rec, action) {
+  try {
+    if (!ctx || !ctx.user || !rec || !id) return;
+    if (kind !== "reel" && kind !== "photo") return;
+    let key = null, caption = "";
+    if (kind === "reel") { key = reelAuthorKeyFor(ctx.db, rec); caption = rec.caption || ""; }
+    else { key = rec.owner || rec.authorId || null; caption = rec.caption || ""; }
+    if (!key || key === ctx.user.id) return; // notSelf, as everywhere
+    const sig = readReelSignals();
+    const urec = fyUserRec(sig, ctx.user.id, true);
+    if (!urec.cmt) urec.cmt = {};
+    if (!urec.svd) urec.svd = {};
+    if (!urec.shr) urec.shr = {};
+    const gk = kind + ":" + id;
+    const now = Date.now();
+    let delta = 0;
+    if (action === "comment") { if (urec.cmt[gk]) return; urec.cmt[gk] = 1; delta = BRAIN_CMT577; brainPrune577(urec.cmt, 2000); }
+    else if (action === "save") { if (urec.svd[gk]) return; urec.svd[gk] = 1; delta = BRAIN_SAVE577; }
+    else if (action === "unsave") { if (!urec.svd[gk]) return; delete urec.svd[gk]; delta = -BRAIN_SAVE577; }
+    else if (action === "share") { const day = new Date().toISOString().slice(0, 10); if (urec.shr[gk] === day) return; urec.shr[gk] = day; delta = BRAIN_SHARE577; brainPrune577(urec.shr, 2000); }
+    if (!delta) return;
+    fyBump(urec, key, delta, now);
+    fyBumpStyleKeys(urec, styleKeysForCaption(caption), delta, now);
+    writeReelSignals(sig);
+  } catch (e) { /* affinity bookkeeping must never break the action */ }
+}
 
 // [RP-V7.451] EXPLICIT REEL FEEDBACK — the About sheet's Interested /
 // Not interested rows. Session-only like the signal endpoint; the
@@ -11983,6 +12039,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
         });
       }
     } catch (e) { /* a notification must never break a comment */ }
+    brainLearn577(ctx, "photo", id, pcPost497, "comment"); // [RP-V7.577] a comment teaches the brain
     return res.json({ ok: true, kind, id, comment: pub, count: list.length });
   }
   const entry = listReels().find((r) => r.id === id);
@@ -12032,6 +12089,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
         go: { screen: "moments", reelId: id },
       });
   } catch (e) { /* a notification must never break a comment */ }
+  brainLearn577(ctx, "reel", id, entry, "comment"); // [RP-V7.577] a comment teaches the brain
   res.json({ ok: true, kind, id, comment: pub, count: entry.comments.length });
 }));
 // [RP-V7.497] Comment like toggle — one endpoint for reel + photo
@@ -12987,6 +13045,7 @@ const RIZZ_ASK_USER_CAP574 = 30;
 const RIZZ_ASK_GLOBAL_CAP574 = 2000;
 const RIZZ_ASK_FILE574 = path.join(path.dirname(PHOTO_DIR), "rizz-ask-usage.json");
 const RIZZ_MODEL574 = "openai/gpt-4o-mini";
+const RIZZ_ASK_URL574 = process.env.RIZZ_ASK_URL || "https://fal.run/openrouter/router/openai/v1/chat/completions"; // [RP-V7.577] env override exists for rig tests; production uses the fal router
 const RIZZ_SYS574 = [
   "You are Rizz, the friendly tiger mascot and personal assistant inside the Rizz Plaza app. You speak in first person, warm and upbeat, with light tiger flavor (an occasional 🐯 is fine, never more than one per answer).",
   "Answer the member's question directly and briefly: 1-4 short sentences, plain language, no lists unless asked. Never invent facts; if you don't know, say so honestly.",
@@ -13009,6 +13068,93 @@ function rizzAskRecord574(userId) {
   try { fs.writeFileSync(RIZZ_ASK_FILE574, JSON.stringify(u)); } catch (e) { }
   return u;
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.577] BRAIN TRAINING, part 2 — RIZZ LEARNS. The other half of
+// Branden's "train both brains."
+//   1) QUESTION MEMORY (rizz-learn.json beside PHOTO_DIR): every
+//      provider-answered question is remembered — normalized text,
+//      ask count, latest answer. A question asked 3+ times is then
+//      answered FROM MEMORY: instantly, no provider call, no daily
+//      cap spent. Every 10th ask of a learned question goes back to
+//      the provider and refreshes the stored answer, so memory can
+//      never go stale forever. The store is bounded (2,000 questions,
+//      least-recently-asked pruned).
+//   2) LIVE PLAZA NOTES: every fresh ask carries a short snapshot of
+//      REAL Plaza state — the #1 trending sound (the sounds store's
+//      own decayed scores), the most-watched reel (the Viral
+//      ranker's own score over the signals store), today's events
+//      and the member count — so Rizz answers Plaza-state questions
+//      with the app's real numbers instead of deflecting. Any source
+//      that is empty or unreadable is simply left out; nothing is
+//      ever invented.
+//   3) MEMBER NOTES: the ask also carries who is asking — their name
+//      and the two content families their own For You brain says
+//      they watch most — so answers can be personal. Rizz still
+//      never spends charms or changes anyone's account.
+// ---------------------------------------------------------------------------
+const RIZZ_LEARN_FILE577 = path.join(path.dirname(PHOTO_DIR), "rizz-learn.json");
+const RIZZ_LEARN_MIN577 = 3;
+function rizzNorm577(q) {
+  return String(q || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+function rizzLearnLoad577() {
+  try { const d = JSON.parse(fs.readFileSync(RIZZ_LEARN_FILE577, "utf8")); if (d && d.qs) return d; } catch (e) { }
+  return { qs: {}, hits: 0 };
+}
+function rizzLearnSave577(d) { try { fs.writeFileSync(RIZZ_LEARN_FILE577, JSON.stringify(d)); } catch (e) { } }
+function rizzSnapshot577() {
+  const lines = [];
+  try {
+    const tr = soundTrending(readSounds());
+    const top = tr.ids && tr.ids[0];
+    if (top && tr.scores[top] > 0 && SOUND_TRACKS[top])
+      lines.push("The #1 trending sound on the Plaza right now is \"" + SOUND_TRACKS[top].name + "\".");
+  } catch (e) { }
+  try {
+    const sig = readReelSignals();
+    const now = Date.now();
+    let best = null, bestScore = 0;
+    for (const r of listReels()) {
+      const agg = sig.reels[r.id];
+      if (!agg) continue;
+      const sc = fyViralScore276(agg, agg.views || 0, Date.parse(r.createdAt || "") || now, now);
+      if (sc > bestScore) { bestScore = sc; best = r; }
+    }
+    if (best) lines.push("The most-watched reel right now is by " + String(best.author || "a member").replace(/[<>&]/g, "") + ": \"" + String(best.caption || "").replace(/[<>&"]/g, "").slice(0, 60) + "\".");
+  } catch (e) { }
+  try {
+    const today = rizzAskDay574();
+    const todays = (readEvents554().events || []).filter(function (x) {
+      const s = String((x && (x.startsAt || x.startAt || x.date || x.start)) || "");
+      return s.slice(0, 10) === today;
+    });
+    if (todays.length) lines.push("There " + (todays.length === 1 ? "is 1 Plaza event" : "are " + todays.length + " Plaza events") + " today" + (todays[0] && todays[0].title ? ", including \"" + String(todays[0].title).replace(/[<>&"]/g, "").slice(0, 60) + "\"" : "") + ".");
+  } catch (e) { }
+  try {
+    const n = (readAccounts().users || []).length;
+    if (n) lines.push("The Plaza has " + n + " members.");
+  } catch (e) { }
+  return lines.length ? " Live Plaza notes (real and current — use them when relevant): " + lines.join(" ") : "";
+}
+function rizzMemberCtx577(user) {
+  try {
+    if (!user) return "";
+    let s = " The member asking is " + String(user.name || "a member").replace(/[<>&]/g, "") + ".";
+    const sig = readReelSignals();
+    const urec = fyUserRec(sig, user.id, false);
+    if (urec && urec.styleAff) {
+      const now = Date.now();
+      const fams = Object.keys(STYLE_FAMILIES)
+        .map(function (f) { return [f, fyDecayed(urec.styleAff[f], now)]; })
+        .filter(function (x) { return x[1] > 1; })
+        .sort(function (a, b) { return b[1] - a[1]; })
+        .slice(0, 2)
+        .map(function (x) { return x[0]; });
+      if (fams.length) s += " Their For You brain says they watch a lot of " + fams.join(" and ") + " content — you may tailor examples to that.";
+    }
+    return s;
+  } catch (e) { return ""; }
+}
 async function rizzBrainFetch574(url, body, ms) {
   const ctl = ("AbortController" in global) ? new AbortController() : null;
   const to = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, ms || 25000);
@@ -13026,7 +13172,7 @@ async function rizzBrainFetch574(url, body, ms) {
 async function rizzBrain574(messages) {
   // Primary: OpenRouter router via fal (sync, OpenAI chat shape).
   try {
-    const r = await rizzBrainFetch574("https://fal.run/openrouter/router/openai/v1/chat/completions", {
+    const r = await rizzBrainFetch574(RIZZ_ASK_URL574, {
       model: RIZZ_MODEL574, messages, max_tokens: 400, temperature: 0.7
     });
     const txt = r.j && r.j.choices && r.j.choices[0] && r.j.choices[0].message
@@ -13068,12 +13214,26 @@ app.post("/api/rizz/ask", async (req, res) => {
   const b = req.body || {};
   const q = String(b.q || "").replace(/[<>&]/g, "").trim().slice(0, 500);
   if (!q) return res.status(400).json({ ok: false, error: "question-required" });
+  // [RP-V7.577] Learned answers first: a question asked 3+ times with
+  // a stored answer is served from Rizz's memory — no provider call,
+  // no cap spent — except every 10th ask, which falls through to the
+  // provider below and refreshes the stored answer.
+  const norm577 = rizzNorm577(q);
+  const learn577 = rizzLearnLoad577();
+  const seen577 = norm577 ? learn577.qs[norm577] : null;
+  if (seen577 && seen577.answer && seen577.count >= RIZZ_LEARN_MIN577 && (seen577.count % 10) !== 9) {
+    seen577.count += 1;
+    seen577.lastAt = Date.now();
+    learn577.hits = (learn577.hits || 0) + 1;
+    rizzLearnSave577(learn577);
+    return res.json({ ok: true, answer: String(seen577.answer).slice(0, 1500), learned: true });
+  }
   const usage = rizzAskLoad574();
   if ((usage.byUser[ctx.user.id] || 0) >= RIZZ_ASK_USER_CAP574)
     return res.status(429).json({ ok: false, error: "daily-cap", cap: RIZZ_ASK_USER_CAP574 });
   if (usage.total >= RIZZ_ASK_GLOBAL_CAP574)
     return res.status(429).json({ ok: false, error: "global-cap" });
-  const messages = [{ role: "system", content: RIZZ_SYS574 }];
+  const messages = [{ role: "system", content: RIZZ_SYS574 + rizzSnapshot577() + rizzMemberCtx577(ctx.user) }]; // [RP-V7.577] + live Plaza notes + member notes
   if (Array.isArray(b.history)) {
     b.history.slice(-6).forEach(function (h) {
       if (!h || (h.role !== "user" && h.role !== "assistant")) return;
@@ -13086,6 +13246,23 @@ app.post("/api/rizz/ask", async (req, res) => {
   const answer = await rizzBrain574(messages);
   if (!answer)
     return res.status(502).json({ ok: false, error: "brain-unavailable" });
+  // [RP-V7.577] Remember this Q&A — the next members who ask the same
+  // question get this answer from Rizz's memory (see the learned path
+  // above). The store is bounded; the coldest questions fall off.
+  if (norm577) {
+    try {
+      const e577 = learn577.qs[norm577] || (learn577.qs[norm577] = { count: 0, firstAt: Date.now() });
+      e577.count += 1;
+      e577.lastAt = Date.now();
+      e577.answer = answer.slice(0, 1500);
+      const keys577 = Object.keys(learn577.qs);
+      if (keys577.length > 2000) {
+        keys577.sort(function (a, b) { return (learn577.qs[a].lastAt || 0) - (learn577.qs[b].lastAt || 0); });
+        for (let i = 0; i < 500; i++) delete learn577.qs[keys577[i]];
+      }
+      rizzLearnSave577(learn577);
+    } catch (e) { }
+  }
   return res.json({ ok: true, answer: answer.slice(0, 1500) });
 });
 
@@ -20371,6 +20548,7 @@ app.post("/api/feed/share", (req, res) => {
   if (typeof p.shares !== "number") p.shares = 0;
   p.shares += 1;
   writeFeed(db);
+  brainLearn577(ctx, "photo", postId, p, "share"); // [RP-V7.577] a share teaches the brain
   res.json({ ok: true, shares: p.shares });
 });
 app.post("/api/feed/comment", photoUpload(async (req, res) => { // [RP-V7.498] the shared photo pipeline, exactly as /api/reel/comment
@@ -20418,6 +20596,7 @@ app.post("/api/feed/comment", photoUpload(async (req, res) => { // [RP-V7.498] t
       emailText: ctx.user.name + " commented on your post on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nRead it on Rizz Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "ownprofile" },
     });
+  brainLearn577(ctx, "photo", postId, p, "comment"); // [RP-V7.577] a comment teaches the brain
   res.json({ ok: true, comment: publicComment497(comment, ctx.db, p.authorId, ctx.user.id), comments: reelPublicComments({ comments: p.comments }, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: p.authorId, avatarOf: avatarResolver497(ctx.db) }), commentCount: p.comments.length }); // [RP-V7.313] the returned list's bylines resolve live // [RP-V7.497] full comment shape + opts
 }));
 // [RP-V7.497] Feed comment like toggle — the feed-store twin of
@@ -27419,6 +27598,7 @@ app.post("/api/save", (req, res) => {
     });
   db.rows.push({ userId: ctx.user.id, kind, store: found.store, id, savedAt: new Date().toISOString() });
   writeSaved349(db);
+  brainLearn577(ctx, kind, id, found.rec, "save"); // [RP-V7.577] a save teaches the brain
   return res.json({ ok: true, saved: true, kind, id });
 });
 app.post("/api/unsave", (req, res) => {
@@ -27434,7 +27614,7 @@ app.post("/api/unsave", (req, res) => {
   db.rows = db.rows.filter(
     (r) => !(r && r.userId === ctx.user.id && r.kind === kind && r.id === id)
   );
-  if (db.rows.length !== before) writeSaved349(db);
+  if (db.rows.length !== before) { writeSaved349(db); const f577u = (kind === "reel" || kind === "photo") ? saved349Find(kind, id) : null; if (f577u) brainLearn577(ctx, kind, id, f577u.rec, "unsave"); } // [RP-V7.577] an unsave unteaches it
   return res.json({ ok: true, saved: false, kind, id });
 });
 // The lightweight saved-state signal the client paints bookmark
