@@ -12971,6 +12971,124 @@ function aiCallStub245(style, srcPath, outPath) {
     );
   });
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.574] Rizz Brain — the mascot assistant's general-knowledge brain.
+// Branden (Nov 28, 2026): "Give Rizz the full AI brain." POST /api/rizz/ask
+// { q, history? } -> { ok, answer }. Provider: fal's OpenRouter router
+// (OpenAI-compatible chat completions) on the SAME FAL_KEY as the restyle
+// AI — no new account or key. If the router errors, falls back to the
+// fal-ai/any-llm queue. If both fail, ok:false and the client answers from
+// its Plaza brain instead (never a made-up answer). Caps: 30 asks per
+// member per day, 2,000 per day global (budget brake), 25s provider
+// timeout, ~400-token answers. Usage persists in rizz-ask-usage.json
+// beside PHOTO_DIR (day, total, per-member counts) for the owner board.
+// ---------------------------------------------------------------------------
+const RIZZ_ASK_USER_CAP574 = 30;
+const RIZZ_ASK_GLOBAL_CAP574 = 2000;
+const RIZZ_ASK_FILE574 = path.join(path.dirname(PHOTO_DIR), "rizz-ask-usage.json");
+const RIZZ_MODEL574 = "openai/gpt-4o-mini";
+const RIZZ_SYS574 = [
+  "You are Rizz, the friendly tiger mascot and personal assistant inside the Rizz Plaza app. You speak in first person, warm and upbeat, with light tiger flavor (an occasional 🐯 is fine, never more than one per answer).",
+  "Answer the member's question directly and briefly: 1-4 short sentences, plain language, no lists unless asked. Never invent facts; if you don't know, say so honestly.",
+  "Rizz Plaza facts you know for sure: it is an 18+ social app built by RP with live streaming, battles, gifts paid in charms (100 charms = $1), live auctions, a member Store, dating / meet & greet rooms including Faith Match, a Christian Fellowship church room (always free, no selling), Premium at $9.99/month, and RP AI camera looks. Creators keep 70% of gift charms and cash out with Stripe Connect at $20.",
+  "You cannot spend a member's charms, buy anything, or change their account — if asked, tell them the tap to do it themselves (gift panel in a live, the Store, or Premium) and offer to take them there.",
+  "For live Plaza data (who is live right now, today's events, a member's balance) you don't have the number in this chat — say it lives in the app and the Plaza-side of your brain can pull it up."
+].join(" ");
+function rizzAskDay574() { return new Date().toISOString().slice(0, 10); }
+function rizzAskLoad574() {
+  try {
+    const u = JSON.parse(fs.readFileSync(RIZZ_ASK_FILE574, "utf8"));
+    if (u && u.day === rizzAskDay574() && u.byUser) return u;
+  } catch (e) { }
+  return { day: rizzAskDay574(), total: 0, byUser: {} };
+}
+function rizzAskRecord574(userId) {
+  const u = rizzAskLoad574();
+  u.total += 1;
+  u.byUser[userId] = (u.byUser[userId] || 0) + 1;
+  try { fs.writeFileSync(RIZZ_ASK_FILE574, JSON.stringify(u)); } catch (e) { }
+  return u;
+}
+async function rizzBrainFetch574(url, body, ms) {
+  const ctl = ("AbortController" in global) ? new AbortController() : null;
+  const to = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, ms || 25000);
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: "Key " + AI_FAL_KEY245(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctl ? ctl.signal : undefined
+    });
+    const j = await r.json().catch(function () { return null; });
+    return { status: r.status, j };
+  } finally { clearTimeout(to); }
+}
+async function rizzBrain574(messages) {
+  // Primary: OpenRouter router via fal (sync, OpenAI chat shape).
+  try {
+    const r = await rizzBrainFetch574("https://fal.run/openrouter/router/openai/v1/chat/completions", {
+      model: RIZZ_MODEL574, messages, max_tokens: 400, temperature: 0.7
+    });
+    const txt = r.j && r.j.choices && r.j.choices[0] && r.j.choices[0].message
+      ? String(r.j.choices[0].message.content || "").trim() : "";
+    if (r.status === 200 && txt) return txt;
+  } catch (e) { }
+  // Fallback: fal-ai/any-llm queue (prompt-string shape).
+  try {
+    const flat = messages.map(function (m) {
+      return (m.role === "system" ? "Instructions: " : m.role === "assistant" ? "Rizz: " : "Member: ") + m.content;
+    }).join("\n") + "\nRizz:";
+    const sub = await rizzBrainFetch574("https://queue.fal.run/fal-ai/any-llm", {
+      prompt: flat, model: "google/gemini-flash-1.5"
+    });
+    const statusUrl = sub.j && sub.j.status_url, responseUrl = sub.j && sub.j.response_url;
+    if (statusUrl && responseUrl) {
+      for (let i = 0; i < 10; i++) {
+        await new Promise(function (res) { setTimeout(res, 2000); });
+        const st = await fetch(statusUrl, { headers: { Authorization: "Key " + AI_FAL_KEY245() } }).then(function (x) { return x.json(); }).catch(function () { return null; });
+        if (st && st.status === "COMPLETED") {
+          const rr = await fetch(responseUrl, { headers: { Authorization: "Key " + AI_FAL_KEY245() } }).then(function (x) { return x.json(); }).catch(function () { return null; });
+          const out = rr ? String(rr.output || rr.response || "").trim() : "";
+          if (out) return out;
+          break;
+        }
+        if (st && (st.status === "FAILED" || st.status === "ERROR")) break;
+      }
+    }
+  } catch (e) { }
+  return null;
+}
+app.post("/api/rizz/ask", async (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "account-pending-deletion" });
+  if (!AI_FAL_KEY245())
+    return res.status(503).json({ ok: false, error: "brain-not-configured" });
+  const b = req.body || {};
+  const q = String(b.q || "").replace(/[<>&]/g, "").trim().slice(0, 500);
+  if (!q) return res.status(400).json({ ok: false, error: "question-required" });
+  const usage = rizzAskLoad574();
+  if ((usage.byUser[ctx.user.id] || 0) >= RIZZ_ASK_USER_CAP574)
+    return res.status(429).json({ ok: false, error: "daily-cap", cap: RIZZ_ASK_USER_CAP574 });
+  if (usage.total >= RIZZ_ASK_GLOBAL_CAP574)
+    return res.status(429).json({ ok: false, error: "global-cap" });
+  const messages = [{ role: "system", content: RIZZ_SYS574 }];
+  if (Array.isArray(b.history)) {
+    b.history.slice(-6).forEach(function (h) {
+      if (!h || (h.role !== "user" && h.role !== "assistant")) return;
+      const c = String(h.content || "").replace(/[<>&]/g, "").trim().slice(0, 500);
+      if (c) messages.push({ role: h.role, content: c });
+    });
+  }
+  messages.push({ role: "user", content: q });
+  rizzAskRecord574(ctx.user.id);
+  const answer = await rizzBrain574(messages);
+  if (!answer)
+    return res.status(502).json({ ok: false, error: "brain-unavailable" });
+  return res.json({ ok: true, answer: answer.slice(0, 1500) });
+});
+
 app.get("/api/ai/styles", (req, res) => {
   let remaining = null;
   let videoRemaining = null; // [RP-V7.562] the video sub-cap rides the same response
