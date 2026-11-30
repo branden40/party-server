@@ -5810,6 +5810,7 @@ function sweepPosters482() {
 }
 setTimeout(() => { try { sweepPosters482(); } catch (e) {} }, 15000);
 setTimeout(() => { try { sweepFeedPosters484(); } catch (e) {} }, 20000); // [RP-V7.484] feed-video poster backfill
+setTimeout(() => { try { rpProcBootSweep587(); } catch (e) {} }, 12000); // [RP-V7.587] resume any trim/look bake a restart interrupted (the hold survives in reels.json)
 
 /* [RP-V7.485] PHOTO THUMBNAILS — feed/profile photos were served
    ONLY as full-size originals (a multi-MB decode per post — the
@@ -6159,6 +6160,26 @@ app.get("/api/reels", (req, res) => {
       return a === "followers" && ((!!k && fol156.has(k)) || (!!ck && fol156.has(ck)));
     });
   } catch (e) { /* audience filtering must never break reels */ }
+  // [RP-V7.587] Processing hold: a reel whose trim/look bake is
+  // still running in the background is visible only to its author
+  // (and an accepted collaborator) — the untreated file is never
+  // served to anyone else, and the reel joins every feed the moment
+  // the treated file lands. Guests never see a held reel, so the
+  // guest payload cache above can never carry one.
+  try {
+    if (all.some((r) => r && r.proc587)) {
+      const adb587 = readAccounts();
+      all = all.filter((r) => {
+        if (!r || !r.proc587) return true;
+        if (!fyUser) return false;
+        const k = reelAuthorKeyFor(adb587, r);
+        if (k && k === fyUser.id) return true;
+        const ck = collabAccId453(r);
+        return !!(ck && ck === fyUser.id);
+      });
+    }
+  } catch (e) { /* the hold must never break reels */ }
+
   const vdb64 = readViews(); // [RP-V7.64] public tile counts ride along
   const mdb262r = readMoney(); const pg262 = mdb262r.postGifts || {}; // [RP-V7.262] one money read per request feeds every reel's gift count
   const reg335r = readOrigSounds335(); // [RP-V7.335] one registry read per request feeds every reel's sound credit
@@ -6269,6 +6290,7 @@ app.get("/api/reels", (req, res) => {
       allowRemix: r.allowRemix !== false,
       allowDownloads: r.allowDownloads !== false, // [RP-V7.316]
       allowComments: r.allowComments !== false, // [RP-V7.549] the comments switch, readable by every comment surface
+      ...(r.proc587 ? { processing: true } : {}), // [RP-V7.587] the author's own held reel carries its processing state
       ...(r.aiLabel ? { aiLabel: true } : {}), // [RP-V7.549]
       ...(r.titleText ? { titleText: r.titleText, titleStyle: r.titleStyle || "bold" } : {}), // [RP-V7.549] editor title card
       ...(r.sticker && r.sticker.g ? { sticker: r.sticker } : {}), // [RP-V7.549] editor sticker
@@ -6760,7 +6782,7 @@ app.get("/api/tag/:tag", (req, res) => {
   // brain-ordered (personal when signed in, global for guests),
   // not pure chronology.
   const tagViewerBrain = uid && adb296tag ? adb296tag.users.find((u) => u.id === uid) || null : null;
-  const reels = brainRankReelsFor(tagViewerBrain, listReels().filter((r) => r && hasTag(r.caption)), "tag")
+  const reels = brainRankReelsFor(tagViewerBrain, listReels().filter((r) => r && hasTag(r.caption) && (!r.proc587 || (uid && adb296tag && reelAuthorKeyFor(adb296tag, r) === uid))), "tag") // [RP-V7.587] processing hold — a tag page shows a held reel to its author only
     .slice(0, 60)
     .map((r) => {
       // [RP-V7.313] current-name byline for both returns below
@@ -8238,6 +8260,149 @@ function rpFxPass549(srcPath, outPath, vf, af) {
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// [RP-V7.587] BACKGROUND REEL PROCESSING — the trim-to-fit cut and the
+// editor look/voice bake used to run INSIDE POST /api/reel, awaited
+// before the response: measured on the production-sized box, a look
+// cost 114 s and a trim cut 217 s of frozen "Posting…" (the plain
+// path — store + record + respond — is ~30 ms; the copyright scan
+// and the poster were already fire-and-forget). Now the request
+// stores the file, builds the record under a processing hold
+// (entry.proc587; feeds show the reel to its author only), answers
+// immediately, and this pump does the file work in the background:
+// one job at a time, sharing the poster pumps' one-ffmpeg-lane
+// discipline. When the treated file lands, the job stamps the
+// record (file/size, look/voice), lifts the hold, and only then
+// fires the steps that must see the final file — the original-sound
+// probe, the copyright scan, the poster and the follower bells —
+// in the same order the synchronous route fired them. A failed
+// trim withdraws the post (the old route's 400 outcome: an
+// untrimmable over-cap video never posts) and tells the author; a
+// failed bake keeps the post as the original video and tells the
+// author the look could not be applied. A boot sweep re-queues any
+// job a restart interrupted.
+// ---------------------------------------------------------------------------
+const rpProcQ587 = [];
+let rpProcActive587 = false;
+function rpProcEnqueue587(id) {
+  if (!id || rpProcQ587.indexOf(id) >= 0) return;
+  rpProcQ587.push(id);
+  rpProcPump587();
+}
+function rpProcBootSweep587() {
+  let queued = 0;
+  try {
+    for (const r of listReels()) if (r && r.proc587) { rpProcEnqueue587(r.id); queued++; }
+  } catch (e) { }
+  if (queued) console.log("[reels] [RP-V7.587] resumed " + queued + " interrupted processing job(s)");
+}
+function rpProcPump587() {
+  if (rpProcActive587) return;
+  if (rpPosterActive482 || feedPosterActive484) { setTimeout(rpProcPump587, 400); return; } // one ffmpeg lane, shared with the poster pumps
+  const id = rpProcQ587.shift();
+  if (!id) return;
+  rpProcActive587 = true;
+  rpProcRun587(id)
+    .catch((e) => console.log("[reels] [RP-V7.587] proc error:", e && e.message))
+    .finally(() => {
+      rpProcActive587 = false;
+      setTimeout(rpProcPump587, 300);
+      setTimeout(rpPosterPump482, 350);
+    });
+}
+function rpProcWithdraw587(id) {
+  const list = listReels().filter((r) => r.id !== id);
+  const tmp = REELS_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
+  fs.renameSync(tmp, REELS_FILE);
+  rpCachePut487(REELS_FILE, list);
+}
+function rpProcFinish587(entry) {
+  // The treated file is the record's file now: everything the
+  // synchronous route fired after saveReel fires here, same order.
+  const filePath = path.join(REELS_DIR, entry.file);
+  const authorUser = entry.authorId ? { id: entry.authorId, name: entry.author } : null;
+  if (!entry.musicTrackId && !entry.origSoundId && authorUser)
+    origProbeAndMint335({ kind: "reel", postId: entry.id, ownerId: entry.authorId, ownerName: entry.author, filePath });
+  crEnqueue286({ surface: "reel", mediaId: entry.id, authorId: entry.authorId || null, filePath, trimStart: typeof entry.trimStart === "number" ? entry.trimStart : null, musicTrackId: entry.musicTrackId || null, origVol: typeof entry.origVol === "number" ? entry.origVol : null }); // [RP-V7.286] the scan sees the final audio
+  rpPosterEnqueue482(entry); // [RP-V7.482]
+  if (authorUser) notifyFollowersOfPost129(authorUser, "reel", entry.id); // [RP-V7.129]
+  console.log("[reels] [RP-V7.587] processing done:", entry.id);
+}
+async function rpProcRun587(id) {
+  const entry = listReels().find((r) => r && r.id === id);
+  if (!entry || !entry.proc587 || !entry.file) return; // deleted or already finished while queued
+  const proc = entry.proc587;
+  let curName = entry.file;
+  let curPath = path.join(REELS_DIR, curName);
+  // 1) Trim-to-fit cut — the stored file becomes the segment.
+  if (proc.trim) {
+    const tmpTrim = curPath + ".trim.mp4";
+    const okTrim = await rpTrimCutFileTrim(curPath, proc.trim.start, proc.trim.len, tmpTrim);
+    const finalNameTrim = path.basename(curPath, path.extname(curPath)) + ".mp4";
+    const finalPathTrim = path.join(REELS_DIR, finalNameTrim);
+    let movedTrim = false;
+    if (okTrim) { try { fs.renameSync(tmpTrim, finalPathTrim); movedTrim = true; } catch (e) { } }
+    if (!movedTrim) {
+      try { fs.unlink(curPath, () => {}); } catch (e) { }
+      try { fs.unlink(tmpTrim, () => {}); } catch (e) { }
+      try { rpProcWithdraw587(id); } catch (e) { }
+      if (entry.authorId) { try { notifyActivity({ toId: entry.authorId, kind: "post", inAppOnly: true, text: "That video couldn't be trimmed to fit the 5-minute reel cap, so it didn't post — try a shorter clip or a different start point." }); } catch (e) { } }
+      console.log("[reels] [RP-V7.587] trim failed — post withdrawn:", id);
+      return;
+    }
+    if (finalPathTrim !== curPath) { try { fs.unlinkSync(curPath); } catch (e) { } }
+    curPath = finalPathTrim;
+    curName = finalNameTrim;
+    console.log("[reels] [RP-TRIM] cut (background)", proc.trim.len.toFixed(1) + "s @", proc.trim.start.toFixed(1) + "s", curName);
+  }
+  // 2) Editor look/voice bake — one pass, the old retry rule kept:
+  // a failed voice half retries video-only before giving up.
+  let fxOk = true;
+  let fxVoice = proc.fx ? proc.fx.voice : null;
+  if (proc.fx) {
+    const tmpFx = curPath + ".fx.mp4";
+    fxOk = await rpFxPass549(curPath, tmpFx, proc.fx.look ? RP_LOOKS549[proc.fx.look] : null, fxVoice ? RP_VOICE549[fxVoice] : null);
+    if (!fxOk && fxVoice) {
+      fxVoice = null;
+      try { fs.unlinkSync(tmpFx); } catch (e) { }
+      fxOk = await rpFxPass549(curPath, tmpFx, proc.fx.look ? RP_LOOKS549[proc.fx.look] : null, null);
+    }
+    if (fxOk) {
+      const finalNameFx = path.basename(curPath, path.extname(curPath)) + ".mp4";
+      const finalPathFx = path.join(REELS_DIR, finalNameFx);
+      try {
+        fs.renameSync(tmpFx, finalPathFx);
+        if (finalPathFx !== curPath) { try { fs.unlinkSync(curPath); } catch (e) { } }
+        curPath = finalPathFx;
+        curName = finalNameFx;
+        console.log("[reels] [RP-V7.549] fx baked (background):", curName, "look=" + (proc.fx.look || "none"), "voice=" + (fxVoice || "none"));
+      } catch (e) {
+        fxOk = false;
+        try { fs.unlink(tmpFx, () => {}); } catch (e2) { }
+      }
+    } else {
+      try { fs.unlink(tmpFx, () => {}); } catch (e) { }
+      console.log("[reels] [RP-V7.587] fx bake failed — post stands as the original:", id);
+    }
+  }
+  // 3) Stamp the finished record, lift the hold, fire the deferred steps.
+  const patch = { proc587: null, file: curName };
+  try { patch.size = fs.statSync(curPath).size; } catch (e) { }
+  if (proc.fx && fxOk) {
+    if (proc.fx.look) patch.look = proc.fx.look;
+    if (fxVoice) patch.voiceFx = fxVoice;
+  }
+  const done = updateReelEntry(id, patch);
+  if (!done) return; // deleted while processing
+  if (proc.fx && !fxOk && entry.authorId) {
+    try { notifyActivity({ toId: entry.authorId, kind: "post", inAppOnly: true, text: "Your reel is posted — but the look you picked couldn't be applied, so it went up as the original video." }); } catch (e) { }
+  }
+  rpProcFinish587(done);
+}
+
+
 app.post("/api/reel", (req, res) => {
   reelUpload.single("video")(req, res, async (err) => { // [RP-TRIM] async: the trim-to-fit cut is awaited before the record is built
     if (err) {
@@ -8251,14 +8416,24 @@ app.post("/api/reel", (req, res) => {
       return res
         .status(400)
         .json({ ok: false, error: "No video file received" });
-    // [RP-TRIM] Trim-to-fit: when the composer sends cutStart, cut the
-    // stored file to [cutStart, cutStart+180] before the record is
-    // built — everything downstream (entry, probes, copyright scan)
-    // then sees only the trimmed file. A cut that cannot be made is an
-    // honest error and the untrimmed file never posts. Uploads with
-    // no cutStart keep the exact legacy behaviour, and a file already
-    // within the fit is left byte-for-byte untouched.
+    // [RP-TRIM] Trim-to-fit: when the composer sends cutStart, the
+    // stored file is cut to [cutStart, cutStart+300] — everything
+    // downstream (entry, probes, copyright scan) then sees only the
+    // trimmed file. A cut that cannot be made is an honest error and
+    // the untrimmed file never posts. Uploads with no cutStart keep
+    // the exact legacy behaviour, and a file already within the fit
+    // is left byte-for-byte untouched.
+    // [RP-V7.587] The cut itself no longer runs on this request: it
+    // measured 217 s for a 330 s upload on the production-sized box,
+    // all of it spent staring at "Posting…". The request still probes
+    // the duration and validates the window (an unreadable file and a
+    // sub-second window keep their exact 400s below); the cut runs in
+    // the background (rpProcRun587) while the reel waits under a
+    // processing hold — author-only in the feeds — and a cut that
+    // fails there withdraws the post with a notification, the same
+    // never-posts outcome the old 400 produced.
     const cutStartTrim = reelNum((req.body || {}).cutStart, 0, 86400);
+    let procTrim587 = null;
     if (cutStartTrim !== null) {
       const srcPathTrim = req.file.path;
       const durTrim = await crDuration286(srcPathTrim);
@@ -8273,66 +8448,28 @@ app.post("/api/reel", (req, res) => {
           try { fs.unlink(srcPathTrim, () => {}); } catch (e) { }
           return res.status(400).json({ ok: false, error: "That start point leaves less than a second of video — pick an earlier start." });
         }
-        const tmpTrim = srcPathTrim + ".trim.mp4";
-        const okTrim = await rpTrimCutFileTrim(srcPathTrim, Math.round(startTrim * 100) / 100, Math.round(lenTrim * 100) / 100, tmpTrim);
-        if (!okTrim) {
-          try { fs.unlink(srcPathTrim, () => {}); } catch (e) { }
-          try { fs.unlink(tmpTrim, () => {}); } catch (e) { }
-          return res.status(400).json({ ok: false, error: "We couldn't trim that video — please try a different start point." });
-        }
-        const finalNameTrim = path.basename(srcPathTrim, path.extname(srcPathTrim)) + ".mp4";
-        const finalPathTrim = path.join(REELS_DIR, finalNameTrim);
-        let movedTrim = false;
-        try { fs.renameSync(tmpTrim, finalPathTrim); movedTrim = true; } catch (e) { }
-        if (!movedTrim) {
-          try { fs.unlink(srcPathTrim, () => {}); } catch (e) { }
-          try { fs.unlink(tmpTrim, () => {}); } catch (e) { }
-          return res.status(500).json({ ok: false, error: "We couldn't save the trimmed video — please try again." });
-        }
-        if (finalPathTrim !== srcPathTrim) { try { fs.unlinkSync(srcPathTrim); } catch (e) { } }
-        req.file.path = finalPathTrim;
-        req.file.filename = finalNameTrim;
-        req.file.mimetype = "video/mp4";
-        try { req.file.size = fs.statSync(finalPathTrim).size; } catch (e) { }
-        console.log("[reels] [RP-TRIM] cut", durTrim.toFixed(1) + "s ->", lenTrim.toFixed(1) + "s @", startTrim.toFixed(1) + "s", finalNameTrim);
+        procTrim587 = { start: Math.round(startTrim * 100) / 100, len: Math.round(lenTrim * 100) / 100 };
+        console.log("[reels] [RP-V7.587] trim queued", durTrim.toFixed(1) + "s ->", lenTrim.toFixed(1) + "s @", startTrim.toFixed(1) + "s", req.file.filename);
       }
     }
+
     // [RP-V7.549] Editor look + voice bake — one ffmpeg pass over the
     // (possibly just-cut) file, before the record is built. See
     // rpFxPass549. look549/voice549 stay in scope for the entry below.
+    // [RP-V7.587] The pass no longer runs on this request either: a
+    // look measured 114 s for a 75 MB 1080p clip (voice alone 3.4 s).
+    // The bake runs in the background (rpProcRun587) under the same
+    // processing hold as the trim; look549/voice549 are stamped on
+    // the record by the job only when the treated file actually
+    // lands, and the job keeps the old fallback (a failed voice half
+    // retries video-only) and the old honesty (a bake that cannot be
+    // made never claims the look — the post stands as the original
+    // and the author is told).
     const rb549 = req.body || {};
     const look549 = Object.prototype.hasOwnProperty.call(RP_LOOKS549, String(rb549.look || "")) ? String(rb549.look) : null;
     let voice549 = Object.prototype.hasOwnProperty.call(RP_VOICE549, String(rb549.voiceFx || "")) ? String(rb549.voiceFx) : null;
-    if (look549 || voice549) {
-      const srcFx = req.file.path;
-      const tmpFx = srcFx + ".fx.mp4";
-      let okFx = await rpFxPass549(srcFx, tmpFx, look549 ? RP_LOOKS549[look549] : null, voice549 ? RP_VOICE549[voice549] : null);
-      if (!okFx && voice549) { // the voice half failed: retry video-only and let the record carry the look alone
-        voice549 = null;
-        try { fs.unlinkSync(tmpFx); } catch (e) { }
-        okFx = await rpFxPass549(srcFx, tmpFx, look549 ? RP_LOOKS549[look549] : null, null);
-      }
-      if (!okFx) {
-        try { fs.unlink(srcFx, () => {}); } catch (e) { }
-        try { fs.unlink(tmpFx, () => {}); } catch (e) { }
-        return res.status(400).json({ ok: false, error: "We couldn't apply that look — please try posting without it." });
-      }
-      const finalNameFx = path.basename(srcFx, path.extname(srcFx)) + ".mp4";
-      const finalPathFx = path.join(REELS_DIR, finalNameFx);
-      let movedFx = false;
-      try { fs.renameSync(tmpFx, finalPathFx); movedFx = true; } catch (e) { }
-      if (!movedFx) {
-        try { fs.unlink(srcFx, () => {}); } catch (e) { }
-        try { fs.unlink(tmpFx, () => {}); } catch (e) { }
-        return res.status(500).json({ ok: false, error: "We couldn't save that video — please try again." });
-      }
-      if (finalPathFx !== srcFx) { try { fs.unlinkSync(srcFx); } catch (e) { } }
-      req.file.path = finalPathFx;
-      req.file.filename = finalNameFx;
-      req.file.mimetype = "video/mp4";
-      try { req.file.size = fs.statSync(finalPathFx).size; } catch (e) { }
-      console.log("[reels] [RP-V7.549] fx baked:", finalNameFx, "look=" + (look549 || "none"), "voice=" + (voice549 || "none"));
-    }
+    const procFx587 = (look549 || voice549) ? { look: look549, voice: voice549 } : null;
+
     // Author: the signed-in account's name when a valid v7.0 token rides
     // along; otherwise the name the client sent (guest) — same trust level
     // as the photo upload / support endpoints.
@@ -8449,6 +8586,8 @@ app.post("/api/reel", (req, res) => {
     const musicStart = anySnd335 ? (reelNum(rb.musicStart, 0, 3600) || 0) : null;
     const musicVol = anySnd335 ? (reelNum(rb.musicVol, 0, 1) ?? 0.8) : null;
     const origVol = anySnd335 ? (reelNum(rb.origVol, 0, 1) ?? 1) : null;
+    const proc587 = (procTrim587 || procFx587) ? { ...(procTrim587 ? { trim: procTrim587 } : {}), ...(procFx587 ? { fx: procFx587 } : {}) } : null; // [RP-V7.587] the processing hold this post waits under (null = posts exactly as before)
+
     const entry = saveReel({
       id: path.basename(req.file.filename, path.extname(req.file.filename)),
       author,
@@ -8471,8 +8610,7 @@ app.post("/api/reel", (req, res) => {
       ...(allowComments549 ? {} : { allowComments: false }), // [RP-V7.549] comments off — enforced in POST /api/reel/comment
       ...(aiLabel549 ? { aiLabel: true } : {}), // [RP-V7.549] AI-generated content label
       ...(coverSec549 !== null ? { coverSec: coverSec549 } : {}), // [RP-V7.549] Edit cover: the poster mint tries this frame first
-      ...(look549 ? { look: look549 } : {}), // [RP-V7.549] the baked color look
-      ...(voice549 ? { voiceFx: voice549 } : {}), // [RP-V7.549] the baked voice effect (nulled if its pass half failed)
+      ...(proc587 ? { proc587 } : {}), // [RP-V7.587] processing hold — look/voice are stamped by the background job when the treated file lands, never before
       ...(titleText549 ? { titleText: titleText549, titleStyle: titleStyle549 } : {}), // [RP-V7.549] editor title card (player-rendered)
       ...(sticker549 ? { sticker: sticker549 } : {}), // [RP-V7.549] editor sticker (player-rendered)
       ...(tplShare549 && authorUser ? { tplShare: true } : {}), // [RP-V7.549] post-as-template opt-in — account authors only
@@ -8520,11 +8658,12 @@ app.post("/api/reel", (req, res) => {
     // a fresh member video with no attached sound mints its own
     // (the probe decides — no audio track, no sound).
     if (origSoundId335) origRecordUse335(origSoundId335, { kind: "reel", id: entry.id, by: authorUser ? authorUser.id : null });
-    if (!musicTrackId && !origSoundId335 && authorUser) origProbeAndMint335({ kind: "reel", postId: entry.id, ownerId: authorUser.id, ownerName: author, filePath: req.file.path });
-    crEnqueue286({ surface: "reel", mediaId: entry.id, authorId: authorUser ? authorUser.id : null, filePath: req.file.path, trimStart: trimStart, musicTrackId: musicTrackId, origVol: origVol }); // [RP-V7.286] copyright scan — every reel, guests included
-    rpPosterEnqueue482(entry); // [RP-V7.482] poster frame for the grids — fire-and-forget like the scan; posting never waits on it
+    if (!musicTrackId && !origSoundId335 && authorUser && !proc587) origProbeAndMint335({ kind: "reel", postId: entry.id, ownerId: authorUser.id, ownerName: author, filePath: req.file.path }); // [RP-V7.587] a held post's mint waits for the treated file (rpProcFinish587)
+    if (!proc587) crEnqueue286({ surface: "reel", mediaId: entry.id, authorId: authorUser ? authorUser.id : null, filePath: req.file.path, trimStart: trimStart, musicTrackId: musicTrackId, origVol: origVol }); // [RP-V7.286] copyright scan — every reel, guests included // [RP-V7.587] a held post's scan waits for the treated file (rpProcFinish587) — the scan always sees the final audio
+    if (!proc587) rpPosterEnqueue482(entry); // [RP-V7.482] poster frame for the grids — fire-and-forget like the scan; posting never waits on it // [RP-V7.587] a held post's poster waits for the treated file
+    if (proc587) rpProcEnqueue587(entry.id); // [RP-V7.587] run the trim/look bake in the background; the hold lifts when it lands
     console.log("[reels] new reel", entry.id, "by", author, entry.size, "bytes");
-    if (authorUser) notifyFollowersOfPost129(authorUser, "reel", entry.id); // [RP-V7.129] [RP-V7.270] route the bell row to this reel
+    if (authorUser && !proc587) notifyFollowersOfPost129(authorUser, "reel", entry.id); // [RP-V7.129] [RP-V7.270] route the bell row to this reel // [RP-V7.587] a held post bells its followers when it goes public (rpProcFinish587), not while it is still processing
     // [RP-V7.300] A reel created with a shoutoutId fulfills that
     // shoutout: settle the escrow, then stamp the marker on the
     // stored entry (server record — the marker never comes from
