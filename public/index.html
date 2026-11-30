@@ -5139,6 +5139,7 @@
         var screens = document.querySelectorAll(".screen");
         for (var i = 0; i < screens.length; i++) if (screens[i].classList.contains("active")) screens[i].classList.remove("active"); /* [RP-V7.308] guarded remove: an absent-token remove still writes the class attribute in Blink and fans out to every screen class observer on every navigation tap */
         $(screenId).classList.add("active");
+        try { if (window.rpNavCheck596) window.rpNavCheck596(); } catch (e) { } // [RP-V7.596] live-room chrome re-scopes the moment the screen changes, not up to a watcher tick later
         if (window.rpSceneOnShow) window.rpSceneOnShow(screenId);
         var ahBtn = $("btnAuctionsHud"); if (ahBtn) ahBtn.style.display = screenId === "screen-online" ? "none" : "";
         if (screenId === "screen-plaza" && !show._homeReady && typeof me !== "undefined" && me.ageRange) {
@@ -105228,6 +105229,38 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
   function myName519() { try { return window.rpMyName ? window.rpMyName() : ""; } catch (e) { return ""; } }
   function sock519() { try { return window.rpSocket ? window.rpSocket() : null; } catch (e) { return null; } }
   function onLive519() { return !!(document.body && document.body.classList.contains("live-fs")); }
+  /* [RP-V7.596] LIVE-CHROME CONTEXT: every body-level piece this module
+     paints (the #rpLive519 wrap with the goal card / host goal button /
+     spark bar, the goal ladder, the mission banner, the away floats and
+     the goal sheet) is live-room chrome. Until now its only gate was
+     body.live-fs — a live-STATE flag: liveFsEnter adds it when a
+     broadcast is on air and only a live teardown/sync removes it. The
+     visible SCREEN was never asked. So whenever the live state (and
+     therefore body.live-fs) outlives the live screen — the user lands
+     on Home / Plaza / Profile / Reels while a live session persists —
+     the fixed-position wrap paints over the feed, stays tappable, and
+     this module's watcher + socket renders keep it fresh there. The
+     one authoritative context is: on air (body.live-fs) AND the live
+     screen (screen-online) is the active screen. renderGoal519, the
+     watcher and the goal sheet all read it, show() re-evaluates it on
+     every navigation, and leaving the context runs ONE guarded
+     cleanup — the old off-live early return only removed two body
+     classes and left the wrap's stale HTML, the ladder and an open
+     sheet sitting in the DOM. */
+  function liveCtx519() {
+    if (!onLive519()) return false;
+    var sc = document.querySelector(".screen.active");
+    return !!(sc && sc.id === "screen-online");
+  }
+  function hideChrome519() { // [RP-V7.596] guarded: only writes when the state actually changes
+    var w = $("rpLive519");
+    if (w && w.__sig519) { w.innerHTML = ""; w.__sig519 = ""; }
+    var lad = $("rpGoalLadder519"); if (lad) lad.remove();
+    var mb = $("rpMban519"); if (mb) mb.remove();
+    document.querySelectorAll(".rp-away519").forEach(function (el) { el.remove(); });
+    if (sheetOpen519) { sheetOpen519 = false; renderSheet519(); }
+    try { document.body.classList.remove("rp519bar", "rp519goal"); } catch (e) { }
+  }
   function toast519(m, t) { try { if (window.toast) window.toast(m, t || 3000); } catch (e) { } }
   function fmt519(n) { return Number(n || 0).toLocaleString(); }
   function art519(giftId, size) {
@@ -105469,7 +105502,7 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
     return w;
   }
   function renderGoal519() {
-    if (!onLive519()) { try { document.body.classList.remove("rp519bar", "rp519goal"); } catch (e) { } return; } // [RP-V7.578]
+    if (!liveCtx519()) { hideChrome519(); return; } // [RP-V7.596] was the [RP-V7.578] class-only early return: it never cleared the wrap, the ladder or the sheet, and never asked which screen is showing
     var wrap = goalWrap519();
     var L = live519();
     var inRoom = goal519 && goalRoom519 && curRoom519() === goalRoom519;
@@ -105512,6 +105545,7 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
   }
   function renderSparkBar519() { renderGoal519(); }
   function renderSheet519() {
+    if (sheetOpen519 && !liveCtx519()) sheetOpen519 = false; // [RP-V7.596] the goal sheet is live-room chrome too — off-context it closes instead of rendering over the feed
     var sh = $("rpGoalSheet519");
     if (!sheetOpen519) { if (sh) sh.remove(); return; }
     if (!sh) { sh = document.createElement("div"); sh.id = "rpGoalSheet519"; document.body.appendChild(sh); }
@@ -105577,11 +105611,7 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
   function tick519() {
     try {
       bindSock519();
-      if (!onLive519()) {
-        document.querySelectorAll(".rp-away519").forEach(function (el) { el.remove(); });
-        var mb = $("rpMban519"); if (mb) mb.remove();
-        return;
-      }
+      if (!liveCtx519()) { hideChrome519(); return; } // [RP-V7.596] one gate for the whole chrome family, re-evaluated every tick (was: body.live-fs alone, away floats + banner only)
       renderAway519();
       renderMission519();
       renderGoal519();
@@ -105589,6 +105619,7 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
       stackSparks519();
     } catch (e) { }
   }
+  try { window.rpNavCheck596 = function () { try { if (liveCtx519()) renderGoal519(); else hideChrome519(); } catch (e) { } }; } catch (e) { } // [RP-V7.596] show() calls this on every navigation: off the live screen the chrome clears at once; back on it, it repaints at once
   setInterval(tick519, 650);
   tick519();
 })();
