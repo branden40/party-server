@@ -33512,6 +33512,48 @@
       function reelFitMetaTrim(id) { /* [RP-TRIM] the chosen fit-cut rides the meta as fitStart (the upload sends it as cutStart and the server cuts the file itself). The V7.169 metadata window never rides with it — the stored file IS the segment, so a window would double-cut playback. */
         if (typeof Reels.pendingFitStart === "number") reelUpdateMeta(id, { fitStart: Math.round(Reels.pendingFitStart * 10) / 10, trimStart: undefined, trimEnd: undefined });
       }
+      /* [RP-V7.595] EDITOR FIT-WINDOW CARRY: the trim-to-fit picker and
+         the V7.552 editor kept two different cut representations and
+         never handed off. The fit picker's choice rode
+         Reels.pendingFitStart (a start point; the end is implied —
+         min(secs, start + REEL_FIT_SECS)) toward a server-side cut,
+         while the editor's Next gate, Edit-panel sliders and preview
+         loop all read the V7.169 pair Reels.trimStart/trimEnd — which
+         a fit pick leaves null. So after "Use this clip" the editor
+         measured the FULL pending duration (320 s against the 300 s
+         cap) and refused to advance until a trim window was set in
+         the Edit panel — and even that window was a dead letter,
+         because every publish flow runs reelTrimMeta169 then
+         reelFitMetaTrim, and the fit writer cleared the pair back off
+         the record. The member had already made the cut decision
+         once; the app acted like they hadn't. The carry runs where
+         the editor opens (rpEdOpen549, plus the editor video's
+         loadedmetadata for the draft-resume case, where the duration
+         is not probed yet): a pending fit start becomes the editor's
+         trim window — [start, min(secs, start + REEL_FIT_SECS)], the
+         exact window the fit picker showed — and the fit marker is
+         consumed, so the composition is an ordinary editor-trim post
+         from there: Next measures the window, the sliders open on it
+         and any adjustment wins, and the posted record carries
+         trimStart/trimEnd (the V7.588 metadata contract — no file
+         re-cut, no cutStart). If a trim window somehow already
+         exists it wins and the marker is dropped: the two
+         representations never ride the same record out of the
+         editor. The fit picker itself, the fit-cancel draft (which
+         keeps fitStart until it is resumed INTO the editor or posted
+         straight from the drafts list) and the server pump are
+         untouched, as is every flow that never enters the fit path. */
+      function rpFitCarry595() {
+        if (typeof Reels.pendingFitStart !== "number") return;
+        if (reelTrimWin169()) { Reels.pendingFitStart = null; return; } // a live window already speaks for this post — it wins, and the marker must not clear it at publish
+        var dur = Reels.pendingSecs || 0;
+        if (!(dur > 0)) return; // duration not probed yet (a resumed fit draft, before the editor video's metadata lands) — the loadedmetadata pass calls back and completes the carry; a Next raced ahead of it simply rides the fit representation, exactly as before this build
+        var s = Math.round(Reels.pendingFitStart * 10) / 10;
+        s = Math.max(0, Math.min(s, Math.max(0, dur - 1)));
+        Reels.trimStart = s;
+        Reels.trimEnd = Math.round(Math.min(dur, s + REEL_FIT_SECS) * 10) / 10;
+        Reels.pendingFitStart = null;
+      }
       function reelTrimLabels169() {
         var dur = Reels.pendingSecs || 0; if (!dur) return;
         var sv = $("trimStartVal"), ev = $("trimEndVal"), lv = $("trimLenVal"), wb = $("trimWinBar");
@@ -33892,6 +33934,7 @@
         var v = $("ed549Video");
         v.addEventListener("loadedmetadata", function () {
           if (!Reels.pendingSecs && isFinite(v.duration) && v.duration > 0) { Reels.pendingSecs = Math.round(v.duration); if (typeof Reels.trimEnd !== "number") Reels.trimEnd = Reels.pendingSecs; }
+          rpFitCarry595(); // [RP-V7.595] the duration just landed — complete a deferred fit carry (draft resume) before the panel re-renders
           if (ed549State.panel === "edit") ed549RenderPanel();
         });
         v.addEventListener("timeupdate", function () { var w = reelTrimWin169(); if (w && v.currentTime >= w.e) { try { v.currentTime = w.s; } catch (e) { } } });
@@ -34019,6 +34062,7 @@
           var pr = v.play(); if (pr && pr.catch) pr.catch(function () { });
         }
         ed549PaintSound();
+        rpFitCarry595(); // [RP-V7.595] the fit picker's chosen window becomes the editor's trim window before the panel renders
         ed549RenderPanel();
       }
       window.rpEdOpen549 = rpEdOpen549;
