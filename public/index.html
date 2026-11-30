@@ -16,6 +16,7 @@
 <!-- [RP-V7.583] CAMERA LENS CAROUSEL + RETOUCH REMOVED (Branden, Nov 29, 2026 — screen recording of his camera: "Still have this", the face-preview circles flanking the shutter): the camera's local lens carousel (the LIVE_FILTERS circles in the shutter zone), its build/arm wiring and the armed-lens name label above the mode row are GONE, and the Retouch rail button (which opened the lens sheet) is removed with its listener. The camera now arms NO lens: any filter a profile or earlier session left armed is cleared to none when the camera opens, so preview, recording and photo capture run clean. Kept untouched: the rest of the TikTok camera (Flip / Flash / Timer / Enhance / Templates rail, mode row, shutter, gallery thumb, CAMERA-CREATE-LIVE bar), the effects browser itself and the editor Filters tool. Client-only; the V7.580 server is unchanged. Everything V7.582 preserved. -->
 <!-- [RP-V7.584] SOUND CREDIT: RESHOD → LYDA (Branden, Nov 29, 2026 — "Change Reshod's music to lyda"; the tracks came from Hylyda Music and the artist credit is Lyda): the Add Sound picker credit for the 4 V7.580 tracks (onmycool "On My Cool", letemknow "Let Em Know", brickbybrick "Brick by Brick", aintnotime "Ain't No Time") now reads Lyda in both the track name and the Hip-Hop blurb. Titles, ids, files unchanged. Client-only: the server carries no credit data (its SOUND_TRACKS map holds only family:"music" per id). Everything V7.583 preserved. -->
 <!-- [RP-V7.585] CAMERA UPLOAD BUTTON ALWAYS SHOWS VIDEOS (Branden, Nov 29, 2026 — screen recording: he tapped PHOTO, then the gallery/Upload button, and his video "wasn't there"; approved the fix "Fix the button so it always shows videos too"): #camUploadBtn no longer branches on camera mode. The PHOTO-mode branch opened #momPhotoInput (accept image/* only), so the system picker hid all videos; every mode now opens #reelVideoInput (accept image/*,video/*) with the camera-pick flags (Cam.uploadPick157 + window.rpCamUpPick157) set exactly as the old video-mode branch did, recording guard kept. The reel input's change handler routes by file type: a photo pick sets Moments.camUpload156 from the flag and runs the exact momPhotoInput accept path via the rpPhotoShareIn247 bridge (fromCam156 — camera closes, camera-attached sound adopted), a video pick goes to the reel/editor path. The CREATE bottom-bar tab and the template strip's upload button call camUploadBtn.click() and inherit the fix. TRADEOFF: this button now picks one file at a time (the reel input reads files[0]); multi-photo picking is unchanged on the Moments composer's own pick button. Nothing else touched: modes, shutter, recording, composer, editor identical. Client-only; the V7.580 server is unchanged. Everything V7.584 preserved. -->
+<!-- [RP-V7.586] TEMPLATES REMOVED (Branden, Nov 29, 2026 — "Take away templates"): the V7.549 creation templates (built-in song + look + title-style combos + member templates) are gone from every member-facing surface — the camera rail Templates button, the armed-template chip / prompt / strip and the camera Templates sheet, the Editor's Templates tool + panel, and the composer's Post-as-template toggle. The camera's Enhance look (Cam.look550) keeps its ride into the Editor under a look-only stash (rpCamLook550 / pendingCamLook550); the tplShare field stays in the post-meta plumbing (always off now) so existing posts and drafts are untouched. -->
     <!-- [RP-V7.98] Social share card: Branden's "RIZZ PLAZA IS LIVE" poster (public/logo-poster.jpg). -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Rizz Plaza" />
@@ -28983,7 +28984,7 @@
           (opts.gaming ? '<div class="pd-sub"><span style="flex:1; font-weight:700;">' + rpT("pd_gaming") + '</span><button type="button" class="pd-aud' + (postMeta156.gaming ? " on" : "") + '" id="' + k + 'GamingBtn">' + (postMeta156.gaming ? rpT("about_on") : rpT("pd_off")) + '</button></div>' : "") + /* [RP-GAMING] the Gaming toggle: reel composer only (the photo composer never passes opts.gaming); set at creation, the server stores category "gaming" */
           '<div class="pd-sub"><span style="flex:1; font-weight:700;">💬 ' + rpT("pd_allow_comments549") + '</span><button type="button" class="pd-aud' + (postMeta156.allowComments !== false ? " on" : "") + '" id="' + k + 'CmtBtn549">' + (postMeta156.allowComments !== false ? rpT("about_on") : rpT("pd_off")) + '</button></div>' + /* [RP-V7.549] Allow comments — enforced server-side in POST /api/reel/comment */
           '<div class="pd-sub"><span style="flex:1; font-weight:700;">🤖 ' + rpT("pd_ai_label549") + '</span><button type="button" class="pd-aud' + (postMeta156.aiLabel ? " on" : "") + '" id="' + k + 'AiBtn549">' + (postMeta156.aiLabel ? rpT("about_on") : rpT("pd_off")) + '</button></div>' + /* [RP-V7.549] AI-generated content label — stored on the post, shown on it */
-          (opts.remix ? '<div class="pd-sub"><span style="flex:1; font-weight:700;">🎬 ' + rpT("pd_tpl_share549") + '</span><button type="button" class="pd-aud' + (postMeta156.tplShare ? " on" : "") + '" id="' + k + 'TplBtn549">' + (postMeta156.tplShare ? rpT("about_on") : rpT("pd_off")) + '</button></div>' : "") + /* [RP-V7.549] Post as template — reels only; the combo lists in GET /api/templates549 */
+          /* [RP-V7.586] the Post-as-template toggle row is removed with Templates — postMeta156.tplShare stays in the plumbing (default off) so existing posts/drafts are untouched */
           '<div class="pd-sub pd-status549"><span style="flex:1; font-weight:700;">' + rpT("pd_cr549") + '</span><span>' + escHtml(crTxt549()) + '</span></div>' + /* [RP-V7.549] honest STATUS row: the ACRCloud scan already runs on every post — this reports its real state, it is not a toggle */
           '<div class="pd-sub pd-status549"><span style="flex:1; font-weight:700;">' + rpT("pd_hq549") + '</span><span>' + rpT("pd_hq_on549") + '</span></div>' + /* [RP-V7.549] honest STATUS row: uploads are stored exactly as shot (V7.256) — labelled truthfully, not a fake switch */
           '</div>' + /* [RP-V7.501] end MoreBox501 — the shoutout row below stays outside the collapsible, exactly as before */
@@ -29015,7 +29016,6 @@
         var gbGam = $(k + "GamingBtn"); if (gbGam) gbGam.addEventListener("click", function () { postMeta156.gaming = !postMeta156.gaming; gbGam.textContent = postMeta156.gaming ? rpT("about_on") : rpT("pd_off"); gbGam.classList.toggle("on", postMeta156.gaming); }); // [RP-GAMING]
         var cmt549 = $(k + "CmtBtn549"); if (cmt549) cmt549.addEventListener("click", function () { postMeta156.allowComments = !(postMeta156.allowComments !== false); cmt549.textContent = postMeta156.allowComments ? rpT("about_on") : rpT("pd_off"); cmt549.classList.toggle("on", postMeta156.allowComments); }); // [RP-V7.549]
         var ai549 = $(k + "AiBtn549"); if (ai549) ai549.addEventListener("click", function () { postMeta156.aiLabel = !postMeta156.aiLabel; ai549.textContent = postMeta156.aiLabel ? rpT("about_on") : rpT("pd_off"); ai549.classList.toggle("on", postMeta156.aiLabel); }); // [RP-V7.549]
-        var tp549 = $(k + "TplBtn549"); if (tp549) tp549.addEventListener("click", function () { postMeta156.tplShare = !postMeta156.tplShare; tp549.textContent = postMeta156.tplShare ? rpT("about_on") : rpT("pd_off"); tp549.classList.toggle("on", postMeta156.tplShare); }); // [RP-V7.549]
         var lc549 = $(k + "LocChips549"); // [RP-V7.549] recent-place chips: shown when the Location editor opens, if the member has posted from places before
         if (lc549) {
           var lr549 = $(k + "LocRow"); if (lr549) lr549.addEventListener("click", function () { var locs549 = rpLocs549(); if (locs549.length) { lc549.hidden = false; lc549.innerHTML = '<span class="pd-loclab549">' + rpT("pd_recent_places549") + '</span>' + locs549.map(function (x) { return '<button type="button" class="pd-chip" data-loc549="' + escHtml(x) + '">' + escHtml(x) + '</button>'; }).join(""); lc549.querySelectorAll("[data-loc549]").forEach(function (b) { b.addEventListener("click", function () { var v549 = b.getAttribute("data-loc549"); var li549 = $(k + "LocInput"); if (li549) li549.value = v549; postMeta156.location = v549; var lv549 = $(k + "LocVal"); if (lv549) lv549.textContent = v549; }); }); } });
@@ -33046,7 +33046,7 @@
       function openReelComposer() {
         // [RP-V7.211] teen gate removed — teens post reels through the normal composer
         if (!Reels.pendingSound && Reels.pendingCamSound501) { Reels.pendingSound = Reels.pendingCamSound501; Reels.pendingCamSound501 = null; } // [RP-V7.501] adopt the camera-upload sound stash (consumed on first composer open after the pick)
-        if (Reels.pendingCamTpl550) { var ct550 = Reels.pendingCamTpl550; Reels.pendingCamTpl550 = null; Reels.ed549.look = ct550.look || "none"; if (ct550.tplId) { Reels.ed549.tplId = ct550.tplId; Reels.ed549.titleStyle = ct550.titleStyle || "bold"; } } // [RP-V7.550] adopt the camera-template stash the same way — an armed camera template's look + title style land in the editor meta for a camera upload pick
+        if (Reels.pendingCamLook550) { var cl550 = Reels.pendingCamLook550; Reels.pendingCamLook550 = null; Reels.ed549.look = cl550.look || "none"; } // [RP-V7.586] adopt the camera-look stash — an Enhance look set on the camera lands in the editor meta for a camera upload pick
         reelDuetCleanup();
         var has = !!Reels.pendingBlob;
         var stage = Reels.stage || "pick";
@@ -33234,11 +33234,11 @@
            trimEnd the preview stage edits) + Edit cover (the picked
            frame rides coverSec into the upload; the server mints the
            poster from that second — rpPosterMint482's seek ladder).
-         - Templates: built-in combos (catalog song + look + title
-           style, every track id verified against the shipped TRACKS
-           catalog and filtered live through rpTrackName) + member
-           templates from GET /api/templates549 (real opted-in posts
-           only, BRAIN-ranked by views server-side).
+           - Templates: REMOVED in RP-V7.586 (Branden's order) —
+             the built-in combos + member templates are gone from
+             the Editor and the camera; the tplShare field stays in
+             the post-meta plumbing (always off now) so existing
+             posts and drafts are untouched.
          - Text: a title card stored on the post (titleText/
            titleStyle) and drawn over players by rpOverlay549.
          - Stickers: the V7.490 glyph pack at a corner (sticker
@@ -33269,18 +33269,9 @@
          stage); the details stage's back controls reopen the
          editor; Next carries the old gate's over-cap trim guard. */
       var RP_LOOKS549 = { none: "", warm: "sepia(.35) saturate(1.25)", cool: "hue-rotate(12deg) saturate(1.05) brightness(1.02)", bw: "grayscale(1)", vivid: "saturate(1.55) contrast(1.08)", golden: "sepia(.45) saturate(1.3) brightness(1.05)", noir: "grayscale(1) contrast(1.25) brightness(.94)" };
-      var RP_TEMPLATES549 = [
-        { id: "tpl-golden-hour", name: "Golden Hour", trackId: "country", look: "golden", titleStyle: "bold" },
-        { id: "tpl-praise", name: "Praise", trackId: "gospel", look: "warm", titleStyle: "card" },
-        { id: "tpl-night-drive", name: "Night Drive", trackId: "lofi", look: "cool", titleStyle: "outline" },
-        { id: "tpl-party", name: "Party Starter", trackId: "party", look: "vivid", titleStyle: "bold" },
-        { id: "tpl-island", name: "Island Vibes", trackId: "island", look: "warm", titleStyle: "bold" },
-        { id: "tpl-moonrise", name: "Moonrise", trackId: "popvocal28", look: "noir", titleStyle: "card" }
-      ];
       var RP_STICKERS549 = ["🔥", "⭐", "❤️", "🎉", "👑", "🎵", "⚡", "💯", "🎁", "🙌", "😂", "🎤"]; // the V7.490 live sticker pack — the server whitelists the same glyphs
       window.rpLooks549 = RP_LOOKS549; // [RP-V7.550] the camera's Enhance tray + live preview read the same look map (one source: preview CSS here, server bake by id)
-      window.rpTemplates549 = RP_TEMPLATES549; // [RP-V7.550] the camera's Templates sheet arms the same built-ins the Editor offers
-      var ed549State = { panel: "edit", open: false, memberTpls: null, returnStage: "preview" }; // [RP-V7.552] open: tool panels are bottom sheets over the full-bleed video — closed until a rail tool opens one; tapping the open tool again closes it
+      var ed549State = { panel: "edit", open: false, returnStage: "preview" }; // [RP-V7.552] open: tool panels are bottom sheets over the full-bleed video — closed until a rail tool opens one; tapping the open tool again closes it
       function ed549Css() {
         if (document.getElementById("rp549Css")) return;
         var st = document.createElement("style"); st.id = "rp549Css";
@@ -33336,12 +33327,6 @@
           ".ed549-chips{display:flex;flex-wrap:wrap;gap:7px}" +
           ".ed549-chip{background:rgba(255,255,255,.1);border:1.5px solid transparent;color:#fff;border-radius:999px;padding:8px 13px;font-weight:800;font-size:13px;cursor:pointer}" +
           ".ed549-chip.on{border-color:#fe2c2c;box-shadow:0 0 10px rgba(254,44,44,.5)}" +
-          ".ed549-tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}" +
-          ".ed549-tpl{background:rgba(255,255,255,.08);border:2px solid transparent;border-radius:14px;padding:10px 8px;color:#fff;text-align:left;cursor:pointer}" +
-          ".ed549-tpl.on{border-color:#fe2c2c;box-shadow:0 0 12px rgba(254,44,44,.5)}" +
-          ".ed549-tpl b{display:block;font-size:13px}" +
-          ".ed549-tpl span{display:block;font-size:11px;color:rgba(255,255,255,.72);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
-          ".ed549-tpl .sw{display:block;height:8px;border-radius:99px;margin-top:7px;background:rgba(255,255,255,.25)}" +
           ".ed549-stk{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}" +
           ".ed549-stkb{background:rgba(255,255,255,.08);border:2px solid transparent;border-radius:12px;font-size:25px;padding:7px 0;cursor:pointer;color:#fff}" +
           ".ed549-stkb.on{border-color:#fe2c2c;box-shadow:0 0 10px rgba(254,44,44,.5)}" +
@@ -33373,7 +33358,7 @@
           '<button type="button" class="ed549-auto" id="ed549Auto">' + rpT("ed_autocut549") + '</button></div>' +
           '<div class="ed549-stage"><video id="ed549Video" playsinline loop muted></video><div class="ed549-ovl" id="ed549Ovl"></div>' +
           '<div class="ed549-rail">' +
-          [["edit", "✂️", "ed_edit549"], ["templates", "🎞️", "ed_templates549"], ["text", "T", "ed_text549"], ["stickers", "🔥", "ed_stickers549"], ["filters", "🎨", "ed_filters549"], ["voice", "🎤", "ed_voice549"]].map(function (t) { return '<button type="button" class="ed549-tool" data-ed549tool="' + t[0] + '"><i>' + t[1] + "</i>" + rpT(t[2]) + "</button>"; }).join("") +
+          [["edit", "✂️", "ed_edit549"], ["text", "T", "ed_text549"], ["stickers", "🔥", "ed_stickers549"], ["filters", "🎨", "ed_filters549"], ["voice", "🎤", "ed_voice549"]].map(function (t) { return '<button type="button" class="ed549-tool" data-ed549tool="' + t[0] + '"><i>' + t[1] + "</i>" + rpT(t[2]) + "</button>"; }).join("") +
           '<button type="button" class="ed549-tool" id="ed549Save"><i>💾</i>' + rpT("ed_save549") + "</button>" +
           "</div></div>" +
           '<div class="ed549-panel" id="ed549Panel" hidden></div>' +
@@ -33429,14 +33414,6 @@
         var ovl = $("ed549Ovl");
         if (ovl) ovl.innerHTML = rpOverlay549({ titleText: Reels.ed549.titleText, titleStyle: Reels.ed549.titleStyle, sticker: Reels.ed549.sticker, aiLabel: false });
       }
-      function ed549ApplyTpl(t) {
-        if (!t) return;
-        if (t.trackId) Reels.pendingSound = { trackId: t.trackId, start: 0, musicVol: 0.8, origVol: 1 };
-        Reels.ed549.look = t.look || "none";
-        Reels.ed549.titleStyle = t.titleStyle || "bold";
-        Reels.ed549.tplId = t.id;
-        ed549PaintSound(); ed549PaintVideo(); ed549RenderPanel();
-      }
       function ed549RenderPanel() {
         var p = $("ed549Panel"); if (!p) return;
         var root = $("rpEditor549");
@@ -33473,32 +33450,6 @@
             if (v) { try { v.currentTime = t; } catch (err) { } }
             var cv = $("ed549CvV"); if (cv) cv.textContent = reelTrimClock169(e.coverSec);
           });
-          return;
-        }
-        if (ed549State.panel === "templates") {
-          var built = RP_TEMPLATES549.filter(function (t) { return !window.rpTrackName || !!window.rpTrackName(t.trackId); }); // a built-in whose track ever leaves the catalog drops out instead of pointing at nothing
-          h = "<h4>" + rpT("ed_tpl_builtin549") + '</h4><div class="ed549-tpls">' + built.map(function (t) {
-            return '<button type="button" class="ed549-tpl' + (e.tplId === t.id ? " on" : "") + '" data-ed549tpl="' + t.id + '"><b>' + escHtml(t.name) + "</b><span>♪ " + escHtml((window.rpTrackName ? window.rpTrackName(t.trackId) : null) || t.trackId) + '</span><span class="sw" style="filter:' + (RP_LOOKS549[t.look] || "none") + ';background:linear-gradient(90deg,#f7b733,#fe2c2c)"></span></button>';
-          }).join("") + "</div>" +
-          "<h4 style=\"margin-top:12px;\">" + rpT("ed_tpl_member549") + '</h4><div class="ed549-tpls" id="ed549MemberTpls"><p class="ed549-note">' + rpT("cmt_loading_members") + "</p></div>";
-          p.innerHTML = h;
-          p.querySelectorAll("[data-ed549tpl]").forEach(function (b) { b.addEventListener("click", function () { var t = RP_TEMPLATES549.filter(function (x) { return x.id === b.getAttribute("data-ed549tpl"); })[0]; ed549ApplyTpl(t); }); });
-          var paintMember = function () {
-            var box = $("ed549MemberTpls"); if (!box) return;
-            var rows = ed549State.memberTpls || [];
-            if (!rows.length) { box.innerHTML = '<p class="ed549-note">' + rpT("ed_tpl_none549") + " — " + rpT("pd_tpl_share549") + "</p>"; return; }
-            box.innerHTML = rows.map(function (t) {
-              return '<button type="button" class="ed549-tpl' + (e.tplId === ("m:" + t.id) ? " on" : "") + '" data-ed549mtpl="' + escHtml(t.id) + '"><b>' + escHtml(t.author || rpT("name_someone")) + "</b><span>♪ " + escHtml((window.rpTrackName ? window.rpTrackName(t.trackId) : null) || t.trackId) + '</span><span class="sw" style="filter:' + (RP_LOOKS549[t.look] || "none") + ';background:linear-gradient(90deg,#f7b733,#fe2c2c)"></span></button>';
-            }).join("");
-            box.querySelectorAll("[data-ed549mtpl]").forEach(function (b) { b.addEventListener("click", function () { var t = (ed549State.memberTpls || []).filter(function (x) { return x.id === b.getAttribute("data-ed549mtpl"); })[0]; if (t) ed549ApplyTpl({ id: "m:" + t.id, trackId: t.trackId, look: t.look || "none", titleStyle: t.titleStyle || "bold" }); }); });
-          };
-          if (ed549State.memberTpls) paintMember();
-          else {
-            var tk = ""; try { tk = reelToken() || ""; } catch (err) { }
-            fetch("/api/templates549", { headers: tk ? { "Authorization": "Bearer " + tk } : {} }).then(function (r) { return r.json().catch(function () { return null; }); })
-              .then(function (j) { ed549State.memberTpls = (j && j.ok && Array.isArray(j.templates)) ? j.templates : []; paintMember(); })
-              .catch(function () { ed549State.memberTpls = []; paintMember(); });
-          }
           return;
         }
         if (ed549State.panel === "text") {
@@ -33980,7 +33931,7 @@
           if (window.rpPhotoShareIn247) window.rpPhotoShareIn247(f, "");
           return;
         }
-        if (window.rpCamUpPick157) { window.rpCamUpPick157 = false; var at501 = window.rpSndAttached501 && window.rpSndAttached501(); if (at501 && !Reels.pendingSound) Reels.pendingCamSound501 = { trackId: at501.trackId, start: at501.start || 0, musicVol: at501.musicVol, origVol: at501.origVol }; var ct550b = window.rpCamTpl550 ? window.rpCamTpl550() : null; if (ct550b) Reels.pendingCamTpl550 = ct550b; /* [RP-V7.550] an armed camera template rides the upload pick beside the sound (same stash pattern — reelClearPending can't wipe it, openReelComposer adopts it) */ /* [RP-V7.501] a sound attached on the camera rides the upload pick into the reel — before, only the recorded path (editorCommit) ever set Reels.pendingSound, so picked videos posted silent. It rides as a stash, not pendingSound itself: reelAcceptVideoFile's reelClearPending() wipes pendingSound, and openReelComposer adopts the stash on its next open (the accept path always opens it). */ try { if (window.rpCloseCamera) window.rpCloseCamera(); } catch (e) { } } // [RP-V7.191] was a bare Cam reference — Cam is local to the camera module, so this threw and killed every file pick since V7.157
+        if (window.rpCamUpPick157) { window.rpCamUpPick157 = false; var at501 = window.rpSndAttached501 && window.rpSndAttached501(); if (at501 && !Reels.pendingSound) Reels.pendingCamSound501 = { trackId: at501.trackId, start: at501.start || 0, musicVol: at501.musicVol, origVol: at501.origVol }; var cl550b = window.rpCamLook550 ? window.rpCamLook550() : null; if (cl550b) Reels.pendingCamLook550 = cl550b; /* [RP-V7.586] a camera Enhance look rides the upload pick beside the sound (same stash pattern — reelClearPending can't wipe it, openReelComposer adopts it) */ /* [RP-V7.501] a sound attached on the camera rides the upload pick into the reel — before, only the recorded path (editorCommit) ever set Reels.pendingSound, so picked videos posted silent. It rides as a stash, not pendingSound itself: reelAcceptVideoFile's reelClearPending() wipes pendingSound, and openReelComposer adopts the stash on its next open (the accept path always opens it). */ try { if (window.rpCloseCamera) window.rpCloseCamera(); } catch (e) { } } // [RP-V7.191] was a bare Cam reference — Cam is local to the camera module, so this threw and killed every file pick since V7.157
         reelAcceptVideoFile(f);
       });
 
@@ -88620,19 +88571,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
        Black surfaces, true-red active states, glow only on .on. */
     .cam-shutter-row550 { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 0 76px; }
     .cam-shutter-sp550 { flex: 0 1 54px; }
-    #camTplBtn550 { flex: 0 0 auto; width: 54px; padding: 0; background: none; border: 0; cursor: pointer; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 3px; }
-    #camTplBtn550 .cam-tpl-ic550 { width: 46px; height: 46px; border-radius: 12px; background: rgba(30,30,38,.85); border: 2px solid rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; font-size: 21px; box-sizing: border-box; }
-    #camTplBtn550 .cam-tpl-lb550 { font-size: 11px; font-weight: 800; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
-    #camTplBtn550.on .cam-tpl-ic550 { border-color: #fe2c2c; box-shadow: 0 0 12px rgba(254,44,44,.55); }
-    #camTplChip550 { position: absolute; z-index: 3; top: calc(64px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: 78vw; border: 1px solid rgba(254,44,44,.75); background: rgba(10,10,16,.78); color: #fff; border-radius: 999px; padding: 7px 13px; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #camTplChip550[hidden] { display: none; }
-    #camScreen.cam-texting278 #camTplBtn550, #camScreen.cam-texting278 #camTplChip550 { display: none !important; }
-    .cam-tpls550 { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-    .cam-tpl550 { background: rgba(255,255,255,.08); border: 2px solid transparent; border-radius: 14px; padding: 10px 8px; color: #fff; text-align: left; cursor: pointer; }
-    .cam-tpl550.on { border-color: #fe2c2c; box-shadow: 0 0 12px rgba(254,44,44,.5); }
-    .cam-tpl550 b { display: block; font-size: 13px; }
-    .cam-tpl550 span { display: block; font-size: 11px; color: rgba(255,255,255,.72); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .cam-tpl550 .sw { display: block; height: 8px; border-radius: 99px; margin-top: 7px; background: rgba(255,255,255,.25); }
     .cam-looks550 { display: flex; flex-wrap: wrap; gap: 7px; }
     .cam-look550 { background: rgba(255,255,255,.1); border: 1.5px solid transparent; color: #fff; border-radius: 999px; padding: 8px 13px; font-weight: 800; font-size: 13px; cursor: pointer; }
     .cam-look550.on { border-color: #fe2c2c; box-shadow: 0 0 10px rgba(254,44,44,.5); }
@@ -88647,14 +88585,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     #camScreen.rail-mini581 .cam-rail .cam-rbtn > span { display: none; }
     #camScreen.rail-mini581 .cam-rail .cam-rbtn { min-height: 40px; }
     #camScreen.rail-mini581 .cam-rail-chev581 { transform: rotate(180deg); }
-    #camTplPrompt581 { position: absolute; left: 12px; right: 76px; top: 36%; z-index: 3; text-align: center; color: #fff; font-size: 17px; font-weight: 800; letter-spacing: .02em; text-shadow: 0 2px 10px rgba(0,0,0,.85); pointer-events: none; }
-    #camTplPrompt581[hidden] { display: none !important; }
-    #camFxStrip581 { display: flex; align-items: center; gap: 10px; padding: 0 2px 8px; }
-    #camFxStrip581[hidden] { display: none !important; }
-    #camStripUp581 { display: flex; align-items: center; gap: 8px; background: rgba(20,20,26,.72); border: 1.5px dashed rgba(255,255,255,.55); border-radius: 12px; color: #fff; font-weight: 800; font-size: 12.5px; padding: 9px 12px; cursor: pointer; backdrop-filter: blur(6px); }
-    #camStripUp581 .up581 { font-size: 17px; line-height: 1; }
-    #camStripThumb581 { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; border: 1.5px solid rgba(255,255,255,.5); }
-    #camStripThumb581[hidden] { display: none !important; }
     .cam-shutter-zone581 { position: relative; height: 100px; margin: 0 -18px; }
     #camScreen .cam-shutter-zone581 #camShutter { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4; margin: 0; }
     #camScreen .cam-shutter-zone581 #camShutter:active { transform: translate(-50%,-50%) scale(.94); }
@@ -88671,9 +88601,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     .cam-fxbar581[hidden] { display: none !important; }
     #camFxBarAll581 { flex: 1; background: none; border: 0; color: #fff; font-size: 15px; font-weight: 800; letter-spacing: .04em; padding: 8px 0; cursor: pointer; }
     #camFxBarClose581 { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 16px; font-weight: 900; cursor: pointer; }
-    #camFxBar581 #camTplBtn550 { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; padding: 0; justify-content: center; background: rgba(255,255,255,.14); border: 0; font-size: 16px; }
-    #camFxBar581 #camTplBtn550 .cam-tpl-lb550 { display: none; }
-    #camScreen.cam-texting278 .cam-tabbar581, #camScreen.cam-texting278 .cam-fxbar581, #camScreen.cam-texting278 #camFxStrip581, #camScreen.cam-texting278 #camAiRow562, #camScreen.cam-texting278 #camAiChip562, #camScreen.cam-texting278 .cam-shutter-zone581, #camScreen.cam-texting278 #camTplPrompt581 { display: none !important; }
+    #camScreen.cam-texting278 .cam-tabbar581, #camScreen.cam-texting278 .cam-fxbar581, #camScreen.cam-texting278 #camAiRow562, #camScreen.cam-texting278 #camAiChip562, #camScreen.cam-texting278 .cam-shutter-zone581 { display: none !important; }
     /* [RP-V7.278] TEXT mode — the full-screen text editor (TikTok's
        text editor from Branden's recording, Plaza-built): canvas,
        font chips, color row, background row, alignment, the A box
@@ -88890,14 +88818,13 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       <button type="button" id="camSoundPill"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 18.3V6.2l10-2v11.3"/><circle cx="6.8" cy="18.3" r="2.7"/><circle cx="16.8" cy="15.5" r="2.7"/></svg> Add sound</button>
       <span class="cam-topsp"></span>
     </div>
-    <button type="button" id="camTplChip550" hidden></button> <!-- [RP-V7.550] the armed camera template: names it, tap clears it -->
     <div class="cam-rail">
       <button type="button" class="cam-rbtn" id="camFlip">🔄<span data-i18n="cam_flip">Flip</span></button>
       <button type="button" class="cam-rbtn" id="camFlashBtn">⚡<span data-i18n="cam_flash">Flash</span></button>
       <button type="button" class="cam-rbtn" id="camTimerBtn">⏱️<span id="camTimerLbl">Timer</span></button>
       <!-- [RP-V7.583] Retouch rail button removed — it opened the camera lens sheet; the camera lens rack is gone at Branden's order. -->
       <button type="button" class="cam-rbtn" id="camEnhBtn550">🪄<span data-i18n="cam_enhance550">Enhance</span></button> <!-- [RP-V7.550] Enhance = the V7.549 color looks tray (distinct from face Effects) -->
-      <button type="button" class="cam-rbtn" id="camTplRailBtn550">🎞️<span data-i18n="ed_templates549">Templates</span></button> <!-- [RP-V7.550] TikTok's camera rail order: Templates, Effects, Enhance, Flip, Timer, Flash. No Settings gear — the Plaza camera has no settings surface, and dead UI doesn't ship. -->
+      <!-- [RP-V7.586] Templates rail button removed — the V7.549 templates are gone at Branden's order. -->
       <button type="button" class="cam-rbtn cam-rail-chev581" id="camRailChev581" aria-label="Collapse tools">⌄</button> <!-- [RP-V7.581] chevron collapses the rail to icons only -->
     </div>
     <div id="camTimerPop" hidden>
@@ -88906,12 +88833,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       <button type="button" data-timer="10">10s</button>
     </div>
     <div id="camCount" hidden>3</div>
-    <div id="camTplPrompt581" hidden>Start recording</div> <!-- [RP-V7.581] centered prompt while a template is armed -->
     <div class="cam-bottom">
-      <div id="camFxStrip581" hidden> <!-- [RP-V7.581] gallery strip shown while a template is armed -->
-        <button type="button" id="camStripUp581"><span class="up581" aria-hidden="true">⬆</span><span>Select video</span></button>
-        <img id="camStripThumb581" alt="" hidden />
-      </div>
       <div class="cam-mode-row">
         <span class="cam-len" id="camLenWrap">
           <button type="button" data-len="300">5min</button> <!-- [RP-V7.178] 15s/60s/3min; [RP-V7.179] + 5min -->
@@ -89025,17 +88947,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     </div>
   </div>
 
-  <!-- [RP-V7.550] Camera Templates sheet: the V7.549 templates, armed
-       BEFORE the shot — picking one sets the camera session's sound,
-       look and title style for the next capture/upload. -->
-  <div class="rp-ovl" id="camTplSheet550" aria-hidden="true">
-    <div class="rp-panel">
-      <button type="button" class="rp-x" id="camTplSheetClose550" data-i18n-al="ed_templates549" aria-label="Close templates"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-      <h3>🎞️ <span data-i18n="ed_templates549">Templates</span></h3>
-      <p class="rp-sub" data-i18n="cam_tpl_sub550">Pick one and it sets the sound + look for your next video — before you record.</p>
-      <div id="camTplSheetBody550"></div>
-    </div>
-  </div>
 
   <!-- [RP-V7.550] Camera Enhance sheet: the V7.549 color looks,
        previewed live on the camera feed and baked when the video
@@ -89432,13 +89343,12 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       el("camTimerBtn").classList.toggle("on", !!Cam.timer);
       el("camFlashBtn").classList.toggle("on", !!Cam.flash);
       el("camTimerPop").querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", Number(b.getAttribute("data-timer")) === Cam.timer); });
-      camPaint550(); // [RP-V7.550] the armed-template + look states ride the same repaint
+      camPaint550(); // [RP-V7.550] the look state rides the same repaint · [RP-V7.586] camPaint550 paints the Enhance state only (templates removed)
     }
     function paintModeRow581() { // [RP-V7.581]
       document.querySelectorAll("#camLenWrap [data-len]").forEach(function (b) { b.classList.toggle("on", Cam.mode === "video" && num(b.getAttribute("data-len"), 60) === Reels.maxSecs); });
       el("camModePhoto").classList.toggle("on", Cam.mode === "photo");
       el("camModeText").classList.toggle("on", Cam.mode === "text");
-      var pr = el("camTplPrompt581"); if (pr && Cam.tpl550) pr.textContent = Cam.mode === "photo" ? "Snap a photo" : "Start recording";
     }
     function setMode(m) {
       Cam.mode = m;
@@ -89465,7 +89375,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       if (Cam.recording) stopRecording();
       if (Snd.owner === "record" || Snd.owner === "pick") sndStop();
       try { AudioFX.releaseMusic("sndrec"); } catch (e) { }
-      closePicker(); closeEditor(); closeLensSheet(); closeCamTplSheet550(); closeCamLookSheet550(); // [RP-V7.550] the camera's two new sheets close with it
+      closePicker(); closeEditor(); closeLensSheet(); closeCamLookSheet550(); // [RP-V7.550] the camera's Enhance sheet closes with it · [RP-V7.586] the Templates sheet is removed with the feature
       Cam.open = false; Cam.busy = false; Cam.photoHook = null;
       var scr = el("camScreen");
       if (scr) { scr.classList.remove("open"); scr.setAttribute("aria-hidden", "true"); }
@@ -89706,10 +89616,9 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       cb(c.toDataURL("image/jpeg", 0.92));
     }
 
-    function paintGalThumb581() { // [RP-V7.581] the gallery thumbnail (and the template strip) show the last photo taken this session
+    function paintGalThumb581() { // [RP-V7.581] the gallery thumbnail shows the last photo taken this session · [RP-V7.586] the template strip half is removed with Templates
       var img = el("camGalImg581"); if (img && Cam.lastPhoto581) { img.src = Cam.lastPhoto581; img.style.display = "block"; }
       var ic = document.querySelector("#camUploadBtn .cam-up-ic"); if (ic) ic.style.visibility = Cam.lastPhoto581 ? "hidden" : "";
-      var st = el("camStripThumb581"); if (st && Cam.lastPhoto581) { st.src = Cam.lastPhoto581; st.hidden = false; }
     }
     function capturePhoto() {
       if (!Cam.stream) { camToast("Camera is still warming up…"); return; }
@@ -89764,7 +89673,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         Reels.pendingSound = { trackId: Snd.attached.trackId, start: Snd.attached.start || 0, musicVol: Snd.attached.musicVol, origVol: Snd.attached.origVol };
       } else Reels.pendingSound = null;
       closeEditor();
-      camTplToEditor550(); // [RP-V7.550] an armed camera template (or a lone Enhance look) lands in the editor meta — after reelClearPending's reset in finishRecord, before the Editor paints
+      camLookToEditor550(); // [RP-V7.586] a lone Enhance look lands in the editor meta (templates removed) — after reelClearPending's reset in finishRecord, before the Editor paints
       if (window.rpEdOpen549) window.rpEdOpen549(); else openReelComposer(); // [RP-V7.549] a camera recording passes through the editor too — one flow for every video
     }
 
@@ -89976,56 +89885,22 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       if (photo) { e.preventDefault(); e.stopPropagation(); togglePhotoSound(photo); return; }
     }, true);
 
-    /* ---------- [RP-V7.550] camera templates + enhance ----------
-       TikTok carries the setup ON the camera: a template picked here
-       is ARMED for the next capture/upload — its song becomes the
-       camera session's sound (Snd.attached, the same seat the picker
-       fills, so the pill, the record prime and both composers' adopt
-       paths treat it identically), its look previews live on the
-       feed as a CSS filter (the Editor's RP_LOOKS549 mapping; the
-       posted video is baked server-side, exactly as when the same
-       template is picked inside the Editor), and the arm rides into
-       Reels.ed549 at commit: directly in editorCommit() for a
-       recording, through the pendingCamTpl550 stash for an upload
-       pick (the pendingCamSound501 pattern). Enhance is the same
-       look, chosen on its own: the current camera look is a single
-       value (Cam.look550) whatever set it, and the commit always
-       carries the current value — what you see is what bakes. */
-    Cam.tpl550 = null;   // { id, name, trackId, look, titleStyle }
+    /* ---------- [RP-V7.550] camera enhance · [RP-V7.586] templates removed ----------
+       The camera's current look is a single value (Cam.look550):
+       chosen via Enhance, it previews live on the feed as a CSS
+       filter (the Editor's RP_LOOKS549 mapping; the posted video
+       is baked server-side) and the commit always carries the
+       current value — what you see is what bakes. The V7.549
+       templates that used to arm a song + look + title style here
+       are removed at Branden's order (RP-V7.586). */
     Cam.look550 = "none";
-    var camTplMember550 = null; // member templates cache (GET /api/templates549), null = not fetched yet
-    function camPaint550() {
-      var rb = el("camTplRailBtn550"); if (rb) rb.classList.toggle("on", !!Cam.tpl550);
-      var strip581 = el("camFxStrip581"); if (strip581) strip581.hidden = !Cam.tpl550; // [RP-V7.581] gallery strip + centered prompt while a template is armed
-      var pr581 = el("camTplPrompt581"); if (pr581) { pr581.hidden = !Cam.tpl550; if (Cam.tpl550) pr581.textContent = Cam.mode === "photo" ? "Snap a photo" : "Start recording"; }
+    function camPaint550() { // [RP-V7.586] templates removed — this repaint now carries the Enhance state only
       var eb = el("camEnhBtn550"); if (eb) eb.classList.toggle("on", !!Cam.look550 && Cam.look550 !== "none");
-      var chip = el("camTplChip550");
-      if (chip) {
-        chip.hidden = !Cam.tpl550;
-        if (Cam.tpl550) { var tx = "🎞️ " + (Cam.tpl550.name || rpT("ed_templates549")) + " ✕"; if (chip.textContent !== tx) chip.textContent = tx; }
-      }
     }
     function camLookSet550(look) {
       Cam.look550 = look || "none";
       var v = el("camVideo");
       if (v) v.style.filter = (window.rpLooks549 && window.rpLooks549[Cam.look550]) || "";
-      camPaint550();
-    }
-    function camTplArm550(t) {
-      if (!t) return;
-      Cam.tpl550 = { id: t.id, name: t.name || "", trackId: t.trackId || null, look: t.look || "none", titleStyle: t.titleStyle || "bold" };
-      if (t.trackId) { Snd.attached = { trackId: t.trackId, start: 0, musicVol: 0.8, origVol: 1 }; updatePill(); }
-      camLookSet550(Cam.tpl550.look);
-      camPaint550();
-      camToast(rpTf("cam_tpl_armed550", { name: Cam.tpl550.name || rpT("ed_templates549") }));
-    }
-    function camTplClear550() {
-      var t = Cam.tpl550;
-      if (t) {
-        if (Snd.attached && Snd.attached.trackId === t.trackId) { Snd.attached = null; updatePill(); } // only the template's own sound leaves with it — a sound the member picked afterwards stays
-        if (Cam.look550 === t.look) camLookSet550("none");
-        Cam.tpl550 = null;
-      }
       camPaint550();
     }
     /* ---------- [RP-V7.551] song-pairing effects: a lens may carry a
@@ -90037,8 +89912,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
        via the V7.501 sound stash — the attached sound IS the stash
        source, so nothing extra is carried). Switching to any other
        lens clears the paired sound only if it is still the attached
-       one — a sound the member picked afterwards stays (the
-       camTplClear550 courtesy). Lives never arm sounds: this runs
+       one — a sound the member picked afterwards stays. Lives never arm sounds: this runs
        only from camera applies (carousel + camera effects browser). */
     Cam.fxPair551 = null; // { lensId, trackId }
     function camFxPair551(id) {
@@ -90052,64 +89926,15 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         Cam.fxPair551 = { lensId: f.id, trackId: f.pairedSound };
       }
     }
-    function camTplSnapshot550() { // what an upload pick stashes / a recording applies: null when nothing is armed and no look is set (today's behaviour, untouched)
-      if (!Cam.tpl550 && (!Cam.look550 || Cam.look550 === "none")) return null;
-      return { tplId: Cam.tpl550 ? Cam.tpl550.id : null, titleStyle: Cam.tpl550 ? (Cam.tpl550.titleStyle || "bold") : "bold", look: Cam.look550 || "none" };
+    function camLookSnapshot550() { // [RP-V7.586] what an upload pick stashes / a recording applies: the lone Enhance look only (templates are gone) — null when no look is set (today's behaviour, untouched)
+      if (!Cam.look550 || Cam.look550 === "none") return null;
+      return { look: Cam.look550 };
     }
-    window.rpCamTpl550 = camTplSnapshot550;
-    function camTplToEditor550() { // the recording path: editorCommit() calls this just before the Editor opens
-      var s = camTplSnapshot550(); if (!s) return;
-      try {
-        Reels.ed549.look = s.look || "none";
-        if (s.tplId) { Reels.ed549.tplId = s.tplId; Reels.ed549.titleStyle = s.titleStyle || "bold"; }
-      } catch (e) { }
+    window.rpCamLook550 = camLookSnapshot550;
+    function camLookToEditor550() { // the recording path: editorCommit() calls this just before the Editor opens
+      var s = camLookSnapshot550(); if (!s) return;
+      try { Reels.ed549.look = s.look || "none"; } catch (e) { }
     }
-    function camTplCard550(t, armedId, member) {
-      var looks = window.rpLooks549 || {};
-      return '<button type="button" class="cam-tpl550' + (armedId === t.id ? " on" : "") + '" data-' + (member ? "camtplm550" : "camtpl550") + '="' + escHtml(t.id) + '"><b>' + escHtml(t.name || "") + "</b><span>♪ " + escHtml((window.rpTrackName ? window.rpTrackName(t.trackId) : null) || t.trackId || "") + '</span><span class="sw" style="filter:' + (looks[t.look] || "none") + ';background:linear-gradient(90deg,#f7b733,#fe2c2c)"></span></button>';
-    }
-    function renderCamTplSheet550() {
-      var body = el("camTplSheetBody550"); if (!body) return;
-      var built = (window.rpTemplates549 || []).filter(function (t) { return !window.rpTrackName || !!window.rpTrackName(t.trackId); }); // a built-in whose track ever leaves the catalog drops out, same as the Editor
-      var armedId = Cam.tpl550 ? Cam.tpl550.id : null;
-      var h = '<div class="cam-tpls550">' +
-        '<button type="button" class="cam-tpl550' + (!Cam.tpl550 ? " on" : "") + '" data-camtpl550=""><b>🚫 ' + rpT("cam_tpl_off550") + "</b><span>" + rpT("ed_look_none549") + '</span><span class="sw"></span></button>' +
-        built.map(function (t) { return camTplCard550(t, armedId, false); }).join("") + "</div>" +
-        '<div class="snd-sec">' + rpT("ed_tpl_member549") + '</div><div class="cam-tpls550" id="camTplMember550"><p class="rp-sub">' + rpT("cmt_loading_members") + "</p></div>";
-      body.innerHTML = h;
-      body.querySelectorAll("[data-camtpl550]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var id = b.getAttribute("data-camtpl550");
-          closeCamTplSheet550();
-          if (!id) { camTplClear550(); return; }
-          var t = built.filter(function (x) { return x.id === id; })[0];
-          if (t) camTplArm550({ id: t.id, name: t.name, trackId: t.trackId, look: t.look || "none", titleStyle: t.titleStyle || "bold" });
-        });
-      });
-      var paintMember = function () {
-        var box = el("camTplMember550"); if (!box) return;
-        var rows = camTplMember550 || [];
-        if (!rows.length) { box.innerHTML = '<p class="rp-sub">' + rpT("ed_tpl_none549") + " — " + rpT("pd_tpl_share549") + "</p>"; return; }
-        box.innerHTML = rows.map(function (t) { return camTplCard550({ id: "m:" + t.id, name: t.author || "", trackId: t.trackId, look: t.look || "none" }, armedId, true); }).join("");
-        box.querySelectorAll("[data-camtplm550]").forEach(function (b) {
-          b.addEventListener("click", function () {
-            var mid = b.getAttribute("data-camtplm550");
-            var t = (camTplMember550 || []).filter(function (x) { return ("m:" + x.id) === mid; })[0];
-            closeCamTplSheet550();
-            if (t) camTplArm550({ id: "m:" + t.id, name: t.author || "", trackId: t.trackId, look: t.look || "none", titleStyle: t.titleStyle || "bold" });
-          });
-        });
-      };
-      if (camTplMember550) paintMember();
-      else {
-        var tk = sndToken();
-        fetch("/api/templates549", { headers: tk ? { "Authorization": "Bearer " + tk } : {} }).then(function (r) { return r.json().catch(function () { return null; }); })
-          .then(function (j) { camTplMember550 = (j && j.ok && Array.isArray(j.templates)) ? j.templates : []; paintMember(); })
-          .catch(function () { camTplMember550 = []; paintMember(); });
-      }
-    }
-    function openCamTplSheet550() { renderCamTplSheet550(); var sh = el("camTplSheet550"); if (sh) { sh.classList.add("open"); sh.setAttribute("aria-hidden", "false"); } }
-    function closeCamTplSheet550() { var sh = el("camTplSheet550"); if (sh) { sh.classList.remove("open"); sh.setAttribute("aria-hidden", "true"); } }
     function renderCamLookSheet550() {
       var body = el("camLookSheetBody550"); if (!body) return;
       var looks = window.rpLooks549 || {};
@@ -90139,11 +89964,9 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       });
       el("camFlashBtn").addEventListener("click", function () { Cam.flash = !Cam.flash; paintRailBtns(); applyTorch(false); });
       /* [RP-V7.583] the Retouch button and its lens-sheet listener are removed with the camera lens rack */
-      el("camTplRailBtn550").addEventListener("click", openCamTplSheet550); // [RP-V7.550] rail Templates
-      el("camTplSheetClose550").addEventListener("click", closeCamTplSheet550); // [RP-V7.550]
+      /* [RP-V7.586] the rail Templates button + its sheet listener are removed with Templates */
       el("camEnhBtn550").addEventListener("click", openCamLookSheet550); // [RP-V7.550] Enhance
       el("camLookSheetClose550").addEventListener("click", closeCamLookSheet550); // [RP-V7.550]
-      el("camTplChip550").addEventListener("click", function () { camTplClear550(); }); // [RP-V7.550] tap the armed chip to clear the template
       el("camLensSheetClose").addEventListener("click", closeLensSheet);
       el("camModePhoto").addEventListener("click", function () { setMode("photo"); });
       el("camModeText").addEventListener("click", function () { setMode("text"); }); // [RP-V7.278]
@@ -90158,7 +89981,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         if (Cam.recording) return;
         Cam.uploadPick157 = true; window.rpCamUpPick157 = true; /* [RP-V7.191] window flag: the reel input handler lives outside this module and cannot see Cam */ var ri = document.getElementById("reelVideoInput"); if (ri) ri.click();
       });
-      /* [RP-V7.581] TikTok bottom bar + rail chevron + effects bar + template strip */
+      /* [RP-V7.581] TikTok bottom bar + rail chevron · [RP-V7.586] the template strip is removed with Templates */
       el("camRailChev581").addEventListener("click", function () { el("camScreen").classList.toggle("rail-mini581"); });
       el("camTabCreate581").addEventListener("click", function () { el("camUploadBtn").click(); }); // CREATE = Plaza's existing create/upload flow (gallery pick into the composer)
       el("camTabLive581").addEventListener("click", function () {
@@ -90167,7 +89990,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         else if (typeof goLive === "function") goLive();
         else goTab("live");
       });
-      el("camStripUp581").addEventListener("click", function () { el("camUploadBtn").click(); });
       /* picker */
       el("sndClose").addEventListener("click", closePicker);
       el("sndPageClose335").addEventListener("click", closeSoundPage335); // [RP-V7.335]
@@ -90257,7 +90079,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         videoSettings: (Cam.stream && Cam.stream.getVideoTracks()[0] && Cam.stream.getVideoTracks()[0].getSettings) ? Cam.stream.getVideoTracks()[0].getSettings() : null,
         recOpts: Cam.recOpts || null, lastRec: Cam.lastRec,
         sound: Snd.attached,
-        tpl550: Cam.tpl550 ? Cam.tpl550.id : null, look550: Cam.look550 || "none", // [RP-V7.550] the armed camera template + current camera look
+        look550: Cam.look550 || "none", // [RP-V7.586] the current camera look (templates removed)
         fxPair551: Cam.fxPair551 ? Cam.fxPair551.lensId : null // [RP-V7.551] the lens whose paired song is armed, if any
       };
     };
@@ -106073,19 +105895,18 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 .cam-len button, .cam-mode-row > button { background: rgba(15, 15, 19, .52); box-shadow: inset 0 0 0 1px var(--r55-hair); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .cam-len button.on, .cam-mode-row > button.on { background: #fff; box-shadow: none; }
 .cam-lens { border-width: 2px; border-color: rgba(255, 255, 255, .3); }
-#camUploadBtn .cam-up-ic, #camTplBtn550 .cam-tpl-ic550 {
+#camUploadBtn .cam-up-ic {
   box-sizing: border-box; background: rgba(18, 18, 24, .72); border: 1px solid var(--r55-hair2); border-radius: 14px;
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
 #camTimerPop { background: rgba(15, 15, 19, .82); border-color: var(--r55-hair2); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-#camTplChip550 { background: rgba(15, 15, 19, .8); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
 /* ---------- editor chrome (V7.549-552; its CSS is JS-injected, so these ride body specificity) ---------- */
 body .ed549-x, body .ed549-snd { background: rgba(17, 17, 22, .55); border: 1px solid var(--r55-hair2); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 body .ed549-tool { background: rgba(15, 15, 19, .62); border-color: var(--r55-hair2); border-radius: 16px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 body .ed549-panel { background: rgba(13, 13, 17, .94); border-top: 1px solid var(--r55-hair2); border-radius: var(--r55-r-sheet) var(--r55-r-sheet) 0 0; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 body .ed549-chip { background: var(--r55-glass2); }
-body .ed549-tpl, body .ed549-stkb { background: var(--r55-glass); border-radius: 16px; }
+body .ed549-stkb { background: var(--r55-glass); border-radius: 16px; }
 body .ed549-titlein { background: var(--r55-glass); border-color: var(--r55-hair2); border-radius: 14px; }
 body .ed549-back { background: var(--r55-glass2); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
