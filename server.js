@@ -5592,10 +5592,10 @@ const rpPosterQ482 = [];
 let rpPosterActive482 = false;
 const rpPosterStats482 = { gen: 0, have: 0, fail: 0 };
 function rpPosterEnqueue482(entry) {
-  if (!entry || !entry.file || entry.poster482 === 1) return;
+  if (!entry || !entry.file || entry.poster482 === 1 || entry.posterDead1130 === 1) return; // [RP-SRV-1130] dead-lettered posters never re-queue
   const id = entry.id, file = entry.file;
   if (rpPosterQ482.some((q) => q.id === id)) return;
-  rpPosterQ482.push({ id, file, coverSec: typeof entry.coverSec === "number" ? entry.coverSec : null }); // [RP-V7.549] Edit cover rides the job
+  rpPosterQ482.push({ id, file, coverSec: typeof entry.coverSec === "number" ? entry.coverSec : null, tries1130: entry.posterTry1130 || 0 }); // [RP-V7.549] Edit cover rides the job // [RP-SRV-1130] persisted attempt count rides the job
   rpPosterPump482();
 }
 
@@ -5620,9 +5620,9 @@ function rpFeedPosterUrl484(p) {
     : null;
 }
 function rpFeedPosterEnqueue484(p) {
-  if (!p || p.kind !== "video" || !p.file || p.poster484 === 1) return;
+  if (!p || p.kind !== "video" || !p.file || p.poster484 === 1 || p.posterDead1130 === 1) return; // [RP-SRV-1130] dead-lettered posters never re-queue
   if (feedPosterQ484.some((q) => q.id === p.id)) return;
-  feedPosterQ484.push({ id: p.id, file: p.file });
+  feedPosterQ484.push({ id: p.id, file: p.file, tries1130: p.posterTry1130 || 0 }); // [RP-SRV-1130] persisted attempt count rides the job
   rpFeedPosterPump484();
 }
 function rpFeedPosterPump484() {
@@ -5645,8 +5645,14 @@ function rpFeedPosterPump484() {
     } catch (e) {}
     return done();
   }
-  rpPosterMint482(src, out, null, (ok, reason) => {
+  const ftries1130 = (job.tries1130 || 0) + 1; // [RP-SRV-1130] persisted BEFORE the mint — same poison protection as the reel pump
+  try { const db0 = readFeed(); const rec0 = (db0.posts || {})[job.id]; if (rec0) { rec0.posterTry1130 = ftries1130; writeFeed(db0); } } catch (e) {}
+  rpPosterMint482(src, out, null, (ok, reason, memKill1130) => {
     if (!ok) console.warn("[posters484] FAILED id=" + job.id + " file=" + job.file + " — " + (reason || "unknown")); // [RP-V7.486] per-item failure, named — see rpPosterMint482
+    if (!ok && (memKill1130 || ftries1130 >= 3)) { // [RP-SRV-1130]
+      try { const db9 = readFeed(); const rec9 = (db9.posts || {})[job.id]; if (rec9) { rec9.posterDead1130 = 1; writeFeed(db9); } } catch (e) {}
+      console.warn("[posters484] DEAD-LETTER id=" + job.id + " file=" + job.file + " after " + ftries1130 + " attempt(s) — no generated poster for this feed video");
+    }
     if (ok) {
       try {
         const db = readFeed();
@@ -5663,7 +5669,7 @@ function sweepFeedPosters484() {
   try {
     const db = readFeed();
     const posts = Object.values(db.posts || {})
-      .filter((p) => p && p.kind === "video" && p.file && p.poster484 !== 1)
+      .filter((p) => p && p.kind === "video" && p.file && p.poster484 !== 1 && p.posterDead1130 !== 1) // [RP-SRV-1130] dead-lettered — never re-queue
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     for (const p of posts) { rpFeedPosterEnqueue484(p); queued++; }
   } catch (e) {
@@ -5698,8 +5704,21 @@ function rpPosterPump482() {
     rpPosterStats482.have++;
     return done();
   }
-  rpPosterMint482(src, out, job.coverSec, (ok, reason) => {
+  // [RP-SRV-1130] The attempt is persisted BEFORE the mint starts,
+  // so even a mint that takes the process down mid-grab is counted.
+  // A memory-killed mint dead-letters immediately; ordinary failures
+  // dead-letter at 3 attempts. A poison poster can never re-queue
+  // itself into a boot crash loop again — the reel simply goes
+  // without a generated poster (the client falls back to the
+  // video's first frame).
+  const tries1130 = (job.tries1130 || 0) + 1;
+  try { updateReelEntry(job.id, { posterTry1130: tries1130 }); } catch (e) {}
+  rpPosterMint482(src, out, job.coverSec, (ok, reason, memKill1130) => {
     if (!ok) console.warn("[posters482] FAILED id=" + job.id + " file=" + job.file + " — " + (reason || "unknown")); // [RP-V7.486] a failed poster names its reel and its reason — never an aggregate count alone again
+    if (!ok && (memKill1130 || tries1130 >= 3)) {
+      try { updateReelEntry(job.id, { posterDead1130: 1 }); } catch (e) {}
+      console.warn("[posters482] DEAD-LETTER id=" + job.id + " file=" + job.file + " after " + tries1130 + " attempt(s) — no generated poster for this reel"); // [RP-SRV-1130]
+    }
     rpPosterFinish482(job, ok, done);
   });
 }
@@ -5734,18 +5753,47 @@ function rpPosterJpegOk486(p, minBytes) {
     } finally { fs.closeSync(fd); }
   } catch (e) { return false; }
 }
+// [RP-SRV-1130] POSTER MEMORY BUDGET — a frame grab is a FULL-RES
+// decode: a 4K HEVC clip's decoder alone peaks ~360-390 MB RSS
+// (measured), which beside the server's ~270 MB baseline blew the
+// 512 MB instance and OOM-killed the whole site (Nov 30, 2026 —
+// the 45.5 MB reel 1796055690795-2f7673e30a99 crash loop). A grab
+// that crosses this budget is killed as a CHILD process, so the
+// worst case is one un-minted poster, never a dead instance.
+// 180 MB leaves 1080p-class grabs (~130 MB measured) untouched.
+const RP_POSTER_MEMBUDGET_KB1130 = 180 * 1024;
 function rpPosterExtractOnce486(src, tmp, ss, cb) {
   try { fs.unlinkSync(tmp); } catch (e) {}
   // Input seek: ffmpeg decodes from the prior keyframe, so the grab
   // is exact and fast.
   const args = ["-y", "-v", "error", "-ss", String(ss), "-i", src,
-    "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", "-threads", "2", tmp];
-  crExecFile286(crFfmpeg286, args, { timeout: 60000, maxBuffer: 4 * 1024 * 1024 }, (e) => {
+    "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", "-threads", "1", tmp]; // [RP-SRV-1130] threads 1 (was 2) — frame threading only adds resident frames
+  let memKill1130 = false;
+  const child1130 = crExecFile286(crFfmpeg286, args, { timeout: 60000, maxBuffer: 4 * 1024 * 1024 }, (e) => {
+    clearInterval(watch1130);
+    if (memKill1130) {
+      const ke = new Error("poster frame grab exceeded the memory budget (" + Math.round(RP_POSTER_MEMBUDGET_KB1130 / 1024) + " MB) and was killed");
+      ke.rpMemKill1130 = true;
+      return cb(ke);
+    }
     if (e) return cb(e);
     let size = 0;
     try { size = fs.statSync(tmp).size; } catch (e2) {}
     cb(null, size);
   });
+  const watch1130 = setInterval(() => {
+    try {
+      if (!child1130 || !child1130.pid) return;
+      const st = fs.readFileSync("/proc/" + child1130.pid + "/status", "utf8");
+      const m = /VmRSS:\s+(\d+) kB/.exec(st);
+      if (m && +m[1] > RP_POSTER_MEMBUDGET_KB1130) {
+        memKill1130 = true;
+        try { child1130.kill("SIGKILL"); } catch (e) {}
+        clearInterval(watch1130);
+      }
+    } catch (e) {} // process gone or /proc unreadable — the execFile callback settles it
+  }, 100);
+  if (watch1130.unref) watch1130.unref();
 }
 function rpPosterMint482(src, out, firstSeek549, cb) {
   const tmp = out + ".tmp.jpg";
@@ -5756,10 +5804,10 @@ function rpPosterMint482(src, out, firstSeek549, cb) {
   // unreadable picked frame falls back exactly as before).
   const seeks = (typeof firstSeek549 === "number" && isFinite(firstSeek549) && firstSeek549 >= 0) ? [Math.round(firstSeek549 * 10) / 10, 0.1, 0.5, 1.0, 2.0] : [0.1, 0.5, 1.0, 2.0];
   let havePlain = false, lastErr = null, i = 0;
-  const done = (ok, reason) => {
+  const done = (ok, reason, memKill1130) => {
     try { fs.unlinkSync(tmp); } catch (e) {}
     try { fs.unlinkSync(plain); } catch (e) {}
-    cb(ok, reason);
+    cb(ok, reason, memKill1130);
   };
   const step = () => {
     if (i >= seeks.length) {
@@ -5771,6 +5819,7 @@ function rpPosterMint482(src, out, firstSeek549, cb) {
     }
     const ss = seeks[i++];
     rpPosterExtractOnce486(src, tmp, ss, (err, size) => {
+      if (err && err.rpMemKill1130) return done(false, "memory-kill: " + err.message, true); // [RP-SRV-1130] retrying other seeks cannot help — the decode itself is too big for this box
       if (err) { lastErr = err; return step(); }
       if (size >= 1024 && rpPosterJpegOk486(tmp, 200)) {
         try { fs.renameSync(tmp, out); return done(true); }
@@ -5800,6 +5849,7 @@ function sweepPosters482() {
     for (const r of listReels()) {
       if (!r || !r.file) continue;
       if (r.poster482 === 1) { have++; continue; }
+      if (r.posterDead1130 === 1) continue; // [RP-SRV-1130] dead-lettered — never re-queue
       rpPosterEnqueue482(r);
       queued++;
     }
