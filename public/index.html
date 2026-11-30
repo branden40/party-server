@@ -23230,15 +23230,18 @@
           var b = LiveRec171.blob, ss = LiveRec171.secs || 0;
           LiveRec171.blob = null; closeSheet();
           reelClearPending();
-          Reels.pendingBlob = b;
+          var shrink589lv = window.rpShrink589 || function (x) { return Promise.resolve(x); }; /* [RP-V7.589] a big saved live shrinks before the composer, like any recording; any failure resolves the original */
+          shrink589lv(b).then(function (final589) {
+          Reels.pendingBlob = final589;
           Reels.pendingSecs = ss;
-          Reels.pendingUrl = URL.createObjectURL(b);
+          Reels.pendingUrl = URL.createObjectURL(final589);
           if (ss > REEL_MAX_SECS + 0.6) { // long live: open straight into the trimmer
             Reels.mustTrim = true; Reels.trimOpen = true; Reels.trimStart = 0; Reels.trimEnd = REEL_MAX_SECS;
             toast("That live ran " + liveRecClock171(ss) + " — trim it to 5:00 or less with the ✂ Trim tool!", 4600);
           }
           Reels.stage = "preview";
           openReelComposer();
+          });
         });
         var bD = $("lvRecDiscard"); if (bD) bD.addEventListener("click", function () {
           LiveRec171.blob = null; closeSheet(); toast("🗑 Recording discarded.");
@@ -30203,6 +30206,259 @@
           document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flush(); });
         } catch (e) { }
       })();
+      /* [RP-V7.589] SHRINK BIG VIDEOS TO POST FAST (Branden's call,
+         Nov 30, 2026 — told plainly this reverses his never-shrink
+         rule for posted videos, he chose it anyway). A picked or
+         recorded video over 20 MB is re-encoded ON THE PHONE before
+         it becomes Reels.pendingBlob: long side capped at 1080 px
+         (aspect kept, never upscaled), ~9 Mbps at the cap scaled
+         down with frame size, the real audio carried along. The
+         output replaces the source bytes only — the editor, the
+         stored draft, retries and the upload all use the same
+         final file, and V7.588's trim seconds still line up
+         because the copy's duration is verified against the
+         original before it is trusted. Files at or under 20 MB
+         pass through untouched, byte for byte.
+         FAILURE = FALLBACK, ALWAYS: no MediaRecorder, no canvas
+         capture, no audio path, an unreadable file, a video longer
+         than the 300 s fit cap (the server fit-cut owns those), a
+         refused play(), a suspended audio graph, a capture that
+         stalls or falls behind real time (a stretched copy is a
+         corrupt copy), an empty or not-smaller output, a duration
+         that drifted — every one resolves the ORIGINAL blob. This
+         promise never rejects and resolves exactly once; a shrink
+         can never lose, block or corrupt a post.
+         Engine choice: the source plays once while a canvas
+         captureStream + MediaRecorder records it — the same pair
+         the Plaza camera already records with. Audio takes the
+         element's own captureStream track when the browser
+         offers one (the element's volume is zeroed, so the phone
+         stays silent while the track carries the real audio);
+         otherwise a WebAudio tap (never routed to the speakers).
+         If neither yields an audio track, the source gets the
+         benefit of the doubt only while it decodes no audio bytes
+         at all — a truly silent source may shrink video-only.
+         WebCodecs was evaluated first and deliberately NOT used:
+         the platform ships no MP4 muxer, so it would mean
+         hand-rolling one against iOS VideoToolbox quirks, with
+         corrupt-post risk on the newest-Safari-only path. Where
+         this engine cannot run, the original posts as before. */
+      var RP_SHRINK589_BYTES = 20 * 1024 * 1024;
+      function rpShrink589Mime() {
+        try {
+          if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+          var cands = ["video/mp4", "video/mp4;codecs=avc1.640028,mp4a.40.2", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+          for (var i = 0; i < cands.length; i++) { try { if (MediaRecorder.isTypeSupported(cands[i])) return cands[i]; } catch (e) { } }
+        } catch (e) { }
+        return "";
+      }
+      function rpShrink589Status(txt) {
+        try {
+          var t = document.getElementById("toast");
+          if (!t) return;
+          if (txt) { t.textContent = txt; t.classList.add("show"); }
+          else t.classList.remove("show");
+        } catch (e) { }
+      }
+      function rpShrink589(blob) {
+        return new Promise(function (resolve) {
+          var settled = false;
+          function fin(out) { if (settled) return; settled = true; rpShrink589Status(null); resolve(out || blob); }
+          try {
+            if (!blob || !blob.size || blob.size <= RP_SHRINK589_BYTES) { fin(blob); return; }
+            var mime = rpShrink589Mime();
+            if (!mime) { fin(blob); return; }
+            var cv = document.createElement("canvas");
+            if (!cv || typeof cv.captureStream !== "function") { fin(blob); return; }
+            var url = URL.createObjectURL(blob);
+            var v = document.createElement("video");
+            var actx = null, rec = null, drawInt = null, progInt = null, watchdog = null, chunks = [];
+            var dur = 0, lastT = -1, lastMoveAt = 0, lastPct = -1, playWall0 = 0, audioMode = "";
+            function armWatchdog(ms) { if (watchdog) clearTimeout(watchdog); watchdog = setTimeout(function () { fail(); }, ms); }
+            function cleanup() {
+              if (drawInt) { clearInterval(drawInt); drawInt = null; }
+              if (progInt) { clearInterval(progInt); progInt = null; }
+              if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+              try { if (rec && rec.state !== "inactive") { rec.onstop = null; rec.stop(); } } catch (e) { }
+              try { if (v) { v.pause(); v.removeAttribute("src"); v.load(); } } catch (e) { }
+              try { URL.revokeObjectURL(url); } catch (e) { }
+              try { if (actx && actx.close) actx.close(); } catch (e) { }
+            }
+            function fail() { cleanup(); fin(blob); }
+            v.playsInline = true; v.preload = "auto"; v.muted = false;
+            v.addEventListener("error", function () { fail(); });
+            v.addEventListener("ended", function () { try { if (rec && rec.state !== "inactive") rec.stop(); } catch (e) { } });
+            armWatchdog(20000); /* metadata must arrive promptly, or the original posts */
+            v.addEventListener("loadedmetadata", function () {
+              try {
+                dur = v.duration || 0;
+                if (!isFinite(dur) || dur <= 0) { fail(); return; }
+                if (dur > REEL_FIT_SECS + 0.6) { fail(); return; } /* over the fit cap the server cut owns the file — never re-encode it first */
+                var vw = v.videoWidth || 0, vh = v.videoHeight || 0;
+                if (!vw || !vh) { fail(); return; }
+                var scale = Math.min(1, 1080 / Math.max(vw, vh));
+                var tw = Math.max(16, 2 * Math.round(vw * scale / 2)), th = Math.max(16, 2 * Math.round(vh * scale / 2));
+                var bps = Math.round(Math.min(9500000, Math.max(2800000, tw * th * 4.4)));
+                cv.width = tw; cv.height = th;
+                var ctx2 = cv.getContext("2d");
+                if (!ctx2) { fail(); return; }
+                var cstream = cv.captureStream(24); /* [RP-V7.589] 24 fps capture, not 30: a software pipeline (VP9 take decode + canvas + encode on a weak CPU) could not hold real time at 30 fps — the copy stretched past the duration guard below and big recorded takes fell back to full size. 24 fps is a standard posted-reel rate and keeps the copy honest. */
+                var vtracks = cstream.getVideoTracks();
+                if (!vtracks.length) { fail(); return; }
+                var stream = new MediaStream();
+                stream.addTrack(vtracks[0]);
+                /* Audio path 1: the element's own captureStream
+                   track. The element's volume is zeroed so the
+                   phone stays silent; the captured track carries
+                   the media's real audio, not the output mix. */
+                try {
+                  if (typeof v.captureStream === "function") {
+                    var et = v.captureStream().getAudioTracks();
+                    if (et.length) { stream.addTrack(et[0]); audioMode = "cs"; v.volume = 0; }
+                  }
+                } catch (e) { }
+                /* Audio path 2: a WebAudio tap, never routed to
+                   the speakers, for browsers with no media
+                   captureStream (iOS Safari is the known case). */
+                if (!audioMode) {
+                  try {
+                    var AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) {
+                      actx = new AC();
+                      var msrc = actx.createMediaElementSource(v);
+                      var adest = actx.createMediaStreamDestination();
+                      msrc.connect(adest);
+                      var at2 = adest.stream.getAudioTracks();
+                      if (at2.length) { stream.addTrack(at2[0]); audioMode = "webaudio"; }
+                    }
+                  } catch (e) { }
+                }
+                /* audioMode "" means no track could be captured.
+                   The progress tick then watches the decoded-byte
+                   counter: bytes appearing with no captured track
+                   = a silenced shrink (fall back); no bytes at all
+                   = a genuinely silent source (shrink video-only). */
+                rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps, audioBitsPerSecond: 128000 });
+                rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) chunks.push(ev.data); };
+                rec.onstop = function () {
+                  if (settled) return;
+                  var out = new Blob(chunks, { type: (mime || "").split(";")[0] || "video/mp4" });
+                  chunks = [];
+                  if (!out.size || out.size >= blob.size) { fail(); return; }
+                  /* Verify the copy's duration before trusting it —
+                     a drifted copy would break V7.588's trim window,
+                     which is metadata in seconds. MediaRecorder
+                     files often carry no header duration, so probe
+                     the way reelProbeSecs does: seek to the end and
+                     let durationchange report the real length. */
+                  var purl = URL.createObjectURL(out);
+                  var pv = document.createElement("video");
+                  var pdone = false;
+                  function pfin(ok) {
+                    if (pdone) return; pdone = true;
+                    try { URL.revokeObjectURL(purl); } catch (e) { }
+                    if (ok) { cleanup(); fin(out); } else fail();
+                  }
+                  function judgeDur() {
+                    if (pdone) return;
+                    var od = pv.duration || 0;
+                    if (isFinite(od) && od > 0) pfin(Math.abs(od - dur) <= Math.max(1.5, dur * 0.08));
+                  }
+                  pv.preload = "metadata"; pv.muted = true; pv.playsInline = true;
+                  pv.onloadedmetadata = function () {
+                    if (isFinite(pv.duration) && pv.duration > 0) judgeDur();
+                    else { try { pv.currentTime = 1e7; } catch (e) { } }
+                  };
+                  pv.ondurationchange = judgeDur;
+                  pv.onseeked = function () { if (!(isFinite(pv.duration) && pv.duration > 0)) pfin(false); else judgeDur(); };
+                  pv.onerror = function () { pfin(false); };
+                  setTimeout(function () { pfin(false); }, 8000);
+                  pv.src = purl;
+                };
+                function draw() { try { ctx2.drawImage(v, 0, 0, tw, th); } catch (e) { } }
+                rpShrink589Status("Shrinking\u2026 0%");
+                var capStarted589 = false;
+                function startCapture589() {
+                  if (capStarted589 || settled) return; capStarted589 = true;
+                  draw();
+                  drawInt = setInterval(draw, 42); /* draw on the 24 fps capture cadence — extra draws are wasted work */
+                  lastMoveAt = Date.now(); playWall0 = Date.now();
+                  progInt = setInterval(function () {
+                    if (settled) return;
+                    var ct = v.currentTime || 0;
+                    if (ct > lastT + 0.2) { lastT = ct; lastMoveAt = Date.now(); }
+                    /* A capture that stops advancing (backgrounded tab,
+                       stalled decoder, audio clock held by a suspended
+                       graph) gives up — the original still posts. */
+                    if (Date.now() - lastMoveAt > 9000 && !v.paused && !v.ended) { fail(); return; }
+                    /* A capture that has fallen behind is stretching
+                       the copy — but a slow START is spin-up, not
+                       stretch, and the rate recovers. Abort only when
+                       recovery is arithmetically impossible: even a
+                       perfect 1.0x from this instant could not land
+                       the copy inside the duration tolerance the
+                       final check enforces. That check is the judge;
+                       this is only its early, provable bail. */
+                    var wall = (Date.now() - playWall0) / 1000;
+                    var tol589 = Math.max(1.5, dur * 0.08);
+                    if (wall >= 3 && (dur - ct) > (dur + tol589 - wall)) { fail(); return; }
+                    /* A suspended audio graph records silence. If the
+                       source is decoding audio bytes while the graph
+                       is not running, this would be a silenced shrink:
+                       fall back to the original. */
+                    if (actx && actx.state !== "running" && (v.webkitAudioDecodedByteCount || 0) > 0) { fail(); return; }
+                    /* No audio track was capturable: bytes appearing
+                       now mean real audio is being lost (fall back);
+                       two seconds of no bytes = a silent source. */
+                    if (!audioMode && wall >= 2) {
+                      if ((v.webkitAudioDecodedByteCount || 0) > 0) { fail(); return; }
+                      audioMode = "silent";
+                    }
+                    var pct = Math.max(0, Math.min(99, Math.floor(100 * ct / dur)));
+                    if (pct !== lastPct) { lastPct = pct; rpShrink589Status("Shrinking\u2026 " + pct + "%"); }
+                  }, 250);
+                  armWatchdog(Math.round(dur * 1000) + 60000);
+                  try { if (actx && actx.resume) actx.resume(); } catch (e) { }
+                  rec.start(1000);
+                  var pr = v.play();
+                  if (pr && pr.catch) pr.catch(function () { fail(); });
+                }
+                /* [RP-V7.589] Prime the pipeline before recording:
+                   play a moment unrecorded, then rewind to zero.
+                   Decoder, encoder and JIT spin-up made the head of
+                   a capture run at half speed on a slow CPU, and that
+                   slow head stretched the whole copy past the
+                   duration guard — big recorded takes (VP9 WebM from
+                   the in-app recorder) fell back to full size even
+                   though the pipeline's steady rate was fine.
+                   Best-effort: if priming play is refused, capture
+                   starts unprimed; if the rewind cannot be verified
+                   back at zero, the original posts — a headless copy
+                   is never trusted. */
+                var primeSettled589 = false;
+                function primeRewind589() {
+                  if (primeSettled589 || settled) return; primeSettled589 = true;
+                  try { v.pause(); } catch (e) { }
+                  var rwDone589 = false;
+                  function rwGo589() {
+                    if (rwDone589) return; rwDone589 = true;
+                    if ((v.currentTime || 0) <= 0.5) startCapture589(); else fail();
+                  }
+                  v.addEventListener("seeked", rwGo589);
+                  try { v.currentTime = 0; } catch (e) { }
+                  setTimeout(rwGo589, 700);
+                }
+                var primePr589 = null;
+                try { primePr589 = v.play(); } catch (e) { }
+                if (primePr589 && primePr589.catch) primePr589.catch(function () { if (!primeSettled589) { primeSettled589 = true; startCapture589(); } });
+                setTimeout(primeRewind589, 1200);
+              } catch (e) { fail(); }
+            });
+            v.src = url;
+          } catch (e) { fin(blob); }
+        });
+      }
+      try { window.rpShrink589 = rpShrink589; } catch (e) { }
       /* [RP-V7.587] Upload with REAL progress. fetch() exposes no
          upload progress, so a big original (75 MB is a normal short
          iPhone clip) sat on a frozen "Posting…" for the whole
@@ -33708,11 +33964,13 @@
         if (bS) bS.hidden = true;
         if (!blob.size) { var st0 = $("reelStatus"); if (st0) st0.textContent = "That recording came out empty — try again!"; return; }
         if (blob.size > REEL_MAX_BYTES) { var st1 = $("reelStatus"); if (st1) st1.textContent = "That recording is over 100 MB — try a shorter one!"; return; }
-        Reels.pendingBlob = blob;
-        Reels.pendingSecs = secs;
-        Reels.pendingUrl = URL.createObjectURL(blob);
-        Reels.stage = "preview";
-        openReelComposer();
+        rpShrink589(blob).then(function (final589) { /* [RP-V7.589] same shrink for an in-composer recording; any failure resolves the original take */
+          Reels.pendingBlob = final589;
+          Reels.pendingSecs = secs;
+          Reels.pendingUrl = URL.createObjectURL(final589);
+          Reels.stage = "preview";
+          openReelComposer();
+        });
       }
       function reelPublishBlob(blob, cap) {
         var meta = {
@@ -33969,12 +34227,15 @@
             return;
           }
           reelClearPending();
-          Reels.pendingBlob = f;
-          Reels.pendingSecs = isFinite(secs) ? Math.round(secs) : 0;
-          Reels.pendingUrl = url;
-          Reels.editingDraftId = null;
-          Reels.stage = "preview";
-          openReelComposer();
+          rpShrink589(f).then(function (final589) { /* [RP-V7.589] a big pick is shrunk before it enters the pipeline — editor, draft, retries and upload all use the final file; any failure resolves the original pick */
+            if (final589 !== f) { try { URL.revokeObjectURL(url); } catch (e) { } url = URL.createObjectURL(final589); }
+            Reels.pendingBlob = final589;
+            Reels.pendingSecs = isFinite(secs) ? Math.round(secs) : 0;
+            Reels.pendingUrl = url;
+            Reels.editingDraftId = null;
+            Reels.stage = "preview";
+            openReelComposer();
+          });
         });
       }
       /* [RP-V7.133] Share-In bridge: preset the caption (the composer
@@ -34376,13 +34637,16 @@
         Reels.duetUrl = null; // ownership of the object URL moves to the composer
         if (Reels.duetTimer) { clearInterval(Reels.duetTimer); Reels.duetTimer = null; }
         reelClearPending();
-        Reels.pendingBlob = blob;
-        Reels.pendingUrl = url;
-        Reels.pendingSecs = secs;
-        Reels.remix = { kind: "duet", sourceId: item.id, sourceAuthor: item.author, sourceUrl: item.url };
-        Reels.stage = "details";
-        closeSheet();
-        openReelComposer();
+        rpShrink589(blob).then(function (final589) { /* [RP-V7.589] a big duet side is shrunk before it enters the pipeline; any failure resolves the original take */
+          if (final589 !== blob) { try { URL.revokeObjectURL(url); } catch (e) { } url = URL.createObjectURL(final589); }
+          Reels.pendingBlob = final589;
+          Reels.pendingUrl = url;
+          Reels.pendingSecs = secs;
+          Reels.remix = { kind: "duet", sourceId: item.id, sourceAuthor: item.author, sourceUrl: item.url };
+          Reels.stage = "details";
+          closeSheet();
+          openReelComposer();
+        });
       }
 
       /* ---- Stitch studio: pick the ≤5s window, then record a response ---- */
@@ -89651,12 +89915,15 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       Cam.lastRec = { secs: secs, mime: type, size: blob.size, at: Cam.recStart };
       if (!Cam.open) return;
       reelClearPending();
-      Reels.pendingBlob = blob;
-      Reels.pendingUrl = URL.createObjectURL(blob);
-      Reels.pendingSecs = secs;
-      Reels.stage = "preview";
-      closeCamera();
-      openEditor();
+      var shrink589cam = window.rpShrink589 || function (b) { return Promise.resolve(b); }; /* [RP-V7.589] a big camera recording is shrunk before the Editor opens on it; any failure resolves the original take */
+      shrink589cam(blob).then(function (final589) {
+        Reels.pendingBlob = final589;
+        Reels.pendingUrl = URL.createObjectURL(final589);
+        Reels.pendingSecs = secs;
+        Reels.stage = "preview";
+        closeCamera();
+        openEditor();
+      });
     }
 
     /* ---------- photo (full sensor resolution, never a downscaled grab) ---------- */
