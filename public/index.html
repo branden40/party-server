@@ -30203,6 +30203,47 @@
           document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flush(); });
         } catch (e) { }
       })();
+      /* [RP-V7.587] Upload with REAL progress. fetch() exposes no
+         upload progress, so a big original (75 MB is a normal short
+         iPhone clip) sat on a frozen "Posting…" for the whole
+         transfer — the wait Branden named on Nov 30 ("When I post a
+         video it takes a very long time"). XHR reports uploaded
+         bytes as they go; while a publish is in flight the publish
+         button (the only upload surface on screen) shows the
+         percentage, then "finishing up" for the server's
+         confirmation. Contract: resolves with the parsed JSON body
+         (null when unreadable), rejects on a transport failure —
+         identical to the fetch chain it replaces, so every caller
+         (publish, retry sweep) behaves exactly as before. */
+      function rpXhrUpload587(url, fd, headers) {
+        return new Promise(function (resolve, reject) {
+          var xhr;
+          try { xhr = new XMLHttpRequest(); } catch (e) { reject(e); return; }
+          var btn587 = null;
+          try { btn587 = document.getElementById("btnReelPublish"); } catch (e) { }
+          var showBtn587 = !!(btn587 && Reels._publishingPostfix);
+          try {
+            xhr.upload.addEventListener("progress", function (ev) {
+              if (!showBtn587 || !ev.lengthComputable || !ev.total) return;
+              var pct = Math.min(100, Math.round(ev.loaded / ev.total * 100));
+              try { btn587.textContent = pct >= 100 ? "Posting\u2026 finishing up" : "Posting\u2026 " + pct + "%"; } catch (e) { }
+            });
+          } catch (e) { }
+          xhr.addEventListener("load", function () {
+            var j = null;
+            try { j = JSON.parse(xhr.responseText); } catch (e) { }
+            resolve(j);
+          });
+          xhr.addEventListener("error", function () { reject(new Error("network")); });
+          xhr.addEventListener("abort", function () { reject(new Error("network")); });
+          try {
+            xhr.open("POST", url, true);
+            var ks = Object.keys(headers || {});
+            for (var i = 0; i < ks.length; i++) { try { xhr.setRequestHeader(ks[i], headers[ks[i]]); } catch (e) { } }
+            xhr.send(fd);
+          } catch (e) { reject(e); }
+        });
+      }
       function reelTryUpload(localId) {
         /* [RP-POSTFIX] Now returns a promise that RESOLVES a result —
            { ok:true, id, url } only when the server has confirmed the
@@ -30258,8 +30299,7 @@
           if (meta.origSoundId) { fd.append("origSoundId", meta.origSoundId); fd.append("musicStart", String(meta.musicStart || 0)); fd.append("musicVol", String(meta.musicVol != null ? meta.musicVol : 0.8)); fd.append("origVol", String(meta.origVol != null ? meta.origVol : 1)); } /* [RP-V7.335] */
           var headers = {};
           var tok = reelToken(); if (tok) headers["Authorization"] = "Bearer " + tok;
-          return fetch("/api/reel", { method: "POST", headers: headers, body: fd })
-            .then(function (r) { return r.json().catch(function () { return null; }); })
+          return rpXhrUpload587("/api/reel", fd, headers) // [RP-V7.587] XHR for upload progress; same resolve/reject contract as the fetch it replaces
             .then(function (j) {
               if (j && j.ok && j.id) {
                 reelUpdateMeta(localId, { serverId: j.id, url: j.url || "" });
