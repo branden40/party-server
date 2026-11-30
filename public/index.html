@@ -17,6 +17,7 @@
 <!-- [RP-V7.584] SOUND CREDIT: RESHOD → LYDA (Branden, Nov 29, 2026 — "Change Reshod's music to lyda"; the tracks came from Hylyda Music and the artist credit is Lyda): the Add Sound picker credit for the 4 V7.580 tracks (onmycool "On My Cool", letemknow "Let Em Know", brickbybrick "Brick by Brick", aintnotime "Ain't No Time") now reads Lyda in both the track name and the Hip-Hop blurb. Titles, ids, files unchanged. Client-only: the server carries no credit data (its SOUND_TRACKS map holds only family:"music" per id). Everything V7.583 preserved. -->
 <!-- [RP-V7.585] CAMERA UPLOAD BUTTON ALWAYS SHOWS VIDEOS (Branden, Nov 29, 2026 — screen recording: he tapped PHOTO, then the gallery/Upload button, and his video "wasn't there"; approved the fix "Fix the button so it always shows videos too"): #camUploadBtn no longer branches on camera mode. The PHOTO-mode branch opened #momPhotoInput (accept image/* only), so the system picker hid all videos; every mode now opens #reelVideoInput (accept image/*,video/*) with the camera-pick flags (Cam.uploadPick157 + window.rpCamUpPick157) set exactly as the old video-mode branch did, recording guard kept. The reel input's change handler routes by file type: a photo pick sets Moments.camUpload156 from the flag and runs the exact momPhotoInput accept path via the rpPhotoShareIn247 bridge (fromCam156 — camera closes, camera-attached sound adopted), a video pick goes to the reel/editor path. The CREATE bottom-bar tab and the template strip's upload button call camUploadBtn.click() and inherit the fix. TRADEOFF: this button now picks one file at a time (the reel input reads files[0]); multi-photo picking is unchanged on the Moments composer's own pick button. Nothing else touched: modes, shutter, recording, composer, editor identical. Client-only; the V7.580 server is unchanged. Everything V7.584 preserved. -->
 <!-- [RP-V7.586] TEMPLATES REMOVED (Branden, Nov 29, 2026 — "Take away templates"): the V7.549 creation templates (built-in song + look + title-style combos + member templates) are gone from every member-facing surface — the camera rail Templates button, the armed-template chip / prompt / strip and the camera Templates sheet, the Editor's Templates tool + panel, and the composer's Post-as-template toggle. The camera's Enhance look (Cam.look550) keeps its ride into the Editor under a look-only stash (rpCamLook550 / pendingCamLook550); the tplShare field stays in the post-meta plumbing (always off now) so existing posts and drafts are untouched. -->
+<!-- [RP-V7.591] PHOTOS POST FAST (Branden, Nov 30, 2026 — "The pictures take long to download to post", right after he chose the V7.589 shrink for videos): the photo-post path gets the same treatment. Picker photos were already capped at 900 px by the V7.123 accept path, but a camera snap rides into the composer at FULL sensor resolution (grabFullFrame: "never a downscaled grab") and a full-res draft is just as heavy — 3-8 MB a photo, uploaded in total silence (the set POST rode fetch(), no progress). Now, inside momBuildSetFd123 (the one FormData builder every photo publish rides), each file pick runs through rpShrinkPhoto591: a photo that is big — over 3 MB OR a long side over 2048 px — is re-encoded on the phone to a JPEG capped at 2048 px, quality 0.85 (~0.5-1.2 MB); anything at or under both marks posts byte-identical. EXIF orientation is applied at decode (createImageBitmap imageOrientation "from-image", <img> decode fallback) so a rotated photo posts upright, never sideways. The helper never rejects and never loses a post: decode/encode failure, an unsupported browser, or a re-encode that comes out no smaller returns the original bytes (HEIC the browser can decode leaves as JPEG; HEIC it cannot posts as-is). And the multipart publish now rides rpXhrPhoto591 — the V7.587 XHR progress pattern on the composer's own Post button ("Posting... NN%", then "finishing up"), same resolve/reject contract, so the local-fallback flow is unchanged. Client-only; video paths, stories (own raw-file path), gifts and the download/watermark route untouched. Everything V7.587/V7.588 preserved. -->
     <!-- [RP-V7.98] Social share card: Branden's "RIZZ PLAZA IS LIVE" poster (public/logo-poster.jpg). -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Rizz Plaza" />
@@ -28533,10 +28534,104 @@
          is attached. A single pick produces the legacy shapes (one
          file on "photos" / one photoUrl). Resolves null when a pick's
          bytes can't be read. */
+      /* [RP-V7.591] Shrink one photo for upload — see the stamp at
+         the top of the file. Never rejects: any failure returns the
+         original blob, so a shrink can never lose or block a post. */
+      function rpShrinkPhoto591(blob) {
+        try {
+          if (!blob || !blob.size) return Promise.resolve(blob);
+          return rpDecodeOriented591(blob).then(function (dec) {
+            if (!dec) return blob;
+            var w = dec.w || 0, h = dec.h || 0;
+            var big = blob.size > 3 * 1024 * 1024 || Math.max(w, h) > 2048;
+            if (!big || !w || !h) { dec.close(); return blob; }
+            var scale = Math.min(1, 2048 / Math.max(w, h));
+            var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+            return new Promise(function (res) {
+              try {
+                var cv = document.createElement("canvas");
+                cv.width = cw; cv.height = ch;
+                var cx = cv.getContext("2d");
+                if (!cx || !cv.toBlob) { dec.close(); res(blob); return; }
+                cx.drawImage(dec.src, 0, 0, cw, ch);
+                dec.close();
+                cv.toBlob(function (out) {
+                  res((out && out.size && out.size < blob.size) ? out : blob);
+                }, "image/jpeg", 0.85);
+              } catch (e) { try { dec.close(); } catch (e2) { } res(blob); }
+            });
+          }).catch(function () { return blob; });
+        } catch (e) { return Promise.resolve(blob); }
+      }
+      /* [RP-V7.591] Decode a photo blob to a drawable source with
+         its EXIF orientation already applied. Resolves
+         { src, w, h, close } — w/h are the ORIENTED dimensions —
+         or null when the browser cannot decode the blob at all. */
+      function rpDecodeOriented591(blob) {
+        function viaBitmap() {
+          var tries = [
+            function () { return createImageBitmap(blob, { imageOrientation: "from-image" }); },
+            function () { return createImageBitmap(blob); }
+          ];
+          var chain = Promise.reject(new Error("start"));
+          tries.forEach(function (t) { chain = chain.catch(function () { return t(); }); });
+          return chain.then(function (bmp) {
+            if (!bmp) return null;
+            return { src: bmp, w: bmp.width || 0, h: bmp.height || 0, close: function () { try { bmp.close(); } catch (e) { } } };
+          });
+        }
+        function viaImg() {
+          return new Promise(function (res) {
+            var url = null, im = new Image(), settled = false;
+            function fail() { if (settled) return; settled = true; if (url) { try { URL.revokeObjectURL(url); } catch (e) { } } res(null); }
+            try { url = URL.createObjectURL(blob); } catch (e) { fail(); return; }
+            im.onload = function () {
+              if (settled) return; settled = true;
+              res({ src: im, w: im.naturalWidth || im.width || 0, h: im.naturalHeight || im.height || 0, close: function () { if (url) { try { URL.revokeObjectURL(url); } catch (e) { } } } });
+            };
+            im.onerror = fail;
+            im.src = url;
+          });
+        }
+        var first = (typeof createImageBitmap === "function") ? viaBitmap() : Promise.resolve(null);
+        return first.then(function (d) { return d || viaImg(); }).catch(function () { return viaImg(); });
+      }
+      /* [RP-V7.591] The photo publish gets the V7.587 treatment:
+         same contract as rpXhrUpload587 (resolves the parsed JSON
+         body, null when unreadable; rejects on a transport failure),
+         driving the photo composer's own Post button. */
+      function rpXhrPhoto591(url, fd, headers) {
+        return new Promise(function (resolve, reject) {
+          var xhr;
+          try { xhr = new XMLHttpRequest(); } catch (e) { reject(e); return; }
+          var btn591 = null;
+          try { btn591 = document.getElementById("btnMomPublish"); } catch (e) { }
+          try {
+            xhr.upload.addEventListener("progress", function (ev) {
+              if (!btn591 || !ev.lengthComputable || !ev.total) return;
+              var pct = Math.min(100, Math.round(ev.loaded / ev.total * 100));
+              try { btn591.textContent = pct >= 100 ? "Posting\u2026 finishing up" : "Posting\u2026 " + pct + "%"; } catch (e) { }
+            });
+          } catch (e) { }
+          xhr.addEventListener("load", function () {
+            var j = null;
+            try { j = JSON.parse(xhr.responseText); } catch (e) { }
+            resolve(j);
+          });
+          xhr.addEventListener("error", function () { reject(new Error("network")); });
+          xhr.addEventListener("abort", function () { reject(new Error("network")); });
+          try {
+            xhr.open("POST", url, true);
+            var ks = Object.keys(headers || {});
+            for (var i = 0; i < ks.length; i++) { try { xhr.setRequestHeader(ks[i], headers[ks[i]]); } catch (e) { } }
+            xhr.send(fd);
+          } catch (e) { reject(e); }
+        });
+      }
       function momBuildSetFd123(cap, clientKey, picks, snd) {
         var jobs = picks.map(function (src, i) {
           if (/^data:image\//.test(src)) {
-            return fetch(src).then(function (r) { return r.blob(); }).then(function (blob) { return { kind: "f", blob: blob, name: "moment" + (i + 1) + ".jpg" }; });
+            return fetch(src).then(function (r) { return r.blob(); }).then(function (blob) { return rpShrinkPhoto591(blob); }).then(function (blob) { return { kind: "f", blob: blob, name: "moment" + (i + 1) + ".jpg" }; }); // [RP-V7.591] big photos shrink on the phone before they ride
           }
           return Promise.resolve({ kind: "u", url: src });
         });
@@ -28628,8 +28723,7 @@
         }
         momBuildSetFd123(cap, clientKey, picks123, snd).then(function (fd) {
           if (!fd) { momPublishLocal(cap); return null; }
-          return fetch("/api/photo/post", { method: "POST", headers: { "Authorization": "Bearer " + t }, body: fd })
-            .then(function (r) { return r.json().catch(function () { return null; }); });
+          return rpXhrPhoto591("/api/photo/post", fd, { "Authorization": "Bearer " + t }); // [RP-V7.591] XHR for upload progress; same resolve/reject contract as the fetch it replaces
         }).then(function (j) { if (!onOk(j)) momPublishLocal(cap); })
           .catch(function () { momPublishLocal(cap); });
       }
