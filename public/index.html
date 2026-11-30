@@ -105141,11 +105141,18 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
 <style>
 /* ================= RP-V7.519: BATTLE EVENTS & GRACE (Build C) =================
    Reconnect-grace pane overlays · Live Goals card + ladder + Gallery
-   chip · gifter-target Bonus Mission banner/ticker + Rush Window ·
-   Plaza Spark. Everything renders SERVER-computed values from the
-   battle306/battle336 payloads (away / mission / rush), the
-   live-goal519 events and the spark519 stamps — nothing is tallied
-   on the client. Black UI, true-red accent, gold for rush/spark. */
+   chip · gifter-target Bonus Mission banner/ticker + Rush Window.
+   Everything renders SERVER-computed values from the
+   battle306/battle336 payloads (away / mission / rush) and the
+   live-goal519 events — nothing is tallied on the client.
+   Black UI, true-red accent, gold for rush.
+   [RP-V7.597] PLAZA SPARKS REMOVED COMPLETELY (owner's order, Nov 30,
+   2026: "Take off sparks plaza" — the bar out of his own live "and
+   completely"): the spark bar, the Send flow, the stock state, the
+   viewer-stack badges and the burst that used to live in this module
+   are gone. The server's spark endpoints and members' stored spark
+   balances stay dormant and untouched (the V7.582 precedent —
+   disabled, never erased). */
 .rp-away519{ position:absolute; inset:0; z-index:6; background:rgba(4,4,10,.78); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; text-align:center; padding:10px; }
 .rp-away-float519{ position:relative; inset:auto; border-radius:14px; padding:12px 14px; min-width:172px; border:1px solid rgba(254,44,44,.45); }
 .rp-spin519{ width:34px; height:34px; border-radius:50%; border:3px solid rgba(255,255,255,.25); border-top-color:#fe2c2c; animation:rpSpin519 .8s linear infinite; }
@@ -105180,9 +105187,6 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
 .rp-goal-nm519{ font-size:12.5px; font-weight:900; line-height:1.15; }
 .rp-goal-ct519{ font-size:11px; font-weight:800; color:#ffb3b3; font-variant-numeric:tabular-nums; }
 .rp-gal519{ margin-top:6px; font-size:10.5px; font-weight:800; color:#ffe9a8; background:rgba(255,210,60,.1); border:1px solid rgba(255,210,60,.35); border-radius:99px; padding:2px 8px; display:inline-block; }
-.rp-sparkbar519{ display:flex; align-items:center; gap:7px; background:rgba(8,8,14,.88); border:1px solid rgba(255,210,60,.5); border-radius:99px; padding:4px 6px 4px 11px; color:#ffd23c; font-size:12px; font-weight:900; backdrop-filter:blur(10px); }
-.rp-sparkbar519 button{ background:#ffd23c; color:#231a00; border:none; border-radius:99px; font-family:inherit; font-weight:900; font-size:11.5px; padding:4px 11px; cursor:pointer; }
-.rp-sparkbar519 button:disabled{ opacity:.4; cursor:default; }
 .rp-goalbtn519{ background:rgba(8,8,14,.88); border:1px solid rgba(254,44,44,.6); color:#fff; border-radius:99px; font-family:inherit; font-weight:900; font-size:11.5px; padding:5px 12px; cursor:pointer; backdrop-filter:blur(10px); }
 #rpGoalLadder519{ position:fixed; right:5px; top:50%; transform:translateY(-50%); z-index:49; /* [RP-V7.539] battle HUD band */ display:flex; flex-direction:column; align-items:center; gap:5px; color:#fff; }
 .rp-lad-art519 img{ width:24px; height:24px; object-fit:cover; border-radius:6px; }
@@ -105206,18 +105210,15 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
 #rpGoalSheet519 .gs-actions button{ flex:1; border-radius:11px; font-family:inherit; font-weight:900; font-size:12.5px; padding:9px 4px; cursor:pointer; border:1.5px solid rgba(255,255,255,.25); background:rgba(255,255,255,.07); color:#fff; }
 #rpGoalSheet519 .gs-actions button.go{ background:#fe2c2c; border-color:#fe2c2c; }
 .lv-vav{ position:relative; }
-.rp-stackspark519{ position:absolute; left:-4px; bottom:-5px; background:#ffd23c; color:#231a00; font-size:8.5px; font-weight:900; border-radius:99px; padding:0 4px; line-height:1.5; pointer-events:none; white-space:nowrap; }
-.rp-sparkburst519{ position:absolute; inset:0; z-index:7; pointer-events:none; overflow:hidden; }
-.rp-sparkburst519 span{ position:absolute; color:#ffd23c; font-size:17px; animation:rpSparkFly519 1.5s ease-out forwards; text-shadow:0 0 8px rgba(255,210,60,.8); }
-@keyframes rpSparkFly519{ from{ transform:translateY(12px) scale(.6); opacity:0; } 25%{ opacity:1; } to{ transform:translateY(-64px) scale(1.25); opacity:0; } }
 body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.live-fs) .rp-mban519{ display:none; }
 </style>
 <script>
 /* ================= RP-V7.519: BATTLE EVENTS & GRACE (client) =================
    Build C of the Nov 25 battle audit — the final battle build.
    Renders only server-computed state: the battle payloads' away /
-   mission / rush fields, the live-goal519 room events, and the
-   spark519 seat stamps + stock events. The client tallies nothing.
+   mission / rush fields and the live-goal519 room events. The client
+   tallies nothing. [RP-V7.597] Plaza Sparks removed completely —
+   no spark state is read, held or rendered here any more.
    Host goal controls emit intents; the server validates (own live
    room) and owns the count. Battles and goals live only inside
    regular lives, so auction/church surfaces never see any of it. */
@@ -105294,8 +105295,6 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
   function fresh519(p) { return !!(p && p.battleId && !p.ended && !(p.endsAt && Date.now() > p.endsAt + 10000)); } // [RP-V7.533] same freshness rule as the 517 layer: a missed end payload must not pin the mission banner / away overlays past endsAt+10s
   var goal519 = null;        // { goal: view|null, gallery: n } for the room I am standing in
   var goalRoom519 = "";      // the live room that state belongs to
-  var mySpark519 = 0;
-  var sparkById519 = {};     // seat id -> spark stock (server stamps)
   var evSeen519 = {};        // one-shot battle event dedupe (room copy + host copy)
   var sheetOpen519 = false, selGift519 = "", selTarget519 = 10;
 
@@ -105329,8 +105328,6 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
     if (d.ev === "clear") feedLine519("🎯 The live goal was cleared.");
     renderGoal519();
   }
-  function noteSpark519(p) { if (p && p.id && typeof p.spark519 === "number") sparkById519[p.id] = p.spark519; }
-  function onRoomState519(d) { try { ((d && d.players) || []).forEach(noteSpark519); } catch (e) { } }
   function bindSock519() {
     var s = sock519();
     if (s && boundSock !== s) {
@@ -105339,11 +105336,6 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
       try { s.on("battle336", on336519); } catch (e) { }
       try { s.on("live-goal519", onGoal519); } catch (e) { }
       try { s.on("live-goal-ack519", function (r) { if (r && !r.ok) toast519(r.error === "not-host" ? "Only the host can set the goal." : "That goal didn't save.", 2600); }); } catch (e) { }
-      try { s.on("spark519-state", function (d) { if (d && typeof d.stock === "number") { mySpark519 = d.stock; renderSparkBar519(); } }); } catch (e) { }
-      try { s.on("spark519", onSparkBurst519); } catch (e) { }
-      try { s.on("spark-ack519", function (r) { if (r && !r.ok) toast519(r.error === "no-stock" ? "No Plaza Sparks yet — join lives and back battle winners to earn them!" : "That Spark didn't send.", 2800); }); } catch (e) { }
-      try { s.on("room-state", onRoomState519); } catch (e) { }
-      try { s.on("player-joined", noteSpark519); } catch (e) { }
     }
   }
 
@@ -105520,16 +105512,13 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
       html += '<div class="rp-goal519"><span class="rp-gal519" style="margin-top:0">🖼 Gallery · ' + gallery + ' gift types collected</span></div>';
     }
     if (L && L.mine) html += '<button type="button" class="rp-goalbtn519" id="rpGoalBtn519">🎯 ' + (g ? "Change goal" : "Set a live goal") + '</button>';
-    html += '<span class="rp-sparkbar519">✦ Plaza Sparks <b id="rpSparkN519">' + mySpark519 + '</b><button type="button" id="rpSparkSend519"' + (mySpark519 > 0 ? "" : " disabled") + '>Send</button></span>';
     if (wrap.__sig519 !== html) {
       wrap.__sig519 = html;
       wrap.innerHTML = html;
       var gb = $("rpGoalBtn519");
       if (gb) gb.addEventListener("click", function () { sheetOpen519 = true; renderSheet519(); });
-      var sb = $("rpSparkSend519");
-      if (sb) sb.addEventListener("click", function () { var s = sock519(); if (s) s.emit("spark-send519", {}); });
     }
-    try { document.body.classList.toggle("rp519bar", !!html); document.body.classList.toggle("rp519goal", !!(g || gallery || (L && L.mine))); } catch (e) { } // [RP-V7.578] comments-stack step: spark bar alone vs goal/button present
+    try { document.body.classList.toggle("rp519bar", !!html); document.body.classList.toggle("rp519goal", !!(g || gallery || (L && L.mine))); } catch (e) { } // [RP-V7.578] comments-stack step: goal/button present vs not; [RP-V7.597] the old spark-bar-only step (rp519bar) is unreachable now the bar is gone — the toggle stays so the class can never linger
     // ladder (right edge) — only while a goal runs in this room
     var lad = $("rpGoalLadder519");
     if (!g) { if (lad) lad.remove(); }
@@ -105543,7 +105532,6 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
       }
     }
   }
-  function renderSparkBar519() { renderGoal519(); }
   function renderSheet519() {
     if (sheetOpen519 && !liveCtx519()) sheetOpen519 = false; // [RP-V7.596] the goal sheet is live-room chrome too — off-context it closes instead of rendering over the feed
     var sh = $("rpGoalSheet519");
@@ -105572,41 +105560,6 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
     $("rpGoalClose519").addEventListener("click", function () { sheetOpen519 = false; renderSheet519(); });
   }
 
-  /* ---------- plaza spark: stack badges + burst ---------- */
-  function onSparkBurst519(d) {
-    var tile = hostTile519();
-    if (!tile) return;
-    var b = document.createElement("div");
-    b.className = "rp-sparkburst519";
-    var html = "";
-    for (var i = 0; i < 8; i++) html += '<span style="left:' + (18 + i * 9) + '%;bottom:' + (8 + (i % 3) * 7) + '%;animation-delay:' + (i * 70) + 'ms">✦</span>';
-    b.innerHTML = html;
-    tile.appendChild(b);
-    setTimeout(function () { if (b.parentNode) b.remove(); }, 2400);
-  }
-  function stackSparks519() {
-    var vrow = $("liveViewerRow"); if (!vrow) return;
-    var spans = Array.prototype.slice.call(vrow.querySelectorAll(".lv-vav"));
-    if (!spans.length) return;
-    var byName = {};
-    try {
-      var vs = window.rpViewers ? window.rpViewers() : [];
-      vs.forEach(function (v) { var n = sparkById519[v.id]; if (!n) { var p = window.rpPlayerById ? window.rpPlayerById(v.id) : null; if (p && p.spark519) n = p.spark519; } if (n) byName[v.name] = n; });
-    } catch (e) { }
-    spans.forEach(function (sp) {
-      var n = byName[sp.title] || 0;
-      var cur = sp.querySelector(":scope > .rp-stackspark519");
-      if (!n) { if (cur) cur.remove(); return; }
-      var txt = "✦" + n;
-      if (cur && cur.textContent === txt) return;
-      if (cur) cur.remove();
-      var b = document.createElement("span");
-      b.className = "rp-stackspark519";
-      b.textContent = txt;
-      sp.appendChild(b);
-    });
-  }
-
   /* ---------- the watcher ---------- */
   function tick519() {
     try {
@@ -105616,7 +105569,6 @@ body:not(.live-fs) #rpLive519, body:not(.live-fs) #rpGoalLadder519, body:not(.li
       renderMission519();
       renderGoal519();
       renderSheet519();
-      stackSparks519();
     } catch (e) { }
   }
   try { window.rpNavCheck596 = function () { try { if (liveCtx519()) renderGoal519(); else hideChrome519(); } catch (e) { } }; } catch (e) { } // [RP-V7.596] show() calls this on every navigation: off the live screen the chrome clears at once; back on it, it repaints at once
