@@ -10536,7 +10536,7 @@
           ownerName: x.ownerName || p.name || "", caption: x.caption || "",
           heartLikes: typeof x.heartLikes === "number" ? x.heartLikes : (x.likes || 0), myHeart: !!x.myHeart,
           comments: Array.isArray(x.comments) ? x.comments : [], commentCount: x.commentCount || 0,
-          reposts: x.reposts || 0, myReposted: !!x.myReposted, likes: x.likes || 0, myLiked: !!x.myLiked, /* [RP-V7.409] Feed-post rail state */ feedPost: !!x.feedPost };
+          reposts: x.reposts || 0, myReposted: !!x.myReposted, likes: x.likes || 0, myLiked: !!x.myLiked, /* [RP-V7.409] Feed-post rail state */ feedPost: !!x.feedPost, trimStart: x.trimStart, trimEnd: x.trimEnd }; // [RP-V7.588]
       }
       function rpReelOpen86(p) {
         return function (it, upd, nav) {
@@ -10610,7 +10610,7 @@
       }
       function rpEditCollection86(p, j, coll) {
         var own = [];
-        (j.reels || []).forEach(function (r) { own.push({ kind: "reel", id: r.id, src: r.url, poster: r.poster || "", caption: r.caption || "" }); });
+        (j.reels || []).forEach(function (r) { own.push({ kind: "reel", id: r.id, src: r.url, poster: r.poster || "", caption: r.caption || "", trimStart: r.trimStart, trimEnd: r.trimEnd }); }); // [RP-V7.588]
         (j.photoPosts || []).forEach(function (pp) { if (pp.kind !== "text") own.push({ kind: "photopost", id: pp.id, src: pp.photo, caption: pp.caption || "" }); }); // [RP-V7.278] text posts stay out of the collections picker — the server's collection tile builder needs a photo and cannot resolve them
         var inColl = {}; ((coll && coll.items) || []).forEach(function (it) { inColl[it.kind + ":" + it.id] = 1; });
         var rows = own.map(function (it, ix) {
@@ -10969,6 +10969,7 @@
            govern the member's own mute choice. */
         var pv330 = document.querySelector("#sheet .pprof-player video");
         if (pv330) { var pp330 = null; try { pp330 = pv330.play(); } catch (e) { } if (pp330 && pp330.catch) pp330.catch(function () { }); }
+        if (pv330 && meta && typeof meta.trimStart === "number" && typeof meta.trimEnd === "number" && meta.trimEnd > meta.trimStart) { (function (v588, ts588, te588) { var sk588 = function () { try { if (v588.currentTime < ts588 - 0.05) v588.currentTime = ts588; } catch (e) { } }; v588.addEventListener("loadedmetadata", sk588); if (v588.readyState >= 1) sk588(); v588.addEventListener("timeupdate", function () { if (v588.currentTime >= te588 - 0.03) { try { v588.currentTime = ts588; } catch (e) { } } }); })(pv330, meta.trimStart, meta.trimEnd); } // [RP-V7.588] the V7.169 trim window in the profile player too — it played the full file, so a member checking their own post saw no trim
         try { if (window.rpAppr505) window.rpAppr505.consider(document.querySelector("#sheet .pprof-player"), meta.feedPost ? "feed" : "reel", meta.id, it.owner || null, fi241 && fi241.apprFlag); } catch (e) { } // [RP-V7.505]
         if (fi241) { // [RP-V7.241] wire the rail to the feed handlers
           var wrap241 = $("sheet").querySelector(".rpmedia-wrap");
@@ -30681,7 +30682,7 @@
         // pager item -> the media-item shape the tile family and
         // the lightbox rail consume (the itemsFromProfile reel
         // mapping, plus the pager's own fields the rail reads).
-        return { kind: "reel", id: it.id, server: !!it.server, owner: it.authorId || "", ownerName: it.author || "", src: it.url || "", poster: it.poster || "", locked: !!it.locked, subsOnly: !!it.subsOnly, clubOnly: !!it.clubOnly, views: it.views || 0, caption: it.caption || "", heartLikes: it.heartLikes || 0, giftCount: it.giftCount || 0, myHeart: !!it.myHeart, comments: Array.isArray(it.comments) ? it.comments : [], commentCount: (typeof it.commentCount === "number" ? it.commentCount : 0), reposts: it.reposts || 0, myReposted: !!it.myReposted, crMuted: it.crMuted || null, apprFlag: !!it.apprFlag, /* [RP-V7.505] */ allowDownloads: it.allowDownloads !== false, collabId: it.collabId || null, collabName: it.collabName || "", collabUsername: it.collabUsername || "", collabStatus: it.collabStatus || null };
+        return { kind: "reel", id: it.id, server: !!it.server, owner: it.authorId || "", ownerName: it.author || "", src: it.url || "", poster: it.poster || "", locked: !!it.locked, subsOnly: !!it.subsOnly, clubOnly: !!it.clubOnly, views: it.views || 0, caption: it.caption || "", heartLikes: it.heartLikes || 0, giftCount: it.giftCount || 0, myHeart: !!it.myHeart, comments: Array.isArray(it.comments) ? it.comments : [], commentCount: (typeof it.commentCount === "number" ? it.commentCount : 0), reposts: it.reposts || 0, myReposted: !!it.myReposted, crMuted: it.crMuted || null, apprFlag: !!it.apprFlag, /* [RP-V7.505] */ allowDownloads: it.allowDownloads !== false, collabId: it.collabId || null, collabName: it.collabName || "", collabUsername: it.collabUsername || "", collabStatus: it.collabStatus || null, trimStart: it.trimStart, trimEnd: it.trimEnd }; // [RP-V7.588] the trim window rides to the grid players
       }
       function rpGridItems481(items) {
         // Only items a tile can honestly show: a playable URL, or a
@@ -33002,6 +33003,26 @@
         Reels.ed549 = { look: "none", voiceFx: "none", titleText: "", titleStyle: "bold", sticker: null, coverSec: null, tplId: null }; /* [RP-V7.549] a cleared pending video clears its editor state too */
         Reels._pubRetryId = null; /* [RP-POSTFIX] clearing the pending pick ends any failed-post retry — a new video never reuses the old post's record */
       }
+      /* [RP-V7.588] TRIM PLAYBACK FIX (Branden, Nov 30, 2026: "I can't
+         trim a video"): the V7.169 trim chain itself was sound —
+         editor sliders -> Reels.trimStart/trimEnd -> reelTrimMeta169
+         -> POST /api/reel -> the server stores the window -> the
+         Reels pager plays only the cut. The break was downstream:
+         the two SHEET players (the rpmedia lightbox paintReel461 —
+         grids, Home, search, deep links — and the profile player
+         rpPaintReelPlayer461) never applied the window, and every
+         item mapper feeding them (rpGridItem481, itemsFromProfile,
+         mix, mapReel, mapReel243, gameTileItem440, the collections
+         map, rpReelMeta461, the sound-page opener) dropped
+         trimStart/trimEnd, so outside the pager a trimmed reel
+         played full-length and the trim looked broken. The mappers
+         now carry the window and both sheet players enforce it
+         exactly like the pager (seek in on metadata, loop at the
+         end). The Edit panel also labels each trim slider with its
+         own row (Start over the first, End over the second) plus a
+         live cut-length readout — the two stacked sliders shared a
+         single label row before. Nothing about the stored file
+         changes: the window stays metadata, native quality kept. */
       /* [RP-V7.169] Reel trimmer — the YouTube/TikTok cut: pick a start and
          an end, only that part posts. The record stores the window and
          every player plays only [trimStart, trimEnd]. */
@@ -33425,8 +33446,9 @@
           if (typeof Reels.trimStart !== "number") Reels.trimStart = 0;
           if (typeof Reels.trimEnd !== "number") Reels.trimEnd = dur;
           h = "<h4>" + rpT("ed_edit549") + "</h4>" +
-            '<div class="ed549-lab"><span>' + rpT("rc_start") + ' <b id="ed549TsV">' + reelTrimClock169(Reels.trimStart) + '</b></span><span>' + rpT("rc_end") + ' <b id="ed549TeV">' + reelTrimClock169(Reels.trimEnd) + "</b></span></div>" +
+            '<div class="ed549-lab"><span>✂ ' + rpT("rc_start") + ' <b id="ed549TsV">' + reelTrimClock169(Reels.trimStart) + '</b></span><span>✂ <b id="ed549TlV">' + reelTrimClock169(Math.max(0, (Reels.trimEnd || 0) - (Reels.trimStart || 0))) + "</b></span></div>" +
             '<input type="range" id="ed549TrimS" min="0" max="1000" value="' + (dur ? Math.round(Reels.trimStart / dur * 1000) : 0) + '">' +
+            '<div class="ed549-lab"><span>✂ ' + rpT("rc_end") + ' <b id="ed549TeV">' + reelTrimClock169(Reels.trimEnd) + "</b></span></div>" +
             '<input type="range" id="ed549TrimE" min="0" max="1000" value="' + (dur ? Math.round(Reels.trimEnd / dur * 1000) : 1000) + '">' +
             '<div class="ed549-lab"><span>🖼 ' + rpT("ed_cover549") + ' <b id="ed549CvV">' + reelTrimClock169(e.coverSec || 0) + '</b></span></div>' +
             '<input type="range" id="ed549Cover" min="0" max="1000" value="' + (dur && e.coverSec ? Math.round(e.coverSec / dur * 1000) : 0) + '">' +
@@ -33440,6 +33462,7 @@
             if (which === "s") { if (ev - sv < 1) sv = Math.max(0, ev - 1); Reels.trimStart = sv; if (v) { try { v.currentTime = sv; } catch (err) { } } }
             else { if (ev - sv < 1) ev = Math.min(d2, sv + 1); Reels.trimEnd = ev; if (v) { try { v.currentTime = Math.max(Reels.trimStart || 0, ev - 1.5); } catch (err2) { } } }
             var a = $("ed549TsV"), b = $("ed549TeV"); if (a) a.textContent = reelTrimClock169(Reels.trimStart); if (b) b.textContent = reelTrimClock169(Reels.trimEnd);
+            var l588 = $("ed549TlV"); if (l588) l588.textContent = reelTrimClock169(Math.max(0, (Reels.trimEnd || 0) - (Reels.trimStart || 0))); // [RP-V7.588] the cut-length readout follows the sliders
           };
           if (sR) sR.addEventListener("input", function () { fromSliders("s"); });
           if (eR) eR.addEventListener("input", function () { fromSliders("e"); });
@@ -81369,6 +81392,14 @@ button.rp72-chip{ cursor:pointer; }
     paintReel461(lbNav461.list[n], null);
     try { lbWarmNeighbours483(); } catch (e) { } // [RP-V7.483] the new landing's neighbours warm next, so a chained swipe stays cache-fed
   }
+  function rpLbTrimWire588(v, it) { /* [RP-V7.588] the V7.169 trim window in this player: a trimmed reel starts at its cut and loops inside it. The Reels pager has enforced this since V7.169 (its card builder), but this sheet player — grids, Home, search, deep links — played the full file, so a trim looked broken everywhere except the pager. Same pattern as the pager: seek in on metadata, loop at the end. Native-controls scrubs past the end bounce back to the cut start, exactly as in the pager. */
+    if (!v || !it || typeof it.trimStart !== "number" || typeof it.trimEnd !== "number" || !(it.trimEnd > it.trimStart)) return;
+    var ts588 = it.trimStart, te588 = it.trimEnd;
+    var seekIn588 = function () { try { if (v.currentTime < ts588 - 0.05) v.currentTime = ts588; } catch (e) { } };
+    v.addEventListener("loadedmetadata", seekIn588);
+    if (v.readyState >= 1) seekIn588();
+    v.addEventListener("timeupdate", function () { if (v.currentTime >= te588 - 0.03) { try { v.currentTime = ts588; } catch (e) { } } });
+  }
   function paintReel461(it, upd) {
     if (typeof window.openSheet !== "function") return;
     var rail241 = railForReel241(it); // [RP-V7.241]
@@ -81396,6 +81427,7 @@ button.rp72-chip{ cursor:pointer; }
        (nothing here touches muted/volume). */
     var vid254 = document.querySelector("#sheet .rpmedia-player video");
     if (vid254) { try { var pr254 = vid254.play(); if (pr254 && pr254.catch) pr254.catch(function () { }); } catch (e) { } }
+    if (vid254) rpLbTrimWire588(vid254, it); // [RP-V7.588] a trimmed reel plays only its cut here too
     try { if (vid254 && it && it.__rpFromGrid481 && window.__rpTel478) window.__rpTel478(document.querySelector("#sheet .rpmedia-player"), it, vid254); } catch (e) { } // [RP-V7.481] a Reels-grid open beacons its start the way a pager landing did (V7.478): the hook attaches in the same task as play(), so its msPlay measures tap -> playing. Gated to grid opens by the __rpFromGrid481 flag (set only in rpGridOpenReel481 and rpReelsOpenOne481) — every other surface's opens are untouched, and the hook itself still refuses non-server items. The card argument is the player element: it carries no feed id, so the record's feed reads "" — a player open, not a feed landing.
     if (vid254 && it.crMuted) { vid254.muted = true; vid254.volume = 0; vid254.addEventListener("volumechange", function () { if (!vid254.muted) { vid254.muted = true; vid254.volume = 0; } }); } // [RP-V7.286] the native controls cannot unmute a copyright-muted video
     rail241.wire(document.querySelector("#sheet .rpmedia-wrap")); // [RP-V7.241]
@@ -81797,7 +81829,7 @@ button.rp72-chip{ cursor:pointer; }
     (j.reels || []).forEach(function (r) {
       items.push({ kind: "reel", id: r.id, owner: j.id, ownerName: j.name || "", src: r.url || "", poster: r.poster || "", locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, /* [RP-V7.296] */ /* [RP-V7.298] */ views: r.views || 0,
         // [RP-V7.241] rail state rides along for the lightbox
-        caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: r.commentCount || 0, reposts: r.reposts || 0, myReposted: !!r.myReposted, crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */ });
+        caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: r.commentCount || 0, reposts: r.reposts || 0, myReposted: !!r.myReposted, crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */, trimStart: r.trimStart, trimEnd: r.trimEnd /* [RP-V7.588] */ });
     });
     return items;
   }
@@ -82027,7 +82059,7 @@ button.rp72-chip{ cursor:pointer; }
     (j.reels || []).forEach(function (r) {
       items.push({ kind: "reel", id: r.id, owner: r.authorId || null, ownerName: r.author || "", src: r.url || "", poster: r.poster || "", views: r.views || 0, createdAt: r.createdAt || "",
         // [RP-V7.241] rail state rides along for the lightbox
-        caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: r.commentCount || 0, reposts: r.reposts || 0, myReposted: !!r.myReposted, crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */ });
+        caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: r.commentCount || 0, reposts: r.reposts || 0, myReposted: !!r.myReposted, crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */, trimStart: r.trimStart, trimEnd: r.trimEnd /* [RP-V7.588] */ });
     });
     (j.photos || []).forEach(function (p) {
       items.push({ kind: "photo", id: p.url, owner: p.ownerId, ownerName: p.ownerName || "", src: p.url, views: p.views || 0, createdAt: "" });
@@ -89859,7 +89891,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         var post335 = null;
         try { ((SndPage.data && SndPage.data.posts) || []).forEach(function (p) { if (String(p.id) === String(pid)) post335 = p; }); } catch (e) { }
         if (post335 && window.rpViewsOpenReel) {
-          window.rpViewsOpenReel({ kind: "reel", id: post335.id, owner: post335.authorId || "", ownerName: post335.author || "", src: post335.url || "", poster: "", views: post335.views || 0, caption: post335.caption || "", allowDownloads: post335.allowDownloads !== false, feedPost: true }, null);
+          window.rpViewsOpenReel({ kind: "reel", id: post335.id, owner: post335.authorId || "", ownerName: post335.author || "", src: post335.url || "", poster: "", views: post335.views || 0, caption: post335.caption || "", allowDownloads: post335.allowDownloads !== false, trimStart: post335.trimStart, trimEnd: post335.trimEnd, feedPost: true }, null); // [RP-V7.588]
           return;
         }
       }
@@ -92129,7 +92161,7 @@ html, body { overflow-x: clip; }
       comments: Array.isArray(r.comments) ? r.comments : [],
       commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)),
       reposts: r.reposts || 0, myReposted: !!r.myReposted, createdAt: r.createdAt || "",
-      collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null /* [RP-V7.453] */ };
+      collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null /* [RP-V7.453] */, trimStart: r.trimStart, trimEnd: r.trimEnd /* [RP-V7.588] */ };
   }
   function showEmpty() {
     if (window.rpViewsFillGrid && tiles) window.rpViewsFillGrid(tiles, [], {});
@@ -92345,7 +92377,7 @@ html, body { overflow-x: clip; }
     /* ---------------- the reels rail (reels only, previews) -------- */
     function isVideo243(u) { var s = String(u || "").split(/[?#]/)[0].toLowerCase(); return /\.(mp4|webm|mov|m4v)$/.test(s); }
     function mapReel243(r) {
-      return { kind: "reel", id: r.id, owner: r.authorId || null, ownerName: r.author || "", src: r.url || "", poster: r.poster || "", views: r.views || 0, caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), reposts: r.reposts || 0, myReposted: !!r.myReposted, createdAt: r.createdAt || "", collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null /* [RP-V7.453] */ };
+      return { kind: "reel", id: r.id, owner: r.authorId || null, ownerName: r.author || "", src: r.url || "", poster: r.poster || "", views: r.views || 0, caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ trimStart: r.trimStart, trimEnd: r.trimEnd, /* [RP-V7.588] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), reposts: r.reposts || 0, myReposted: !!r.myReposted, createdAt: r.createdAt || "", collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null /* [RP-V7.453] */ };
     }
     function setLive243(tile, on) {
       if (!tile) return;
@@ -93249,7 +93281,7 @@ html, body { overflow-x: clip; }
        renders the feed's items in the feed's own order — the ranked
        order gameItems() returns, unaltered. */
     function gameTileItem440(item) {
-      return { kind: "reel", id: item.id, owner: item.authorId || "", ownerName: item.author || "", src: item.url || "", poster: item.poster || "", views: item.views || 0, locked: !!item.locked, clubOnly: !!item.clubOnly };
+      return { kind: "reel", id: item.id, owner: item.authorId || "", ownerName: item.author || "", src: item.url || "", poster: item.poster || "", views: item.views || 0, locked: !!item.locked, clubOnly: !!item.clubOnly, trimStart: item.trimStart, trimEnd: item.trimEnd }; // [RP-V7.588]
     }
     function renderGameGrid440(items) {
       var grid = $("gameGrid"); if (!grid) return;
