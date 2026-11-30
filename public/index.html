@@ -30106,7 +30106,7 @@
               if (!fetchFriends128) renderHomePager(); // [RP-V7.113] the Home feed rides the same fetch ([RP-V7.258] For You returns only — a friends list must never rebuild the Home pager)
           if (!fetchFriends128) pagerPhotosFetch123(); // [RP-V7.123] photo posts join both pagers ([RP-V7.258] not on the Friends path — offscreen fan-out on the tap)
               // Retry uploads for anything still only on this device.
-              reelLoadMeta().forEach(function (m) { if (!m.serverId && !m.draft) reelTryUpload(m.id); });
+              rpPostPump590("feed"); // [RP-V7.590] the pump owns retries now — this used to be a bare reelTryUpload loop here, downstream of every render call above, so anything that threw or failed earlier in this handler stranded the very posts it was meant to save
             }
           })
           .catch(function () { ffDone258(); Reels.serverOk = false; Reels.ranked = false; if (fetchFriends128) { Reels._friendsLoaded = true; if (Reels.mode === "reels" && Reels.friends) renderReels(); } if (Reels._snapSeed463 && Reels._snapSeed463.mode === (fetchFriends128 ? "friends" : "foryou") && Reels.mode === "reels") rpSnapNote463("Couldn't refresh — showing the last list"); }); // [RP-V7.128] // [RP-V7.463] a failed refresh over a snapshot-seeded list says so — the old list never silently poses as fresh
@@ -30471,7 +30471,7 @@
          (null when unreadable), rejects on a transport failure —
          identical to the fetch chain it replaces, so every caller
          (publish, retry sweep) behaves exactly as before. */
-      function rpXhrUpload587(url, fd, headers) {
+      function rpXhrUpload587(url, fd, headers, prog590) { // [RP-V7.590] prog590 (optional) hears the upload's progress — the post pump's stall ledger
         return new Promise(function (resolve, reject) {
           var xhr;
           try { xhr = new XMLHttpRequest(); } catch (e) { reject(e); return; }
@@ -30480,6 +30480,7 @@
           var showBtn587 = !!(btn587 && Reels._publishingPostfix);
           try {
             xhr.upload.addEventListener("progress", function (ev) {
+              try { if (prog590) prog590(ev.loaded || 0, ev.total || 0); } catch (e) { } // [RP-V7.590] the ledger hears every byte, publish button or no button
               if (!showBtn587 || !ev.lengthComputable || !ev.total) return;
               var pct = Math.min(100, Math.round(ev.loaded / ev.total * 100));
               try { btn587.textContent = pct >= 100 ? "Posting\u2026 finishing up" : "Posting\u2026 " + pct + "%"; } catch (e) { }
@@ -30497,6 +30498,7 @@
             var ks = Object.keys(headers || {});
             for (var i = 0; i < ks.length; i++) { try { xhr.setRequestHeader(ks[i], headers[ks[i]]); } catch (e) { } }
             xhr.send(fd);
+            try { if (prog590) prog590(0, 0); } catch (e) { } // [RP-V7.590] the attempt's start is on the ledger too
           } catch (e) { reject(e); }
         });
       }
@@ -30555,10 +30557,13 @@
           if (meta.origSoundId) { fd.append("origSoundId", meta.origSoundId); fd.append("musicStart", String(meta.musicStart || 0)); fd.append("musicVol", String(meta.musicVol != null ? meta.musicVol : 0.8)); fd.append("origVol", String(meta.origVol != null ? meta.origVol : 1)); } /* [RP-V7.335] */
           var headers = {};
           var tok = reelToken(); if (tok) headers["Authorization"] = "Bearer " + tok;
-          return rpXhrUpload587("/api/reel", fd, headers) // [RP-V7.587] XHR for upload progress; same resolve/reject contract as the fetch it replaces
+          Reels._up590 = Reels._up590 || {}; Reels._up590[localId] = { at: Date.now(), prog: Date.now() }; // [RP-V7.590] the pump's stall ledger for this attempt
+          return rpXhrUpload587("/api/reel", fd, headers, function () { var u590 = Reels._up590 && Reels._up590[localId]; if (u590) u590.prog = Date.now(); }) // [RP-V7.587] XHR for upload progress; same resolve/reject contract as the fetch it replaces // [RP-V7.590] plus the ledger callback
             .then(function (j) {
               if (j && j.ok && j.id) {
                 reelUpdateMeta(localId, { serverId: j.id, url: j.url || "" });
+                var fd590 = reelMetaById(localId); if (fd590 && fd590.fromDraft590) { reelRemoveMeta(fd590.fromDraft590); reelDbDel(fd590.fromDraft590); } // [RP-V7.590] a pump-finished draft-post consumes its source draft in the same breath — the draft can never be posted a second time
+                if (Reels._pubRetryId === localId && Reels._live590 !== localId) Reels._pubRetryId = null; // [RP-V7.590] a pump-landed post releases the composer's retry pointer, so the next Post tap mints its own record instead of re-firing this one
                 if (j.shoutout && window.rpShoutoutPosted300) window.rpShoutoutPosted300(j); // [RP-V7.300] settle result: clear the armed link + report
                 if (Reels.mode === "reels") reelFetchFeed();
                 return { ok: true, id: j.id, url: j.url || "" };
@@ -30568,14 +30573,86 @@
             .catch(function () { return { ok: false, error: "network" }; }); // [RP-POSTFIX] a dead connection is a result, not a silent catch
         }).then(function (res) {
           if (Reels.uploading[localId] === p) delete Reels.uploading[localId];
+          if (Reels._up590) delete Reels._up590[localId]; // [RP-V7.590]
           return res;
         }, function () {
           if (Reels.uploading[localId] === p) delete Reels.uploading[localId];
+          if (Reels._up590) delete Reels._up590[localId]; // [RP-V7.590]
           return { ok: false, error: "network" };
         });
         Reels.uploading[localId] = p;
         return p;
       }
+
+      /* [RP-V7.590] THE POST PUMP — posting is owned by the app-level
+         pipeline, not by the composer screen (Branden, Nov 30, 2026:
+         "It should post automatically if I step away"). Before this
+         build the only retry was one line inside the feed fetch's
+         success handler, downstream of its render calls: a failed
+         fetch, a throw in a render, or simply never opening the feed
+         left a stepped-away post stranded — and an upload whose XHR
+         never settled (iOS suspends a backgrounded request without
+         firing load or error) wedged the whole session:
+         _publishingPostfix stuck true, later Post taps silently
+         ignored, the sweep forever "joining" the hung promise. The
+         pump scans the local store on its own triggers — app boot,
+         the app coming back to the front, the connection returning,
+         the feed fetch, and one bounded timer after a network
+         failure — abandons attempts that have shown no upload
+         progress for 60s (a live connection trickles progress
+         constantly; a suspended one is silent), and announces a
+         landing the composer isn't there to announce. The guards
+         stand: a stored serverId is never re-uploaded, and
+         Reels.uploading joins concurrent attempts instead of
+         duplicating them. */
+      function rpPostPump590(why) {
+        try {
+          var now = Date.now();
+          reelLoadMeta().forEach(function (m) {
+            if (!m || m.draft || m.serverId || m.gone590) return;
+            var up = Reels.uploading && Reels.uploading[m.id];
+            var led = Reels._up590 && Reels._up590[m.id];
+            var last = led ? Math.max(led.at || 0, led.prog || 0) : 0;
+            var stalled = !!(up && last && now - last > 60000);
+            if (!stalled && Reels._live590 && Reels._live590 === m.id) return; // a composer/draft flow owns this one right now — its tail reports the outcome
+            if (up && !stalled) return; // an attempt is genuinely in flight — leave it alone
+            if (stalled) {
+              delete Reels.uploading[m.id]; // the dead attempt is abandoned; if its promise ever settles, the identity-guarded cleanups keep it from evicting the fresh attempt
+              if (Reels._live590 === m.id) Reels._live590 = null;
+              if (Reels._publishingPostfix) { Reels._publishingPostfix = false; var pb590 = document.getElementById("btnReelPublish"); if (pb590 && pb590.disabled) { pb590.disabled = false; pb590.textContent = rpT("act_post"); } } // the wedged publish guard is freed, and the button with it — safe unconditionally: while the guard is held, no other publish can start (reelPublishReal153 turns taps away), so a stalled attempt is always the flow that set it
+            }
+            if (Reels._pubDone590 === m.id) Reels._pubDone590 = null; // a fresh attempt re-arms the landing announcement
+            reelTryUpload(m.id).then(function (res) {
+              if (res && res.ok) {
+                if (Reels._retry590) delete Reels._retry590[m.id];
+                if (Reels._pubDone590 !== m.id) { Reels._pubDone590 = m.id; try { toast("🎬 Your Reel is posted!", 3200); } catch (e) { } }
+                try { reelFetchFeed(); } catch (e) { }
+              } else {
+                var err590 = (res && res.error) || "";
+                if (err590 === "The video file is no longer on this device.") { reelUpdateMeta(m.id, { gone590: true }); return; } // the bytes are gone — stop retrying, keep the record
+                if (err590 === "network") {
+                  Reels._retry590 = Reels._retry590 || {};
+                  var n590 = (Reels._retry590[m.id] = (Reels._retry590[m.id] || 0) + 1);
+                  if (n590 <= 5) setTimeout(function () { rpPostPump590("timer"); }, 30000); // bounded: a stepped-away post on a flaky connection still lands on its own
+                }
+              }
+            });
+          });
+        } catch (e) { }
+      }
+      window.rpPostPump590 = rpPostPump590;
+      try { // [RP-V7.590] the pump's triggers + the composer's auto-save triggers
+        document.addEventListener("visibilitychange", function () {
+          if (document.hidden) { reelDraftSnap590(); return; } // stepping away saves the in-progress post
+          setTimeout(function () { rpPostPump590("visible"); }, 400); // coming back resumes any interrupted post
+        });
+        window.addEventListener("online", function () { setTimeout(function () { rpPostPump590("online"); }, 400); });
+        window.addEventListener("pagehide", function () { reelDraftSnap590(); });
+        var ov590L = document.getElementById("overlay");
+        if (ov590L) ov590L.addEventListener("click", function (e) { if (e.target === ov590L) reelDraftSnap590(); }); // a backdrop tap closes the sheet — the post is a draft before it does
+        setTimeout(function () { rpPostPump590("boot"); }, 1200);
+        setTimeout(function () { rpPostPump590("boot2"); }, 4500);
+      } catch (e) { }
 
       /* ---- Feed ---- */
       function reelFeedItems() {
@@ -30583,7 +30660,7 @@
         Reels.server.forEach(function (r) { haveSrv[r.id] = true; });
         reelLoadMeta().forEach(function (m) { if (m.serverId) myServerIds[m.serverId] = true; });
         Reels.server.forEach(function (r) {
-          items.push({ key: "srv:" + r.id, id: r.id, server: true, mine: !!myServerIds[r.id], author: r.author || "Someone", authorId: r.authorId || null, /* [RP-V7.104] real gift target */ caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", stitchStart: r.stitchStart, stitchDur: r.stitchDur, trimStart: r.trimStart, trimEnd: r.trimEnd, /* [RP-V7.169] */ allowRemix: r.allowRemix !== false, allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "", /* [RP-V7.549] */ views: r.views || 0, reactions: r.reactions || {}, myReactions: r.myReactions || [], heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, /* [RP-V7.89] */ musicTrackId: r.musicTrackId || null, origSoundId: r.origSoundId || null, soundId: r.soundId || null, soundName: r.soundName || null, soundOwnerId: r.soundOwnerId || null, soundOwnerName: r.soundOwnerName || null, soundUses: r.soundUses || null, musicStart: r.musicStart, musicVol: r.musicVol, origVol: r.origVol, /* [RP-V7.90] */ /* [RP-V7.335] */ crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), giftCount: r.giftCount || 0, /* [RP-V7.262] */ locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, shoutoutFor: r.shoutoutFor || null, category: r.category || null, why: r.why || null, myInterest: r.myInterest || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.296] */ /* [RP-V7.451] */ /* [RP-V7.298] */ /* [RP-V7.300] */ /* [RP-GAMING] */ /* [RP-V7.453] */ });
+          items.push({ key: "srv:" + r.id, id: r.id, server: true, mine: !!myServerIds[r.id], author: r.author || "Someone", authorId: r.authorId || null, /* [RP-V7.104] real gift target */ caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", stitchStart: r.stitchStart, stitchDur: r.stitchDur, trimStart: r.trimStart, trimEnd: r.trimEnd, /* [RP-V7.169] */ allowRemix: r.allowRemix !== false, allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "", /* [RP-V7.549] */ views: r.views || 0, reactions: r.reactions || {}, myReactions: r.myReactions || [], heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, /* [RP-V7.89] */ musicTrackId: r.musicTrackId || null, origSoundId: r.origSoundId || null, soundId: r.soundId || null, soundName: r.soundName || null, soundOwnerId: r.soundOwnerId || null, soundOwnerName: r.soundOwnerName || null, soundUses: r.soundUses || null, musicStart: r.musicStart, musicVol: r.musicVol, origVol: r.origVol, /* [RP-V7.90] */ /* [RP-V7.335] */ crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), giftCount: r.giftCount || 0, /* [RP-V7.262] */ locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, shoutoutFor: r.shoutoutFor || null, category: r.category || null, why: r.why || null, myInterest: r.myInterest || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, processing: !!r.processing, /* [RP-V7.590] the V7.587 hold (a look/trim post baking server-side) rides to the author's card */ eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.296] */ /* [RP-V7.451] */ /* [RP-V7.298] */ /* [RP-V7.300] */ /* [RP-GAMING] */ /* [RP-V7.453] */ });
         });
         reelLoadMeta().forEach(function (m) {
           if (m.draft) return; // drafts live in the composer, not the feed
@@ -30978,7 +31055,7 @@
         // pager item -> the media-item shape the tile family and
         // the lightbox rail consume (the itemsFromProfile reel
         // mapping, plus the pager's own fields the rail reads).
-        return { kind: "reel", id: it.id, server: !!it.server, owner: it.authorId || "", ownerName: it.author || "", src: it.url || "", poster: it.poster || "", locked: !!it.locked, subsOnly: !!it.subsOnly, clubOnly: !!it.clubOnly, views: it.views || 0, caption: it.caption || "", heartLikes: it.heartLikes || 0, giftCount: it.giftCount || 0, myHeart: !!it.myHeart, comments: Array.isArray(it.comments) ? it.comments : [], commentCount: (typeof it.commentCount === "number" ? it.commentCount : 0), reposts: it.reposts || 0, myReposted: !!it.myReposted, crMuted: it.crMuted || null, apprFlag: !!it.apprFlag, /* [RP-V7.505] */ allowDownloads: it.allowDownloads !== false, collabId: it.collabId || null, collabName: it.collabName || "", collabUsername: it.collabUsername || "", collabStatus: it.collabStatus || null, trimStart: it.trimStart, trimEnd: it.trimEnd }; // [RP-V7.588] the trim window rides to the grid players
+        return { kind: "reel", id: it.id, server: !!it.server, owner: it.authorId || "", ownerName: it.author || "", src: it.url || "", poster: it.poster || "", locked: !!it.locked, subsOnly: !!it.subsOnly, clubOnly: !!it.clubOnly, views: it.views || 0, caption: it.caption || "", heartLikes: it.heartLikes || 0, giftCount: it.giftCount || 0, myHeart: !!it.myHeart, comments: Array.isArray(it.comments) ? it.comments : [], commentCount: (typeof it.commentCount === "number" ? it.commentCount : 0), reposts: it.reposts || 0, myReposted: !!it.myReposted, crMuted: it.crMuted || null, apprFlag: !!it.apprFlag, /* [RP-V7.505] */ allowDownloads: it.allowDownloads !== false, collabId: it.collabId || null, collabName: it.collabName || "", collabUsername: it.collabUsername || "", collabStatus: it.collabStatus || null, trimStart: it.trimStart, trimEnd: it.trimEnd, processing: !!it.processing }; // [RP-V7.588] the trim window rides to the grid players // [RP-V7.590] and the V7.587 processing state
       }
       function rpGridItems481(items) {
         // Only items a tile can honestly show: a playable URL, or a
@@ -31602,7 +31679,7 @@
         var lk = reelLikeState(item);
         var cmts = reelLoadComments()[item.id] || [];
         var cmtCount = item.server ? (item.commentCount || 0) : cmts.length;
-        var chip = item.pending ? '<span class="reel-chip">' + rpT("card_on_device") + '</span>' : "";
+        var chip = item.pending ? '<span class="reel-chip">' + rpT("card_on_device") + '</span>' : (item.processing ? '<span class="reel-chip">\u23F3 Processing\u2026</span>' : ""); // [RP-V7.590] a held post says what it is while the treated file bakes
         var crChip286 = item.crMuted ? '<div class="cr286-chip"><span>🔇</span><span>' + rpT("card_audio_muted") + '</span></div>' : ""; // [RP-V7.286]
         /* RP-V7.9: Duet = my video beside the source; Stitch = a ≤5s
            source segment, then my video. Both are just references — the
@@ -32903,7 +32980,7 @@
          18+ door verifies once before the feed plays. */
       var HomeFeed = { tab: "foryou", friendsItems: null, friendsLoaded: false, sig: "", observer: null };
       function homeMapServer(r) {
-        return { key: "srv:" + r.id, id: r.id, server: true, mine: false, author: r.author || "Someone", authorId: r.authorId || null, caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", views: r.views || 0, heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), crMuted: r.crMuted || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.453] */, allowDownloads: r.allowDownloads !== false /* [RP-V7.512] the Home pager's download gate reads it */, allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */ }; // [RP-V7.286]
+        return { key: "srv:" + r.id, id: r.id, server: true, mine: false, author: r.author || "Someone", authorId: r.authorId || null, caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", views: r.views || 0, heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), crMuted: r.crMuted || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, processing: !!r.processing, /* [RP-V7.590] */ eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.453] */, allowDownloads: r.allowDownloads !== false /* [RP-V7.512] the Home pager's download gate reads it */, allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */ }; // [RP-V7.286]
       }
       function homeFetchFriends() {
         var tok = reelToken();
@@ -33469,6 +33546,7 @@
           pv.addEventListener("timeupdate", function () { var w1 = reelTrimWin169(); if (w1 && pv.currentTime >= w1.e) { try { pv.currentTime = w1.s; } catch (e) { } } });
         }
         var ci = $("reelCapInput"); if (ci && Reels.pendingCaption) ci.value = Reels.pendingCaption;
+        if (ci) ci.addEventListener("input", function () { Reels.pendingCaption = ci.value; }); // [RP-V7.590] the caption joins the post state from the first keystroke, so an auto-save carries the words actually typed, not the last checkpoint
         var rxb = $("btnReelRemixX"); if (rxb) rxb.addEventListener("click", function () { Reels.remix = null; openReelComposer(); });
         var cxr156 = $("sheet").querySelector("[data-act=close]"); if (cxr156) cxr156.addEventListener("click", function () { reelStopRecord(true); closeSheet(); });
           var tb156 = $("btnReelTopBack"); if (tb156) tb156.addEventListener("click", function () { // [RP-V7.156] back one step in the sequence
@@ -33514,6 +33592,8 @@
             rpEdOpen549(); // [RP-V7.549] the cut clip goes through the editor before details, like every other path
           });
           $("btnFitCancel").addEventListener("click", function () {
+            if (Reels.fitTrim) Reels.pendingFitStart = Math.round(Reels.fitTrim.start * 10) / 10; // [RP-V7.590] the chosen start rides into the kept draft
+            reelDraftSnap590(); // [RP-V7.590] cancelling the fit picker used to vaporize the clip — it is kept as a draft now
             Reels.fitTrim = null; Reels.pendingFitStart = null;
             reelClearPending(); Reels.editingDraftId = null; Reels.pendingCaption = "";
             Reels.stage = "pick"; closeSheet();
@@ -33817,6 +33897,7 @@
              (reelClearPending also clears any fit-cut and the editor
              state; a resumed draft itself stays in the drafts list,
              untouched, exactly as a gate Retake left it). */
+          reelDraftSnap590(); // [RP-V7.590] leaving the editor this way used to vaporize the post — it is kept as a draft now (a resumed draft keeps its latest edits in the same record)
           reelClearPending(); Reels.editingDraftId = null; Reels.pendingCaption = "";
           Reels.stage = "pick";
           openReelComposer();
@@ -33980,7 +34061,7 @@
         };
         var list = reelLoadMeta(); list.push(meta); reelSaveMeta(list);
         Reels.memBlobs[meta.id] = blob;
-        reelDbPut(meta.id, blob).catch(function () { /* the in-memory copy still works this session */ });
+        Reels._putP590 = Reels._putP590 || {}; Reels._putP590[meta.id] = reelDbPut(meta.id, blob); Reels._putP590[meta.id].catch(function () { /* the in-memory copy still works this session */ }); // [RP-V7.590] the put's promise is kept — the publish flows wait for durable bytes before the upload starts
         return meta;
       }
       function reelRemoveMeta(id) {
@@ -34065,21 +34146,29 @@
            failure restores the Post button and says plainly that it
            didn't post — the caption, the video and every setting are
            still right there, and Post retries the same record. */
+        Reels._live590 = meta.id; // [RP-V7.590] while this flow is live, the pump leaves the post to it
         Reels._publishingPostfix = true;
         var pubBtnPostfix = $("btnReelPublish");
         var pubBtnHtmlPostfix = pubBtnPostfix ? pubBtnPostfix.innerHTML : "";
         if (pubBtnPostfix) { pubBtnPostfix.disabled = true; pubBtnPostfix.textContent = "Posting…"; }
+        var putP590 = (Reels._putP590 && Reels._putP590[meta.id]) || Promise.resolve(true);
+        Promise.race([putP590, new Promise(function (r590) { setTimeout(function () { r590(false); }, 2500); })]).then(function () { // [RP-V7.590] the upload starts only once the blob's IndexedDB write has landed (2.5s cap — a hung store never blocks a post), so a hard kill right after Post can never orphan the record
         reelTryUpload(meta.id).then(function (resPostfix) {
           Reels._publishingPostfix = false;
+          Reels._live590 = null; Reels._pubDone590 = meta.id; // [RP-V7.590] this flow reports the outcome itself; the pump takes the record over from here
           if (resPostfix && resPostfix.ok) {
-            Reels._pubRetryId = null;
+            var ov590 = $("overlay");
+            var owns590 = (Reels._pubRetryId === meta.id) && !!Reels.pendingBlob && !!(ov590 && ov590.classList.contains("open")); // [RP-V7.590] the composer still shows THIS post — only then may the tail clear the stage and navigate. If the member stepped away (sheet closed) or started the next post, the pipeline owns the landing: the toast below is all that happens, and the screen and the new composition are left exactly as they are
+            if (owns590) Reels._pubRetryId = null;
             rpLocPush549(postMeta156.location); // [RP-V7.549] the posted place joins the member's recent-places chips
+            if (owns590) {
             reelClearPending();
             Reels.pendingCaption = "";
             Reels.stage = "pick";
             postMetaReset156(); // [RP-V7.156]
             closeSheet();
             if (window.rpReelsOpen) { try { window.rpReelsOpen(); } catch (e) { setMomMode("reels"); } } else setMomMode("reels"); // [RP-POSTFIX] the Reels feed, where the new post is — never the screen that happened to sit under the composer
+            }
             toast("🎬 Your Reel is posted!", 3200);
             try { var mm401 = reelMetaById(meta.id); if (!(mm401 && mm401.musicTrackId && mm401.origVol === 0)) rpScanNotice401(3400); } catch (e) { } // [RP-V7.401] scan notice cycles in after the posted toast — skipped only when a Plaza catalog track fully replaced the video's audio (the one case the server doesn't scan)
             try { if (window.rpShareInPosted133) window.rpShareInPosted133(); } catch (e) { } // [RP-V7.133] a posted share-in is consumed
@@ -34089,9 +34178,9 @@
             toast(errPostfix ? ("That video didn't post — " + errPostfix) : "That video didn't post — check your connection and tap Post to try again.", 5200);
           }
         });
+        }); // [RP-V7.590] (the put-wait wrapper opened above)
       }
-      function reelSaveDraft() {
-        if (!Reels.pendingBlob) { toast("Record or upload a video first! 🎬"); return; }
+      function reelDraftWrite590() { // [RP-V7.590] the draft write itself (meta + blob into the local store), shared by the manual Save below and the auto-save — returns the draft id and leaves Reels.editingDraftId pointing at it
         var capEl = $("reelCapInput");
         var cap = capEl ? (capEl.value || "").trim() : (Reels.pendingCaption || "");
         postDetailsSync156("reel"); // [RP-V7.156]
@@ -34101,23 +34190,38 @@
           if (Reels.remix) { reelUpdateMeta(Reels.editingDraftId, { kind: Reels.remix.kind, sourceId: Reels.remix.sourceId, sourceAuthor: Reels.remix.sourceAuthor, sourceUrl: Reels.remix.sourceUrl || "", stitchStart: Reels.remix.stitchStart, stitchDur: Reels.remix.stitchDur }); Reels.remix = null; }
           reelTrimMeta169(Reels.editingDraftId); // [RP-V7.169]
           reelFitMetaTrim(Reels.editingDraftId); // [RP-TRIM]
-          Reels.editingDraftId = null;
-        } else {
-          var meta = {
-            id: "draft" + Date.now() + Math.floor(Math.random() * 100000),
-            draft: true,
-            author: reelMyName(), caption: cap,
-            createdAt: new Date().toISOString(), likes: 0, liked: false, serverId: null, url: "", allowRemix: postMeta156.remix !== false, allowDownloads: postMeta156.downloads !== false, subsOnly: !!postMeta156.subsOnly, clubOnly: !!postMeta156.clubOnly, gaming: !!postMeta156.gaming, /* [RP-V7.296] */ /* [RP-V7.298] */ /* [RP-V7.316] */ /* [RP-GAMING] */ allowComments: postMeta156.allowComments !== false, aiLabel: !!postMeta156.aiLabel, tplShare: !!postMeta156.tplShare, /* [RP-V7.549] */ location: postMeta156.location || "", link: postMeta156.link || "", audience: postMeta156.audience || "everyone"
-          };
-          var list = reelLoadMeta(); list.push(meta); reelSaveMeta(list);
-          reelUpdateMeta(meta.id, reelEdPatch549(Reels.ed549)); // [RP-V7.549] the editor state saves into the draft too
-          if (Reels.pendingSound && Reels.pendingSound.trackId) { reelUpdateMeta(meta.id, window.rpSndMeta335 ? window.rpSndMeta335(Reels.pendingSound) : { musicTrackId: Reels.pendingSound.trackId, musicStart: Reels.pendingSound.start || 0, musicVol: Reels.pendingSound.musicVol, origVol: Reels.pendingSound.origVol }) /* [RP-V7.335] */; }
-          if (Reels.remix) { reelUpdateMeta(meta.id, { kind: Reels.remix.kind, sourceId: Reels.remix.sourceId, sourceAuthor: Reels.remix.sourceAuthor, sourceUrl: Reels.remix.sourceUrl || "", stitchStart: Reels.remix.stitchStart, stitchDur: Reels.remix.stitchDur }); Reels.remix = null; }
-          reelTrimMeta169(meta.id); // [RP-V7.169]
-          reelFitMetaTrim(meta.id); // [RP-TRIM]
-          Reels.memBlobs[meta.id] = Reels.pendingBlob;
-          reelDbPut(meta.id, Reels.pendingBlob).catch(function () { });
+          return Reels.editingDraftId;
         }
+        var meta = {
+          id: "draft" + Date.now() + Math.floor(Math.random() * 100000),
+          draft: true,
+          author: reelMyName(), caption: cap,
+          createdAt: new Date().toISOString(), likes: 0, liked: false, serverId: null, url: "", allowRemix: postMeta156.remix !== false, allowDownloads: postMeta156.downloads !== false, subsOnly: !!postMeta156.subsOnly, clubOnly: !!postMeta156.clubOnly, gaming: !!postMeta156.gaming, /* [RP-V7.296] */ /* [RP-V7.298] */ /* [RP-V7.316] */ /* [RP-GAMING] */ allowComments: postMeta156.allowComments !== false, aiLabel: !!postMeta156.aiLabel, tplShare: !!postMeta156.tplShare, /* [RP-V7.549] */ location: postMeta156.location || "", link: postMeta156.link || "", audience: postMeta156.audience || "everyone"
+        };
+        var list = reelLoadMeta(); list.push(meta); reelSaveMeta(list);
+        reelUpdateMeta(meta.id, reelEdPatch549(Reels.ed549)); // [RP-V7.549] the editor state saves into the draft too
+        if (Reels.pendingSound && Reels.pendingSound.trackId) { reelUpdateMeta(meta.id, window.rpSndMeta335 ? window.rpSndMeta335(Reels.pendingSound) : { musicTrackId: Reels.pendingSound.trackId, musicStart: Reels.pendingSound.start || 0, musicVol: Reels.pendingSound.musicVol, origVol: Reels.pendingSound.origVol }) /* [RP-V7.335] */; }
+        if (Reels.remix) { reelUpdateMeta(meta.id, { kind: Reels.remix.kind, sourceId: Reels.remix.sourceId, sourceAuthor: Reels.remix.sourceAuthor, sourceUrl: Reels.remix.sourceUrl || "", stitchStart: Reels.remix.stitchStart, stitchDur: Reels.remix.stitchDur }); Reels.remix = null; }
+        reelTrimMeta169(meta.id); // [RP-V7.169]
+        reelFitMetaTrim(meta.id); // [RP-TRIM]
+        Reels.memBlobs[meta.id] = Reels.pendingBlob;
+        Reels._putP590 = Reels._putP590 || {}; Reels._putP590[meta.id] = reelDbPut(meta.id, Reels.pendingBlob); Reels._putP590[meta.id].catch(function () { }); // [RP-V7.590] the put's promise is kept, like reelPublishBlob's
+        Reels.editingDraftId = meta.id;
+        return meta.id;
+      }
+      function reelDraftSnap590() { // [RP-V7.590] AUTO-SAVE: an in-progress post is written to the drafts store at every leave point (the editor's discard, the fit-picker's cancel, the sheet's backdrop tap, the app going to the background, the page dying), so stepping away — or the phone killing the app mid-compose — never vaporizes it. The drafts list on the composer's pick stage is the way back in: one tap on Resume restores the media, the caption, the sound, the trim and every editor choice.
+        try {
+          if (!Reels.pendingBlob) return;
+          if (Reels._pubRetryId) return; // a publish record already owns this composition — it is the recoverable copy, and the pump finishes it
+          var rx590 = Reels.remix; // the write moves an armed remix into the draft; the live composition keeps its pointer, so a post made without leaving is unchanged
+          reelDraftWrite590();
+          Reels.remix = rx590;
+        } catch (e) { }
+      }
+      function reelSaveDraft() {
+        if (!Reels.pendingBlob) { toast("Record or upload a video first! 🎬"); return; }
+        reelDraftWrite590(); // [RP-V7.590] (the write itself lives in reelDraftWrite590 now — the manual Save and the auto-save share it)
+        Reels.editingDraftId = null;
         reelClearPending();
         Reels.pendingCaption = "";
         Reels.stage = "pick";
@@ -34157,6 +34261,8 @@
       function reelPostDraftGo156(id, m, blob) {
           if (Reels._draftPostingPostfix) return; // [RP-POSTFIX] one draft post at a time — extra taps change nothing
           var meta = reelPublishBlob(blob, m.caption || "");
+          reelUpdateMeta(meta.id, { fromDraft590: id }); // [RP-V7.590] if this upload is interrupted and the pump finishes it on a later open, the source draft is consumed with it (see reelTryUpload) — it can never be posted twice
+          Reels._live590 = meta.id; // [RP-V7.590] the pump leaves this one to the draft flow while it is live
           reelUpdateMeta(meta.id, { location: m.location || "", link: m.link || "", audience: m.audience || "everyone", allowRemix: m.allowRemix !== false, allowDownloads: m.allowDownloads !== false, allowComments: m.allowComments !== false, aiLabel: !!m.aiLabel, tplShare: !!m.tplShare }); // [RP-V7.156] // [RP-V7.316] // [RP-V7.549]
           reelUpdateMeta(meta.id, reelEdPatch549(m)); // [RP-V7.549] the draft's editor fields post with it
           if (m.kind) reelUpdateMeta(meta.id, { kind: m.kind, sourceId: m.sourceId, sourceAuthor: m.sourceAuthor, sourceUrl: m.sourceUrl || "", stitchStart: m.stitchStart, stitchDur: m.stitchDur });
@@ -34171,12 +34277,14 @@
              the fresh record is removed again, so the only copy left
              is the intact draft, ready to retry. */
           Reels._draftPostingPostfix = true;
+          var putP590d = (Reels._putP590 && Reels._putP590[meta.id]) || Promise.resolve(true);
+          Promise.race([putP590d, new Promise(function (r590) { setTimeout(function () { r590(false); }, 2500); })]).then(function () { // [RP-V7.590] durable bytes first, same as the composer publish
           reelTryUpload(meta.id).then(function (resPostfix) {
             Reels._draftPostingPostfix = false;
+            Reels._live590 = null; Reels._pubDone590 = meta.id; // [RP-V7.590] this flow reports the outcome itself; the pump takes the record over from here
             if (resPostfix && resPostfix.ok) {
               reelRemoveMeta(id); reelDbDel(id);
-              closeSheet();
-              if (window.rpReelsOpen) { try { window.rpReelsOpen(); } catch (e) { setMomMode("reels"); } } else setMomMode("reels"); // [RP-POSTFIX] land on the Reels feed, like the composer publish
+              var dov590 = $("overlay"); if (dov590 && dov590.classList.contains("open")) { closeSheet(); if (window.rpReelsOpen) { try { window.rpReelsOpen(); } catch (e) { setMomMode("reels"); } } else setMomMode("reels"); } // [RP-POSTFIX] land on the Reels feed, like the composer publish // [RP-V7.590] …but only when the sheet is still up — a member who stepped away mid-upload is not teleported
               toast("🎬 Your Reel is posted!", 3200);
               try { var md401 = reelMetaById(meta.id); if (!(md401 && md401.musicTrackId && md401.origVol === 0)) rpScanNotice401(3400); } catch (e) { } // [RP-V7.401] same scan notice on the draft-post path
               try { if (window.rpShareInPosted133) window.rpShareInPosted133(); } catch (e) { } // [RP-V7.133] a posted share-in is consumed
@@ -34186,6 +34294,7 @@
               toast(errPostfix ? ("That video didn't post — " + errPostfix) : "That video didn't post — check your connection and tap Post to try again.", 5200);
             }
           });
+          }); // [RP-V7.590] (the put-wait wrapper opened above)
       }
       function reelDeleteDraft(id) {
         reelRemoveMeta(id);
@@ -80883,6 +80992,7 @@ button.rp72-chip{ cursor:pointer; }
 .rpmedia-tile { position: relative; display: block; width: 100%; border: 0; padding: 0; margin: 0; border-radius: 0; box-shadow: none; overflow: hidden; aspect-ratio: 3/4; background: #101018; cursor: pointer; }
 .rpmedia-tile img, .rpmedia-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .rpmedia-views { position: absolute; left: 6px; bottom: 6px; color: #fff; font-size: 12.5px; font-weight: 800; text-shadow: 0 1px 4px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.65); pointer-events: none; }
+.rpmedia-proc590 { position: absolute; top: 6px; left: 6px; z-index: 3; background: rgba(0,0,0,.62); color: #fff; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; pointer-events: none; } /* [RP-V7.590] */
 .rpmedia-play { position: absolute; right: 6px; top: 6px; color: #fff; font-size: 11px; text-shadow: 0 1px 4px rgba(0,0,0,.9); pointer-events: none; opacity: .92; }
 .rpmedia-photo-view { position: relative; }
 .rpmedia-photo-view img { width: 100%; display: block; border-radius: 12px; }
@@ -81147,7 +81257,7 @@ button.rp72-chip{ cursor:pointer; }
       : it.kind === "reel"
       ? '<video src="' + esc(it.src || "") + '"' + (it.poster ? ' poster="' + esc(it.poster) + '" preload="none"' : ' preload="metadata"') + ' muted playsinline></video><span class="rpmedia-play">▶</span>' // [RP-V7.482] a server poster paints the tile from a ~25 KB image — no video fetch, no seek; posterless reels keep the metadata path the paint gate drives
       : '<img loading="lazy" decoding="async" src="' + esc(it.thumb || it.src || "") + '" alt=""/>'; // [RP-V7.485] tiles paint the server ~720px variant when one rides the item (full-size original only in the viewer) // [RP-V7.257] the V7.251 lazy/async treatment
-    return '<button type="button" class="rpmedia-tile" data-rpkind="' + it.kind + '" data-rpid="' + esc(it.id || "") + '" data-rpowner="' + esc(it.owner || "") + '" data-rpownername="' + esc(it.ownerName || "") + '" data-rpsrc="' + esc(it.src || "") + '" data-rpviews="' + (it.views || 0) + '">' + media + (it.photoCount > 1 ? '<span class="rpmedia-multi">▦ ×' + it.photoCount + "</span>" : "") /* [RP-V7.123] */ + '<span class="rpmedia-views">👁 ' + fmtViews(it.views || 0) + "</span></button>";
+    return '<button type="button" class="rpmedia-tile" data-rpkind="' + it.kind + '" data-rpid="' + esc(it.id || "") + '" data-rpowner="' + esc(it.owner || "") + '" data-rpownername="' + esc(it.ownerName || "") + '" data-rpsrc="' + esc(it.src || "") + '" data-rpviews="' + (it.views || 0) + '">' + media + (it.photoCount > 1 ? '<span class="rpmedia-multi">▦ ×' + it.photoCount + "</span>" : "") /* [RP-V7.123] */ + (it.processing ? '<span class="rpmedia-proc590">\u23F3 Processing\u2026</span>' : "") /* [RP-V7.590] */ + '<span class="rpmedia-views">👁 ' + fmtViews(it.views || 0) + "</span></button>";
   }
   window.rpViewsTileHTML = tileHTML;
   function wireSheetClose() {
@@ -82133,7 +82243,7 @@ button.rp72-chip{ cursor:pointer; }
     (j.reels || []).forEach(function (r) {
       items.push({ kind: "reel", id: r.id, owner: j.id, ownerName: j.name || "", src: r.url || "", poster: r.poster || "", locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, /* [RP-V7.296] */ /* [RP-V7.298] */ views: r.views || 0,
         // [RP-V7.241] rail state rides along for the lightbox
-        caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: r.commentCount || 0, reposts: r.reposts || 0, myReposted: !!r.myReposted, crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */, trimStart: r.trimStart, trimEnd: r.trimEnd /* [RP-V7.588] */ });
+        caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: r.commentCount || 0, reposts: r.reposts || 0, myReposted: !!r.myReposted, crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */, trimStart: r.trimStart, trimEnd: r.trimEnd /* [RP-V7.588] */, processing: !!r.processing /* [RP-V7.590] */ });
     });
     return items;
   }
@@ -82363,7 +82473,7 @@ button.rp72-chip{ cursor:pointer; }
     (j.reels || []).forEach(function (r) {
       items.push({ kind: "reel", id: r.id, owner: r.authorId || null, ownerName: r.author || "", src: r.url || "", poster: r.poster || "", views: r.views || 0, createdAt: r.createdAt || "",
         // [RP-V7.241] rail state rides along for the lightbox
-        caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: r.commentCount || 0, reposts: r.reposts || 0, myReposted: !!r.myReposted, crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */, trimStart: r.trimStart, trimEnd: r.trimEnd /* [RP-V7.588] */ });
+        caption: r.caption || "", heartLikes: r.heartLikes || 0, giftCount: r.giftCount || 0, /* [RP-V7.262] */ myHeart: !!r.myHeart, comments: Array.isArray(r.comments) ? r.comments : [], commentCount: r.commentCount || 0, reposts: r.reposts || 0, myReposted: !!r.myReposted, crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "" /* [RP-V7.549] */, trimStart: r.trimStart, trimEnd: r.trimEnd /* [RP-V7.588] */, processing: !!r.processing /* [RP-V7.590] */ });
     });
     (j.photos || []).forEach(function (p) {
       items.push({ kind: "photo", id: p.url, owner: p.ownerId, ownerName: p.ownerName || "", src: p.url, views: p.views || 0, createdAt: "" });
@@ -93515,7 +93625,7 @@ html, body { overflow-x: clip; }
        (the server branch and the on-device branch), so reelCard and
        every rail handler read exactly what they read on Reels. */
     function gameServerItem(r, myServerIds) {
-      return { key: "srv:" + r.id, id: r.id, server: true, mine: !!myServerIds[r.id], author: r.author || "Someone", authorId: r.authorId || null, caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", stitchStart: r.stitchStart, stitchDur: r.stitchDur, trimStart: r.trimStart, trimEnd: r.trimEnd, allowRemix: r.allowRemix !== false, allowDownloads: r.allowDownloads !== false, allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "", /* [RP-V7.549] */ views: r.views || 0, reactions: r.reactions || {}, myReactions: r.myReactions || [], heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, musicTrackId: r.musicTrackId || null, origSoundId: r.origSoundId || null, soundId: r.soundId || null, soundName: r.soundName || null, soundOwnerId: r.soundOwnerId || null, soundOwnerName: r.soundOwnerName || null, soundUses: r.soundUses || null, musicStart: r.musicStart, musicVol: r.musicVol, origVol: r.origVol, crMuted: r.crMuted || null, apprFlag: !!r.apprFlag, /* [RP-V7.505] */ comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), giftCount: r.giftCount || 0, locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, shoutoutFor: r.shoutoutFor || null, category: r.category || null, why: r.why || null, myInterest: r.myInterest || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.453] */ }; /* [RP-V7.451] */
+      return { key: "srv:" + r.id, id: r.id, server: true, mine: !!myServerIds[r.id], author: r.author || "Someone", authorId: r.authorId || null, caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", stitchStart: r.stitchStart, stitchDur: r.stitchDur, trimStart: r.trimStart, trimEnd: r.trimEnd, allowRemix: r.allowRemix !== false, allowDownloads: r.allowDownloads !== false, allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "", /* [RP-V7.549] */ views: r.views || 0, reactions: r.reactions || {}, myReactions: r.myReactions || [], heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, musicTrackId: r.musicTrackId || null, origSoundId: r.origSoundId || null, soundId: r.soundId || null, soundName: r.soundName || null, soundOwnerId: r.soundOwnerId || null, soundOwnerName: r.soundOwnerName || null, soundUses: r.soundUses || null, musicStart: r.musicStart, musicVol: r.musicVol, origVol: r.origVol, crMuted: r.crMuted || null, apprFlag: !!r.apprFlag, /* [RP-V7.505] */ comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), giftCount: r.giftCount || 0, locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, shoutoutFor: r.shoutoutFor || null, category: r.category || null, why: r.why || null, myInterest: r.myInterest || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, processing: !!r.processing, /* [RP-V7.590] */ eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.453] */ }; /* [RP-V7.451] */
     }
     function gameLocalItem(m) {
       return { key: "loc:" + m.id, id: m.id, server: false, mine: true, author: m.author || (typeof reelMyName === "function" ? reelMyName() : "You"), caption: m.caption || "", location: m.location || "", link: m.link || "", audience: m.audience || "everyone", createdAt: m.createdAt || "", url: "", pending: true, serverId: m.serverId || null, reposts: 0, myReposted: false, likes: m.likes || 0, liked: !!m.liked, kind: m.kind || null, sourceId: m.sourceId || null, sourceAuthor: m.sourceAuthor || null, sourceUrl: m.sourceUrl || "", stitchStart: m.stitchStart, stitchDur: m.stitchDur, trimStart: m.trimStart, trimEnd: m.trimEnd, allowRemix: m.allowRemix !== false, allowDownloads: m.allowDownloads !== false, musicTrackId: m.musicTrackId || null, origSoundId: m.origSoundId || null, soundId: null, soundName: null, soundOwnerName: null, musicStart: m.musicStart, musicVol: m.musicVol, origVol: m.origVol, category: m.gaming ? "gaming" : null };
