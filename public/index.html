@@ -23214,7 +23214,7 @@
             '<button class="btn-mini" id="lvRecPost" type="button"' + (canPost ? "" : " disabled") + ">🎬 Post as Reel</button>" +
             '<button class="btn-mini" id="lvRecDiscard" type="button"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.5 6.5h15M9.5 6.3V4.8A1.8 1.8 0 0 1 11.3 3h1.4a1.8 1.8 0 0 1 1.8 1.8v1.5M6.5 6.5l1 13.2h9l1-13.2\"/><path d=\"M10 10.5v6M14 10.5v6\"/></svg> Discard</button>' +
           "</div>" +
-          (canPost ? "" : '<p class="age-note" style="text-align:center; margin-top:8px;">Over the 100 MB reel cap — save it to your phone instead.</p>') +
+          (canPost ? "" : '<p class="age-note" style="text-align:center; margin-top:8px;">Over the 500 MB reel cap — save it to your phone instead.</p>') +
           "</div>"
         );
         var bS = $("lvRecSave"); if (bS) bS.addEventListener("click", function () {
@@ -29889,7 +29889,9 @@
           rq.onerror = function () { reject(rq.error || new Error("IndexedDB error")); };
         });
       }
+      var RP_DBP_MAX593 = 200 * 1024 * 1024; /* [RP-V7.593] durable-store ceiling: the blob a publish stores is normally the SHRUNK copy (tens of MB); only a failed shrink or a trim-to-fit original ever arrives larger */
       function reelDbPut(id, blob) {
+        if (blob && blob.size > RP_DBP_MAX593) return Promise.resolve(false); /* [RP-V7.593] very large bytes skip the durable store: a several-hundred-MB IndexedDB write is the one step that can get a phone web process killed mid-post. The publish never waits on this promise beyond the 2.5s race the flows already run, and the in-memory copy (Reels.memBlobs) carries the post this session; after a restart the pump meets the record with no bytes and parks it (gone590) — the accepted no-auto-resume tradeoff for these rare files, instead of a risky giant write on every attempt */
         return reelDb().then(function (db) {
           return new Promise(function (resolve, reject) {
             var tx = db.transaction("blobs", "readwrite");
@@ -30360,6 +30362,7 @@
           function fin(out) { if (settled) return; settled = true; rpShrink589Status(null); resolve(out || blob); }
           try {
             if (!blob || !blob.size || blob.size <= RP_SHRINK589_BYTES) { fin(blob); return; }
+            var bigNote593 = blob.size > 100 * 1024 * 1024 ? " — big video, this can take as long as the video" : ""; /* [RP-V7.593] the shrink is a realtime transcode: a big file takes about as long as the video plays. Say so up front instead of letting a slow-climbing % look frozen */
             var mime = rpShrink589Mime();
             if (!mime) { fin(blob); return; }
             var cv = document.createElement("canvas");
@@ -30470,7 +30473,7 @@
                   pv.src = purl;
                 };
                 function draw() { try { ctx2.drawImage(v, 0, 0, tw, th); } catch (e) { } }
-                rpShrink589Status("Shrinking\u2026 0%");
+                rpShrink589Status("Shrinking\u2026 0%" + bigNote593);
                 var capStarted589 = false;
                 function startCapture589() {
                   if (capStarted589 || settled) return; capStarted589 = true;
@@ -30509,7 +30512,7 @@
                       audioMode = "silent";
                     }
                     var pct = Math.max(0, Math.min(99, Math.floor(100 * ct / dur)));
-                    if (pct !== lastPct) { lastPct = pct; rpShrink589Status("Shrinking\u2026 " + pct + "%"); }
+                    if (pct !== lastPct) { lastPct = pct; rpShrink589Status("Shrinking\u2026 " + pct + "%" + bigNote593); }
                   }, 250);
                   armWatchdog(Math.round(dur * 1000) + 60000);
                   try { if (actx && actx.resume) actx.resume(); } catch (e) { }
@@ -34138,7 +34141,7 @@
         if (bR) bR.hidden = false;
         if (bS) bS.hidden = true;
         if (!blob.size) { var st0 = $("reelStatus"); if (st0) st0.textContent = "That recording came out empty — try again!"; return; }
-        if (blob.size > REEL_MAX_BYTES) { var st1 = $("reelStatus"); if (st1) st1.textContent = "That recording is over 100 MB — try a shorter one!"; return; }
+        if (blob.size > REEL_MAX_BYTES) { var st1 = $("reelStatus"); if (st1) st1.textContent = "That recording is over 500 MB — try a shorter one!"; return; } /* [RP-V7.593] honest number: the gate is REEL_MAX_BYTES (500 MB) */
         rpShrink589(blob).then(function (final589) { /* [RP-V7.589] same shrink for an in-composer recording; any failure resolves the original take */
           Reels.pendingBlob = final589;
           Reels.pendingSecs = secs;
@@ -34406,7 +34409,7 @@
         postMeta156.downloads = postDlDefault156(); // [RP-V7.316] a picked video starts a new post: re-arm the downloads switch from the account default (covers the camera upload-pick, which enters at preview and never sees the pick stage)
         var capEl = $("reelCapInput"); if (capEl) Reels.pendingCaption = (capEl.value || "").trim();
         if (!/^video\//.test(f.type || "") && !/\.(mp4|mov|webm|m4v)$/i.test(f.name || "")) { toast("That file is not a video — pick an MP4, MOV or WebM clip."); return; }
-        if (f.size > REEL_MAX_BYTES) { toast("That video is " + Math.round(f.size / 1048576) + " MB — reels cap at 100 MB."); return; }
+        if (f.size > REEL_MAX_BYTES) { toast("That video is " + Math.round(f.size / 1048576) + " MB — too big for the app to shrink. Trim a shorter piece in Photos, then post that.", 5600); return; } /* [RP-V7.593] the gate itself is unchanged (REEL_MAX_BYTES has been 500 MB since V7.179, and everything under it already flows to rpShrink589 below); only the words lied — "cap at 100 MB" was pre-raise copy, and it read as a flat refusal of exactly the files the shrinker exists to post (Branden's 1,697 MB car-meet video, Nov 30) */
         var url = URL.createObjectURL(f);
         reelProbeSecs(url).then(function (secs) {
           if (isFinite(secs) && secs > REEL_FIT_SECS + 0.6) {
@@ -34800,7 +34803,7 @@
         var st = $("duetStatus"), bR = $("btnDuetRec"), bS = $("btnDuetStop");
         if (bS) bS.style.display = "none";
         if (!blob.size || blob.size > REEL_MAX_BYTES) {
-          if (st) st.textContent = !blob.size ? "That take came out empty — try again!" : "That take is over 100 MB — try a shorter one!";
+          if (st) st.textContent = !blob.size ? "That take came out empty — try again!" : "That take is over 500 MB — try a shorter one!" /* [RP-V7.593] honest number: the gate is REEL_MAX_BYTES (500 MB) */;
           if (bR) bR.style.display = "";
           return;
         }
@@ -44936,7 +44939,7 @@ function stageStreakBump(key, add) {
     drafts_title_reel: "📂 Drafts ({n})",
     rc_back_preview: "← Preview",
     rc_end: "End",
-    rc_guidelines: "Reels follow the same community guidelines as live: no nudity or sexual content, ever. Max 5 minutes · 100 MB.",
+    rc_guidelines: "Reels follow the same community guidelines as live: no nudity or sexual content, ever. Max 5 minutes · 500 MB.",
     rc_length: "Length",
     rc_pick_note: "Record a short video or upload one. It posts to the Reels feed, where fans can like, comment and send you gifts right on the post.",
     rc_preview_note: "Here is your reel, looping. Happy with it?",
@@ -48782,7 +48785,7 @@ function stageStreakBump(key, add) {
     drafts_title_reel: "📂 Borradores ({n})",
     rc_back_preview: "← Vista previa",
     rc_end: "Fin",
-    rc_guidelines: "Los reels siguen las mismas normas de la comunidad que el directo: nada de desnudez ni contenido sexual, nunca. Máx. 5 minutos · 100 MB.",
+    rc_guidelines: "Los reels siguen las mismas normas de la comunidad que el directo: nada de desnudez ni contenido sexual, nunca. Máx. 5 minutos · 500 MB.",
     rc_length: "Duración",
     rc_pick_note: "Graba un video corto o sube uno. Se publica en el feed de Reels, donde los fans pueden darle me gusta, comentar y enviarte regalos justo en la publicación.",
     rc_preview_note: "Aquí está tu reel, en bucle. ¿Contento con él?",
@@ -56370,7 +56373,7 @@ function stageStreakBump(key, add) {
     drafts_title_reel: "📂 Rascunhos ({n})",
     rc_back_preview: "← Prévia",
     rc_end: "Fim",
-    rc_guidelines: "Os reels seguem as mesmas diretrizes da comunidade que as lives: nada de nudez ou conteúdo sexual, nunca. Máx. 5 minutos · 100 MB.",
+    rc_guidelines: "Os reels seguem as mesmas diretrizes da comunidade que as lives: nada de nudez ou conteúdo sexual, nunca. Máx. 5 minutos · 500 MB.",
     rc_length: "Duração",
     rc_pick_note: "Grave um vídeo curto ou envie um. Ele é publicado no feed de Reels, onde os fãs podem curtir, comentar e enviar presentes para você direto na publicação.",
     rc_preview_note: "Aqui está seu reel, em loop. Gostou dele?",
@@ -60164,7 +60167,7 @@ function stageStreakBump(key, add) {
     drafts_title_reel: "📂 Entwürfe ({n})",
     rc_back_preview: "← Vorschau",
     rc_end: "Ende",
-    rc_guidelines: "Für Reels gelten dieselben Community-Regeln wie für Live: keine Nacktheit oder sexuellen Inhalte, niemals. Max. 5 Minuten · 100 MB.",
+    rc_guidelines: "Für Reels gelten dieselben Community-Regeln wie für Live: keine Nacktheit oder sexuellen Inhalte, niemals. Max. 5 Minuten · 500 MB.",
     rc_length: "Länge",
     rc_pick_note: "Nimm ein kurzes Video auf oder lade eines hoch. Es wird im Reels-Feed gepostet, wo Fans es liken, kommentieren und dir direkt am Beitrag Geschenke schicken können.",
     rc_preview_note: "Hier ist dein Reel in Schleife. Zufrieden damit?",
@@ -63958,7 +63961,7 @@ function stageStreakBump(key, add) {
     drafts_title_reel: "📂 Bozze ({n})",
     rc_back_preview: "← Anteprima",
     rc_end: "Fine",
-    rc_guidelines: "I reel seguono le stesse linee guida della community dei live: mai nudità o contenuti sessuali. Max 5 minuti · 100 MB.",
+    rc_guidelines: "I reel seguono le stesse linee guida della community dei live: mai nudità o contenuti sessuali. Max 5 minuti · 500 MB.",
     rc_length: "Durata",
     rc_pick_note: "Registra un breve video o caricalo. Viene pubblicato nel feed dei Reel, dove i fan possono mettere mi piace, commentare e inviarti regali direttamente sul post.",
     rc_preview_note: "Ecco il tuo reel, in loop. Ti piace?",
@@ -71546,7 +71549,7 @@ function stageStreakBump(key, add) {
     drafts_title_reel: "📂 草稿 ({n})",
     rc_back_preview: "← 预览",
     rc_end: "结束",
-    rc_guidelines: "视频遵循与直播相同的社区准则：绝不允许裸露或性内容。最长 5 分钟 · 100 MB。",
+    rc_guidelines: "视频遵循与直播相同的社区准则：绝不允许裸露或性内容。最长 5 分钟 · 500 MB。",
     rc_length: "时长",
     rc_pick_note: "录制一段短视频或上传一段。它会发布到视频动态中，粉丝可以点赞、评论，还能直接在帖子上给你送礼物。",
     rc_preview_note: "这是你的视频，正在循环播放。满意吗？",
@@ -75340,7 +75343,7 @@ function stageStreakBump(key, add) {
     drafts_title_reel: "📂 ड्राफ़्ट ({n})",
     rc_back_preview: "← पूर्वावलोकन",
     rc_end: "अंत",
-    rc_guidelines: "रील पर लाइव जैसे ही सामुदायिक नियम लागू होते हैं: कोई नग्नता या यौन सामग्री नहीं, कभी नहीं। अधिकतम 5 मिनट · 100 MB।",
+    rc_guidelines: "रील पर लाइव जैसे ही सामुदायिक नियम लागू होते हैं: कोई नग्नता या यौन सामग्री नहीं, कभी नहीं। अधिकतम 5 मिनट · 500 MB।",
     rc_length: "लंबाई",
     rc_pick_note: "एक छोटा वीडियो रिकॉर्ड करें या अपलोड करें। यह रील फ़ीड में पोस्ट होगा, जहाँ प्रशंसक इसे पसंद कर सकते हैं, टिप्पणी कर सकते हैं और पोस्ट पर ही आपको उपहार भेज सकते हैं।",
     rc_preview_note: "यह आपकी रील है, लूप में चल रही है। पसंद आई?",
