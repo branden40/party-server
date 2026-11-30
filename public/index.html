@@ -89899,10 +89899,62 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       el("camScreen").classList.toggle("cam-texting278", m === "text");
       if (m === "text") { paintTextEd278(); var ti278 = el("ctxInput278"); if (ti278) { try { ti278.focus({ preventScroll: true }); } catch (e) { try { ti278.focus(); } catch (e2) { } } } }
     }
+    /* ---------- [RP-V7.592] CAMERA OPENS SILENT ----------
+       Branden, Nov 30, 2026: "Other music is playing in the
+       background soon as I get on the camera — delete it."
+       Audit (rig-measured on the live client): openCamera never
+       quieted the rest of the app. (1) The Plaza background music
+       — AudioFX's own looping player — had no hold for the
+       camera, so a member with Music on heard it straight through
+       the camera session. (2) The shared sound element (#rpSndEl)
+       playing a reel's attached track (owner "reel") or a photo
+       post's sound (owner "photo") was never stopped: sndTick's
+       camBusy guard returns before its stop logic, so the track
+       looped under the camera for the whole session. (3) The
+       feed/reel video elements themselves kept playing under the
+       overlay — nothing on the camera path calls reelPauseAll.
+       rpCamSilence592 runs on every camera entry: it holds the
+       background music for the whole camera session (released in
+       closeCamera, so a member's music comes back exactly as it
+       was), stops the shared element's outside owners THROUGH
+       sndStop — the owner must clear, because a bare pause would
+       be undone by the app's tap-to-resume listener — and pauses
+       every other media element in the document, remembering
+       exactly which ones it paused so closeCamera hands them
+       back untouched. Never touched: the camera preview
+       (#camVideo, muted in markup), the editor's video, and the
+       camera-flow sound owners (pick / record / edit) — a picked
+       sound still starts when recording starts, as before. */
+    var rpCamPaused592 = [];
+    function rpCamSilence592() {
+      try { if (typeof AudioFX !== "undefined") AudioFX.holdMusic("cam592"); } catch (e) { }
+      try {
+        if (Snd.owner === "reel" || Snd.owner === "photo" || Snd.owner === "page") {
+          var o592 = Snd.owner;
+          sndStop(o592);
+          if (o592 === "reel") { try { AudioFX.releaseMusic("reelsnd"); } catch (e) { } }
+          if (o592 === "page") { try { AudioFX.releaseMusic("sndpage335"); } catch (e) { } }
+        }
+      } catch (e) { }
+      try {
+        document.querySelectorAll("audio, video").forEach(function (m) {
+          if (m.id === "camVideo" || m.id === "camEditVideo" || m.id === "rpSndEl") return;
+          if (!m.paused && rpCamPaused592.indexOf(m) < 0) { try { m.pause(); rpCamPaused592.push(m); } catch (e) { } }
+        });
+      } catch (e) { }
+    }
+    function rpCamRestore592() {
+      try { if (typeof AudioFX !== "undefined") AudioFX.releaseMusic("cam592"); } catch (e) { }
+      var list592 = rpCamPaused592; rpCamPaused592 = [];
+      list592.forEach(function (m) {
+        if (m && m.isConnected && m.paused) { var p = null; try { p = m.play(); } catch (e) { } if (p && p.catch) p.catch(function () { }); }
+      });
+    }
     function openCamera() {
       var scr = el("camScreen"); if (!scr) return;
       if (typeof Live !== "undefined" && Live.state && Live.state !== "idle") { camToast("You're live right now — the camera is busy 🎥"); return; }
       Cam.open = true;
+      rpCamSilence592(); // [RP-V7.592] the camera opens silent — every other sound in the app stops here
       scr.classList.add("open"); scr.setAttribute("aria-hidden", "false");
       paintRailBtns(); setMode(Cam.mode); updatePill();
       try { if (typeof Live !== "undefined" && Live.filterId && Live.filterId !== "none") setLiveFilter("none"); } catch (e) { } // [RP-V7.583] the camera arms no lens — clear any filter a profile or earlier session left armed, so preview + capture run clean
@@ -89912,6 +89964,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       acquire();
     }
     function closeCamera() {
+      var wasOpen592 = Cam.open; // [RP-V7.592] restore on close only what the open took
       if (Cam.recording) stopRecording();
       if (Snd.owner === "record" || Snd.owner === "pick") sndStop();
       try { AudioFX.releaseMusic("sndrec"); } catch (e) { }
@@ -89920,6 +89973,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       var scr = el("camScreen");
       if (scr) { scr.classList.remove("open"); scr.setAttribute("aria-hidden", "true"); }
       release();
+      if (wasOpen592) rpCamRestore592(); // [RP-V7.592] background music + the media the open paused, back exactly as they were
     }
     window.rpOpenCamera = openCamera;
     window.openCamera = openCamera; /* [RP-V7.581] fix: composer back button calls bare openCamera() — expose the global so it returns to camera instead of throwing */
