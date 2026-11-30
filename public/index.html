@@ -13,6 +13,7 @@
 <!-- [RP-V7.578] WORDS AT THE BOTTOM + HOST TAPS + BIG-GIFT REPLAY QUEUE (Branden, Nov 29, 2026 — from his live recording: "When I tap the screen hearts count as people chatting and everything on the screen blocking me", then, with a TikTok live for reference: "Have the words at the bottom of screen except the pot like TikTok", and on the TikTok lion that kept playing: "Yes" to full replays + "I want the same lion gift / the same graphics"): (1) WORDS AT THE BOTTOM — the live comments/system stack caps at 27% height (was 42%) and keeps at most 24 rows, hugging the bottom like TikTok; the goal/spark wrap (#rpLive519) leaves the top of the screen (top:118px) and seats at the bottom-left just above the comment bar, and renderGoal519 toggles body.rp519bar / body.rp519goal so the comments stack rises to clear it (+84 spark-only, +158 with a goal card/gallery/host goal button — sized from the rig-measured wrap heights; the whole V7.532 poll/pin/giveaway/lobby matrix shifts by the same steps). THE POT IS UNTOUCHED — chip, visual and seats exactly as before, per his "except the pot". (2) HOST TAPS — the V7.540 stage tap-to-like no longer fires for the HOST (iAmHost() returns before sendLiveHeart): his own taps while running his live stop floating hearts and stop racking the counter; viewers keep tap-to-like exactly as ordered Nov 26, and the host keeps the rail heart + More-sheet row for deliberate hearts. The host chip line now reads "❤️ {h} likes" (all 4 languages) so hearts never read as people chatting. (3) BIG-GIFT REPLAY QUEUE — rpBigStage: big/prestige gifts get a per-streak chain cap of 10 (was RP_STAGE_CHAIN_CAP = 1, the V7.470 burst coalescing): every individual send of a big gift enqueues its own FULL play, queued back-to-back FIFO like TikTok's lion; sends beyond 10 outstanding fall back to the V7.219 extend rule so the streak counter stays exact and one streak can never lock the screen for more than ~10 plays. Small/medium gifts and every other lane are unchanged; money, scoring, drops untouched. The new Lion film itself ships separately once Branden approves it. Client-only; the server is unchanged. Everything V7.576 preserved. -->
 <!-- [RP-V7.581] CAMERA REBUILT TO TIKTOK'S LAYOUT (Branden, Nov 29, 2026: "Erase my current picture taking setup and copy exactly like TikTok setup" + his TikTok camera recording). The camera screen's layout/DOM/CSS is now TikTok's: full-screen preview, X top-left, Add sound pill top-center (picked track + X to clear), right rail with icon+label tools (Flip / Flash / Timer / Retouch / Enhance / Templates + a collapse chevron), one centered mode row (5min - 3min - 60s - 15s - PHOTO - TEXT, selected = white pill), a shutter zone with the effect-circle carousel flanking ONE centered shutter and the gallery thumbnail bottom-left, and a CAMERA - CREATE - LIVE bottom bar (the RP AI tray swaps it for the [templates] All effects [X] bar). ALL existing machinery stays wired to the new controls: max-res capture, the Add Sound catalog, the 62 RP AI looks as carousel/tray circles, Templates, Enhance looks, flash/flip/self-timer, the Editor step. TikTok's Layout / Teleprompter / Ratio / Speed slots are OMITTED - Plaza has no such features and dead UI is banned; Retouch maps to the existing effects browser (its Beauty group is Plaza's real retouch pipeline). This SUPERSEDES the Nov 28 Snapchat-style camera filter setup exception (V7.567/V7.569). -->
 <!-- [RP-V7.582] AI FILTERS DELETED (Branden, Nov 29, 2026 — circled the camera AI carousel, the "✨ Watercolor — snap a photo" pill and the Retouch rail button: "Delete this ai filters until we get more money for the real ai"): every member-facing RP AI entry point is GONE so fal.ai spend stops — the camera’s ✨ RP AI circle + tray row + armed-style pill and the All-effects bar that only ever served the tray, the Effects browser’s ✨ RP AI tab and its AI search tiles, the photo composer’s ✨ AI Filter button, the photo viewer rail’s AI Filter button (its slot now holds the standard stand-in, like every non-applying seat), the Editor’s ✨ RP AI tool + video-restyle panel, and the whole V7.245 restyle sheet (rpAiOpen245) with every /api/ai/* call site. The server endpoints stay in place, dormant — no server change. KEPT, audited non-AI: Retouch (opens the effects browser — Plaza’s local LIVE_FILTERS lens rack; its Beauty group is the local retouch pipeline), Enhance (the V7.549 local color-looks tray) and Templates (the V7.549 built-in song+look combos) — none of them calls fal. The camera keeps its exact V7.581 TikTok layout otherwise. Client-only; the V7.580 server is unchanged. Everything V7.581 preserved. -->
+<!-- [RP-V7.583] CAMERA LENS CAROUSEL + RETOUCH REMOVED (Branden, Nov 29, 2026 — screen recording of his camera: "Still have this", the face-preview circles flanking the shutter): the camera's local lens carousel (the LIVE_FILTERS circles in the shutter zone), its build/arm wiring and the armed-lens name label above the mode row are GONE, and the Retouch rail button (which opened the lens sheet) is removed with its listener. The camera now arms NO lens: any filter a profile or earlier session left armed is cleared to none when the camera opens, so preview, recording and photo capture run clean. Kept untouched: the rest of the TikTok camera (Flip / Flash / Timer / Enhance / Templates rail, mode row, shutter, gallery thumb, CAMERA-CREATE-LIVE bar), the effects browser itself and the editor Filters tool. Client-only; the V7.580 server is unchanged. Everything V7.582 preserved. -->
     <!-- [RP-V7.98] Social share card: Branden's "RIZZ PLAZA IS LIVE" poster (public/logo-poster.jpg). -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Rizz Plaza" />
@@ -88547,10 +88548,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     }
     #camCount[hidden] { display: none; }
     #camScreen .cam-bottom { position: relative; z-index: 3; margin-top: auto; padding: 0 0 calc(14px + env(safe-area-inset-bottom)); }
-    #camLensName {
-      display: block; text-align: center; color: #fff; font-size: 13px; font-weight: 700;
-      text-shadow: 0 1px 8px rgba(0,0,0,.7); min-height: 18px; margin-bottom: 6px;
-    }
     .cam-mode-row { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px; padding: 0 10px; }
     .cam-len { display: flex; gap: 4px; margin-right: 2px; }
     .cam-len[hidden] { display: none; }
@@ -88560,18 +88557,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       font-size: 12.5px; font-weight: 800; letter-spacing: .06em;
     }
     .cam-len button.on, .cam-mode-row > button.on { background: #fff; color: #111; }
-    #camLensRail {
-      display: flex; gap: 12px; overflow-x: auto; padding: 4px 18px 12px;
-      scrollbar-width: none; -webkit-overflow-scrolling: touch;
-    }
-    #camLensRail::-webkit-scrollbar { display: none; }
-    .cam-lens {
-      flex: 0 0 auto; width: 58px; height: 58px; border-radius: 50%; cursor: pointer;
-      border: 3px solid rgba(255,255,255,.35); background: #1c1c26; color: #fff;
-      display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0;
-    }
-    .cam-lens .fx-sw { width: 100%; height: 100%; border-radius: 50%; }
-    .cam-lens.sel { border-color: #fe2c2c; box-shadow: 0 0 0 3px rgba(254,44,44,.35); }
     /* [RP-V7.562] AI styles row in the camera tray — TikTok tray language:
        round preview circles (real per-style preview images) with the style
        name under each, same 58px seat + red armed ring as the lens circles. */
@@ -88669,10 +88654,8 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     #camStripThumb581 { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; border: 1.5px solid rgba(255,255,255,.5); }
     #camStripThumb581[hidden] { display: none !important; }
     .cam-shutter-zone581 { position: relative; height: 100px; margin: 0 -18px; }
-    #camScreen .cam-shutter-zone581 #camLensRail { position: absolute; inset: 0; margin: 0; padding: 4px 74px; align-items: center; }
     #camScreen .cam-shutter-zone581 #camShutter { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4; margin: 0; }
     #camScreen .cam-shutter-zone581 #camShutter:active { transform: translate(-50%,-50%) scale(.94); }
-    #camScreen .cam-lens.sel { border-color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 14px rgba(255,255,255,.55); }
     #camScreen .cam-ai562.sel .c562 { border-color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 14px rgba(255,255,255,.5); }
     #camScreen .cam-shutter-zone581 #camUploadBtn { position: absolute; left: 14px; top: 50%; bottom: auto; transform: translateY(-50%); z-index: 4; width: 52px; height: 52px; padding: 0; border-radius: 12px; overflow: hidden; background: rgba(20,20,26,.72); border: 1.5px solid rgba(255,255,255,.45); }
     #camScreen .cam-shutter-zone581 #camUploadBtn .cam-up-ic { width: 100%; height: 100%; border: 0; border-radius: 0; background: transparent; }
@@ -88696,7 +88679,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
        below the editor tools so VIDEO/PHOTO are one tap away. */
     #camTextEd278 { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: #101018; }
     #camTextEd278[hidden] { display: none !important; }
-    #camScreen.cam-texting278 .cam-top, #camScreen.cam-texting278 .cam-rail, #camScreen.cam-texting278 #camLensRail, #camScreen.cam-texting278 #camShutter, #camScreen.cam-texting278 #camUploadBtn, #camScreen.cam-texting278 #camTimer, #camScreen.cam-texting278 #camLensName { display: none !important; }
+    #camScreen.cam-texting278 .cam-top, #camScreen.cam-texting278 .cam-rail, #camScreen.cam-texting278 #camShutter, #camScreen.cam-texting278 #camUploadBtn, #camScreen.cam-texting278 #camTimer { display: none !important; }
     #camScreen.cam-texting278 #camVideo { visibility: hidden; }
     #camScreen.cam-texting278 .cam-bottom { z-index: 8; }
     .ctx-top278 { display: flex; align-items: center; justify-content: space-between; padding: calc(12px + env(safe-area-inset-top)) 16px 6px; }
@@ -88910,7 +88893,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       <button type="button" class="cam-rbtn" id="camFlip">🔄<span data-i18n="cam_flip">Flip</span></button>
       <button type="button" class="cam-rbtn" id="camFlashBtn">⚡<span data-i18n="cam_flash">Flash</span></button>
       <button type="button" class="cam-rbtn" id="camTimerBtn">⏱️<span id="camTimerLbl">Timer</span></button>
-      <button type="button" class="cam-rbtn" id="camLensSheetBtn">💄<span>Retouch</span></button> <!-- [RP-V7.550] Effects IS the lenses system (the "All lenses" sheet + the bottom circles are one LIVE_FILTERS rack) — the old "Lenses" rail button is replaced by this, same element, same sheet, new TikTok name. -->
+      <!-- [RP-V7.583] Retouch rail button removed — it opened the camera lens sheet; the camera lens rack is gone at Branden's order. -->
       <button type="button" class="cam-rbtn" id="camEnhBtn550">🪄<span data-i18n="cam_enhance550">Enhance</span></button> <!-- [RP-V7.550] Enhance = the V7.549 color looks tray (distinct from face Effects) -->
       <button type="button" class="cam-rbtn" id="camTplRailBtn550">🎞️<span data-i18n="ed_templates549">Templates</span></button> <!-- [RP-V7.550] TikTok's camera rail order: Templates, Effects, Enhance, Flip, Timer, Flash. No Settings gear — the Plaza camera has no settings surface, and dead UI doesn't ship. -->
       <button type="button" class="cam-rbtn cam-rail-chev581" id="camRailChev581" aria-label="Collapse tools">⌄</button> <!-- [RP-V7.581] chevron collapses the rail to icons only -->
@@ -88923,7 +88906,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     <div id="camCount" hidden>3</div>
     <div id="camTplPrompt581" hidden>Start recording</div> <!-- [RP-V7.581] centered prompt while a template is armed -->
     <div class="cam-bottom">
-      <span id="camLensName"></span>
       <div id="camFxStrip581" hidden> <!-- [RP-V7.581] gallery strip shown while a template is armed -->
         <button type="button" id="camStripUp581"><span class="up581" aria-hidden="true">⬆</span><span>Select video</span></button>
         <img id="camStripThumb581" alt="" hidden />
@@ -88938,8 +88920,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         <button type="button" id="camModePhoto" data-i18n="cam_mode_photo">PHOTO</button>
         <button type="button" id="camModeText" data-i18n="cam_mode_text">TEXT</button> <!-- [RP-V7.278] TEXT is a mode in the create row, beside VIDEO/PHOTO (TikTok's create screen, per Branden's recording) -->
       </div>
-      <div class="cam-shutter-zone581"> <!-- [RP-V7.581] effect carousel flanking the centered shutter, gallery thumb bottom-left -->
-      <div id="camLensRail" role="listbox" data-i18n-al="cam_face_lenses_al" aria-label="Face lenses"></div>
+      <div class="cam-shutter-zone581"> <!-- [RP-V7.581] centered shutter, gallery thumb bottom-left · [RP-V7.583] the lens carousel that flanked the shutter is removed — clean space -->
     <button type="button" id="camUploadBtn" data-i18n-al="cam_upload_al" aria-label="Upload from your phone"><img id="camGalImg581" alt="" /><span class="cam-up-ic"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14.5" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17.8 4.3-4.3 3 3 3.5-3.5 3.2 3.2"/></svg></span><span class="cam-up-lb" data-i18n="cam_upload">Upload</span></button>
         <button type="button" id="camShutter" data-i18n-al="cam_shutter_al" aria-label="Record or capture"></button>
       </div>
@@ -89443,43 +89424,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         v.srcObject = Cam.stream;
       }
     }
-    function paintLensName() {
-      var n = el("camLensName"); if (!n) return;
-      var f = (typeof Live !== "undefined" && Live.filterId) || "none";
-      var nm = "Original";
-      for (var i = 0; i < LIVE_FILTERS.length; i++) if (LIVE_FILTERS[i].id === f) nm = LIVE_FILTERS[i].name;
-      n.textContent = f === "none" ? "" : nm;
-      document.querySelectorAll(".cam-lens").forEach(function (c) { c.classList.toggle("sel", c.getAttribute("data-fx") === f); });
-    }
-    function fxCarouselOrder551() { // [RP-V7.551] Original first (the off switch), then the member's favourites in saved order, then trending, then the rest of the rack in its own order
-      var seen = {}, out = [];
-      function push(id) { if (id && !seen[id] && fxRecipe(id).id === id) { if (id !== "none" && fxLocked553(fxRecipe(id))) return; seen[id] = 1; out.push(id); } } // [RP-V7.553] locked premium stays out of the carousel — browser-only until bought; owned premium joins the normal order
-      push("none");
-      fxFavs551().forEach(push);
-      fxRank551().forEach(push);
-      LIVE_FILTERS.forEach(function (f) { push(f.id); });
-      return out;
-    }
-    function paintCamRail551() {
-      var rail = el("camLensRail"); if (!rail) return;
-      rail.innerHTML = fxCarouselOrder551().map(function (id) {
-        var f = fxRecipe(id);
-        return '<button type="button" class="cam-lens' + (id === "none" ? " sel" : "") + '" data-fx="' + id + '" role="option" aria-label="' + escHtml(f.name) + '" title="' + escHtml(f.name) + '">' + fxSwatchInner(f) + "</button>";
-      }).join("");
-      rail.querySelectorAll(".cam-lens[data-fx]").forEach(function (chip) {
-        chip.addEventListener("click", function () {
-          var id = chip.getAttribute("data-fx");
-          setLiveFilter(id);
-          fxSync(); paintLensName(); camFxPair551(id); fxUse551(id);
-        });
-      });
-      paintLensName();
-    }
-    window.rpCamRailRepaint551 = paintCamRail551;
-    function buildRail() {
-      var rail = el("camLensRail"); if (!rail || rail.children.length) return;
-      paintCamRail551();
-    }
+    /* [RP-V7.583] the camera lens carousel block (label painter, carousel order, rail painter, rail builder) is deleted with the carousel — the effects browser guards its repaint calls with typeof, so nothing dangles. */
     function paintRailBtns() {
       el("camTimerLbl").textContent = Cam.timer ? (rpT("cam_timer") + " " + Cam.timer + "s") : rpT("cam_timer");
       el("camTimerBtn").classList.toggle("on", !!Cam.timer);
@@ -89507,9 +89452,10 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       if (typeof Live !== "undefined" && Live.state && Live.state !== "idle") { camToast("You're live right now — the camera is busy 🎥"); return; }
       Cam.open = true;
       scr.classList.add("open"); scr.setAttribute("aria-hidden", "false");
-      buildRail(); paintLensName(); paintRailBtns(); setMode(Cam.mode); updatePill();
-      fxLoad551(function () { paintCamRail551(); }); // [RP-V7.551] once the member's favourites + trending land, the carousel re-leads with them
-      fxLoad553(function () { paintCamRail551(); }); // [RP-V7.553] owned premium lenses join the carousel once ownership lands
+      paintRailBtns(); setMode(Cam.mode); updatePill();
+      try { if (typeof Live !== "undefined" && Live.filterId && Live.filterId !== "none") setLiveFilter("none"); } catch (e) { } // [RP-V7.583] the camera arms no lens — clear any filter a profile or earlier session left armed, so preview + capture run clean
+      fxLoad551(function () { }); // [RP-V7.583] member fx data still warms for the effects browser; the camera carousel that repainted on this callback is gone
+      fxLoad553(function () { });
       sndLoadState(function () { });
       acquire();
     }
@@ -89826,7 +89772,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       body.innerHTML = fxBrowserHTML551(); // [RP-V7.551] the tabbed effects browser (Trending / Favourites / groups / search)
       wireFxBrowser551(body, { onApply: function (id) {
         setLiveFilter(id); // the same apply a carousel tap runs
-        setTimeout(function () { fxSync(); paintLensName(); camFxPair551(id); closeLensSheet(); }, 60);
+        setTimeout(function () { fxSync(); camFxPair551(id); closeLensSheet(); }, 60);
       } });
       el("camLensSheet").classList.add("open"); el("camLensSheet").setAttribute("aria-hidden", "false");
     }
@@ -90190,7 +90136,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         b.addEventListener("click", function () { Cam.timer = Number(b.getAttribute("data-timer")) || 0; paintRailBtns(); el("camTimerPop").hidden = true; });
       });
       el("camFlashBtn").addEventListener("click", function () { Cam.flash = !Cam.flash; paintRailBtns(); applyTorch(false); });
-      el("camLensSheetBtn").addEventListener("click", openLensSheet);
+      /* [RP-V7.583] the Retouch button and its lens-sheet listener are removed with the camera lens rack */
       el("camTplRailBtn550").addEventListener("click", openCamTplSheet550); // [RP-V7.550] rail Templates
       el("camTplSheetClose550").addEventListener("click", closeCamTplSheet550); // [RP-V7.550]
       el("camEnhBtn550").addEventListener("click", openCamLookSheet550); // [RP-V7.550] Enhance
