@@ -1913,12 +1913,7 @@
       }
       .plaza-card h3 { margin: 0 0 4px; font-size: 24px; }
       .plaza-card p { margin: 0; font-weight: 600; opacity: .95; max-width: 560px; font-size: 14px; }
-      /* [RP-V7.472] The Magniphiscents shop card CSS (.shop-card/.shop-logo/.shop-btn + the V7.223 [hidden] rule) was removed with the card. */
-      /* [RP-V7.575] Magniphiscents shop card CSS RESTORED with the card (Branden, Nov 28, 2026: "Put Magniphiscents back on rizz") — rules verbatim from the pre-V7.472 client. */
-      .shop-card { background: linear-gradient(120deg, #08080d, #171106 55%, #33240a); border: 1px solid rgba(212, 175, 55, .5); }
-      .shop-wordmark { font-size: 22px; font-weight: 800; color: #fff; letter-spacing: -.2px; align-self: center; }
-      .shop-btn { background: linear-gradient(120deg, #f6d47c, #d4af37); color: #241a02; text-decoration: none; display: inline-block; text-align: center; }
-      .rp-magni-store-surface[hidden] { display: none !important; }
+      /* [RP-V7.598] Magniphiscents shop card CSS removed with the card (Branden, Nov 30, 2026: "Take off Magniphiscents.com for now") — the .shop-card/.shop-wordmark/.shop-btn/.rp-magni-store-surface rules served only that card. */
       .hunt-bar[hidden] { display: none; }
       .hunt-bar {
         display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -3685,16 +3680,7 @@
           <button class="speed-btn" id="btnFindPeopleHome" type="button" data-i18n="door_fp_btn">🔎 Find people</button>
         </div>
         <!-- [RP-V7.247] Plaza Feed card REMOVED (Branden, Nov 5, 2026: "Take the Feed off") — the Feed wall is retired; photos post to Photos, videos post to Reels. -->
-        <!-- [RP-V7.472] Magniphiscents shop card REMOVED (Branden, Nov 21, 2026 — "Take it off rizzplaza"). -->
-        <!-- [RP-V7.575] Magniphiscents shop card RESTORED (Branden, Nov 28, 2026: "Put Magniphiscents back on rizz") — markup verbatim from the pre-V7.472 client ([RP-V7.81] card, [RP-V7.223] surface classes). The V7.223 gate switch has stood at false since [RP-V7.361] ("Add my store back"), so the still-live gate reveals the card to everyone; it ships [hidden] exactly as before and the gate unhides it. -->
-        <div class="plaza-card shop-card rp-magni-store-surface" id="rpMagniStoreCard" style="margin-top:16px;" hidden aria-hidden="true">
-          <span class="shop-wordmark" aria-hidden="true">Magniphiscents</span>
-          <div>
-            <h3><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.1 12.5H6.1z"/><path d="M8.5 10.8V7a3.5 3.5 0 0 1 7 0v3.8"/></svg> Shop · Magniphiscents</h3>
-            <p>Shop exclusive products at Magniphiscents.com — the plaza's own store, with finds you won't catch anywhere else.</p>
-          </div>
-          <a class="speed-btn shop-btn" href="https://magniphiscents.com" target="_blank" rel="noopener noreferrer">Shop Now</a>
-        </div>
+        <!-- [RP-V7.598] Magniphiscents shop card REMOVED again (Branden, Nov 30, 2026: "Take off Magniphiscents.com for now") — card, its CSS and the V7.223 visibility gate are out; the store site itself is untouched. -->
         <!-- [RP-V7.224] Business Ads slot (Branden, Nov 3, 2026): filled
              by the money module ONLY for signed-in adults when an active
              advertiser exists — empty and invisible otherwise, and
@@ -88352,53 +88338,12 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       .catch(function () { return null; });
   }
   function osStop() { if (osTimer) { clearInterval(osTimer); osTimer = null; } }
-  /* [RP-V7.223] MAGNIPHISCENTS STORE VISIBILITY GATE (Branden, Nov 3,
-     2026: hide the Magniphiscents store that lives inside Rizz Plaza
-     "so nobody sees it until I want it seen"). The two member-facing
-     surfaces — the Plaza shop card (#rpMagniStoreCard) and the Earn
-     sheet's Shop commissions row (#rpMagniStoreEarnRow) — ship with
-     [hidden] set, so members and logged-out visitors never paint them
-     and the Shop Now link is never reachable. This gate uses the EXACT
-     owner signal as the sales board: only a 200 from
-     GET /api/owner/sales (the server 404s every non-owner) reveals
-     them, and only on the owner's own client; the owner sales board
-     itself (including its Store row and totals) is untouched, as are
-     all money paths. RESTORE for everyone: set
-     RP_MAGNI_STORE_OWNER_ONLY_7223 to false and reload — no markup,
-     product, or data was removed. To hide from everyone including the
-     owner instead, delete the magniStoreOwnerCheck() invocations. */
-  /* [RP-V7.293 rider] The pay sheet's Shop commissions row was decoupled from this gate on Branden's Nov 8 order ("just list it") — it renders for everyone like the other earn rows. The Plaza shop card stays owner-only behind this switch; the store itself is unchanged. */
-  var RP_MAGNI_STORE_OWNER_ONLY_7223 = false; // [RP-V7.361] RESTORED for everyone — Branden, Nov 12, 2026: "Add my store back"
-  function magniStoreApply(isOwner) {
-    var show = !RP_MAGNI_STORE_OWNER_ONLY_7223 || !!isOwner;
-    document.querySelectorAll(".rp-magni-store-surface").forEach(function (el) {
-      el.hidden = !show;
-      el.setAttribute("aria-hidden", show ? "false" : "true");
-    });
-    try { document.documentElement.classList.toggle("rp-magni-store-owner", show && !!isOwner); } catch (e) { }
-  }
-  function magniStoreOwnerCheck() {
-    if (!RP_MAGNI_STORE_OWNER_ONLY_7223) { magniStoreApply(false); return Promise.resolve(true); }
-    magniStoreApply(false);
-    return osFetch().then(function (d) { magniStoreApply(!!d); return !!d; });
-  }
-  window.rpMagniStoreOwnerCheck = magniStoreOwnerCheck;
-  magniStoreApply(false);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { magniStoreOwnerCheck(); });
-  else magniStoreOwnerCheck();
-  /* A sign-in / session sync in this tab re-runs the owner check, so
-     the owner sees the store without a reload and a sign-out (whose
-     sync carries no owner session) hides it again via the 404. */
-  try {
-    var rpAcctSyncPrev7223 = window.rpAcctSyncUser;
-    if (typeof rpAcctSyncPrev7223 === "function") {
-      window.rpAcctSyncUser = function (u) {
-        var r = rpAcctSyncPrev7223.apply(this, arguments);
-        try { magniStoreOwnerCheck(); } catch (e) { }
-        return r;
-      };
-    }
-  } catch (e) { }
+  /* [RP-V7.598] The [RP-V7.223] Magniphiscents store visibility gate
+     (RP_MAGNI_STORE_OWNER_ONLY_7223 / magniStoreApply /
+     magniStoreOwnerCheck) is removed with the Plaza shop card — the
+     card was its last gated surface (the Earn Shop commissions row was
+     decoupled in [RP-V7.293]). The owner sales board itself, including
+     its Magniphiscents store row and totals, is untouched. */
   /* [RP-V7.209] Owner-only "Grant charms" panel. It rides the EXACT
      owner signal of the sales board above: it is created only inside
      rpOwnerSalesInit after GET /api/owner/sales has answered ok for
@@ -88945,7 +88890,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
   }
   window.rpOwnerSalesInit = function () {
     osFetch().then(function (d) {
-      magniStoreApply(!!d); // [RP-V7.223] keep the store gate on the board's verdict
       var sheet = document.getElementById("sheet");
       if (!sheet) return;
       var panel = document.getElementById("rpOwnerSales");
@@ -88979,7 +88923,6 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
           osFetch().then(function (d2) {
             var p2 = document.getElementById("rpOwnerSales");
             if (!p2) { osStop(); return; }
-            magniStoreApply(!!d2); // [RP-V7.223] refresh verdicts re-apply the store gate
             if (!d2) { p2.remove(); var gp2 = document.getElementById("rpOwnerGrant"); if (gp2) gp2.remove(); var cp2 = document.getElementById("rpOwnerCopyright"); if (cp2) cp2.remove(); var bc2 = document.getElementById("rpOwnerBroadcast"); if (bc2) bc2.remove(); var dp2 = document.getElementById("rpOwnerDelete"); if (dp2) dp2.remove(); var tp2 = document.getElementById("rpOwnerTelemetry"); if (tp2) tp2.remove(); osStop(); return; } // [RP-V7.479] // [RP-V7.286] [OWNER-DELETE]
             p2.innerHTML = window.rpOwnerSalesRender(d2) + '<div class="rp-os-note">' + rpT("own_autorefresh") + '</div>';
           });
