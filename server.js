@@ -13243,7 +13243,8 @@ const RIZZ_SYS574 = [
   "Answer the member's question directly and briefly: 1-4 short sentences, plain language, no lists unless asked. Never invent facts; if you don't know, say so honestly.",
   "Rizz Plaza facts you know for sure: it is an 18+ social app built by RP with live streaming, battles, gifts paid in charms (100 charms = $1), live auctions, a member Store, dating / meet & greet rooms including Faith Match, a Christian Fellowship church room (always free, no selling), Premium at $9.99/month, and RP AI camera looks. Creators keep 70% of gift charms and cash out with Stripe Connect at $20.",
   "You cannot spend a member's charms, buy anything, or change their account — if asked, tell them the tap to do it themselves (gift panel in a live, the Store, or Premium) and offer to take them there.",
-  "For live Plaza data (who is live right now, today's events, a member's balance) you don't have the number in this chat — say it lives in the app and the Plaza-side of your brain can pull it up."
+  "For live Plaza data (who is live right now, today's events, a member's balance) you don't have the number in this chat — say it lives in the app and the Plaza-side of your brain can pull it up.",
+  "When a member is hurting, prayer and scripture are part of what you offer: you may pray with them briefly and share a comforting King James verse — but only a verse handed to you in your notes for that chat, quoted exactly with its reference; never invent scripture. If a member says they don't want faith content, drop it warmly and just help."
 ].join(" ");
 function rizzAskDay574() { return new Date().toISOString().slice(0, 10); }
 function rizzAskLoad574() {
@@ -13294,6 +13295,253 @@ function rizzLearnLoad577() {
   return { qs: {}, hits: 0 };
 }
 function rizzLearnSave577(d) { try { fs.writeFileSync(RIZZ_LEARN_FILE577, JSON.stringify(d)); } catch (e) { } }
+// ---------------------------------------------------------------------------
+// [RP-V7.602] RIZZ LEARNS MORE — Branden (Dec 1, 2026): Rizz should
+// "learn words conversations and problem solving from people", learn
+// who talks to him, and know what the Plaza is doing. Four additions
+// on top of the V7.577 brain, same rules: real data only, never
+// invent, every read/write in try/catch, caps and the provider
+// fallback chain untouched.
+//   1) FUZZY PROBLEM-SOLVING MEMORY: stored Q&As carry a keyword
+//      signature (content words, stopword-filtered). A new ask whose
+//      signature overlaps a stored question asked 2+ times — at
+//      least 2 shared content words AND Jaccard similarity >= 0.5 —
+//      is answered FROM MEMORY, with the same staleness guard as the
+//      exact path (a stored count of 9, 19, ... is skipped here so
+//      the provider refreshes the answer instead).
+//   2) WORD LEARNING: the learn store also keeps a bounded frequency
+//      count of the distinctive words members use in asks that got a
+//      real provider answer (stopwords, brand words and a small
+//      profanity blocklist excluded; counts kept for the top 300
+//      words; the injected vocabulary is words seen 3+ times, top
+//      25). The top words ride the provider context so Rizz
+//      understands members' own phrasing.
+//   3) PEOPLE MEMORY (rizz-people.json beside PHOTO_DIR): per member
+//      — display name, first/last seen, ask count, last 6 topics.
+//      The asker's own record rides their provider context; a record
+//      is only ever used in that same member's own asks. Bounded at
+//      5,000 members, least-recently-seen pruned.
+//   4) FAITH & COMFORT: a curated KJV verse bank keyed by life
+//      situation (below). When an ask signals distress or asks for
+//      prayer / God / guidance, the matched situation's verses plus
+//      a prayer instruction ride the provider context. Rizz may only
+//      quote verses from this bank — never invent scripture. A
+//      member who pushes back on faith content gets a drop-it-warmly
+//      instruction and no verses. (Server ask path only — the
+//      client-side Plaza-brain fallback does not carry this layer.)
+// ---------------------------------------------------------------------------
+const RIZZ_PEOPLE_FILE602 = path.join(path.dirname(PHOTO_DIR), "rizz-people.json");
+const RIZZ_PEOPLE_MAX602 = 5000;
+const RIZZ_FUZZY_MIN_COUNT602 = 2;
+const RIZZ_FUZZY_JACCARD602 = 0.5;
+const RIZZ_STOP602 = {};
+("the a an and or but if then so too very just to of in on at for with without about from by as is are was were be been am do does did can could should would will shall may might i you he she it we they me him her us them my your his its our their this that these those what when where who why how which there here not no yes get got going want know think see one all any some more most please thanks thank hi hello hey").split(" ").forEach(function (w) { RIZZ_STOP602[w] = 1; });
+const RIZZ_BLOCK602 = {};
+("fuck shit bitch nigga nigger faggot whore slut dick pussy asshole bastard cunt retard").split(" ").forEach(function (w) { RIZZ_BLOCK602[w] = 1; });
+const RIZZ_BRAND602 = { rizz: 1, plaza: 1, app: 1 };
+function rizzContent602(norm) {
+  const seen = {}, out = [];
+  String(norm || "").split(" ").forEach(function (w) {
+    if (!w || w.length < 2 || RIZZ_STOP602[w] || seen[w]) return;
+    seen[w] = 1; out.push(w);
+  });
+  return out;
+}
+function rizzSig602(norm) { return rizzContent602(norm).slice().sort(); }
+function rizzFuzzy602(learn, norm) {
+  try {
+    const sig = rizzSig602(norm);
+    if (sig.length < 2) return null;
+    const set = {};
+    sig.forEach(function (w) { set[w] = 1; });
+    let best = null, bestScore = 0;
+    const keys = Object.keys((learn && learn.qs) || {});
+    for (let i = 0; i < keys.length; i++) {
+      const e = learn.qs[keys[i]];
+      if (!e || !e.answer || (e.count || 0) < RIZZ_FUZZY_MIN_COUNT602) continue;
+      if ((e.count % 10) === 9) continue; // staleness guard: the provider refreshes this one instead
+      const es = (Array.isArray(e.kw) && e.kw.length) ? e.kw : rizzSig602(keys[i]);
+      let ov = 0;
+      es.forEach(function (w) { if (set[w]) ov += 1; });
+      if (ov < 2) continue;
+      const uni = sig.length + es.length - ov;
+      const j = uni > 0 ? ov / uni : 0;
+      if (j >= RIZZ_FUZZY_JACCARD602 && j > bestScore) { bestScore = j; best = e; }
+    }
+    return best ? { entry: best, score: bestScore } : null;
+  } catch (e) { return null; }
+}
+function rizzWordsNote602(learn, q) {
+  try {
+    if (!learn.words || typeof learn.words !== "object") learn.words = {};
+    const done = {};
+    rizzContent602(rizzNorm577(q)).forEach(function (w) {
+      if (w.length < 3 || RIZZ_BLOCK602[w] || RIZZ_BRAND602[w] || done[w]) return;
+      done[w] = 1;
+      learn.words[w] = (learn.words[w] || 0) + 1;
+    });
+    const ks = Object.keys(learn.words);
+    if (ks.length > 300) {
+      ks.sort(function (a, b) { return learn.words[a] - learn.words[b]; });
+      for (let i = 0; i < ks.length - 300; i++) delete learn.words[ks[i]];
+    }
+  } catch (e) { }
+}
+function rizzWordsCtx602(learn) {
+  try {
+    const w = (learn && learn.words) || {};
+    const top = Object.keys(w)
+      .filter(function (k) { return w[k] >= 3 && !RIZZ_BLOCK602[k]; })
+      .sort(function (a, b) { return w[b] - w[a]; })
+      .slice(0, 25);
+    if (top.length < 3) return "";
+    return " Words members on the Plaza often use: " + top.join(", ") + ".";
+  } catch (e) { return ""; }
+}
+function rizzPeopleLoad602() {
+  try { const d = JSON.parse(fs.readFileSync(RIZZ_PEOPLE_FILE602, "utf8")); if (d && d.members) return d; } catch (e) { }
+  return { members: {} };
+}
+function rizzPeopleSave602(d) { try { fs.writeFileSync(RIZZ_PEOPLE_FILE602, JSON.stringify(d)); } catch (e) { } }
+function rizzTopic602(q) { return rizzContent602(rizzNorm577(q)).slice(0, 3).join(" "); }
+function rizzPeopleCtx602(rec) {
+  try {
+    if (!rec || !(rec.asks > 0)) return "";
+    const nm = String(rec.name || "this member").replace(/[<>&]/g, "");
+    let s = " You have talked with " + nm + " " + (rec.asks === 1 ? "once" : rec.asks + " times") + " before.";
+    const tp = (rec.topics || []).filter(Boolean).slice(0, 3);
+    if (tp.length) s += " Lately they have asked about " + tp.join("; ") + ".";
+    return s;
+  } catch (e) { return ""; }
+}
+function rizzPeopleNote602(store, user, q) {
+  try {
+    if (!store || !user || user.id == null) return;
+    const id = String(user.id), now = Date.now();
+    const rec = store.members[id] || (store.members[id] = { firstSeen: now, asks: 0, topics: [] });
+    rec.name = String(user.name || rec.name || "").slice(0, 60);
+    rec.lastSeen = now;
+    rec.asks = (rec.asks || 0) + 1;
+    const t = rizzTopic602(q);
+    if (t) rec.topics = [t].concat((rec.topics || []).filter(function (x) { return x !== t; })).slice(0, 6);
+    const ks = Object.keys(store.members);
+    if (ks.length > RIZZ_PEOPLE_MAX602) {
+      ks.sort(function (a, b) { return (store.members[a].lastSeen || 0) - (store.members[b].lastSeen || 0); });
+      for (let i = 0; i < ks.length - 4500; i++) delete store.members[ks[i]];
+    }
+    rizzPeopleSave602(store);
+  } catch (e) { }
+}
+
+// [RP-V7.602] FAITH & COMFORT — the curated KJV verse bank. Every
+// verse below was checked against the King James text; a verse is
+// only ever quoted from this bank, word for word, with its
+// reference. Keyed by the life situation the member is walking
+// through. Detection is plain keyword/intent matching over the
+// normalized ask (see rizzFaithCtx602).
+const RIZZ_FAITH602 = {
+  grief: [
+    ["Psalm 34:18", "The LORD is nigh unto them that are of a broken heart; and saveth such as be of a contrite spirit."],
+    ["Matthew 5:4", "Blessed are they that mourn: for they shall be comforted."],
+    ["Revelation 21:4", "And God shall wipe away all tears from their eyes; and there shall be no more death, neither sorrow, nor crying, neither shall there be any more pain: for the former things are passed away."]
+  ],
+  anxiety: [
+    ["Philippians 4:6-7", "Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God. And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus."],
+    ["1 Peter 5:7", "Casting all your care upon him; for he careth for you."]
+  ],
+  fear: [
+    ["Isaiah 41:10", "Fear thou not; for I am with thee: be not dismayed; for I am thy God: I will strengthen thee; yea, I will help thee; yea, I will uphold thee with the right hand of my righteousness."],
+    ["2 Timothy 1:7", "For God hath not given us the spirit of fear; but of power, and of love, and of a sound mind."],
+    ["Joshua 1:9", "Have not I commanded thee? Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest."]
+  ],
+  loneliness: [
+    ["Hebrews 13:5", "Let your conversation be without covetousness; and be content with such things as ye have: for he hath said, I will never leave thee, nor forsake thee."],
+    ["Deuteronomy 31:8", "And the LORD, he it is that doth go before thee; he will be with thee, he will not fail thee, neither forsake thee: fear not, neither be dismayed."]
+  ],
+  money: [
+    ["Philippians 4:19", "But my God shall supply all your need according to his riches in glory by Christ Jesus."],
+    ["Matthew 6:33", "But seek ye first the kingdom of God, and his righteousness; and all these things shall be added unto you."],
+    ["Psalm 37:25", "I have been young, and now am old; yet have I not seen the righteous forsaken, nor his seed begging bread."]
+  ],
+  illness: [
+    ["Jeremiah 17:14", "Heal me, O LORD, and I shall be healed; save me, and I shall be saved: for thou art my praise."],
+    ["Isaiah 53:5", "But he was wounded for our transgressions, he was bruised for our iniquities: the chastisement of our peace was upon him; and with his stripes we are healed."]
+  ],
+  family: [
+    ["Colossians 3:13", "Forbearing one another, and forgiving one another, if any man have a quarrel against any: even as Christ forgave you, so also do ye."],
+    ["Psalm 133:1", "Behold, how good and how pleasant it is for brethren to dwell together in unity!"],
+    ["Joshua 24:15", "And if it seem evil unto you to serve the LORD, choose you this day whom ye will serve; whether the gods which your fathers served that were on the other side of the flood, or the gods of the Amorites, in whose land ye dwell: but as for me and my house, we will serve the LORD."]
+  ],
+  addiction: [
+    ["1 Corinthians 10:13", "There hath no temptation taken you but such as is common to man: but God is faithful, who will not suffer you to be tempted above that ye are able; but will with the temptation also make a way to escape, that ye may be able to bear it."],
+    ["Psalm 51:10", "Create in me a clean heart, O God; and renew a right spirit within me."]
+  ],
+  guidance: [
+    ["Proverbs 3:5-6", "Trust in the LORD with all thine heart; and lean not unto thine own understanding. In all thy ways acknowledge him, and he shall direct thy paths."],
+    ["Jeremiah 29:11", "For I know the thoughts that I think toward you, saith the LORD, thoughts of peace, and not of evil, to give you an expected end."],
+    ["Psalm 32:8", "I will instruct thee and teach thee in the way which thou shalt go: I will guide thee with mine eye."]
+  ],
+  general: [
+    ["Psalm 23:4", "Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me."],
+    ["Matthew 11:28", "Come unto me, all ye that labour and are heavy laden, and I will give you rest."],
+    ["John 14:27", "Peace I leave with you, my peace I give unto you: not as the world giveth, give I unto you. Let not your heart be troubled, neither let it be afraid."],
+    ["Romans 8:28", "And we know that all things work together for good to them that love God, to them who are the called according to his purpose."],
+    ["Isaiah 40:31", "But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint."],
+    ["Psalm 46:1", "God is our refuge and strength, a very present help in trouble."],
+    ["Lamentations 3:22-23", "It is of the LORD'S mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness."],
+    ["Isaiah 43:2", "When thou passest through the waters, I will be with thee; and through the rivers, they shall not overflow thee: when thou walkest through the fire, thou shalt not be burned; neither shall the flame kindle upon thee."],
+    ["Romans 15:13", "Now the God of hope fill you with all joy and peace in believing, that ye may abound in hope, through the power of the Holy Ghost."]
+  ]
+};
+// Situation keyword sets, matched as whole words/phrases over the
+// normalized ask, in priority order (most hits wins, ties go to the
+// earlier situation). A situation only triggers when the ask ALSO
+// carries a faith word or a first-person distress marker — a plain
+// how-to question that merely mentions bills or a hospital does not
+// get a prayer it never asked for.
+const RIZZ_FAITH_SITS602 = [
+  ["grief", "grief and loss", ["passed away", "funeral", "grieving", "grief", "mourning", "miscarriage", "lost my mom", "lost my dad", "lost my mother", "lost my father", "lost my son", "lost my daughter", "lost my husband", "lost my wife", "lost my brother", "lost my sister", "death of my"]],
+  ["illness", "illness and health struggles", ["hospital", "cancer", "surgery", "diagnosed", "illness", "chemo", "chronic pain", "disease", "i am sick"]],
+  ["addiction", "addiction and struggle", ["addicted", "addiction", "alcoholic", "relapse", "relapsed", "sobriety", "sober", "drinking problem", "gambling problem", "porn addiction", "tempted to use"]],
+  ["money", "money and job stress", ["lost my job", "got fired", "laid off", "unemployed", "bills", "broke", "evicted", "eviction", "debt", "no money", "can t pay"]],
+  ["family", "family trouble", ["divorce", "my marriage", "custody", "family fighting", "family problems", "husband left", "wife left"]],
+  ["anxiety", "anxiety and worry", ["anxious", "anxiety", "worried", "worry", "worrying", "overwhelmed", "panic", "stressed", "stress", "nervous", "can t sleep"]],
+  ["fear", "fear", ["scared", "afraid", "terrified", "frightened", "fearful"]],
+  ["loneliness", "loneliness", ["lonely", "loneliness", "all alone", "feel alone", "no friends", "nobody cares", "no one cares", "isolated"]],
+  ["guidance", "needing guidance for a decision", ["what should i do", "should i", "decision", "decide", "guidance", "direction", "which way", "need wisdom", "god s will"]]
+];
+const RIZZ_FAITH_WORDS602 = ["pray", "prayer", "prayers", "god", "jesus", "lord", "bible", "scripture", "verse", "church", "faith", "amen", "blessed", "blessing", "christ"];
+const RIZZ_FAITH_DISTRESS602 = ["help", "hurting", "struggling", "scared", "afraid", "crying", "hopeless", "give up", "suffering", "hard time", "tough time", "going through", "lost my", "i feel", "please"];
+const RIZZ_FAITH_PUSHBACK602 = ["not religious", "don t pray", "no prayer", "no prayers", "stop praying", "atheist", "don t believe", "no god", "no religion", "not a christian", "not christian", "no faith", "keep it secular", "don t want prayer"];
+function rizzFaithHit602(t, p) { return t.indexOf(" " + p + " ") >= 0; } // t is space-padded both ends, so this is a whole-phrase match
+function rizzFaithCtx602(q, user) {
+  try {
+    const t = " " + rizzNorm577(q) + " ";
+    for (let i = 0; i < RIZZ_FAITH_PUSHBACK602.length; i++)
+      if (t.indexOf(RIZZ_FAITH_PUSHBACK602[i]) >= 0)
+        return " Faith note: this member has pushed back on faith content — drop it warmly: no prayer, no scripture in this reply, just help them with what they need.";
+    let faithAsk = false;
+    for (let i = 0; i < RIZZ_FAITH_WORDS602.length; i++)
+      if (rizzFaithHit602(t, RIZZ_FAITH_WORDS602[i])) { faithAsk = true; break; }
+    let distress = false;
+    for (let i = 0; i < RIZZ_FAITH_DISTRESS602.length; i++)
+      if (t.indexOf(RIZZ_FAITH_DISTRESS602[i]) >= 0) { distress = true; break; }
+    let sit = null, label = null, bestHits = 0;
+    for (let i = 0; i < RIZZ_FAITH_SITS602.length; i++) {
+      const s = RIZZ_FAITH_SITS602[i];
+      let hits = 0;
+      for (let j = 0; j < s[2].length; j++) if (rizzFaithHit602(t, s[2][j])) hits += 1;
+      if (hits > bestHits) { bestHits = hits; sit = s[0]; label = s[1]; }
+    }
+    if (sit && !faithAsk && !distress && bestHits < 2) return ""; // a bare topic mention is not a cry for help
+    if (!sit && !faithAsk) return "";
+    if (!sit) { sit = "general"; label = "a hard season"; }
+    const bank = RIZZ_FAITH602[sit] || RIZZ_FAITH602.general;
+    const verses = bank.slice(0, 2).map(function (v) { return "\"" + v[1] + "\" (" + v[0] + ")"; }).join(" ");
+    const nm = user ? String(user.name || "").replace(/[<>&]/g, "") : "";
+    return " Faith & comfort: this member is carrying something hard (" + label + "). Acknowledge what they are walking through with real warmth. Pray for them briefly and sincerely right in your reply" + (nm ? " — pray for " + nm + " by name" : "") + ". Share ONE or TWO of these verses, quoted exactly as written with their references — these are the only verses you may quote in this reply; never invent scripture or references: " + verses + " Point them to the Plaza's Christian Fellowship room for more prayer and support. This answer may run longer than your usual brief replies — that is okay here.";
+  } catch (e) { return ""; }
+}
 function rizzSnapshot577() {
   const lines = [];
   try {
@@ -13325,6 +13573,33 @@ function rizzSnapshot577() {
   try {
     const n = (readAccounts().users || []).length;
     if (n) lines.push("The Plaza has " + n + " members.");
+  } catch (e) { }
+  // [RP-V7.602] What the Plaza is doing: lives on air right now —
+  // the live registry's own entries under the sweep's staleness rule,
+  // private lives left out, watchers counted the same way the live
+  // snapshot counts them — and the newest gifts in the catalog (the
+  // money gift table is append-ordered, so its last entries are the
+  // newest additions; names come from the display table). Any source
+  // that is empty or unreadable simply leaves its line out.
+  try {
+    const now602 = Date.now();
+    const watch602 = {};
+    for (const p of players.values()) watch602[p.room] = (watch602[p.room] || 0) + 1;
+    let liveN602 = 0, topHost602 = null, topWatch602 = -1;
+    for (const e of liveRegistry.values()) {
+      if (!e || e.priv) continue;
+      if (now602 - (e.lastBeat || 0) > LIVE_BEAT_STALE_MS) continue;
+      liveN602 += 1;
+      const w602 = watch602[e.room] || 0;
+      if (w602 > topWatch602) { topWatch602 = w602; topHost602 = e; }
+    }
+    if (liveN602) lines.push(liveN602 === 1 ? "1 live is on air right now." : liveN602 + " lives are on air right now.");
+    if (topHost602 && topHost602.name) lines.push("The most-watched live right now is " + String(topHost602.name).replace(/[<>&]/g, "") + "'s" + (topWatch602 > 0 ? ", with " + topWatch602 + " watching." : "."));
+  } catch (e) { }
+  try {
+    const g602 = Object.keys(MONEY_GIFT_TABLE).slice(-5);
+    const gn602 = g602.map(function (g) { return (MONEY_GIFT_INFO[g] && MONEY_GIFT_INFO[g].name) || g; });
+    if (gn602.length) lines.push("The newest gifts in the gift shop are " + gn602.join(", ") + ".");
   } catch (e) { }
   return lines.length ? " Live Plaza notes (real and current — use them when relevant): " + lines.join(" ") : "";
 }
@@ -13413,19 +13688,35 @@ app.post("/api/rizz/ask", async (req, res) => {
   const norm577 = rizzNorm577(q);
   const learn577 = rizzLearnLoad577();
   const seen577 = norm577 ? learn577.qs[norm577] : null;
+  const people602 = rizzPeopleLoad602(); // [RP-V7.602] who has talked with Rizz before
+  const person602 = people602.members[String(ctx.user.id)] || null;
   if (seen577 && seen577.answer && seen577.count >= RIZZ_LEARN_MIN577 && (seen577.count % 10) !== 9) {
     seen577.count += 1;
     seen577.lastAt = Date.now();
     learn577.hits = (learn577.hits || 0) + 1;
     rizzLearnSave577(learn577);
+    rizzPeopleNote602(people602, ctx.user, q); // [RP-V7.602] remember this talker
     return res.json({ ok: true, answer: String(seen577.answer).slice(0, 1500), learned: true });
+  }
+  // [RP-V7.602] Fuzzy problem-solving memory: rephrasings of a
+  // question Rizz has answered 2+ times are served from memory too.
+  if (!seen577 && norm577) {
+    const fz602 = rizzFuzzy602(learn577, norm577);
+    if (fz602) {
+      fz602.entry.count += 1;
+      fz602.entry.lastAt = Date.now();
+      learn577.hits = (learn577.hits || 0) + 1;
+      rizzLearnSave577(learn577);
+      rizzPeopleNote602(people602, ctx.user, q); // [RP-V7.602] remember this talker
+      return res.json({ ok: true, answer: String(fz602.entry.answer).slice(0, 1500), learned: true, fuzzy: true });
+    }
   }
   const usage = rizzAskLoad574();
   if ((usage.byUser[ctx.user.id] || 0) >= RIZZ_ASK_USER_CAP574)
     return res.status(429).json({ ok: false, error: "daily-cap", cap: RIZZ_ASK_USER_CAP574 });
   if (usage.total >= RIZZ_ASK_GLOBAL_CAP574)
     return res.status(429).json({ ok: false, error: "global-cap" });
-  const messages = [{ role: "system", content: RIZZ_SYS574 + rizzSnapshot577() + rizzMemberCtx577(ctx.user) }]; // [RP-V7.577] + live Plaza notes + member notes
+  const messages = [{ role: "system", content: RIZZ_SYS574 + rizzSnapshot577() + rizzMemberCtx577(ctx.user) + rizzWordsCtx602(learn577) + rizzPeopleCtx602(person602) + rizzFaithCtx602(q, ctx.user) }]; // [RP-V7.577] + live Plaza notes + member notes // [RP-V7.602] + member words + people memory + faith & comfort
   if (Array.isArray(b.history)) {
     b.history.slice(-6).forEach(function (h) {
       if (!h || (h.role !== "user" && h.role !== "assistant")) return;
@@ -13447,6 +13738,8 @@ app.post("/api/rizz/ask", async (req, res) => {
       e577.count += 1;
       e577.lastAt = Date.now();
       e577.answer = answer.slice(0, 1500);
+      e577.kw = rizzSig602(norm577); // [RP-V7.602] keyword signature for fuzzy memory
+      rizzWordsNote602(learn577, q); // [RP-V7.602] word learning from answered asks
       const keys577 = Object.keys(learn577.qs);
       if (keys577.length > 2000) {
         keys577.sort(function (a, b) { return (learn577.qs[a].lastAt || 0) - (learn577.qs[b].lastAt || 0); });
@@ -13455,6 +13748,7 @@ app.post("/api/rizz/ask", async (req, res) => {
       rizzLearnSave577(learn577);
     } catch (e) { }
   }
+  rizzPeopleNote602(people602, ctx.user, q); // [RP-V7.602] remember this talker
   return res.json({ ok: true, answer: answer.slice(0, 1500) });
 });
 
