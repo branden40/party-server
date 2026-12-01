@@ -7453,9 +7453,26 @@
           new MutationObserver(syncSheetLock133).observe(ov, { attributes: true, attributeFilter: ["class"] });
         } catch (e) { }
         syncSheetLock133();
-        var dragY = null, dragDy = 0, dragOn = false;
+        var dragY = null, dragDy = 0, dragOn = false, dragTop133 = 0;
+        /* [RP-V7.599] While a text field inside this sheet holds focus
+           (the on-screen keyboard is up — the photo composer's caption,
+           a comment box), a downward drag is the member scrolling or
+           repositioning content, never a dismiss: the composer barely
+           overflows its sheet, so at scrollTop 0 the V7.133 drag ate
+           the gesture and letting go past 90px closed the sheet on
+           him mid-post (Branden, Nov 30: "When I try to swipe up it
+           keeps kicking me off the photo"). dragTop133 snapshots the
+           scroll position at touchstart so a gesture that merely
+           ARRIVES at the top by scrolling can never engage either. */
+        function kbInSheet133() {
+          var a = document.activeElement;
+          if (!a || a === document.body || !sh.contains(a)) return false;
+          var tg = (a.tagName || "").toLowerCase();
+          return tg === "input" || tg === "textarea" || tg === "select" || a.isContentEditable === true;
+        }
         sh.addEventListener("touchstart", function (e) {
-          dragOn = false; dragDy = 0;
+          dragOn = false; dragDy = 0; dragTop133 = sh.scrollTop;
+          if (kbInSheet133()) { dragY = null; return; } // [RP-V7.599] keyboard up in this sheet: scrolling owns every gesture
           if (!e.touches || e.touches.length !== 1) { dragY = null; return; }
           var t = e.target;
           if (t && t.closest && t.closest("input, textarea, select, video")) { dragY = null; return; }
@@ -7465,7 +7482,7 @@
           if (dragY === null || !e.touches || e.touches.length !== 1) return;
           var dy = e.touches[0].clientY - dragY;
           if (!dragOn) {
-            if (dy > 8 && sh.scrollTop <= 0) {
+            if (dy > 8 && sh.scrollTop <= 0 && dragTop133 <= 0 && !kbInSheet133()) { // [RP-V7.599] engage only for a gesture that STARTED at the top with no field focused
               dragOn = true;
               sh.style.transition = "none";
             } else if (dy < -2 || sh.scrollTop > 0) {
