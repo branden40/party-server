@@ -106837,11 +106837,14 @@ window.RP_RIZZ570 = RP_RIZZ570;
     setPose("hero"); setBubble(false);
   }
   function startExit() {
+    if (tryExit603()) return; // [RP-V7.603] matching exit clip replaces the walk-off when it loads
     rz.state = "exit"; rz.deadline = rz.vnow + 1600;
     setBubble(false); setPose("walk"); setBob(rz.rm ? "" : "bob");
     setTransform(perchX(), 0.43, "rpz-animfast");
   }
   function onTapRizz() {
+    if (rz.state === "enter603") { finishEnter603(); return; } // [RP-V7.603] tap skips the entrance
+    if (rz.state === "exit603") { finishExit603(); return; } // [RP-V7.603] tap skips the exit
     if (rz.state === "show" || rz.state === "gap") { rz.vnow = rz.deadline = rz.vnow; advance(true); }
     else if (rz.state === "perch") {
       rz.state = "mini"; rz.deadline = rz.vnow + 6000;
@@ -106858,6 +106861,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
   function advance(tapped) {
     switch (rz.state) {
       case "enterDelay":
+        if (tryEnter603()) break; // [RP-V7.603] entrance clip replaces the walk-in when it loads
         rz.state = "walkin"; rz.deadline = rz.vnow + (rz.rm ? 60 : 2800);
         setPose("walk"); setBob(rz.rm ? "" : "bob");
         setTransform(Math.round(window.innerWidth * 0.55) - 39, 1, rz.rm ? "" : "rpz-anim");
@@ -106865,6 +106869,8 @@ window.RP_RIZZ570 = RP_RIZZ570;
       case "walkin":
         setBob(""); rz.lines = buildLines(); showLine(0);
         break;
+      case "enter603": if (enterState603 === 2) finishEnter603(); else failEnter603(); break; // [RP-V7.603]
+      case "exit603": if (exitState603 === 2) finishExit603(); else failExit603(); break; // [RP-V7.603]
       case "show": nextLine(); break;
       case "gap": showLine(rz.li + 1); break;
       case "exit": goPerch(); break;
@@ -106901,6 +106907,120 @@ window.RP_RIZZ570 = RP_RIZZ570;
      shows; if video fails outright he behaves exactly as V7.570 did. */
   var CLIPS572 = { hero: "/rizz-idle.mp4", walk: "/rizz-walk.mp4", wave: "/rizz-wave.mp4", announce: "/rizz-announce.mp4", point: "/rizz-point.mp4" };
   var vids = {}, curVid = null, cnv = null, cctx = null, keyOn = false, flip572 = false;
+  /* ================= [RP-V7.603] RIZZ ENTRANCES & EXITS =================
+     Branden (Dec 1, 2026): "Make rizz come in different entrances like
+     example on a jet ski or motorcycle or helicopter or plane" — plus the
+     zigzag run and the show entrances (hero landing, dance, magic carpet,
+     skateboard, parachute, UFO, race car, rocket, boxing), "put on a show
+     for the people", "Make it real like", HD. 14 entrance/exit pairs
+     (rizz-enter-<name>.mp4 / rizz-exit-<name>.mp4, 672x1344 native,
+     true-black) drawn through the SAME V7.572 luma-key pipeline. On
+     arrival ONE pair is picked at random — never the same pair twice in a
+     row on a device (localStorage rpRizz603Last) — and ONLY that pair is
+     lazy-loaded; nothing preloads all 28. The entrance replaces the
+     walk-in; when his lines finish, the MATCHING exit replaces the
+     walk-off, then he perches exactly as before. Clip length comes from
+     the clip itself (the zigzag runs ~7s), never a hardcoded cut.
+     BULLETPROOF: reduced-motion, a load/play error, or a >2.5s stall
+     falls back to the exact V7.572 walk-in / walk-off — Rizz can never
+     arrive broken, black-boxed, or stuck mid-entrance. The ✕ dismiss
+     keeps its instant perch (a member who dismisses him is never made to
+     watch an exit). Chat, announcements, money and social untouched. */
+  var PAIRS603 = ["jetski", "moto", "heli", "plane", "zigzag", "hero", "dance", "carpet", "skate", "chute", "ufo", "race", "boxing", "rocket"];
+  var pair603 = null, enteredOk603 = false, enterState603 = 0, exitState603 = 0, enterVid603 = null, exitVid603 = null;
+  function pickPair603() {
+    var last = null;
+    try { last = localStorage.getItem("rpRizz603Last"); } catch (e) { }
+    var pool = PAIRS603.filter(function (n) { return n !== last; });
+    var n = pool[Math.floor(Math.random() * pool.length)] || PAIRS603[0];
+    try { localStorage.setItem("rpRizz603Last", n); } catch (e) { }
+    return n;
+  }
+  function makePairVid603(src) {
+    var v = document.createElement("video");
+    v.muted = true; v.playsInline = true;
+    v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+    v.preload = "auto"; v.className = "rpz-vid572"; v.src = src;
+    box.appendChild(v);
+    return v;
+  }
+  function swapCur603(v) {
+    if (curVid && curVid !== v) { try { curVid.pause(); } catch (e) { } }
+    curVid = v; keyOn = false;
+    if (cnv) cnv.style.visibility = "hidden";
+    if (img) img.style.visibility = "visible";
+  }
+  function durDeadline603(v) {
+    var d = (v && isFinite(v.duration) && v.duration > 0) ? v.duration * 1000 + 400 : 8000;
+    return rz.vnow + d;
+  }
+  function tryEnter603() {
+    if (rz.rm) return false;
+    if (!pair603) pair603 = pickPair603();
+    if (enterState603 !== 0) return false;
+    enterState603 = 1;
+    setPose("hero"); setBob("");
+    setTransform(Math.round(window.innerWidth * 0.55) - 39, 1, "");
+    if (cnv) cnv.style.visibility = "hidden";
+    if (img) img.style.visibility = "hidden";
+    enterVid603 = makePairVid603("/rizz-enter-" + pair603 + ".mp4");
+    enterVid603.addEventListener("playing", function () {
+      if (rz.state !== "enter603" || enterState603 !== 1) return;
+      enterState603 = 2; swapCur603(enterVid603);
+      rz.deadline = durDeadline603(enterVid603);
+    });
+    enterVid603.addEventListener("ended", function () { if (rz.state === "enter603") finishEnter603(); });
+    enterVid603.addEventListener("error", function () { if (rz.state === "enter603") failEnter603(); }, true);
+    rz.state = "enter603"; rz.deadline = rz.vnow + 2500;
+    try { var pr = enterVid603.play(); if (pr && pr.catch) pr.catch(function () { if (rz.state === "enter603" && enterState603 === 1) failEnter603(); }); } catch (e) { failEnter603(); }
+    return true;
+  }
+  function failEnter603() {
+    if (rz.state !== "enter603") return;
+    enterState603 = 3;
+    if (enterVid603 && curVid === enterVid603) { try { enterVid603.pause(); } catch (e) { } }
+    useClip(rz.pose || "hero");
+    rz.state = "walkin"; rz.deadline = rz.vnow + (rz.rm ? 60 : 2800);
+    setPose("walk"); setBob(rz.rm ? "" : "bob");
+    setTransform(Math.round(window.innerWidth * 0.55) - 39, 1, rz.rm ? "" : "rpz-anim");
+  }
+  function finishEnter603() {
+    if (rz.state !== "enter603") return;
+    enterState603 = 3; enteredOk603 = true;
+    if (enterVid603 && curVid === enterVid603) { try { enterVid603.pause(); } catch (e) { } }
+    setBob(""); rz.lines = buildLines(); showLine(0);
+  }
+  function tryExit603() {
+    if (rz.rm || !pair603 || !enteredOk603 || exitState603 !== 0) return false;
+    exitState603 = 1;
+    setBubble(false);
+    exitVid603 = makePairVid603("/rizz-exit-" + pair603 + ".mp4");
+    exitVid603.addEventListener("playing", function () {
+      if (rz.state !== "exit603" || exitState603 !== 1) return;
+      exitState603 = 2; swapCur603(exitVid603);
+      rz.deadline = durDeadline603(exitVid603);
+    });
+    exitVid603.addEventListener("ended", function () { if (rz.state === "exit603") finishExit603(); });
+    exitVid603.addEventListener("error", function () { if (rz.state === "exit603") failExit603(); }, true);
+    rz.state = "exit603"; rz.deadline = rz.vnow + 2500;
+    try { var pr = exitVid603.play(); if (pr && pr.catch) pr.catch(function () { if (rz.state === "exit603" && exitState603 === 1) failExit603(); }); } catch (e) { failExit603(); }
+    return true;
+  }
+  function failExit603() {
+    if (rz.state !== "exit603") return;
+    exitState603 = 3;
+    if (exitVid603 && curVid === exitVid603) { try { exitVid603.pause(); } catch (e) { } useClip(rz.pose || "hero"); }
+    rz.state = "exit"; rz.deadline = rz.vnow + 1600;
+    setBubble(false); setPose("walk"); setBob(rz.rm ? "" : "bob");
+    setTransform(perchX(), 0.43, "rpz-animfast");
+  }
+  function finishExit603() {
+    if (rz.state !== "exit603") return;
+    if (exitVid603 && curVid === exitVid603) { try { exitVid603.pause(); } catch (e) { } }
+    pair603 = null; enteredOk603 = false; enterState603 = 0; exitState603 = 0;
+    goPerch();
+  }
+
   function makeVids() {
     if (rz.rm) return; // reduced motion: stills only, as V7.570
     Object.keys(CLIPS572).forEach(function (k) {
