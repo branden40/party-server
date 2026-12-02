@@ -787,6 +787,206 @@ fs.mkdirSync(PHOTO_DIR, { recursive: true });
 // ever rewrites content under an existing name (profile/gallery updates
 // point the record at a NEW name; deletes unlink). So a /photos URL's
 // bytes never change and 30-day immutable is safe here too.
+// ---------------------------------------------------------------------------
+// [RP-R2-1202] MEMBER MEDIA -> CLOUDFLARE R2 (Branden, Dec 2, 2026:
+// move the Plaza's photos/videos to R2 — the existing library AND
+// every new post going forward — so Render stops serving media
+// bytes; the Nov 2026 bill's $8.25 bandwidth line is the trigger).
+//
+// Design, in one paragraph: local disk stays the durability step —
+// every upload lands in PHOTO_DIR exactly as it always has, and the
+// engine in ./r2media.js copies each file to the rizzplaza-audio
+// bucket in the background (streaming, one at a time, memory-safe
+// on this 512 MB instance), recording it in r2-media.json. Serving
+// flips per file: the interceptor below is registered BEFORE the
+// /photos, /reel-files and /workout-files static mounts, and for a
+// file that is registered on R2 it answers with a 302 to the R2
+// public URL; anything not yet copied falls through to the local
+// mount, byte-identical to today. Because resolution happens at
+// the mounts, EVERY URL the server has ever handed out keeps
+// working — bare-filename records, the absolute https://host/photos/
+// URLs baked into photo-post and account records, socket payloads,
+// OG tags — with no serializer edits. Record stores additionally
+// get an `r2` field stamped with the object's key once its copy
+// lands (rpR2StampBatch1202), so the data layer carries the truth
+// too. Deletes remove the object as well (hooks at the delete
+// routes + the account-deletion cascades, plus a reconcile pass in
+// the engine for every other removal path).
+//
+// Config is Render env ONLY (no credential ever lives in code):
+//   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
+//   R2_BUCKET (default rizzplaza-audio),
+//   R2_PUBLIC_BASE (default the bucket's pub-….r2.dev base).
+// Until Branden pastes the keys, the engine is disabled and this
+// whole block is inert: no registry file, no timers, no redirects
+// — behavior is exactly the pre-R2 server.
+// ---------------------------------------------------------------------------
+function rpR2StampBatch1202(pairs) {
+  // Batch-stamp the `r2` key onto the records that reference each
+  // copied file. One store load + one store write per store per
+  // batch, however many pairs it carries. Best-effort throughout:
+  // the registry (r2-media.json) is the serving truth; a stamp that
+  // misses is retried on the next batch for that file.
+  const byDir = {};
+  for (const p of pairs || []) {
+    const i = p.rel.indexOf("/");
+    const dir = i < 0 ? "" : p.rel.slice(0, i);
+    const base = i < 0 ? p.rel : p.rel.slice(i + 1);
+    if (base.indexOf("/") >= 0) continue; // deeper nesting has no record store
+    (byDir[dir] = byDir[dir] || []).push({ base, key: p.key });
+  }
+  if (byDir.reels) {
+    try {
+      const list = listReels();
+      const byFile = new Map();
+      for (const e of list) if (e && e.file) byFile.set(e.file, e);
+      let changed = false;
+      for (const it of byDir.reels) { const e = byFile.get(it.base); if (e && e.r2 !== it.key) { e.r2 = it.key; changed = true; } }
+      if (changed) {
+        const tmp = REELS_FILE + ".tmp";
+        fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
+        fs.renameSync(tmp, REELS_FILE);
+        rpCachePut487(REELS_FILE, list);
+      }
+    } catch (e) { console.log("[r2] [RP-R2-1202] reel stamping failed:", e && e.message); }
+  }
+  if (byDir.feed) {
+    try {
+      const db = readFeed();
+      const byFile = new Map();
+      for (const p of Object.values(db.posts || {})) if (p && p.file) byFile.set(p.file, p);
+      let changed = false;
+      for (const it of byDir.feed) { const p = byFile.get(it.base); if (p && p.r2 !== it.key) { p.r2 = it.key; changed = true; } }
+      if (changed) writeFeed(db);
+    } catch (e) { console.log("[r2] [RP-R2-1202] feed stamping failed:", e && e.message); }
+  }
+  if (byDir.stories) {
+    try {
+      const db = readStories();
+      const byFile = new Map();
+      for (const s of Object.values(db.stories || {})) if (s && s.file) byFile.set(s.file, s);
+      let changed = false;
+      for (const it of byDir.stories) { const s = byFile.get(it.base); if (s && s.r2 !== it.key) { s.r2 = it.key; changed = true; } }
+      if (changed) writeStories(db);
+    } catch (e) { console.log("[r2] [RP-R2-1202] story stamping failed:", e && e.message); }
+  }
+  if (byDir.workout) {
+    try {
+      const all = listWorkout();
+      const byFile = new Map();
+      for (const e of all) if (e && e.file) byFile.set(e.file, e);
+      let changed = false;
+      for (const it of byDir.workout) { const e = byFile.get(it.base); if (e && e.r2 !== it.key) { e.r2 = it.key; changed = true; } }
+      if (changed) {
+        const tmp = WORKOUT_FILE + ".tmp";
+        fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
+        fs.renameSync(tmp, WORKOUT_FILE);
+      }
+    } catch (e) { console.log("[r2] [RP-R2-1202] workout stamping failed:", e && e.message); }
+  }
+  if (byDir[""]) {
+    // Photo posts store absolute /photos/ URLs; stamp the post when
+    // the copied file is its lead photo (urls[0] — `photo`). Other
+    // set members still resolve through the registry at the mount.
+    try {
+      const db = readPhotoPosts();
+      let changed = false;
+      for (const it of byDir[""]) {
+        for (const p of db.posts || []) {
+          if (!p || p.kind === "text") continue;
+          const urls = Array.isArray(p.urls) && p.urls.length ? p.urls : (p.photo ? [p.photo] : []);
+          const lead = String(urls[0] || "");
+          const li = lead.indexOf("/photos/");
+          const lf = li >= 0 ? lead.slice(li + "/photos/".length) : null;
+          if (lf === it.base && p.r2 !== it.key) { p.r2 = it.key; changed = true; }
+        }
+      }
+      if (changed) writePhotoPosts(db);
+    } catch (e) { console.log("[r2] [RP-R2-1202] photo-post stamping failed:", e && e.message); }
+  }
+}
+const rpR2Inst1202 = (() => {
+  try {
+    const { createR2Media1202 } = require("./r2media.js");
+    return createR2Media1202({
+      accountId: process.env.R2_ACCOUNT_ID,
+      accessKeyId: process.env.R2_ACCESS_KEY_ID,
+      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+      bucket: process.env.R2_BUCKET,
+      publicBase: process.env.R2_PUBLIC_BASE,
+      photoDir: PHOTO_DIR,
+      registryFile: path.join(path.dirname(PHOTO_DIR), "r2-media.json"),
+      storeReadJson, storeWriteJson,
+      stampBatch: rpR2StampBatch1202,
+      log: (m) => console.log("[r2] [RP-R2-1202] " + m),
+    });
+  } catch (e) {
+    console.log("[r2] [RP-R2-1202] engine unavailable (" + (e && e.message) + ") — media stays on local disk");
+    return null;
+  }
+})();
+function rpR2Status1202() {
+  try { return rpR2Inst1202 ? rpR2Inst1202.status() : { enabled: false }; }
+  catch (e) { return { enabled: false }; }
+}
+function rpR2DeleteRel1202(rel) {
+  // Fire-and-forget object removal for the delete paths. Never
+  // throws, never blocks the delete that called it; the engine's
+  // reconcile pass is the backstop for any removal missed here.
+  try { if (rpR2Inst1202 && rpR2Inst1202.enabled()) rpR2Inst1202.deleteRel(rel).catch(() => {}); } catch (e) {}
+}
+// Serving interceptor — MUST stay registered before the three media
+// static mounts. A registered file redirects to its R2 public URL;
+// anything else falls through to the local mount untouched.
+app.use(["/photos", "/reel-files", "/workout-files"], (req, res, next) => {
+  try {
+    if (!rpR2Inst1202 || !rpR2Inst1202.enabled()) return next();
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    let rest = String(req.path || "");
+    try { rest = decodeURIComponent(rest); } catch (e) { return next(); }
+    rest = rest.replace(/^\/+/, "");
+    if (!rest || rest.indexOf("..") >= 0 || rest.indexOf("\\") >= 0) return next();
+    let rel = null;
+    if (req.baseUrl === "/photos") rel = rest;
+    else if (req.baseUrl === "/reel-files") rel = "reels/" + rest;
+    else if (req.baseUrl === "/workout-files") rel = "workout/" + rest;
+    else return next();
+    const url = rpR2Inst1202.publicUrlForRel(rel);
+    if (!url) return next();
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.redirect(302, url);
+  } catch (e) { return next(); }
+});
+// Upload kick: any successful POST (every upload route is a POST)
+// nudges the engine to pick the new files up within seconds instead
+// of waiting for the 30 s scan. Registered before the API routes;
+// adds one finish-listener per POST and nothing else.
+app.use((req, res, next) => {
+  try {
+    if (rpR2Inst1202 && rpR2Inst1202.enabled() && req.method === "POST") {
+      res.on("finish", () => { if (res.statusCode < 400) { try { rpR2Inst1202.kick(); } catch (e) {} } });
+    }
+  } catch (e) {}
+  next();
+});
+// Owner-only R2 admin: status + a manual backfill trigger (the
+// engine also backfills on its own from boot — this is the "go now"
+// button and the health readout for the owner board).
+app.get("/api/admin/r2-status", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (rpOwnerUserId(ctx.db) !== ctx.user.id) return res.status(403).json({ ok: false, error: "owner only" });
+  return res.json({ ok: true, r2: rpR2Status1202() });
+});
+app.post("/api/admin/r2-backfill", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (rpOwnerUserId(ctx.db) !== ctx.user.id) return res.status(403).json({ ok: false, error: "owner only" });
+  if (rpR2Inst1202 && rpR2Inst1202.enabled()) { try { rpR2Inst1202.kick(); } catch (e) {} }
+  return res.json({ ok: true, r2: rpR2Status1202() });
+});
+setTimeout(() => { try { if (rpR2Inst1202) rpR2Inst1202.start(); } catch (e) {} }, 30000); // [RP-R2-1202] boot backfill, clear of the boot contention the other sweeps stagger around
+
 app.use("/photos", express.static(PHOTO_DIR, {
   setHeaders: (res) => { res.setHeader("Cache-Control", "public, max-age=2592000, immutable"); },
 }));
@@ -4119,6 +4319,7 @@ function deleteReelsByAuthor(name) {
         try {
           fs.unlinkSync(path.join(REELS_DIR, r.file));
         } catch (e) {}
+        try { rpR2DeleteRel1202("reels/" + r.file); rpR2DeleteRel1202("reels/" + rpPosterName482(r.file)); } catch (e) {} // [RP-R2-1202]
         rpPosterUnlink482(r.file); // [RP-V7.482]
       }
     }
@@ -4144,6 +4345,7 @@ function deleteWorkoutByUsername(username) {
         try {
           fs.unlinkSync(path.join(WORKOUT_DIR, e.file));
         } catch (e2) {}
+        try { rpR2DeleteRel1202("workout/" + e.file); } catch (e) {} // [RP-R2-1202]
       }
     }
     const tmp = WORKOUT_FILE + ".tmp";
@@ -20984,6 +21186,7 @@ app.delete("/api/story/:id", (req, res) => {
   if (s.authorId !== ctx.user.id)
     return res.status(403).json({ ok: false, error: "That's not your story" });
   if (s.file) fs.unlink(path.join(STORY_DIR, String(s.file)), () => {});
+  if (s.file) { try { rpR2DeleteRel1202("stories/" + String(s.file)); } catch (e) {} } // [RP-R2-1202]
   delete db.stories[s.id];
   if (db.cd450) delete db.cd450[s.id]; // [RP-V7.450] the countdown firing record dies with its story
   writeStories(db);
@@ -21795,6 +21998,7 @@ app.delete("/api/feed/:id", (req, res) => {
     return res.status(403).json({ ok: false, error: "That's not your post" });
   if (p.file) { fs.unlink(path.join(FEED_DIR, String(p.file)), () => {}); try { fs.unlink(path.join(FEED_DIR, rpPosterName482(p.file)), () => {}); } catch (e) {} } // [RP-V7.484] the poster goes with its video
   if (p.file) rpThumbForget485("/photos/feed/" + p.file); // [RP-V7.485] the variant goes with its photo
+  if (p.file) { try { rpR2DeleteRel1202("feed/" + String(p.file)); rpR2DeleteRel1202("feed/" + rpPosterName482(p.file)); rpR2DeleteRel1202("feed/" + String(p.file).replace(/\.(jpe?g|png|webp)$/i, ".w720.jpg")); } catch (e) {} } // [RP-R2-1202]
   delete db.posts[p.id];
   writeFeed(db);
   res.json({ ok: true });
@@ -21825,6 +22029,7 @@ app.delete("/api/reel/:id", (req, res) => {
   fs.writeFileSync(tmp, JSON.stringify(keep, null, 2));
   fs.renameSync(tmp, REELS_FILE);
   if (r.file) { fs.unlink(path.join(REELS_DIR, String(r.file)), () => {}); rpPosterUnlink482(r.file); } // [RP-V7.482]
+  if (r.file) { try { rpR2DeleteRel1202("reels/" + String(r.file)); rpR2DeleteRel1202("reels/" + rpPosterName482(r.file)); } catch (e) {} } // [RP-R2-1202] the R2 copies go with the local files
   res.json({ ok: true });
 });
 app.delete("/api/photo/:id", (req, res) => {
