@@ -6321,6 +6321,7 @@ app.get("/api/reels", (req, res) => {
       ...(r.subsOnly ? { subsOnly: true } : {}), // [RP-V7.296]
       ...(r.clubOnly ? { clubOnly: true } : {}), // [RP-V7.298]
       ...(r.shoutoutFor ? { shoutoutFor: r.shoutoutFor } : {}), // [RP-V7.300] fulfilled-shoutout marker (server record, never caption text)
+      ...(r.replyTo604 ? { replyTo: { kind: r.replyTo604.kind || "reel", postId: r.replyTo604.postId || "", cid: r.replyTo604.cid || "", name: r.replyTo604.name || "", username: r.replyTo604.username || "" } } : {}), // [RP-V7.604] comment-reply context (server record, never caption text)
       caption: r.caption,
       location: r.location || "",
       link: r.link || "",
@@ -12102,6 +12103,7 @@ function reelPublicComments(r, nameOf313, opts497) {
       photo: (c && c.photo) || null, // [RP-V7.498] comment photo — a /photos/ URL from the shared upload pipeline; legacy comments simply have none
       avatar: o.avatarOf && c && c.uid ? o.avatarOf(c.uid) : null, // [RP-V7.497]
       byAuthor: !!(o.authorId && c && c.uid && c.uid === o.authorId), // [RP-V7.497]
+      ...(c && Array.isArray(c.reelReplies) && c.reelReplies.length ? { reelReplies: commentReelReplyRows604(c, o.viewerId || null, nameOf313) } : {}), // [RP-V7.604] video replies, resolved live against the reel store (gone = omitted, processing/locked per the reel rules)
     };
   });
 }
@@ -12154,6 +12156,349 @@ function reelCleanCommentText(v) {
     .trim()
     .slice(0, REEL_COMMENT_MAX);
 }
+// =====================================================================
+// [RP-V7.604] COMMENT FEATURES ×3 (Branden, Dec 1, 2026 — from an
+// Instagram recording, then "All of them"): (1) story preview popup
+// data, (2) reply-with-a-reel linking, (3) the comment options menu
+// (add to story / share / block / report / delete). Everything here
+// EXTENDS the existing systems, per the standing audit rule: comments
+// keep living in their three stores (reel records, photo-comments.json,
+// feed records) behind ONE resolver (kind, postId, cid — the public
+// serializer deliberately omits uid, so identity-sensitive actions
+// resolve the author server-side from the stored comment); blocks ride
+// the DM block store (readDms/dmBlockedSet/writeDms +
+// channelBlockEject455, the exact write POST /api/dm/block performs);
+// reports ride reports.json — "Under 18" through fileAgeReport263
+// (priority, owner board age section), every other reason through
+// fileCommentReport604 into a COMMENT category with its own board
+// section (commentReports604). Comment DELETE did not exist anywhere;
+// it is added here for the comment's author and the post's author,
+// removing the comment's replies with it. A reel reply is stored on
+// the comment (c.reelReplies, max 5) at attach time — the POST
+// /api/reel response is synchronous, so the reel record exists the
+// moment the client attaches; the thread row is resolved LIVE against
+// the reel store at read time, so a reel still in the V7.587
+// processing hold reads as "processing" to everyone but its author, a
+// withdrawn/failed reel leaves NO row, and a subs/club reel the viewer
+// cannot access reads as a locked row with no URL. The reel record
+// also carries the reply context (replyTo604) so players can show the
+// "in reply to" chip from the server record, never from caption text.
+// =====================================================================
+let rpCmt604Cache604 = { at: 0, reels: null, adb: null, mdb: null };
+function rpCmt604Cache() {
+  const now = Date.now();
+  if (rpCmt604Cache604.reels && now - rpCmt604Cache604.at < 2000) return rpCmt604Cache604;
+  const map = new Map();
+  try { for (const r of listReels()) if (r && r.id) map.set(String(r.id), r); } catch (e) { }
+  let adb = null, mdb = null;
+  try { adb = readAccounts(); } catch (e) { }
+  try { mdb = readMoney(); } catch (e) { }
+  rpCmt604Cache604 = { at: now, reels: map, adb, mdb };
+  return rpCmt604Cache604;
+}
+// Resolve a comment's stored reel replies into display rows for one
+// viewer. Gone reels are omitted (no dead rows); processing and
+// audience rules follow the reel serializers' own rules.
+function commentReelReplyRows604(c, viewerId, nameOf313) {
+  const rows = [];
+  if (!c || !Array.isArray(c.reelReplies)) return rows;
+  const cache = rpCmt604Cache();
+  let hidden = null;
+  try { hidden = viewerId ? blockHiddenIds(viewerId) : null; } catch (e) { hidden = null; }
+  for (const rr of c.reelReplies) {
+    if (!rr || !rr.reelId) continue;
+    if (hidden && rr.uid && hidden.has(rr.uid)) continue; // blocked pair: mutually invisible, as everywhere else
+    const r = cache.reels.get(String(rr.reelId));
+    if (!r) continue; // withdrawn or deleted with its processing failure — the row goes with it
+    const nm = (nameOf313 && rr.uid) ? (nameOf313(rr.uid) || rr.name || "Someone") : (rr.name || "Someone");
+    if (r.proc587 && viewerId !== rr.uid) { rows.push({ reelId: String(r.id), name: String(nm).slice(0, 40), ts: rr.ts || null, processing: true }); continue; }
+    let locked = false;
+    try {
+      const aKey = cache.adb ? reelAuthorKeyFor(cache.adb, r) : (r.authorId || null);
+      if (aKey && viewerId !== aKey) {
+        if (r.subsOnly && !(cache.mdb && fanSubAccess296(cache.mdb, viewerId, aKey))) locked = true;
+        if (r.clubOnly && !(cache.mdb && fanClubAccess298(cache.mdb, viewerId, aKey))) locked = true;
+      }
+    } catch (e) { locked = true; } // an access check that cannot run never leaks the URL
+    if (locked) { rows.push({ reelId: String(r.id), name: String(nm).slice(0, 40), ts: rr.ts || null, locked: true }); continue; }
+    rows.push({ reelId: String(r.id), name: String(nm).slice(0, 40), ts: rr.ts || null, url: r.url || (r.file ? "/reel-files/" + r.file : ""), poster: rpPosterUrl482(r) });
+  }
+  return rows;
+}
+// One resolver for the three comment stores (the /api/reel/comment/like
+// pattern, extended to the feed store). Returns the LIVE list plus a
+// save() that persists through the store's own writer.
+function commentTarget604(kind, id) {
+  if (kind === "photo") {
+    const db = readPhotoComments();
+    const list = db.photos[id];
+    if (!list) return null;
+    let post = null;
+    try { post = readPhotoPosts().posts.find((x) => x && x.id === id) || null; } catch (e) { }
+    return { kind, id, list, postAuthorId: post ? (post.owner || null) : null, save: () => writePhotoComments(db) };
+  }
+  if (kind === "feed") {
+    const db = readFeed();
+    const p = db.posts[id];
+    if (!p) return null;
+    if (!Array.isArray(p.comments)) p.comments = [];
+    return { kind, id, list: p.comments, postAuthorId: p.authorId || null, save: () => writeFeed(db) };
+  }
+  const entry = listReels().find((r) => r.id === id);
+  if (!entry) return null;
+  if (!Array.isArray(entry.comments)) entry.comments = [];
+  return { kind: "reel", id, list: entry.comments, entry, postAuthorId: undefined, save: () => updateReelEntry(id, { comments: entry.comments }) };
+}
+function commentPostAuthor604(ctx, t) {
+  if (t.kind === "reel") { try { return reelAuthorKeyFor(ctx.db, t.entry); } catch (e) { return null; } }
+  return t.postAuthorId || null;
+}
+function commentCtx604(req, res) {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return null;
+  if (isPendingDeletion(ctx.user)) {
+    res.status(403).json({ ok: false, error: "This account is scheduled for deletion" });
+    return null;
+  }
+  return ctx;
+}
+function commentResolve604(req, res, body) {
+  const kind = body.kind === "photo" ? "photo" : body.kind === "feed" ? "feed" : "reel";
+  const id = reelCleanId(body.id || body.postId || body.reelId);
+  const cid = String(body.cid || "");
+  if (!id || !cid) { res.status(400).json({ ok: false, error: "Bad comment reference" }); return null; }
+  const t = commentTarget604(kind, id);
+  if (!t) { res.status(404).json({ ok: false, error: "Post not found" }); return null; }
+  const c = findComment497(t.list, cid);
+  if (!c) { res.status(404).json({ ok: false, error: "Comment not found" }); return null; }
+  return { kind, id, cid, t, c };
+}
+// [RP-V7.604] The story-preview popup's data: the comment author's
+// public brief + their LATEST ACTIVE story (newest item), resolved
+// from the stored comment — the client never learns or guesses a uid
+// from the comment payload. Blocked pairs and view-gated members get
+// no story (the profile card still renders from the brief).
+app.get("/api/comment/member", (req, res) => {
+  const ctx = commentCtx604(req, res);
+  if (!ctx) return;
+  const r = commentResolve604(req, res, req.query || {});
+  if (!r) return;
+  const u = ctx.db.users.find((x) => x.id === r.c.uid);
+  if (!u || u.deletionAt)
+    return res.status(404).json({ ok: false, error: "That member is no longer on Rizz Plaza" });
+  const nameOf = nameResolver313(ctx.db);
+  let story = null;
+  try {
+    const blockedPair = blockHiddenIds(ctx.user.id).has(u.id);
+    if (!blockedPair && storyCanView(ctx.user)) {
+      const db = sweepStories();
+      const mine = Object.values(db.stories || {}).filter((s) => s && s.authorId === u.id);
+      mine.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      if (mine.length) {
+        const s = mine[0];
+        story = { kind: s.kind || "photo", url: "/photos/stories/" + s.file, createdAt: s.createdAt || null };
+      }
+    }
+  } catch (e) { story = null; }
+  res.json({
+    ok: true,
+    member: { id: u.id, name: (nameOf && nameOf(u.id)) || u.name || "Someone", username: u.username || "", avatar: avatarResolver497(ctx.db)(u.id) },
+    story,
+    meId: ctx.user.id,
+    isPostAuthor: commentPostAuthor604(ctx, r.t) === ctx.user.id,
+    comment: { text: String(r.c.text || "").slice(0, 300), ts: r.c.ts || null },
+  });
+});
+// [RP-V7.604] Attach a freshly-posted reel as a video reply to a
+// comment. The caller must own the reel. Idempotent: re-attaching the
+// same reel is a no-op (the client's durable retry queue leans on
+// this). The comment author is bell-notified through notifyActivity,
+// only when the link is newly made.
+app.post("/api/reel/comment/reel-reply", (req, res) => {
+  const ctx = commentCtx604(req, res);
+  if (!ctx) return;
+  const b = req.body || {};
+  const reelId = reelCleanId(b.reelId);
+  if (!reelId) return res.status(400).json({ ok: false, error: "Bad reel reference" });
+  const rEntry = listReels().find((x) => x.id === reelId);
+  if (!rEntry) return res.status(404).json({ ok: false, error: "Reel not found" });
+  let rKey = null;
+  try { rKey = reelAuthorKeyFor(ctx.db, rEntry); } catch (e) { }
+  if (rKey !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "That reel isn't yours to attach" });
+  const r = commentResolve604(req, res, b);
+  if (!r) return;
+  const c = r.c;
+  if (!Array.isArray(c.reelReplies)) c.reelReplies = [];
+  const isNew = !c.reelReplies.some((x) => x && String(x.reelId) === String(reelId));
+  if (isNew) {
+    c.reelReplies.push({ reelId: String(reelId), uid: ctx.user.id, name: ctx.user.name, ts: new Date().toISOString() });
+    while (c.reelReplies.length > 5) c.reelReplies.shift();
+    r.t.save();
+  }
+  // The reply context rides the reel record (serializers surface it as
+  // the "in reply to" chip; it is never caption text).
+  try {
+    const cAuthor = ctx.db.users.find((x) => x.id === c.uid);
+    const nameOf = nameResolver313(ctx.db);
+    const want = {
+      kind: r.kind,
+      postId: r.id,
+      cid: commentCid497(c),
+      name: (cAuthor ? (nameOf(c.uid) || cAuthor.name) : c.name) || "Someone",
+      username: cAuthor ? (cAuthor.username || "") : "",
+    };
+    if (JSON.stringify(rEntry.replyTo604 || null) !== JSON.stringify(want))
+      updateReelEntry(reelId, { replyTo604: want });
+  } catch (e) { }
+  if (isNew && c.uid && c.uid !== ctx.user.id) {
+    try {
+      notifyActivity({
+        toId: c.uid,
+        kind: "comment",
+        actorId: ctx.user.id,
+        actorName: ctx.user.name,
+        text: "🎬 " + ctx.user.name + " replied to your comment with a reel",
+        emailSubject: ctx.user.name + " replied to your comment with a reel on Rizz Plaza",
+        emailText: ctx.user.name + " replied to your comment with a reel on Rizz Plaza.\n\nSee it in the comment thread: https://rizzplaza.com\n\n— The Rizz Plaza team",
+        go: r.kind === "reel" ? { screen: "moments", reelId: r.id } : r.kind === "photo" ? { screen: "moments", photoId: r.id } : { screen: "home" },
+      });
+    } catch (e) { /* a notification must never break an attach */ }
+  }
+  res.json({ ok: true, reelId: String(reelId), rows: commentReelReplyRows604(c, ctx.user.id, nameResolver313(ctx.db)) });
+});
+// [RP-V7.604] Comment delete — NEW (no delete existed): the comment's
+// author or the post's author may delete; the comment's replies go
+// with it (one thread level, so children match by parentId).
+app.post("/api/comment/delete", (req, res) => {
+  const ctx = commentCtx604(req, res);
+  if (!ctx) return;
+  const r = commentResolve604(req, res, req.body || {});
+  if (!r) return;
+  const postAuthor = commentPostAuthor604(ctx, r.t);
+  if (r.c.uid !== ctx.user.id && postAuthor !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "You can only delete your own comments" });
+  const cidStr = commentCid497(r.c);
+  let removed = 0;
+  for (let i = r.t.list.length - 1; i >= 0; i--) {
+    const x = r.t.list[i];
+    if (x === r.c || (x && x.parentId && String(x.parentId) === cidStr)) { r.t.list.splice(i, 1); removed++; }
+  }
+  r.t.save();
+  res.json({ ok: true, removed, count: r.t.list.length });
+});
+// [RP-V7.604] Block the commenter — the identical store write POST
+// /api/dm/block performs (DM block set + channel eject), with the
+// target resolved from the comment server-side. removedCids lets the
+// client drop that member's comments from the open thread at once
+// (the server lists already hide blocked pairs on the next read).
+app.post("/api/comment/block", (req, res) => {
+  const ctx = commentCtx604(req, res);
+  if (!ctx) return;
+  const r = commentResolve604(req, res, req.body || {});
+  if (!r) return;
+  const other = ctx.db.users.find((x) => x.id === r.c.uid);
+  if (!other) return res.status(404).json({ ok: false, error: "Account not found" });
+  if (other.id === ctx.user.id)
+    return res.status(400).json({ ok: false, error: "You can't block yourself" });
+  const removedCids = r.t.list.filter((x) => x && x.uid === other.id).map((x) => commentCid497(x));
+  const db = readDms();
+  const set = dmBlockedSet(db, ctx.user.id);
+  if (!set.includes(other.id)) {
+    set.push(other.id);
+    db.blocks[ctx.user.id] = set;
+    writeDms(db);
+  }
+  channelBlockEject455(ctx.user.id, other.id);
+  res.json({ ok: true, blocked: true, blockedId: other.id, removedCids });
+});
+// [RP-V7.604] Comment reports — the reports.json store behind the
+// owner board. "Under 18" rides the priority age filer exactly like
+// every other surface; other reasons file as category "COMMENT" with
+// the comment excerpt, deduped per reporter+comment inside 24h like
+// the channel filer.
+function fileCommentReport604(input) {
+  const db = readReports263();
+  const now = Date.now();
+  const dupe = db.reports.find(
+    (r) =>
+      r &&
+      r.status === "open" &&
+      r.category === "COMMENT" &&
+      r.commentCid === input.commentCid &&
+      r.postId === input.postId &&
+      r.reporterId === (input.reporterId || null) &&
+      now - Date.parse(r.at || 0) < 24 * 3600 * 1000
+  );
+  if (dupe) {
+    dupe.at = new Date(now).toISOString();
+    writeReports263(db);
+    return { filed: false, deduped: true, report: dupe };
+  }
+  const entry = {
+    id: crypto.randomBytes(8).toString("hex"),
+    reason: String(input.reason || "Something else").slice(0, 60),
+    category: "COMMENT",
+    reporterId: input.reporterId || null,
+    reporterName: String(input.reporterName || ""),
+    reportedId: input.reported ? input.reported.id : null,
+    reportedName: input.reported ? input.reported.name || "" : "",
+    reportedUsername: input.reported ? input.reported.username || "" : "",
+    commentCid: input.commentCid || null,
+    postKind: input.postKind || "",
+    postId: input.postId || null,
+    excerpt: String(input.excerpt || "").slice(0, 140),
+    surface: String(input.surface || ""),
+    at: new Date(now).toISOString(),
+    status: "open",
+  };
+  db.reports.push(entry);
+  while (db.reports.length > 1000) db.reports.shift();
+  writeReports263(db);
+  console.log("[RP-V7.604] comment report filed:", entry.postKind, entry.postId || "", "·", entry.reason, "by", entry.reporterName || "?");
+  return { filed: true, report: entry };
+}
+function rpCommentReportsOpen604() {
+  const open = readReports263()
+    .reports.filter((r) => r && r.status === "open" && r.category === "COMMENT")
+    .slice(-50)
+    .reverse();
+  return { count: open.length, items: open };
+}
+app.post("/api/comment/report", (req, res) => {
+  const ctx = commentCtx604(req, res);
+  if (!ctx) return;
+  const b = req.body || {};
+  const r = commentResolve604(req, res, b);
+  if (!r) return;
+  const REASONS604 = ["Nudity / sexual content", "Rude or hurtful chat", "Spam", "Inappropriate photo", "Bullying or harassment", "Something else", "Under 18"];
+  const reason = REASONS604.includes(String(b.reason || "")) ? String(b.reason) : "Something else";
+  if (r.c.uid === ctx.user.id)
+    return res.status(400).json({ ok: false, error: "You can't report your own comment" });
+  if (reason === "Under 18") {
+    const out = fileAgeReport263({
+      reportedId: r.c.uid,
+      reportedName: r.c.name,
+      reporterId: ctx.user.id,
+      reporterName: ctx.user.name,
+      surface: "comment on " + r.kind + " " + r.id,
+    });
+    return res.json({ ok: true, filed: !!out.filed, deduped: !!out.deduped });
+  }
+  const reported = ctx.db.users.find((x) => x.id === r.c.uid) || null;
+  const out = fileCommentReport604({
+    reason,
+    reporterId: ctx.user.id,
+    reporterName: ctx.user.name,
+    reported,
+    commentCid: commentCid497(r.c),
+    postKind: r.kind,
+    postId: r.id,
+    excerpt: r.c.text || "",
+    surface: "comment on " + r.kind + " " + r.id,
+  });
+  res.json({ ok: true, filed: !!out.filed, deduped: !!out.deduped });
+});
 // [RP-V7.498] Photo comments ride the shared photoUpload pipeline —
 // the same multer as photo posts (PHOTO_DIR, 5 MB, image-only, clean
 // JSON errors). Non-multipart (JSON) posts pass through untouched,
@@ -18817,7 +19162,7 @@ app.get("/api/social/profile", (req, res) => {
             crMuted: null,
             myReposted: false };
         }
-        return { id: r.id, url: r.url || (r.file ? "/reel-files/" + r.file : null), poster: rpPosterUrl482(r), kind: r.kind || "video", caption: r.caption || "", createdAt: r.createdAt || null, views: mediaViewCount(vdb, "reel:" + r.id), allowDownloads: r.allowDownloads !== false, ...(r.clubOnly ? { clubOnly: true } : {}), ...(r.subsOnly ? { subsOnly: true } : {}), ...(r.shoutoutFor ? { shoutoutFor: r.shoutoutFor } : {}), // [RP-V7.298] // [RP-V7.300] fulfilled-shoutout marker // [RP-V7.316] allowDownloads
+        return { id: r.id, url: r.url || (r.file ? "/reel-files/" + r.file : null), poster: rpPosterUrl482(r), kind: r.kind || "video", caption: r.caption || "", createdAt: r.createdAt || null, views: mediaViewCount(vdb, "reel:" + r.id), allowDownloads: r.allowDownloads !== false, ...(r.clubOnly ? { clubOnly: true } : {}), ...(r.subsOnly ? { subsOnly: true } : {}), ...(r.shoutoutFor ? { shoutoutFor: r.shoutoutFor } : {}), ...(r.replyTo604 ? { replyTo: r.replyTo604 } : {}), // [RP-V7.604] comment-reply context // [RP-V7.298] // [RP-V7.300] fulfilled-shoutout marker // [RP-V7.316] allowDownloads
         // [RP-V7.241] author + social state for the lightbox rail
         authorId: reelAuthorKeyFor(ctx.db, r) || target.id, // [RP-V7.453] a collab tile keeps its real author id
         ...collabPayload453(r, nameResolver313(ctx.db)), // [RP-V7.453]
@@ -34379,7 +34724,7 @@ function fileAgeReport263(input) {
 }
 function rpAgeReportsOpen263() {
   const open = readReports263().reports
-    .filter((r) => r && r.status === "open" && r.category !== "CHANNEL MESSAGE") // [RP-V7.455] channel reports carry their own board section (channelReports455 below)
+    .filter((r) => r && r.status === "open" && r.category !== "CHANNEL MESSAGE" && r.category !== "COMMENT") // [RP-V7.455] channel reports carry their own board section (channelReports455 below) // [RP-V7.604] comment reports too (commentReports604 below)
     .slice(-50)
     .reverse();
   return { count: open.length, items: open };
@@ -35004,6 +35349,7 @@ app.get("/api/owner/sales", (req, res) => {
     auctionClaims: rpAuctionClaims383(mdb, adb), // [RP-V7.383] open auction buyer-protection claims awaiting the owner's refund/deny
     ageReports: rpAgeReportsOpen263(),
     channelReports455: rpChannelReportsOpen455(), // [RP-V7.455] open channel-message reports, naming channel + owner
+    commentReports604: rpCommentReportsOpen604(), // [RP-V7.604] open comment reports from the comment options menu (reason + excerpt + both members)
     appr505: rpApprBoard505(), // [RP-V7.505] appropriateness-question tallies on screening-flagged content (signal only — no auto-action)
     ageSuspendedAccounts: rpAgeSuspendedList263(adb),
     pendingDeletions: rpOwnerPendingDeletions377(adb, mdb),
