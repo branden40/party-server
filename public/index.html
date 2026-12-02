@@ -14,6 +14,7 @@
 <!-- [RP-V7.608] RIZZ ENTRANCE: SINGLE RIZZ + TRUE SIDE ENTRY (Branden, Dec 2, 2026, phone verdict on live V7.607, with his screen recording): (1) "rizz is doubling its entry" — at the entrance-to-show handoff two Rizz figures overlapped at bottom-centre: the V7.605 settle kept the entrance canvas drawing its frozen last frame for .9s while the actor box shrank back to his spot, and swapCur603 had already set the still image visible underneath (masked only by the stage CSS), so when the stage class lifted, the still and the frozen entrance frame shared the screen until the show clip's first keyed frame replaced them. The settle is GONE. finishEnter603/finishExit603 now hand off STRICTLY SEQUENTIALLY: entrance/exit video paused, key loop stopped, canvas hidden AND cleared, still hidden — and only then stage off and the show/perch rendering turns on. swapCur603 also keeps the still hidden whenever the stage is on, so no layer ever waits under a CSS mask again. Two renderings of Rizz can never share a frame. (2) STILL FRAMED + (3) "Entry comes from the middle of the screen — I want him to come from the side any side": the V7.605 stage grew the ACTOR BOX to the full screen and drew the figure centred in it, so the figure's centre only ever moved ~27% of the viewport width (park centre 0.225W to stage centre 0.5W, all inside the bottom band) — measured on his recording: first visible at ~26% of the width, total travel ~24%. The actor box no longer expands at all: Rizz rides his own 78x156 figure box across the transparent stage. park605 parks him FULLY OFF-SCREEN beyond a random LEFT or RIGHT viewport edge (figure centre 0.78 viewport-widths from his show centre, scale .45), beginTravel605 rides him to his exact show transform — centre travel 78% of the viewport width — growing to full size, arriving just before the clip ends; exits leave through the SAME side edge he entered by. Zigzag still rides diagonally from the top area but ENTERS and LEAVES through a side edge like every other pair — never from the middle, never from bottom centre. The V7.607 size cap is untouched and now maps 1:1 (the actor's layout size never animates, so the capped draw equals the show draw at scale 1 and 0.45x at the park — verified by rig measurement, cap ratio never above 1.0). The stage box itself still spans the viewport (fixed, body-level, above the feed, below sheets) and paints nothing outside the figure (rig pixel proof: stage corners/edges identical to the feed beneath). Ground line, real-duration deadlines, never-twice pair rule, lazy pair loading, tap-skip landing, reduced-motion path, the exact classic-walk fallback, and every perch/show/idle transform are byte-identical to V7.607. Entrance runs exactly once per arrival (enterState603 state lock, as V7.603). Client-only. Everything V7.607 preserved. -->
 <!-- [RP-V7.609] RIZZ ENTRANCE: WHY THE PHONE STILL READ "BOXED + NO LIFE" AFTER V7.608, AND THE THREE FIXES (Branden, Dec 2, 2026, phone verdict on live V7.608 + his moto screen recording, frame-measured in the V7.609 work folder): the V7.608 staging itself was PROVEN working on his phone — in his own recording the moto figure first appears at the LEFT EDGE (centre ~2% of screen width, 3.8s in) and rides to his spot (55%) exactly as designed; the "boxed" read came from three things this build fixes or names. (1) THE ARRIVAL STARTED BEHIND THE WELCOME-BACK SHEET: on the real boot path the restore sheet opens OVER Home (rpPostAuthLanding renders Home first, showWelcomeBack covers it), and nothing gated the entrance on it — the virtual clock ran, the pair was picked and the clip window burned while the sheet was up, so what he actually watched was a performance already in progress (or its tail) squeezed over the feed post. FIX: the arrival (idle -> enterDelay -> entrance) never starts while a modal sheet covers Home (#overlay.open / the Rizz ask sheet); the clock freezes exactly like off-Home and the FULL entrance plays in front of him once the sheet is dismissed. (2) THE KEY LOOP ATE THE MOTION: the per-pixel luma key over the 480x960 buffer, re-keying every rAF with an every-other-frame flip, cost ~35ms of JS per keyed frame unthrottled on the bench and collapsed to ~4-7 keyed fps under 6x CPU throttle — slow heli still read as moving, fast pairs (jetski/moto) degraded toward a slideshow. FIX: the keying buffer is 288x576 (still above the 234x468 device pixels the 78x156 box occupies on a 3x phone, so the picture is unchanged), alpha comes from a 256-entry table (alpha is a pure function of the max channel — output byte-identical to the old loop, rig-proven), the pixel walk runs on a Uint32 view, the flip halving is GONE, and the loop keys only frames the video actually presents (presented-frame counter, so a paused or repeated frame is never re-keyed). (3) NAMED, NOT CODED AROUND: the clips themselves — in EVERY pair the figure sits centre-frame and barely traverses inside the clip, so all side-travel is staging; the moto pair's wheels NEVER ROTATE in the source clips (brake-disc/spoke pattern frame-locked across 1.5s, enter and exit) and its rider is a statue while "riding" — a CLIP defect, graded DEAD in BUILD.md's per-pair ALIVE/WEAK/DEAD table (the regeneration list), never something code can fix. Everything V7.608 settled is preserved byte-for-byte outside these edits: side park, travel, size cap, strictly-sequential single-Rizz handoff, exactly-once per arrival, never-same-pair-twice, tap-skip, reduced-motion, classic-walk fallback, real-duration deadlines, resting state identical. Client-only. -->
 
+<!-- [RP-V7.614] RIZZ: FLIGHT ACROSS THE SKY + STANDING LIFE (Branden, Dec 2, 2026, phone verdict on live V7.612 with his screen recording: "The helicopter is not working the same it's still framed" / "See how stiff and still it is" / "No real life movement"): his recording was frame-measured (main agent) and both defects were then proven in the rig. (1) STILL FRAMED: the flight never left the floor — park605 parked him at ty=0 (perch height) for every pair and beginTravel605 rode him to a target with no Y component, so the whole entrance slid along the bottom band (recording: appears at perch height ~78-88% of screen height, drifts ~30% of width, lands; rig base: flight centre-Y 85.6% -> 84.1% of height, 9.2% variation). The only high path in the code was the zigzag exception, dead since V7.612 made heli the only pair. FIX: the standard path now flies at altitude — he parks beyond a random side edge at the old zigzag height (figure centre ~35% of screen height), cruises across the full width up there, then descends diagonally to his exact show transform; the exit reverses it (climb, then cruise out his entry side). Size cap untouched: he is never bigger than his 78x156 show size at any point (0.45 park -> 0.8 cruise -> 1.0 landing, all at or under show size). (2) STIFF AND STILL: the standing Rizz was a frozen frame. V7.609's key loop keys a new frame only when getVideoPlaybackQuality().totalVideoFrames advances, with the currentTime check reachable only when that API is ABSENT. The pose/entrance videos are never composited on screen (2x2 px, opacity 0, inside a 0x0 fixed box), and a never-presented video's presented-frame counter does not advance in WebKit even while the video plays — so on the phone the loop keyed exactly ONE frame per clip and then returned early forever: the entrance became one frozen heli frame sliding on its CSS transform, and the standing show became one frozen standing frame (recording: perch-zone frame diff ~0.05-0.5 while the bubble changed). RIG-PROVEN both ways on the base client: with the counter stubbed frozen, the whole 80s cycle keyed 9 frames total (one per clip switch) while every video's currentTime advanced and played to its end; with the native counter, the same client keyed ~12 fps in every phase — Chrome advances the counter for hidden videos, which is why every desktop rig passed while the phone froze. FIX: dual-signal gating — a frame keys when EITHER the presented counter advances OR currentTime advances >=30ms (loop wraps count), plus a watchdog that force-keys when a playing clip has keyed nothing for 600ms. A paused or ended clip still costs one comparison and duplicates are never re-keyed, so V7.609's savings stand. The clips themselves were measured alive at source (figure-zone mean abs diff at 4fps sampling: idle 39.1, wave 51.5, heli-enter 70.6) — the freeze was never the clips. Everything settled is preserved: heli pair only, Welcome-back sheet gate, strictly-sequential single-Rizz handoff, exactly-once per arrival, tap-skip, reduced-motion, classic-walk fallback, real-duration deadlines, resting/show/perch transforms byte-identical. Client-only. -->
 <!-- [RP-V7.606] HASHTAG COUNTS + DISCOVERY (Branden, Dec 1, 2026: "Remember the hashtags that people type and have a count like the other platforms have" + "make them discoverable so people can go viral"): the server now keeps a persistent hashtag registry (hashtags.json) — every hashtag members type in a post/reel caption is remembered with its REAL usage count (the live public posts/reels carrying it, counted exactly the way GET /api/tag decides visibility: a reel counts once its V7.587 processing hold lifts, never while held and never after withdraw/delete; photo posts count, text posts stay out, mirroring the tag view). Here: (1) the tag view header shows the count ("N posts", from the tag payload's count606 — the full registry count, not the 60-per-kind slice the view renders); (2) the unified search gains a HASHTAGS section (People → Lives → Hashtags → media): as you type, GET /api/tags/suggest returns prefix-matching remembered tags with their real counts, most-used first, and a tap opens the tag view through the app's own rpOpenTagView door; unknown or zero-count tags show no row — nothing is fabricated. Discovery itself is unchanged machinery: the tag view stays brain-ordered, media search already matches tags in captions, and tagged posts ride the same brain/Viral signals as everything else — no pinning, no handpicking, no separate viral list. Server: RP-V7.606 registry + suggest endpoint in server.js. Everything V7.605 preserved. -->
 <!-- [RP-V7.604] COMMENT FEATURES ×3 (Branden, Dec 1, 2026 — from an Instagram recording of comment interactions, then "All of them"): (1) STORY PREVIEW POPUP — tapping a commenter's avatar in a comment thread pops a floating card with that member's LATEST ACTIVE STORY (newest story item's media; tap it to open the existing story viewer at that member) plus a View profile button; a member with no active story gets the profile-basics card instead — never an empty or fabricated card. Dismisses on backdrop tap / ✕ / Esc / thread scroll / sheet close, and respects the V7.601 keyboard lift. (2) REPLY WITH A REEL — the comment options menu arms a durable reply link (the shoutout/event pending idiom); the composer's Post details shows it with an Unlink, the publish stamps it into the reel meta, and reelTryUpload's success attaches it server-side (POST /api/reel/comment/reel-reply, idempotent, with a durable retry queue): the thread renders the reply as a playable video row under the comment (resolved live — a reel still processing reads as processing, a withdrawn reel leaves no row, a subs/club reel the viewer can't access reads locked), the reel itself carries a tappable "↩ in reply to @name's comment" chip on the pager/Home meta line that deep-links back to the parent thread, and the comment's author gets a bell notification. The reel rides the existing publish pipeline (V7.587 processing hold + copyright scan, V7.589 shrink, V7.590 pump) untouched. (3) COMMENT OPTIONS MENU — long-press (550 ms) or the ••• button on any comment in a server-backed thread (reel, photo post, Home feed post — one shared sheet, one server resolver keyed by kind+postId+cid, because the public comment serializer deliberately omits uid): 🎬 Reply with a reel, 📖 Add to story (the comment rendered as a quoted card — commenter avatar/name/@username + text + the parent post's share path — through the story composer's own file door, RPStories.postFile, added to the stories bridge for this), ↗ Share (the parent post's existing share flow), 🚫 Block (the existing DM block store + channel eject, via a comment-resolving endpoint; the member's comments leave the thread at once), ⚠ Report (the house reason list into reports.json → the owner board's new commentReports604 section; "Under 18" rides the priority age filer), 🗑 Delete (NEW — comment author or post author; the comment's replies go with it). Local/signed-out threads carry no 604 context and get none of these rows. Server: RP-V7.604 endpoints + serializers (commentReelReplyRows604, replyTo604 on reel records) in server.js. Everything V7.603 preserved. -->
 <!-- [RP-V7.578] WORDS AT THE BOTTOM + HOST TAPS + BIG-GIFT REPLAY QUEUE (Branden, Nov 29, 2026 — from his live recording: "When I tap the screen hearts count as people chatting and everything on the screen blocking me", then, with a TikTok live for reference: "Have the words at the bottom of screen except the pot like TikTok", and on the TikTok lion that kept playing: "Yes" to full replays + "I want the same lion gift / the same graphics"): (1) WORDS AT THE BOTTOM — the live comments/system stack caps at 27% height (was 42%) and keeps at most 24 rows, hugging the bottom like TikTok; the goal/spark wrap (#rpLive519) leaves the top of the screen (top:118px) and seats at the bottom-left just above the comment bar, and renderGoal519 toggles body.rp519bar / body.rp519goal so the comments stack rises to clear it (+84 spark-only, +158 with a goal card/gallery/host goal button — sized from the rig-measured wrap heights; the whole V7.532 poll/pin/giveaway/lobby matrix shifts by the same steps). THE POT IS UNTOUCHED — chip, visual and seats exactly as before, per his "except the pot". (2) HOST TAPS — the V7.540 stage tap-to-like no longer fires for the HOST (iAmHost() returns before sendLiveHeart): his own taps while running his live stop floating hearts and stop racking the counter; viewers keep tap-to-like exactly as ordered Nov 26, and the host keeps the rail heart + More-sheet row for deliberate hearts. The host chip line now reads "❤️ {h} likes" (all 4 languages) so hearts never read as people chatting. (3) BIG-GIFT REPLAY QUEUE — rpBigStage: big/prestige gifts get a per-streak chain cap of 10 (was RP_STAGE_CHAIN_CAP = 1, the V7.470 burst coalescing): every individual send of a big gift enqueues its own FULL play, queued back-to-back FIFO like TikTok's lion; sends beyond 10 outstanding fall back to the V7.219 extend rule so the streak counter stays exact and one streak can never lock the screen for more than ~10 plays. Small/medium gifts and every other lane are unchanged; money, scoring, drops untouched. The new Lion film itself ships separately once Branden approves it. Client-only; the server is unchanged. Everything V7.576 preserved. -->
@@ -107742,6 +107743,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
     if (cnv) cnv.style.visibility = "hidden";
     if (cctx && cnv) { try { cctx.clearRect(0, 0, cnv.width, cnv.height); } catch (e) { } }
     if (img) img.style.visibility = "hidden";
+    if (travelTimer614) snapTravel605(); // [RP-V7.614] the clip ended mid-flight (its metadata overstated the ride): land him on his exact show transform before the handoff — never leave him parked at altitude
     stageOff605(); clearTravel605();
     setBob(""); rz.lines = buildLines(); showLine(0);
   }
@@ -107854,6 +107856,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
     if (actor.classList.contains("rpz-right") !== right) actor.classList.toggle("rpz-right", right);
   }
   function clearTravel605() {
+    clearTravelTimer614(); // [RP-V7.614] any handoff/snap/fail cancels a pending flight leg
     if (actor && actor.__rzTr605) { actor.__rzTr605 = ""; actor.style.transition = ""; }
   }
   function snapTravel605() { // land EXACTLY on the pre-V7.605 show transform, no transition
@@ -107891,30 +107894,45 @@ window.RP_RIZZ570 = RP_RIZZ570;
     }
     // [RP-V7.608] no inline geometry is ever set now — nothing to restore
   }
+  function flyTy614() { var sh = window.innerHeight - 72; return Math.round(sh * 0.52); } // [RP-V7.614] flight altitude: at this offset his centre rides ~35% of screen height (the old zigzag height, now the standard path)
+  var travelTimer614 = null;
+  function clearTravelTimer614() { if (travelTimer614) { try { clearTimeout(travelTimer614); } catch (e) { } travelTimer614 = null; } }
   function park605() { // [RP-V7.608] fully OFF-SCREEN beyond a random SIDE edge — he ENTERS from the side, never appears mid-screen
     var W = window.innerWidth, s = 0.45;
     zig605 = (pair603 === "zigzag");
     side605 = Math.random() < 0.5 ? -1 : 1;
     var D = Math.round(W * 0.78); // his centre parks 0.78 viewport-widths from his show centre: the whole figure is beyond the edge, and the ride in crosses 78% of the screen (Branden: "come from the side any side")
     var tx = side605 < 0 ? showX605() - D : showX605() + D;
-    var ty = 0;
-    if (zig605) { var sh = window.innerHeight - 72; ty = -Math.round(sh * 0.52); } // zigzag still ENTERS through the side edge — it just rides high and descends diagonally
+    var ty = -flyTy614(); // [RP-V7.614] he parks HIGH (centre ~35% of screen height) beyond the side edge — the ride in is a flight across the sky, not a slide along the floor (V7.608/609 parked him at ty=0, perch height: the "still framed" bottom band Branden filmed)
     writeT605(fmtT605(tx, ty, s), "none", side605 < 0 ? 0 : W);
   }
   function beginTravel605(kind, v) {
     if (!actor) return;
     var W = window.innerWidth;
     var d = (v && isFinite(v.duration) && v.duration > 0) ? v.duration * 1000 : 6000;
-    if (kind === "enter") { // [RP-V7.608] ride in from the side edge to his EXACT show transform, growing to full size, arriving slightly before the clip ends
+    if (kind === "enter") { // [RP-V7.614] TWO LEGS across the sky: cruise the full width at altitude (55% of the ride, growing to 0.8), then descend diagonally to his EXACT show transform (45%), arriving slightly before the clip ends — total ride time is the V7.608 figure, only the path changed
       var ms = Math.max(900, Math.min(Math.round(d - 600), Math.round(d)));
-      writeT605(showT605(), "transform " + ms + "ms cubic-bezier(.16,.84,.3,1)", showX605());
-    } else { // [RP-V7.608] leave through the SAME side edge he entered by, shrinking away (zigzag rises as it goes)
+      var leg1 = Math.round(ms * 0.55), leg2 = ms - leg1;
+      writeT605(fmtT605(showX605(), -flyTy614(), 0.8), "transform " + leg1 + "ms cubic-bezier(.25,.7,.3,1)", showX605());
+      clearTravelTimer614();
+      travelTimer614 = setTimeout(function () {
+        travelTimer614 = null;
+        if (!stageOn605Flag || rz.state !== "enter603") return;
+        writeT605(showT605(), "transform " + leg2 + "ms cubic-bezier(.16,.84,.3,1)", showX605());
+      }, leg1);
+    } else { // [RP-V7.614] the exit reverses the flight: climb diagonally to altitude (45%), then cruise out through the SAME side edge he entered by, shrinking away (55%)
       var ms2 = Math.max(700, Math.min(Math.round(d - 350), Math.round(d)));
       var D = Math.round(W * 0.78);
       var ex = side605 < 0 ? showX605() - D : showX605() + D;
-      var ey = 0;
-      if (zig605) { var sh2 = window.innerHeight - 72; ey = -Math.round(sh2 * 0.52); }
-      writeT605(fmtT605(ex, ey, 0.45), "transform " + ms2 + "ms cubic-bezier(.55,.06,.85,.4)", side605 < 0 ? 0 : W);
+      var ey = -flyTy614();
+      var legA = Math.round(ms2 * 0.45), legB = ms2 - legA;
+      writeT605(fmtT605(showX605(), ey, 0.8), "transform " + legA + "ms cubic-bezier(.45,.05,.7,.4)", showX605());
+      clearTravelTimer614();
+      travelTimer614 = setTimeout(function () {
+        travelTimer614 = null;
+        if (!stageOn605Flag || rz.state !== "exit603") return;
+        writeT605(fmtT605(ex, ey, 0.45), "transform " + legB + "ms cubic-bezier(.55,.06,.85,.4)", side605 < 0 ? 0 : W);
+      }, legA);
     }
   }
 
@@ -107954,7 +107972,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
     }
     return t;
   })();
-  var lastKeyVid609 = null, lastKeyTF609 = -1, lastKeyCT609 = -1;
+  var lastKeyVid609 = null, lastKeyTF609 = -1, lastKeyCT609 = -1, lastKeyWall614 = 0;
   function keyLoop572() {
     requestAnimationFrame(keyLoop572);
     if (!cnv || !cctx || !curVid) return;
@@ -107964,11 +107982,26 @@ window.RP_RIZZ570 = RP_RIZZ570;
     // every-other-rAF flip halved the rate AND re-keyed duplicates): the
     // presented-frame counter advances once per real frame, so a paused or
     // not-yet-presented frame costs one comparison, never a re-key.
-    var tf609 = -1;
-    try { if (curVid.getVideoPlaybackQuality) tf609 = curVid.getVideoPlaybackQuality().totalVideoFrames; } catch (e) { }
+    // [RP-V7.614] DUAL-SIGNAL GATE (see the V7.614 header): V7.609 trusted
+    // the presented-frame counter alone, with the currentTime check
+    // reachable only when that API is absent — but these videos are never
+    // composited (2x2 px, opacity 0, 0x0 box), and in WebKit a
+    // never-presented video's counter does not advance while it plays, so
+    // the phone keyed one frame per clip and froze. A frame now keys when
+    // EITHER signal moved — counter advanced, currentTime advanced
+    // >=30ms, or a loop wrap — and a watchdog force-keys when a playing
+    // clip has keyed nothing for 600ms. Paused/ended clips still cost one
+    // comparison; duplicates are never re-keyed (V7.609's savings stand).
+    var tf614 = -1;
+    try { if (curVid.getVideoPlaybackQuality) tf614 = curVid.getVideoPlaybackQuality().totalVideoFrames; } catch (e) { }
     if (curVid === lastKeyVid609) {
-      if (tf609 >= 0) { if (tf609 === lastKeyTF609) return; }
-      else if (curVid.currentTime === lastKeyCT609) return;
+      var adv614 = (tf614 >= 0 && tf614 !== lastKeyTF609)
+        || (curVid.currentTime - lastKeyCT609 >= 0.03)
+        || (lastKeyCT609 > 0.05 && curVid.currentTime < lastKeyCT609 - 0.05);
+      if (!adv614) {
+        if (curVid.paused || curVid.ended) return;
+        if (performance.now() - lastKeyWall614 < 600) return;
+      }
     }
     try {
       var cw572 = cnv.width, ch572 = cnv.height; // [RP-V7.605] stage resizes the buffer; 480x960 at rest = identical draw
@@ -108017,7 +108050,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
         d32[i] = (px & 16777215) | (alphaLUT609[m] << 24);
       }
       cctx.putImageData(im, 0, 0);
-      lastKeyVid609 = curVid; lastKeyTF609 = tf609; lastKeyCT609 = curVid.currentTime;
+      lastKeyVid609 = curVid; lastKeyTF609 = tf614; lastKeyCT609 = curVid.currentTime; lastKeyWall614 = performance.now();
       if (!keyOn) { keyOn = true; cnv.style.visibility = "visible"; if (img) img.style.visibility = "hidden"; }
     } catch (e) { }
   }
