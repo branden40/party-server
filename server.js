@@ -4125,6 +4125,7 @@ function deleteReelsByAuthor(name) {
     const tmp = REELS_FILE + ".tmp";
     fs.writeFileSync(tmp, JSON.stringify(kept, null, 2));
     fs.renameSync(tmp, REELS_FILE);
+    setTimeout(() => { try { rpTagRecount606(); } catch (e) {} }, 0); // [RP-V7.606] the member's reels left in bulk — a recount keeps the hashtag counts exact
     return removed;
   } catch (e) {
     return 0;
@@ -4881,6 +4882,7 @@ function crTakeDown286(rec) {
       const list = listReels();
       const r = list.find((x) => x && String(x.id) === String(rec.mediaId));
       if (r) {
+        if (!r.proc587) rpTagBump606(r.caption, -1); // [RP-V7.606] a copyright take-down removes a public reel — its hashtags leave the counts with it
         const keep = list.filter((x) => x !== r);
         const tmp = REELS_FILE + ".tmp";
         fs.writeFileSync(tmp, JSON.stringify(keep, null, 2));
@@ -6889,7 +6891,126 @@ app.get("/api/tag/:tag", (req, res) => {
   )
     .slice(0, 60)
     .map((x) => photoPublicPost(x, uid, likesDb, commentsDb, repostsDb, pg262, fanAccess296tag, clubAccess298tag, nameOf313tag, avatarResolver497(adb296tag))); // [RP-V7.298] club set rides along // [RP-V7.313] byline resolver rides too // [RP-V7.497]
-  res.json({ ok: true, tag, reels, photos });
+  res.json({ ok: true, tag, reels, photos, count606: rpTagCount606(tag) }); // [RP-V7.606] the registry's real count for this tag — every live public post/reel carrying it, not just the 60-per-kind slice above
+});
+
+// ---------------------------------------------------------------------------
+// [RP-V7.606] HASHTAG REGISTRY — REMEMBERED TAGS, REAL COUNTS,
+// DISCOVERY (Branden, Dec 1, 2026: "Remember the hashtags that
+// people type and have a count like the other platforms have" +
+// "make them discoverable so people can go viral").
+//   hashtags.json (beside reels.json) is the persistent registry:
+//   every hashtag members actually type in a post/reel caption is
+//   remembered there with its REAL usage count — the number of
+//   live public posts/reels carrying it right now, computed from
+//   the content stores only. Nothing is seeded, nothing is
+//   invented: a tag enters the registry only when a member's
+//   caption carries it, and a tag whose count falls to zero stays
+//   REMEMBERED at 0 (the registry never forgets a typed tag) but
+//   leaves the suggestions, which only surface count >= 1.
+//   WHAT COUNTS mirrors GET /api/tag's own visibility decision
+//   exactly, so the tag page, the search suggestions and the
+//   registry can never disagree: a reel counts when it is NOT
+//   under the V7.587 processing hold (a held reel joins the count
+//   at the moment its hold lifts in rpProcRun587; a withdrawn
+//   reel never counts); a photo-posts.json record counts when it
+//   is not a text post (kind "text" records are excluded, exactly
+//   as the tag view excludes them). Locked (subs/club) items
+//   count — the tag view lists them as locked placeholders, so
+//   they are part of its public universe.
+//   TAG IDENTITY is the app's one extractor, styleKeysForCaption:
+//   lowercased, [a-z0-9_], 2..40 chars, at most 8 tags per caption
+//   — "#Rizz" and "#rizz" are the same tag, and the lowercase form
+//   is the canonical display form everywhere in the app already
+//   (the tag route and the client both lowercase). A character
+//   outside [a-z0-9_] (emoji, accented letters, punctuation) ends
+//   a tag token, exactly as the tag view has always parsed it.
+//   MAINTENANCE: the create/delete routes and the processing
+//   pump bump the count as content goes public or leaves
+//   (rpTagBump606); a boot backfill (rpTagRecount606) recomputes
+//   every count from the live stores, so the registry self-heals
+//   across restarts and across the stores' 500-item trims (the
+//   create routes also trigger a recount when a trim may have
+//   dropped the oldest item — rpTagCapHeal606). There is no
+//   caption-edit route for reels or photo posts, so counts never
+//   need an edit diff.
+//   DISCOVERY: GET /api/tags/suggest?q= feeds the unified
+//   search's Hashtags section (prefix match, real counts,
+//   most-used first); the tag page itself stays brain-ordered
+//   (V7.89 / RP-BRAIN), media search already matches tags in
+//   captions, and tagged content rides the SAME ranking signals
+//   as everything else (the brain's style keys ARE hashtags; the
+//   Viral ranker reads the shared engagement aggregates) — no
+//   pinning, no handpicking, no separate "viral" list (the
+//   owner's algorithm-only rule).
+// ---------------------------------------------------------------------------
+const HASHTAGS_FILE606 =
+  process.env.HASHTAGS_FILE || path.join(path.dirname(PHOTO_DIR), "hashtags.json");
+function rpTagsOf606(caption) {
+  try { return styleKeysForCaption(caption).tags; } catch (e) { return []; }
+}
+function rpReadTags606() {
+  return storeReadJson(
+    HASHTAGS_FILE606,
+    (d) => !!(d && d.tags && typeof d.tags === "object" && !Array.isArray(d.tags)),
+    { tags: {} },
+    "hashtags"
+  );
+}
+function rpWriteTags606(db) { storeWriteJson(HASHTAGS_FILE606, db); }
+function rpTagBump606(caption, delta) {
+  try {
+    const tags = rpTagsOf606(caption);
+    if (!tags.length || !delta) return;
+    const db = rpReadTags606();
+    let dirty = false;
+    for (const t of tags) {
+      const cur = db.tags[t] && typeof db.tags[t].c === "number" ? db.tags[t].c : 0;
+      const next = Math.max(0, cur + delta);
+      if (next !== cur || !db.tags[t]) { db.tags[t] = { c: next }; dirty = true; }
+    }
+    if (dirty) { db.updatedAt = new Date().toISOString(); rpWriteTags606(db); }
+  } catch (e) { /* hashtag counts must never break a post or a delete */ }
+}
+function rpTagCount606(tag) {
+  try {
+    const e = rpReadTags606().tags[tag];
+    return e && typeof e.c === "number" ? e.c : 0;
+  } catch (e) { return 0; }
+}
+function rpTagRecount606() {
+  const counts = {};
+  const add = (caption) => { for (const t of rpTagsOf606(caption)) counts[t] = (counts[t] || 0) + 1; };
+  try { for (const r of listReels()) if (r && !r.proc587) add(r.caption); } catch (e) {}
+  try { const pdb = readPhotoPosts(); for (const p of (pdb && pdb.posts) || []) if (p && p.kind !== "text") add(p.caption); } catch (e) {}
+  const prev = rpReadTags606().tags || {};
+  const tags = {};
+  for (const t of Object.keys(prev)) tags[t] = { c: counts[t] || 0 }; // remembered even at zero
+  for (const t of Object.keys(counts)) tags[t] = { c: counts[t] };
+  rpWriteTags606({ tags, updatedAt: new Date().toISOString() });
+  return tags;
+}
+function rpTagCapHeal606(len, cap) {
+  if (len >= cap) setTimeout(() => { try { rpTagRecount606(); } catch (e) {} }, 0);
+}
+setTimeout(() => {
+  try {
+    const t = rpTagRecount606();
+    console.log("[RP-V7.606] hashtag registry backfill: " + Object.keys(t).length + " tag(s) remembered");
+  } catch (e) {}
+}, 15000); // [RP-V7.606] boot backfill — from the live stores only, after the other boot sweeps
+app.get("/api/tags/suggest", (req, res) => {
+  const raw = String(req.query.q || "").trim().toLowerCase().replace(/^#+/, "").replace(/[^a-z0-9_]/g, "").slice(0, 40);
+  const db = rpReadTags606();
+  const out = [];
+  for (const t of Object.keys(db.tags)) {
+    const c = db.tags[t] && typeof db.tags[t].c === "number" ? db.tags[t].c : 0;
+    if (c < 1) continue; // zero-count and unknown tags suggest nothing — no fabricated rows
+    if (raw && t.indexOf(raw) !== 0) continue;
+    out.push({ tag: t, count: c });
+  }
+  out.sort((a, b) => b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
+  res.json({ ok: true, tags: out.slice(0, 10) });
 });
 
 // ---------------------------------------------------------------------------
@@ -8447,6 +8568,7 @@ async function rpProcRun587(id) {
   }
   const done = updateReelEntry(id, patch);
   if (!done) return; // deleted while processing
+  rpTagBump606(done.caption, 1); // [RP-V7.606] the processing hold just lifted — the reel is public now, so its hashtags start counting here; a withdrawn reel (rpProcWithdraw587) never reaches this line and was never counted
   if (proc.fx && !fxOk && entry.authorId) {
     try { notifyActivity({ toId: entry.authorId, kind: "post", inAppOnly: true, text: "Your reel is posted — but the look you picked couldn't be applied, so it went up as the original video." }); } catch (e) { }
   }
@@ -8712,6 +8834,7 @@ app.post("/api/reel", (req, res) => {
     if (!musicTrackId && !origSoundId335 && authorUser && !proc587) origProbeAndMint335({ kind: "reel", postId: entry.id, ownerId: authorUser.id, ownerName: author, filePath: req.file.path }); // [RP-V7.587] a held post's mint waits for the treated file (rpProcFinish587)
     if (!proc587) crEnqueue286({ surface: "reel", mediaId: entry.id, authorId: authorUser ? authorUser.id : null, filePath: req.file.path, trimStart: trimStart, musicTrackId: musicTrackId, origVol: origVol }); // [RP-V7.286] copyright scan — every reel, guests included // [RP-V7.587] a held post's scan waits for the treated file (rpProcFinish587) — the scan always sees the final audio
     if (!proc587) rpPosterEnqueue482(entry); // [RP-V7.482] poster frame for the grids — fire-and-forget like the scan; posting never waits on it // [RP-V7.587] a held post's poster waits for the treated file
+    if (!proc587) { rpTagBump606(entry.caption, 1); rpTagCapHeal606(listReels().length, 500); } // [RP-V7.606] a reel public at birth counts its hashtags now (cap-heal covers saveReel's 500 trim); a held reel counts when its hold lifts (rpProcRun587)
     if (proc587) rpProcEnqueue587(entry.id); // [RP-V7.587] run the trim/look bake in the background; the hold lifts when it lands
     console.log("[reels] new reel", entry.id, "by", author, entry.size, "bytes");
     if (authorUser && !proc587) notifyFollowersOfPost129(authorUser, "reel", entry.id); // [RP-V7.129] [RP-V7.270] route the bell row to this reel // [RP-V7.587] a held post bells its followers when it goes public (rpProcFinish587), not while it is still processing
@@ -13178,6 +13301,7 @@ app.post("/api/photo/post", photoUploadSet(async (req, res) => {
     db.posts.unshift(post);
     db.posts = db.posts.slice(0, PHOTO_POSTS_KEEP);
     writePhotoPosts(db);
+    rpTagBump606(post.caption, 1); rpTagCapHeal606(db.posts.length, PHOTO_POSTS_KEEP); // [RP-V7.606] a photo post counts its hashtags from birth (text posts ride /api/photo/text-post and stay out — mirroring GET /api/tag); cap-heal keeps counts exact if the 500 trim dropped the oldest post
     for (const u of post.urls || []) rpThumbEnqueue485(u); // [RP-V7.485] mint the variants at post time
     notifyFollowersOfPost129(ctx.user, (post.urls && post.urls.length > 1) ? "photos" : "photo", post.id); // [RP-V7.129] [RP-V7.270] route the bell row to this post
     // [RP-V7.300] A photo post created with a shoutoutId fulfills
@@ -21695,6 +21819,7 @@ app.delete("/api/reel/:id", (req, res) => {
     || (!r.authorId && r.author && r.author === ctx.user.name);
   if (!isAuthor && !isOwner)
     return res.status(403).json({ ok: false, error: "That's not your reel" });
+  if (!r.proc587) rpTagBump606(r.caption, -1); // [RP-V7.606] a public reel takes its hashtags out of the counts with it; a still-held reel was never counted
   const keep = list.filter((x) => x !== r);
   const tmp = REELS_FILE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(keep, null, 2));
@@ -21712,6 +21837,7 @@ app.delete("/api/photo/:id", (req, res) => {
   const isOwner = rpOwnerUserId(adb) === ctx.user.id;
   if (p.owner !== ctx.user.id && !isOwner)
     return res.status(403).json({ ok: false, error: "That's not your photo" });
+  if (p.kind !== "text") rpTagBump606(p.caption, -1); // [RP-V7.606] mirror of the create bump — text posts never counted, so they never decrement
   db.posts = db.posts.filter((x) => x !== p);
   writePhotoPosts(db);
   // Unlink the post's files only when nothing else references
