@@ -108564,73 +108564,156 @@ window.RP_RIZZ570 = RP_RIZZ570;
 </script>
 <!-- [/RP-V7.573] -->
 
-<!-- [RP-V7.621] RIZZ ROAMS FREE (Branden, Dec 3, 2026 — "Make him walk like this in the plaza… Not boxed in or frames he is free on the screen… He do what he wants to do"): Rizz the tiger person roams the whole Plaza on his own — no box, no frame, no rectangle, no scenes. His bits are shot on pure black (corners crushed to true black at encode) and ride the screen with mix-blend-mode:screen, so only Rizz himself shows over the app. A randomized scheduler decides when he appears, on which screen or in which live room, which bit he does — walk across, silly show, wave hello, skip around, skateboard crash, drive the little red convertible — and when he leaves. He never appears on the sign-up/login wall, the Store, checkout/payment sheets, the owner board, or over any open sheet; never while the member is typing; pointer-events:none always, so he can never block a tap. Only the current visit's clip is loaded (preload="none", src set at visit start, removed at the end). Client-only; the V7.570 home mascot and the V7.573 assistant are untouched. -->
-<style id="rpRoam621Css">
-/* [RP-V7.621] Rizz's roaming layer: fixed above the bottom nav (#tabbar is z-40, sheets/modals ride 45+), no background, no border, no shadow — the video's black blends away (mix-blend-mode:screen) so Rizz himself is the only thing on screen. */
-#rpRoam621 { position: fixed; left: -400px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 150px; height: 300px; max-height: 38vh; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; }
-#rpRoam621.rpr-on { display: block; }
-#rpRoam621.rpr-drive { width: 240px; }
-#rpRoam621 video { width: 100%; height: 100%; display: block; object-fit: contain; mix-blend-mode: screen; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
+<!-- [RP-V7.623] RIZZ ROAMS FREE + SLEEP / TAP-TO-WAKE / BRAIN + DEPTH (Branden, Dec 3, 2026 — revises V7.622 after his live phone test of V7.621: "He's too big for the screen and a black frame around him… when he walks it's like he's gliding… not walking directly on the floor in footsteps like a real human… He should be able to walk toward the screen, walk away from it like he's shrinking. Make it real."): Rizz the tiger person roams the whole Plaza on his own — no box, no frame, no rectangle, no scenes. His bits are shot on pure black and ride the screen with mix-blend-mode:screen, so only Rizz himself shows over the app. V7.623 fixes: (1) SIZE — the layer is now min(132px, 15.5vh) x min(264px, 31vh) (was a fixed 150x300, up to 38vh), so he stands ~31% of the screen tall like a person in the room. (2) FRAME — every clip was re-encoded with a stronger black crush plus a subject-masked floor kill: the studio floor/glow in the sources is forced to true black across the whole frame (full-perimeter gate, see the build report), so nothing rectangular can show. (3) FEET — his walk is foot-synced: the walk clip's stride was measured (1.2 steps/s, ~300 source px per step) and the element's travel speed is derived from it at his rendered height, so each step lands a stride ahead — no gliding; a subtle step bob (feet anchored) and a soft contact shadow under his feet ground him on the V7.572 floor line. (4) DEPTH — he can walk straight at the screen (approach clip: starts far and high on the floor, grows to full size, then does a bit) and walk away shrinking into the distance (away clip + element co-scale + his shadow tracking his feet up the floor). A randomized scheduler — his brain — decides when he appears, on which screen or in which live room, and what he does: walk across, silly show, wave hello, skip around, skateboard crash, drive the little red convertible, walk toward you, or take a nap. The brain remembers his last bit (never the same twice in a row, never two naps back to back). About 1 visit in 5 he walks in, sits down and falls asleep (💤 over his head) for 25–50 s; a tap ON Rizz while he sleeps wakes him ANGRY — fist waving, teeth showing — then he storms off sideways, comes back sooner (1.5–3 min) and won't nap on that next visit; a full undisturbed nap keeps him away longer (8–15 min). Any bit visit can end with him turning and walking away into the distance instead of sliding off an edge. He never appears on the sign-up/login wall, the Store, checkout/payment sheets, the owner board, or over any open sheet; never while the member is typing; pointer-events:none except on Rizz himself while he sleeps, so the wake-up tap can land. Only the current visit's clip is loaded (preload="none", src set at visit start, removed at the end). Client-only; the V7.570 home mascot and the V7.573 assistant are untouched. -->
+<style id="rpRoam623Css">
+/* [RP-V7.623] Rizz's roaming layer: fixed above the bottom nav (#tabbar is z-40, sheets/modals ride 45+), no background, no border, no shadow of its own — the video's black blends away (mix-blend-mode:screen) so Rizz himself is the only thing on screen. Sized in vh so he is the same person-sized height on every phone. His feet rest on the ground line (bottom offset); a soft contact shadow (a plain blurred ellipse div, NOT blended) sits under his feet so he stands on the floor. Depth moves scale the layer around its bottom-center (transform-origin) so his feet stay planted on the floor anchor while he grows/shrinks. While he sleeps, the video alone takes pointer-events so a tap on Rizz can wake him. */
+#rpRoam623 { position: fixed; left: -400px; bottom: calc(72px + env(safe-area-inset-bottom)); width: min(132px, 15.5vh); height: min(264px, 31vh); z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; transform-origin: 50% 100%; }
+#rpRoam623.rpr-on { display: block; }
+#rpRoam623.rpr-drive { width: min(211px, 24.8vh); }
+#rpRoam623 video { width: 100%; height: 100%; display: block; position: relative; z-index: 1; object-fit: contain; mix-blend-mode: screen; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
+#rpRoam623.rpr-sleeping video { pointer-events: auto; cursor: pointer; }
+#rpRoam623.rpr-flip video { transform: scaleX(-1); }
+#rpRoam623 video.rpr-bob { animation: rprBob623 var(--bob623, 833ms) ease-in-out infinite; }
+#rpRoam623.rpr-flip video.rpr-bob { animation-name: rprBobFlip623; }
+@keyframes rprBob623 { 0%,100% { transform: scaleY(1); } 50% { transform: scaleY(1.012); } }
+@keyframes rprBobFlip623 { 0%,100% { transform: scaleX(-1) scaleY(1); } 50% { transform: scaleX(-1) scaleY(1.012); } }
+#rpRoam623 .rpr-shadow { position: absolute; left: 50%; bottom: 0; z-index: 0; width: 96px; height: 14px; margin-left: -48px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(0,0,0,.50) 0%, rgba(0,0,0,.27) 55%, rgba(0,0,0,0) 78%); filter: blur(3px); pointer-events: none; display: none; }
+#rpRoam623.rpr-on .rpr-shadow { display: block; }
+#rpRoam623.rpr-drive .rpr-shadow { width: 156px; margin-left: -78px; }
+#rpRoam623.rpr-walking .rpr-shadow { animation: rprSh623 var(--bob623, 833ms) ease-in-out infinite; }
+@keyframes rprSh623 { 0%,100% { transform: scaleX(1); opacity: 1; } 50% { transform: scaleX(.93); opacity: .88; } }
+#rpRoam623 .rpr-zzz { position: absolute; top: 0; right: 8px; z-index: 2; font-size: 26px; line-height: 1; display: none; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); animation: rprZzz623 2.6s ease-in-out infinite; }
+#rpRoam623.rpr-sleeping .rpr-zzz { display: block; }
+@keyframes rprZzz623 { 0%,100% { transform: translateY(4px) rotate(-4deg); opacity: .7; } 50% { transform: translateY(-5px) rotate(5deg); opacity: 1; } }
 </style>
 <script>
 (function () {
   "use strict";
-  /* ================= [RP-V7.621] RIZZ ROAMS FREE =================
+  /* ================= [RP-V7.623] RIZZ ROAMS FREE + SLEEP / TAP-TO-WAKE / BRAIN + DEPTH =================
      Autonomous roamer: timer scheduler only (no observers). A visit =
-     walk in from an edge -> do a bit (or keep walking across / drive
-     across) -> walk off. Guards are re-checked on a slow interval for
-     the whole visit; any guard trip ends the visit on the spot. */
-  if (window.__rpRoam621) return;
-  window.__rpRoam621 = true;
+     arrive (walk in from an edge, or walk toward the screen from far
+     away) -> do a bit (or keep walking across / drive across / take a
+     nap) -> leave (walk off an edge, or turn and walk away shrinking
+     into the distance). His brain (brain623) remembers the last bit and
+     how the last visit ended, and bends the schedule: no bit twice in
+     a row, no two naps back to back, a shorter gap after an angry wake
+     (and no nap on that next visit), a longer gap after a full nap.
+     Walking is foot-synced: the walk clip's stride was measured at
+     1.2 steps/s and ~300 source px (1344-tall frame) per step, and the
+     layer's travel speed is derived from that at its live rendered
+     height, so his feet land on the floor instead of gliding. Guards
+     are re-checked on a slow interval for the whole visit; any guard
+     trip ends the visit on the spot. */
+  if (window.__rpRoam623) return;
+  window.__rpRoam623 = true;
 
-  var CLIP621 = {
-    walk: "/rizz-roam-walk.mp4",
-    silly: "/rizz-roam-silly.mp4",
-    wave: "/rizz-roam-wave.mp4",
-    skip: "/rizz-roam-skip.mp4",
-    skate: "/rizz-roam-skate.mp4",
-    drive: "/rizz-roam-drive.mp4"
+  var CLIP623 = {
+    walk: "/rizz-roam-walk-v2.mp4",
+    silly: "/rizz-roam-silly-v2.mp4",
+    wave: "/rizz-roam-wave-v2.mp4",
+    skip: "/rizz-roam-skip-v2.mp4",
+    skate: "/rizz-roam-skate-v2.mp4",
+    drive: "/rizz-roam-drive-v2.mp4",
+    sleep: "/rizz-roam-sleep.mp4",
+    wake: "/rizz-roam-wake.mp4",
+    approach: "/rizz-roam-approach.mp4",
+    away: "/rizz-roam-away.mp4"
   };
   /* Surfaces Rizz may visit: Home, Plaza, Reels, live rooms + the Online
      list, chat rooms, Auctions, profiles. Never the sign-up/login wall,
      the age gate, the Store (checkout lives there) or Gaming. */
-  var ALLOW621 = {
+  var ALLOW623 = {
     "screen-home243": 1, "screen-plaza": 1, "screen-moments": 1,
     "screen-online": 1, "screen-room": 1, "screen-auctions": 1,
     "screen-profile": 1
   };
-  var BITS621 = ["walk", "silly", "wave", "skip", "skate", "drive", "walk"]; // walk weighted x2
+  var BITS623 = ["walk", "silly", "wave", "skip", "skate", "drive", "walk", "approach"]; // walk weighted x2; naps are picked separately
+  var ARRIVE_BITS623 = ["wave", "silly", "skip", "skate"]; // what he does when he reaches you on an approach
 
-  var RM621 = false;
-  try { RM621 = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { }
+  /* Foot-sync constants, measured on the walk source (see build report):
+     1.2 steps per second; one stride = ~300 px in the 1344-px-tall
+     source frame. Travel speed at rendered height H = 1.2 * 300 * H/1344. */
+  var STEP623 = 1.2, STRIDE623 = 300, SRC_H623 = 1344, STORM623 = 1.6;
+  /* Away-clip feet track (measured): seconds -> fraction of frame height
+     his feet have risen from the bottom as he recedes. */
+  var AWAY_FEET623 = [[0, 0.0], [6, 0.034], [8, 0.154], [9.8, 0.335]];
+  var GND623 = "calc(72px + env(safe-area-inset-bottom))";
+  var FAR623 = "calc(118px + env(safe-area-inset-bottom))"; // the far floor line, 46px up-screen
 
-  var box621 = null, vid621 = null, visit621 = null, sched621 = 0, guard621 = 0;
+  /* His brain: what he did last and how it ended. Kept in a module
+     variable and mirrored to localStorage so it survives screen hops. */
+  var brain623 = { lastBit: null, lastVisitEnd: 0, angry: false, rested: false };
+  try {
+    var saved623 = window.localStorage.getItem("rpRoamBrain623");
+    if (saved623) {
+      var parsed623 = JSON.parse(saved623);
+      if (parsed623 && typeof parsed623 === "object") {
+        brain623.lastBit = parsed623.lastBit || null;
+        brain623.lastVisitEnd = parsed623.lastVisitEnd || 0;
+        brain623.angry = !!parsed623.angry;
+        brain623.rested = !!parsed623.rested;
+      }
+    }
+  } catch (e) { }
+  function saveBrain623() {
+    try { window.localStorage.setItem("rpRoamBrain623", JSON.stringify(brain623)); } catch (e) { }
+  }
 
-  function rnd621(a, b) { return a + Math.random() * (b - a); }
-  function pick621(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  var RM623 = false;
+  try { RM623 = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { }
 
-  function build621() {
-    if (box621) return;
-    box621 = document.createElement("div");
-    box621.id = "rpRoam621";
-    box621.setAttribute("aria-hidden", "true");
-    vid621 = document.createElement("video");
-    vid621.muted = true;
-    vid621.setAttribute("muted", "");
-    vid621.setAttribute("playsinline", "");
-    vid621.preload = "none";
-    vid621.loop = false;
-    box621.appendChild(vid621);
-    document.body.appendChild(box621);
+  var box623 = null, vid623 = null, zzz623 = null, shad623 = null, visit623 = null, sched623 = 0, guard623 = 0, schedDelay623 = 0;
+
+  function rnd623(a, b) { return a + Math.random() * (b - a); }
+  function pick623(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function vw623() { return window.innerWidth; }
+  function boxW623() { return (box623 && box623.offsetWidth) || 132; }
+  function boxH623() { return (box623 && box623.offsetHeight) || 264; }
+
+  /* Travel speed (px/s) so his feet stay planted: one stride per step. */
+  function walkSpeed623(mult) { return STEP623 * STRIDE623 * (boxH623() / SRC_H623) * (mult || 1); }
+  function bobMs623(mult) { return Math.round(1000 / (STEP623 * (mult || 1))); }
+
+  /* The brain picks the next move: ~1 visit in 5 is a nap (never two in
+     a row, never right after an angry wake); otherwise a bit that is not
+     the one he just did. */
+  function pickBit623() {
+    if (!brain623.angry && brain623.lastBit !== "sleep" && Math.random() < 0.2) return "sleep";
+    var pool = [];
+    for (var i = 0; i < BITS623.length; i++) if (BITS623[i] !== brain623.lastBit) pool.push(BITS623[i]);
+    return pick623(pool.length ? pool : BITS623);
+  }
+
+  function build623() {
+    if (box623) return;
+    box623 = document.createElement("div");
+    box623.id = "rpRoam623";
+    box623.setAttribute("aria-hidden", "true");
+    shad623 = document.createElement("div");
+    shad623.className = "rpr-shadow";
+    box623.appendChild(shad623);
+    vid623 = document.createElement("video");
+    vid623.muted = true;
+    vid623.setAttribute("muted", "");
+    vid623.setAttribute("playsinline", "");
+    vid623.preload = "none";
+    vid623.loop = false;
+    vid623.addEventListener("click", function () { wake623(); }); // only lands while he sleeps (pointer-events)
+    box623.appendChild(vid623);
+    zzz623 = document.createElement("span");
+    zzz623.className = "rpr-zzz";
+    zzz623.textContent = "\uD83D\uDCA4"; // 💤
+    box623.appendChild(zzz623);
+    document.body.appendChild(box623);
   }
 
   /* Why Rizz must stay away right now (null = free to roam). */
-  function blocked621() {
+  function blocked623() {
     if (document.hidden) return "hidden";
     var ae = document.activeElement;
     if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return "typing";
     var sc = document.querySelector(".screen.active");
-    if (!sc || !ALLOW621[sc.id]) return "surface";
+    if (!sc || !ALLOW623[sc.id]) return "surface";
     var ov = document.getElementById("overlay"); // the app sheet (cash-out, charm shop, owner board ride it)
     if (ov && ov.classList.contains("open")) return "sheet";
     var ask = document.getElementById("rpAsk573"); // Rizz's own assistant sheet
@@ -108642,7 +108725,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
     var cands = document.querySelectorAll("body > div, body > section");
     for (i = 0; i < cands.length; i++) {
       el = cands[i];
-      if (el === box621 || el.classList.contains("screen")) continue;
+      if (el === box623 || el.classList.contains("screen")) continue;
       try { cs = window.getComputedStyle(el); } catch (e) { continue; }
       if (cs.position !== "fixed" || cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) continue;
       r = el.getBoundingClientRect();
@@ -108653,132 +108736,360 @@ window.RP_RIZZ570 = RP_RIZZ570;
     return null;
   }
 
-  function after621(ms, fn) {
-    var t = setTimeout(function () { if (visit621) fn(); }, ms);
-    if (visit621) visit621.timers.push(t);
+  function after623(ms, fn) {
+    var t = setTimeout(function () { if (visit623) fn(); }, ms);
+    if (visit623) visit623.timers.push(t);
   }
 
-  function setClip621(name, loop) {
-    var src = CLIP621[name];
-    if (vid621.getAttribute("src") !== src) vid621.src = src;
-    vid621.loop = !!loop;
+  function setClip623(name, loop) {
+    var src = CLIP623[name];
+    if (vid623.getAttribute("src") !== src) vid623.src = src;
+    vid623.loop = !!loop;
     var p = null;
-    try { p = vid621.play(); } catch (e) { }
+    try { p = vid623.play(); } catch (e) { }
     if (p && p.catch) p.catch(function () { });
   }
 
-  function place621(x, flip, animateMs) {
-    box621.style.transition = animateMs ? ("left " + animateMs + "ms linear") : "none";
-    box621.style.left = Math.round(x) + "px";
-    vid621.style.transform = flip ? "scaleX(-1)" : "none";
+  function setFlip623(flip) { box623.classList.toggle("rpr-flip", !!flip); }
+
+  /* Step bob + playback rate, tied to the walk phases: while he walks,
+     the bob runs at the step period and the shadow breathes with it. */
+  function setBob623(mult) {
+    if (mult) {
+      box623.style.setProperty("--bob623", bobMs623(mult) + "ms");
+      vid623.classList.add("rpr-bob");
+      box623.classList.add("rpr-walking");
+      try { vid623.playbackRate = mult; } catch (e) { }
+    } else {
+      vid623.classList.remove("rpr-bob");
+      box623.classList.remove("rpr-walking");
+      try { vid623.playbackRate = 1; } catch (e) { }
+    }
   }
 
-  function endVisit621() {
-    if (!visit621) return;
-    var timers = visit621.timers;
-    visit621 = null;
+  function place623(x, flip, animateMs) {
+    box623.style.transition = animateMs ? ("left " + animateMs + "ms linear") : "none";
+    box623.style.left = Math.round(x) + "px";
+    setFlip623(flip);
+  }
+
+  /* Walk to x at the foot-synced speed (mult = STORM623 for the angry
+     storm-off, which also speeds the clip itself so feet stay planted).
+     He always faces his direction of travel. Returns the travel ms. */
+  function glide623(x, mult) {
+    var cur = parseFloat(box623.style.left) || 0;
+    var dist = Math.abs(x - cur);
+    var ms = Math.max(60, Math.round(dist / walkSpeed623(mult) * 1000));
+    setFlip623(x < cur);
+    box623.style.transition = "left " + ms + "ms linear";
+    box623.style.left = Math.round(x) + "px";
+    setBob623(mult || 1);
+    return ms;
+  }
+
+  /* Depth driver: fn(p) with p in 0..1 over durMs, tick-based so it
+     stays in step with the clip under any clock. */
+  function depthAnim623(visit, durMs, fn) {
+    var elapsed = 0;
+    fn(0);
+    var iv = setInterval(function () {
+      if (visit623 !== visit) { clearInterval(iv); return; }
+      elapsed += 50;
+      var p = Math.min(1, elapsed / durMs);
+      fn(p);
+      if (p >= 1) clearInterval(iv);
+    }, 50);
+    visit.depthIv = iv;
+  }
+  function feetRise623(sec) {
+    var tab = AWAY_FEET623, i;
+    if (sec <= tab[0][0]) return tab[0][1];
+    for (i = 1; i < tab.length; i++) {
+      if (sec <= tab[i][0]) {
+        var a = tab[i - 1], b = tab[i];
+        return a[1] + (b[1] - a[1]) * (sec - a[0]) / (b[0] - a[0]);
+      }
+    }
+    return tab[tab.length - 1][1];
+  }
+
+  /* outcome: "done" (normal visit), "nap" (full undisturbed nap),
+     "angry" (tapped awake), anything else = cut short (guard/forced). */
+  function endVisit623(outcome) {
+    if (!visit623) return;
+    var timers = visit623.timers, bit = visit623.bit;
+    if (visit623.depthIv) { clearInterval(visit623.depthIv); visit623.depthIv = 0; }
+    visit623 = null;
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
-    if (guard621) { clearInterval(guard621); guard621 = 0; }
-    try { vid621.pause(); } catch (e) { }
-    vid621.removeAttribute("src");
-    vid621.loop = false;
-    try { vid621.load(); } catch (e) { }
-    box621.classList.remove("rpr-on");
-    box621.classList.remove("rpr-drive");
-    box621.style.transition = "none";
-    box621.style.left = "-400px";
-    schedule621(false);
+    if (guard623) { clearInterval(guard623); guard623 = 0; }
+    setBob623(0);
+    try { vid623.pause(); } catch (e) { }
+    vid623.removeAttribute("src");
+    vid623.loop = false;
+    vid623.style.pointerEvents = "none"; // awake or gone: taps pass through again
+    vid623.style.opacity = "";
+    try { vid623.load(); } catch (e) { }
+    box623.classList.remove("rpr-on");
+    box623.classList.remove("rpr-drive");
+    box623.classList.remove("rpr-sleeping");
+    box623.classList.remove("rpr-flip");
+    box623.style.transition = "none";
+    box623.style.left = "-400px";
+    box623.style.transform = "";
+    box623.style.bottom = "";
+    shad623.style.bottom = "";
+    shad623.style.opacity = "";
+    brain623.lastBit = bit;
+    brain623.lastVisitEnd = Date.now();
+    brain623.angry = (outcome === "angry");
+    brain623.rested = (outcome === "nap");
+    saveBrain623();
+    schedule623(false);
   }
 
-  function startVisit621(bit) {
-    build621();
-    var vw = window.innerWidth, W = 150;
-    visit621 = { bit: bit, timers: [], phase: "in" };
-    box621.classList.add("rpr-on");
-    if (guard621) clearInterval(guard621);
-    guard621 = setInterval(function () { if (visit621 && blocked621()) endVisit621(); }, 800);
+  /* A tap on Rizz while he sleeps: he wakes ANGRY. */
+  function wake623() {
+    if (!visit623 || visit623.phase !== "sleeping") return false;
+    visit623.phase = "angry";
+    for (var i = 0; i < visit623.timers.length; i++) clearTimeout(visit623.timers[i]); // cancel the undisturbed wake-up
+    visit623.timers.length = 0;
+    box623.classList.remove("rpr-sleeping"); // the 💤 hides the moment he wakes
+    vid623.style.pointerEvents = "none";
+    setBob623(0);
+    setClip623("wake", false);
+    var myVisitW = visit623;
+    var done = function () {
+      if (!visit623 || visit623 !== myVisitW || visit623.phase !== "angry") return;
+      visit623.phase = "storm";
+      vid623.removeEventListener("ended", done);
+      stormOff623();
+    };
+    vid623.addEventListener("ended", done);
+    after623(11000, done); // fallback if 'ended' never lands
+    return true;
+  }
+
+  /* Storm off the nearest edge at 1.6x: clip rate and travel speed scale
+     together, so his (angrier) feet still land stride-for-stride. */
+  function stormOff623() {
+    var vw = vw623(), W = boxW623();
+    var cur = parseFloat(box623.style.left) || 0;
+    var exitLeft = (cur + W / 2) <= vw / 2;
+    setClip623("walk", true);
+    var ms = glide623(exitLeft ? -W - 20 : vw + 20, STORM623);
+    after623(ms + 60, function () { endVisit623("angry"); });
+  }
+
+  /* Turn and walk away: the away clip while the layer co-scales down
+     around its floor anchor and his shadow tracks his feet up the
+     floor, until he is small and far. Ends the visit. */
+  function awayOut623(outcome) {
+    if (!visit623) return;
+    visit623.phase = "away";
+    setBob623(0);
+    setClip623("away", false);
+    box623.style.transition = "transform 9800ms linear";
+    box623.style.transform = "scale(0.6)";
+    var visit = visit623;
+    depthAnim623(visit, 9800, function (p) {
+      var rise = feetRise623(p * 9.8);
+      shad623.style.bottom = (rise * 100).toFixed(1) + "%";
+      shad623.style.opacity = String(1 - 0.35 * p);
+      if (p > 0.88) vid623.style.opacity = String(Math.max(0, 1 - (p - 0.88) / 0.12));
+    });
+    after623(10150, function () { endVisit623(outcome); });
+  }
+
+  /* Walk off the nearest edge he came from (or the nearest edge). */
+  function exitEdge623(fromLeft, outcome) {
+    if (!visit623) return;
+    visit623.phase = "out";
+    setClip623("walk", true);
+    var W = boxW623();
+    var ms = glide623(fromLeft ? -W - 20 : vw623() + 20, 1);
+    after623(ms + 60, function () { endVisit623(outcome); });
+  }
+
+  /* Play a stationary bit once, then run after(). */
+  function doBit623(bit, after) {
+    visit623.phase = "bit";
+    setBob623(0);
+    setClip623(bit, false);
+    var myVisitB = visit623;
+    var done = function () {
+      if (!visit623 || visit623 !== myVisitB || visit623.phase !== "bit") return;
+      vid623.removeEventListener("ended", done);
+      after();
+    };
+    vid623.addEventListener("ended", done);
+    after623(11000, done); // fallback if 'ended' never lands
+  }
+
+  function startVisit623(bit) {
+    build623();
+    var vw = vw623(), W = boxW623();
+    visit623 = { bit: bit, timers: [], phase: "in", depthIv: 0 };
+    box623.classList.add("rpr-on");
+    if (guard623) clearInterval(guard623);
+    guard623 = setInterval(function () { if (visit623 && blocked623()) endVisit623(); }, 800);
 
     if (bit === "drive") {
-      visit621.phase = "drive";
-      box621.classList.add("rpr-drive");
-      place621(-260, false, 0);
-      void box621.offsetWidth;
-      setClip621("drive", false);
-      place621(vw + 20, false, 10200);
-      after621(10600, endVisit621);
+      visit623.phase = "drive";
+      box623.classList.add("rpr-drive");
+      var dW = boxW623();
+      place623(-dW - 20, false, 0);
+      void box623.offsetWidth;
+      setClip623("drive", false);
+      place623(vw + 20, false, 10200);
+      after623(10600, function () { endVisit623("done"); });
       return;
     }
 
     if (bit === "walk") {
-      visit621.phase = "cross";
+      visit623.phase = "cross";
       var fromLeftW = Math.random() < 0.5;
-      place621(fromLeftW ? -W - 20 : vw + 20, !fromLeftW, 0);
-      void box621.offsetWidth;
-      setClip621("walk", true);
-      place621(fromLeftW ? vw + 20 : -W - 20, !fromLeftW, 11500);
-      after621(11800, endVisit621);
+      place623(fromLeftW ? -W - 20 : vw + 20, !fromLeftW, 0);
+      void box623.offsetWidth;
+      setClip623("walk", true);
+      var msW = glide623(fromLeftW ? vw + 20 : -W - 20, 1);
+      after623(msW + 300, function () { endVisit623("done"); });
       return;
     }
 
-    // Bit visit: walk in from an edge, do the bit, walk back out the same side.
-    var fromLeft = Math.random() < 0.5;
-    var spot = rnd621(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04));
-    place621(fromLeft ? -W - 20 : vw + 20, !fromLeft, 0);
-    void box621.offsetWidth;
-    setClip621("walk", true);
-    place621(spot, !fromLeft, 2600);
-    after621(2650, function () {
-      if (!visit621 || visit621.phase !== "in") return;
-      visit621.phase = "bit";
-      setClip621(bit, false);
-      var done = function () {
-        if (!visit621 || visit621.phase !== "bit") return;
-        visit621.phase = "out";
-        vid621.removeEventListener("ended", done);
-        setClip621("walk", true);
-        place621(fromLeft ? -W - 20 : vw + 20, !fromLeft, 2600);
-        after621(2700, endVisit621);
+    if (bit === "approach") {
+      // Depth visit: he appears far away (smaller, higher floor line) and
+      // walks straight at the screen — the clip grows him while the layer
+      // co-scales to full size and settles onto the near floor line. Then
+      // he does a bit, then leaves (edge or walk-away, his choice).
+      visit623.phase = "approach";
+      var spotA = Math.round(rnd623(vw * 0.16, Math.max(vw * 0.2, vw - W - vw * 0.16)));
+      place623(spotA, false, 0);
+      box623.style.transform = "scale(0.5)";
+      box623.style.bottom = FAR623;
+      void box623.offsetWidth;
+      setClip623("approach", false);
+      box623.style.transition = "transform 9800ms linear, bottom 9800ms linear";
+      box623.style.transform = "scale(1)";
+      box623.style.bottom = GND623;
+      var myVisitA = visit623;
+      var arrived = function () {
+        if (!visit623 || visit623 !== myVisitA || visit623.phase !== "approach") return;
+        vid623.removeEventListener("ended", arrived);
+        box623.style.transition = "none";
+        box623.style.transform = "";
+        box623.style.bottom = "";
+        visit623.phase = "arrived";
+        var pool = [];
+        for (var i = 0; i < ARRIVE_BITS623.length; i++) if (ARRIVE_BITS623[i] !== brain623.lastBit) pool.push(ARRIVE_BITS623[i]);
+        doBit623(pick623(pool.length ? pool : ARRIVE_BITS623), function () {
+          if (Math.random() < 0.5) awayOut623("done");
+          else exitEdge623(spotA + W / 2 <= vw / 2, "done");
+        });
       };
-      vid621.addEventListener("ended", done);
-      after621(11000, done); // fallback if 'ended' never lands
+      vid623.addEventListener("ended", arrived);
+      after623(10300, arrived); // fallback if 'ended' never lands
+      return;
+    }
+
+    if (bit === "away") {
+      // Debug/forced shape: he is simply there, then turns and walks away.
+      var spotX = Math.round(rnd623(vw * 0.16, Math.max(vw * 0.2, vw - W - vw * 0.16)));
+      place623(spotX, false, 0);
+      void box623.offsetWidth;
+      awayOut623("done");
+      return;
+    }
+
+    if (bit === "sleep") {
+      // Nap visit: walk in, sit down, nod off. Untapped, he wakes on his
+      // own after 25-50 s and wanders back out; tapped, wake623() takes over.
+      var fromLeftS = Math.random() < 0.5;
+      var spotS = Math.round(rnd623(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04)));
+      place623(fromLeftS ? -W - 20 : vw + 20, !fromLeftS, 0);
+      void box623.offsetWidth;
+      setClip623("walk", true);
+      var msS = glide623(spotS, 1);
+      after623(msS + 50, function () {
+        if (!visit623 || visit623.phase !== "in") return;
+        visit623.phase = "sleeping";
+        setBob623(0);
+        setClip623("sleep", true);
+        box623.classList.add("rpr-sleeping");
+        vid623.style.pointerEvents = "auto"; // asleep: a tap ON Rizz wakes him
+        after623(rnd623(25000, 50000), function () {
+          if (!visit623 || visit623.phase !== "sleeping") return;
+          box623.classList.remove("rpr-sleeping");
+          vid623.style.pointerEvents = "none";
+          setClip623("walk", true);
+          exitEdge623(fromLeftS, "nap");
+        });
+      });
+      return;
+    }
+
+    // Bit visit: walk in from an edge, do the bit, then leave — half the
+    // time he turns and walks away into the distance instead of sliding
+    // off the edge he came from.
+    var fromLeft = Math.random() < 0.5;
+    var spot = Math.round(rnd623(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04)));
+    place623(fromLeft ? -W - 20 : vw + 20, !fromLeft, 0);
+    void box623.offsetWidth;
+    setClip623("walk", true);
+    var ms = glide623(spot, 1);
+    after623(ms + 50, function () {
+      if (!visit623 || visit623.phase !== "in") return;
+      doBit623(bit, function () {
+        if (Math.random() < 0.5) awayOut623("done");
+        else exitEdge623(fromLeft, "done");
+      });
     });
   }
 
-  function tryVisit621(bit) {
-    if (visit621 || RM621) return false;
-    if (blocked621()) return false;
-    startVisit621(bit && CLIP621[bit] ? bit : pick621(BITS621));
+  function tryVisit623(bit) {
+    if (visit623 || RM623) return false;
+    if (blocked623()) return false;
+    startVisit623(bit && CLIP623[bit] ? bit : pickBit623());
     return true;
   }
 
-  function schedule621(first) {
-    if (RM621) return;
-    if (sched621) clearTimeout(sched621);
-    var delay = first ? rnd621(150000, 240000) : rnd621(240000, 660000); // first visit a few minutes in, then every ~4-11 min
-    sched621 = setTimeout(function () {
-      sched621 = 0;
-      if (!tryVisit621()) { // surface not right (sheet open, typing, wrong screen) — check back soon instead of a full gap
-        sched621 = setTimeout(function () { sched621 = 0; if (!tryVisit621()) schedule621(false); }, 45000);
+  function schedule623(first) {
+    if (RM623) return;
+    if (sched623) clearTimeout(sched623);
+    var delay;
+    if (first) delay = rnd623(45000, 90000); // first visit 45-90 s in — soon enough to meet him in a quick session
+    else if (brain623.angry) delay = rnd623(90000, 180000); // still annoyed: back in 1.5-3 min
+    else if (brain623.rested) delay = rnd623(480000, 900000); // rested: off doing other things for 8-15 min
+    else delay = rnd623(240000, 660000); // normal gap ~4-11 min
+    schedDelay623 = Math.round(delay);
+    sched623 = setTimeout(function () {
+      sched623 = 0;
+      if (!tryVisit623()) { // surface not right (sheet open, typing, wrong screen) — check back soon instead of a full gap
+        sched623 = setTimeout(function () { sched623 = 0; if (!tryVisit623()) schedule623(false); }, 45000);
       }
     }, delay);
   }
 
   /* Rig/debug hooks (same spirit as the other modules' window hooks). */
   window.__rizzRoamNow = function (bit) {
-    if (visit621) endVisit621();
-    return tryVisit621(bit);
+    if (visit623) endVisit623();
+    return tryVisit623(bit);
   };
-  window.__rizzRoamState621 = function () {
-    return { visiting: !!visit621, bit: visit621 ? visit621.bit : null, phase: visit621 ? visit621.phase : null, blocked: blocked621() };
+  window.__rizzRoamWake = function () { return wake623(); };
+  window.__rizzRoamState623 = function () {
+    return {
+      visiting: !!visit623, bit: visit623 ? visit623.bit : null, phase: visit623 ? visit623.phase : null,
+      blocked: blocked623(), lastBit: brain623.lastBit, angry: brain623.angry, rested: brain623.rested,
+      nextDelay: schedDelay623, walkPxS: Math.round(walkSpeed623(1) * 10) / 10
+    };
   };
 
-  if (!RM621) {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { schedule621(true); });
-    else schedule621(true);
+  if (!RM623) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { schedule623(true); });
+    else schedule623(true);
   }
 })();
 </script>
-<!-- [/RP-V7.621] -->
+<!-- [/RP-V7.623] -->
 
 </body>
 </html>
