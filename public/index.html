@@ -108564,5 +108564,221 @@ window.RP_RIZZ570 = RP_RIZZ570;
 </script>
 <!-- [/RP-V7.573] -->
 
+<!-- [RP-V7.621] RIZZ ROAMS FREE (Branden, Dec 3, 2026 — "Make him walk like this in the plaza… Not boxed in or frames he is free on the screen… He do what he wants to do"): Rizz the tiger person roams the whole Plaza on his own — no box, no frame, no rectangle, no scenes. His bits are shot on pure black (corners crushed to true black at encode) and ride the screen with mix-blend-mode:screen, so only Rizz himself shows over the app. A randomized scheduler decides when he appears, on which screen or in which live room, which bit he does — walk across, silly show, wave hello, skip around, skateboard crash, drive the little red convertible — and when he leaves. He never appears on the sign-up/login wall, the Store, checkout/payment sheets, the owner board, or over any open sheet; never while the member is typing; pointer-events:none always, so he can never block a tap. Only the current visit's clip is loaded (preload="none", src set at visit start, removed at the end). Client-only; the V7.570 home mascot and the V7.573 assistant are untouched. -->
+<style id="rpRoam621Css">
+/* [RP-V7.621] Rizz's roaming layer: fixed above the bottom nav (#tabbar is z-40, sheets/modals ride 45+), no background, no border, no shadow — the video's black blends away (mix-blend-mode:screen) so Rizz himself is the only thing on screen. */
+#rpRoam621 { position: fixed; left: -400px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 150px; height: 300px; max-height: 38vh; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; }
+#rpRoam621.rpr-on { display: block; }
+#rpRoam621.rpr-drive { width: 240px; }
+#rpRoam621 video { width: 100%; height: 100%; display: block; object-fit: contain; mix-blend-mode: screen; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
+</style>
+<script>
+(function () {
+  "use strict";
+  /* ================= [RP-V7.621] RIZZ ROAMS FREE =================
+     Autonomous roamer: timer scheduler only (no observers). A visit =
+     walk in from an edge -> do a bit (or keep walking across / drive
+     across) -> walk off. Guards are re-checked on a slow interval for
+     the whole visit; any guard trip ends the visit on the spot. */
+  if (window.__rpRoam621) return;
+  window.__rpRoam621 = true;
+
+  var CLIP621 = {
+    walk: "/rizz-roam-walk.mp4",
+    silly: "/rizz-roam-silly.mp4",
+    wave: "/rizz-roam-wave.mp4",
+    skip: "/rizz-roam-skip.mp4",
+    skate: "/rizz-roam-skate.mp4",
+    drive: "/rizz-roam-drive.mp4"
+  };
+  /* Surfaces Rizz may visit: Home, Plaza, Reels, live rooms + the Online
+     list, chat rooms, Auctions, profiles. Never the sign-up/login wall,
+     the age gate, the Store (checkout lives there) or Gaming. */
+  var ALLOW621 = {
+    "screen-home243": 1, "screen-plaza": 1, "screen-moments": 1,
+    "screen-online": 1, "screen-room": 1, "screen-auctions": 1,
+    "screen-profile": 1
+  };
+  var BITS621 = ["walk", "silly", "wave", "skip", "skate", "drive", "walk"]; // walk weighted x2
+
+  var RM621 = false;
+  try { RM621 = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { }
+
+  var box621 = null, vid621 = null, visit621 = null, sched621 = 0, guard621 = 0;
+
+  function rnd621(a, b) { return a + Math.random() * (b - a); }
+  function pick621(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+  function build621() {
+    if (box621) return;
+    box621 = document.createElement("div");
+    box621.id = "rpRoam621";
+    box621.setAttribute("aria-hidden", "true");
+    vid621 = document.createElement("video");
+    vid621.muted = true;
+    vid621.setAttribute("muted", "");
+    vid621.setAttribute("playsinline", "");
+    vid621.preload = "none";
+    vid621.loop = false;
+    box621.appendChild(vid621);
+    document.body.appendChild(box621);
+  }
+
+  /* Why Rizz must stay away right now (null = free to roam). */
+  function blocked621() {
+    if (document.hidden) return "hidden";
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return "typing";
+    var sc = document.querySelector(".screen.active");
+    if (!sc || !ALLOW621[sc.id]) return "surface";
+    var ov = document.getElementById("overlay"); // the app sheet (cash-out, charm shop, owner board ride it)
+    if (ov && ov.classList.contains("open")) return "sheet";
+    var ask = document.getElementById("rpAsk573"); // Rizz's own assistant sheet
+    if (ask && ask.classList.contains("rpa-open")) return "sheet";
+    var wo = document.getElementById("rpWoSheet");
+    if (wo && wo.classList.contains("on")) return "sheet";
+    // Backstop: any visible fixed layer covering a big share of the viewport is a modal/sheet.
+    var vw = window.innerWidth, vh = window.innerHeight, area = vw * vh, i, el, cs, r, iw, ih;
+    var cands = document.querySelectorAll("body > div, body > section");
+    for (i = 0; i < cands.length; i++) {
+      el = cands[i];
+      if (el === box621 || el.classList.contains("screen")) continue;
+      try { cs = window.getComputedStyle(el); } catch (e) { continue; }
+      if (cs.position !== "fixed" || cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) continue;
+      r = el.getBoundingClientRect();
+      iw = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
+      ih = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+      if (iw * ih > area * 0.30) return "modal";
+    }
+    return null;
+  }
+
+  function after621(ms, fn) {
+    var t = setTimeout(function () { if (visit621) fn(); }, ms);
+    if (visit621) visit621.timers.push(t);
+  }
+
+  function setClip621(name, loop) {
+    var src = CLIP621[name];
+    if (vid621.getAttribute("src") !== src) vid621.src = src;
+    vid621.loop = !!loop;
+    var p = null;
+    try { p = vid621.play(); } catch (e) { }
+    if (p && p.catch) p.catch(function () { });
+  }
+
+  function place621(x, flip, animateMs) {
+    box621.style.transition = animateMs ? ("left " + animateMs + "ms linear") : "none";
+    box621.style.left = Math.round(x) + "px";
+    vid621.style.transform = flip ? "scaleX(-1)" : "none";
+  }
+
+  function endVisit621() {
+    if (!visit621) return;
+    var timers = visit621.timers;
+    visit621 = null;
+    for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+    if (guard621) { clearInterval(guard621); guard621 = 0; }
+    try { vid621.pause(); } catch (e) { }
+    vid621.removeAttribute("src");
+    vid621.loop = false;
+    try { vid621.load(); } catch (e) { }
+    box621.classList.remove("rpr-on");
+    box621.classList.remove("rpr-drive");
+    box621.style.transition = "none";
+    box621.style.left = "-400px";
+    schedule621(false);
+  }
+
+  function startVisit621(bit) {
+    build621();
+    var vw = window.innerWidth, W = 150;
+    visit621 = { bit: bit, timers: [], phase: "in" };
+    box621.classList.add("rpr-on");
+    if (guard621) clearInterval(guard621);
+    guard621 = setInterval(function () { if (visit621 && blocked621()) endVisit621(); }, 800);
+
+    if (bit === "drive") {
+      visit621.phase = "drive";
+      box621.classList.add("rpr-drive");
+      place621(-260, false, 0);
+      void box621.offsetWidth;
+      setClip621("drive", false);
+      place621(vw + 20, false, 10200);
+      after621(10600, endVisit621);
+      return;
+    }
+
+    if (bit === "walk") {
+      visit621.phase = "cross";
+      var fromLeftW = Math.random() < 0.5;
+      place621(fromLeftW ? -W - 20 : vw + 20, !fromLeftW, 0);
+      void box621.offsetWidth;
+      setClip621("walk", true);
+      place621(fromLeftW ? vw + 20 : -W - 20, !fromLeftW, 11500);
+      after621(11800, endVisit621);
+      return;
+    }
+
+    // Bit visit: walk in from an edge, do the bit, walk back out the same side.
+    var fromLeft = Math.random() < 0.5;
+    var spot = rnd621(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04));
+    place621(fromLeft ? -W - 20 : vw + 20, !fromLeft, 0);
+    void box621.offsetWidth;
+    setClip621("walk", true);
+    place621(spot, !fromLeft, 2600);
+    after621(2650, function () {
+      if (!visit621 || visit621.phase !== "in") return;
+      visit621.phase = "bit";
+      setClip621(bit, false);
+      var done = function () {
+        if (!visit621 || visit621.phase !== "bit") return;
+        visit621.phase = "out";
+        vid621.removeEventListener("ended", done);
+        setClip621("walk", true);
+        place621(fromLeft ? -W - 20 : vw + 20, !fromLeft, 2600);
+        after621(2700, endVisit621);
+      };
+      vid621.addEventListener("ended", done);
+      after621(11000, done); // fallback if 'ended' never lands
+    });
+  }
+
+  function tryVisit621(bit) {
+    if (visit621 || RM621) return false;
+    if (blocked621()) return false;
+    startVisit621(bit && CLIP621[bit] ? bit : pick621(BITS621));
+    return true;
+  }
+
+  function schedule621(first) {
+    if (RM621) return;
+    if (sched621) clearTimeout(sched621);
+    var delay = first ? rnd621(150000, 240000) : rnd621(240000, 660000); // first visit a few minutes in, then every ~4-11 min
+    sched621 = setTimeout(function () {
+      sched621 = 0;
+      if (!tryVisit621()) { // surface not right (sheet open, typing, wrong screen) — check back soon instead of a full gap
+        sched621 = setTimeout(function () { sched621 = 0; if (!tryVisit621()) schedule621(false); }, 45000);
+      }
+    }, delay);
+  }
+
+  /* Rig/debug hooks (same spirit as the other modules' window hooks). */
+  window.__rizzRoamNow = function (bit) {
+    if (visit621) endVisit621();
+    return tryVisit621(bit);
+  };
+  window.__rizzRoamState621 = function () {
+    return { visiting: !!visit621, bit: visit621 ? visit621.bit : null, phase: visit621 ? visit621.phase : null, blocked: blocked621() };
+  };
+
+  if (!RM621) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { schedule621(true); });
+    else schedule621(true);
+  }
+})();
+</script>
+<!-- [/RP-V7.621] -->
+
 </body>
 </html>
