@@ -109119,32 +109119,13 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     raf624 = 0;
   }
 
-  /* Why Rizz must stay away right now (null = free to roam). */
+  /* [RP-V7.626] Why Rizz must stay away right now (null = free to roam).
+     Branden's order (Dec 3, 2026): Rizz can go ANYWHERE in the Plaza —
+     there is no no-go zone. Every V7.624 block (typing, surface allowlist,
+     open sheets, the modal backstop) is removed; the only hold left is
+     the app not being on screen at all. */
   function blocked624() {
     if (document.hidden) return "hidden";
-    var ae = document.activeElement;
-    if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return "typing";
-    var sc = document.querySelector(".screen.active");
-    if (!sc || !ALLOW624[sc.id]) return "surface";
-    var ov = document.getElementById("overlay"); // the app sheet (cash-out, charm shop, owner board ride it)
-    if (ov && ov.classList.contains("open")) return "sheet";
-    var ask = document.getElementById("rpAsk573"); // Rizz's own assistant sheet
-    if (ask && ask.classList.contains("rpa-open")) return "sheet";
-    var wo = document.getElementById("rpWoSheet");
-    if (wo && wo.classList.contains("on")) return "sheet";
-    // Backstop: any visible fixed layer covering a big share of the viewport is a modal/sheet.
-    var vw = window.innerWidth, vh = window.innerHeight, area = vw * vh, i, el, cs, r, iw, ih;
-    var cands = document.querySelectorAll("body > div, body > section");
-    for (i = 0; i < cands.length; i++) {
-      el = cands[i];
-      if (el === box624 || el.classList.contains("screen")) continue;
-      try { cs = window.getComputedStyle(el); } catch (e) { continue; }
-      if (cs.position !== "fixed" || cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) continue;
-      r = el.getBoundingClientRect();
-      iw = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
-      ih = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
-      if (iw * ih > area * 0.30) return "modal";
-    }
     return null;
   }
 
@@ -109238,7 +109219,8 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   }
 
   /* outcome: "done" (normal visit), "nap" (full undisturbed nap),
-     "angry" (tapped awake), anything else = cut short (guard/forced). */
+     "angry" (tapped awake). [RP-V7.626] Visits are never cut short by
+     surface/sheet/typing changes anymore — there are no no-go zones. */
   function endVisit624(outcome) {
     if (!visit624) return;
     var timers = visit624.timers, bit = visit624.bit, row = visit624.row;
@@ -109373,8 +109355,8 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     visit624 = { bit: bit, timers: [], phase: "in", depthIv: 0, row: null };
     box624.classList.add("rpr-on");
     keyStart624();
-    if (guard624) clearInterval(guard624);
-    guard624 = setInterval(function () { if (visit624 && blocked624()) endVisit624(); }, 800);
+    /* [RP-V7.626] No guard interval: a visit, once started, is NEVER cut
+       short by a surface/sheet/typing change — there are no no-go zones. */
 
     if (bit === "drive") {
       visit624.phase = "drive";
@@ -109502,14 +109484,14 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   }
 
   function tryVisit624(bit) {
-    if (visit624 || RM624) return false;
+    if (visit624) return false; // [RP-V7.626] reduced-motion no longer suppresses visits
     if (blocked624()) return false;
     startVisit624(bit && CLIP624[bit] ? bit : pickBit624());
     return true;
   }
 
   function schedule624(first) {
-    if (RM624) return;
+    // [RP-V7.626] no RM624 gate — scheduling is never suppressed.
     if (sched624) clearTimeout(sched624);
     var delay;
     if (first) delay = rnd624(45000, 90000); // first visit 45-90 s in — soon enough to meet him in a quick session
@@ -109519,7 +109501,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     schedDelay624 = Math.round(delay);
     sched624 = setTimeout(function () {
       sched624 = 0;
-      if (!tryVisit624()) { // surface not right (sheet open, typing, wrong screen) — check back soon instead of a full gap
+      if (!tryVisit624()) { // app off-screen (or a visit already running) — check back soon instead of a full gap
         sched624 = setTimeout(function () { sched624 = 0; if (!tryVisit624()) schedule624(false); }, 45000);
       }
     }, delay);
@@ -109541,10 +109523,10 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     };
   };
 
-  if (!RM624) {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { schedule624(true); });
-    else schedule624(true);
-  }
+  /* [RP-V7.626] Boot scheduling is unconditional (the V7.624 reduced-motion
+     gate is gone — no suppression of any kind). */
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { schedule624(true); });
+  else schedule624(true);
 })();
 </script>
 <!-- [/RP-V7.624] -->
