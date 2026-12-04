@@ -108851,7 +108851,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
 /* [RP-V7.624] Rizz's roaming layer: fixed above the bottom nav (#tabbar is z-40, sheets/modals ride 45+). The visible element is the CANVAS — the packed-alpha key loop paints only Rizz into it, so there is no background, no border, no rectangle of any kind, on any hardware. The box is 78x156 CSS px, the parked mascot's exact actor size; depth rows scale it around its bottom-center (transform-origin) so his feet stay planted on the row's floor line while he grows/shrinks. A soft contact shadow (a plain blurred ellipse div) sits under his feet. The <video> plays hidden at 2x2/opacity 0 (never display:none — iOS may pause those). While he sleeps OR does a stationary bit, the canvas alone takes pointer-events: sleep tap = wake angry, bit tap = open his assistant. */
 #rpRoam624 { position: fixed; left: -400px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 78px; height: 156px; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; transform-origin: 50% 100%; }
 #rpRoam624.rpr-on { display: block; }
-#rpRoam624.rpr-drive { width: 125px; }
+/* [RP-V7.627] No wide drive frame: drive uses this same 78px box (see the module constants). */
 #rpRoam624 canvas { width: 100%; height: 100%; display: block; position: relative; z-index: 1; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
 #rpRoam624.rpr-sleeping canvas, #rpRoam624.rpr-askable canvas { pointer-events: auto; cursor: pointer; }
 #rpRoam624.rpr-flip canvas { transform: scaleX(-1); }
@@ -108862,7 +108862,6 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
 #rpRoam624 video { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 #rpRoam624 .rpr-shadow { position: absolute; left: 50%; bottom: 0; z-index: 0; width: 58px; height: 9px; margin-left: -29px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(0,0,0,.50) 0%, rgba(0,0,0,.27) 55%, rgba(0,0,0,0) 78%); filter: blur(3px); pointer-events: none; display: none; }
 #rpRoam624.rpr-on .rpr-shadow { display: block; }
-#rpRoam624.rpr-drive .rpr-shadow { width: 96px; margin-left: -48px; }
 #rpRoam624.rpr-walking .rpr-shadow { animation: rprSh624 var(--bob624, 833ms) ease-in-out infinite; }
 @keyframes rprSh624 { 0%,100% { transform: scaleX(1); opacity: 1; } 50% { transform: scaleX(.93); opacity: .88; } }
 #rpRoam624 .rpr-zzz { position: absolute; top: 0; right: 2px; z-index: 2; font-size: 17px; line-height: 1; display: none; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); animation: rprZzz624 2.6s ease-in-out infinite; }
@@ -108920,8 +108919,11 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   /* Packed-alpha geometry: each -v3 frame is 440x1760 — color in the
      top 440x880, the alpha matte (grayscale) in the bottom 440x880. */
   var PACK_W624 = 440, PACK_H624 = 880;
-  /* Canvas backing: 2x the CSS box (78x156 standard, 125x156 drive). */
-  var STD_BW624 = 156, STD_BH624 = 312, DRV_BW624 = 250;
+  /* Canvas backing: 2x the CSS box. [RP-V7.627] ONE frame for every
+     bit — 78x156 CSS px, backing 156x312 — drive included (Branden:
+     "When he drive it need to be the same frame as the others"). The
+     old wide drive backing (250) is gone; no code path widens the box. */
+  var STD_BW624 = 156, STD_BH624 = 312;
   var BASE_H624 = 156; // CSS px — the parked mascot's actor height
 
   /* Floor rows: (scale, floor lift px above the near ground line). */
@@ -109241,7 +109243,6 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     }
     cv624.style.opacity = "";
     box624.classList.remove("rpr-on");
-    box624.classList.remove("rpr-drive");
     box624.classList.remove("rpr-sleeping");
     box624.classList.remove("rpr-askable");
     box624.classList.remove("rpr-flip");
@@ -109361,9 +109362,11 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     if (bit === "drive") {
       visit624.phase = "drive";
       setRow624(0); // the car visits on the near row, full size
-      box624.classList.add("rpr-drive");
-      cv624.width = DRV_BW624; cv624.height = STD_BH624;
-      mcv624.width = DRV_BW624; mcv624.height = STD_BH624;
+      /* [RP-V7.627] Same frame as every other bit: the standard 78x156
+         box and the standard 156x312 backing (set in build624, reset in
+         endVisit624). The key loop scales the whole 440-wide drive
+         frame into that backing — nothing clipped, the floor line and
+         the contact shadow are the same as for any other bit. */
       var dW = boxW624();
       place624(-dW - 20, false, 0);
       void box624.offsetWidth;
