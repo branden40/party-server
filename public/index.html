@@ -87627,6 +87627,26 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
 .overlay { background: rgba(0,0,0,.6) !important; }
 /* SH2 — toast: dark pill, white text */
 .toast { background: #26262e !important; color: #fff !important; box-shadow: none !important; border-radius: 999px !important; }
+/* [RP-V7.628] toast — Dynamic Island clearance (Branden: the daily-reward
+   pill rendered half-clipped under the iPhone's Dynamic Island, "the black
+   hole covering it at the top"). ROOT CAUSE: the base .toast rule sets
+   top: calc(10px + env(safe-area-inset-top, 0px)) with NO floor; in the app
+   shell the inset resolves to 0, so the pill landed at top:10px, squarely
+   under the island. Audited and ruled out: a transformed/filtered ancestor
+   re-anchoring position:fixed (the pill's only ancestors are body/html —
+   no transform/filter anywhere above it), a later rule overriding top
+   (the only other .toast rule is the color override above), and any script
+   repositioning it (scripts only toggle its class/display). The formula
+   itself was the bug. FIX: mirror the app's working-header pattern
+   (10px + safe-area inset) with a 64px floor — max() picks the larger, so
+   a real 59px inset still wins (top 69px) and a 0 inset floors at 64px,
+   below the island's ~59px bottom edge on iPhone 14/15/16. The hidden
+   offset grows to match: the old translateY(-100% - 26px) leaves the
+   pill's bottom edge at (top - 26px), ON screen for any top over 26px;
+   -110px keeps the hidden pill fully off-screen at any cleared top, and
+   the .42s transform transition (slide in/out) is untouched. */
+.toast { top: max(64px, calc(10px + env(safe-area-inset-top, 0px))); transform: translateX(-50%) translateY(calc(-100% - 110px)); }
+.toast.show { transform: translateX(-50%) translateY(0); }
 /* C5 — holiday garland never paints; banner becomes a flat dark pill */
 .hol-deco { display: none !important; }
 .hol-banner { background: #101016 !important; border: 1px solid rgba(255,255,255,.12) !important; color: #fff !important; border-radius: 999px !important; }
@@ -108829,7 +108849,8 @@ window.RP_RIZZ570 = RP_RIZZ570;
     sheet.classList.add("rpa-open"); sheet.setAttribute("aria-hidden", "false");
     if (!greeted) {
       greeted = true;
-      say("Hey, I'm Rizz 🐯 — your Plaza assistant. Ask me anything about the Plaza, or tell me where to take you: lives, church, dating rooms, auctions, the Store… I drive, you ride.");
+      /* [RP-V7.628] Branden's tap rule: the opening introduces Rizz AND asks how he can help. */
+      say("Hey, I'm Rizz 🐯 — your Plaza assistant. How can I help? Ask me anything about the Plaza, or tell me where to take you: lives, church, dating rooms, auctions, the Store… I drive, you ride.");
     }
     setTimeout(function () { try { input.focus(); } catch (e) { } }, 120);
   }
@@ -108853,7 +108874,8 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
 #rpRoam624.rpr-on { display: block; }
 /* [RP-V7.627] No wide drive frame: drive uses this same 78px box (see the module constants). */
 #rpRoam624 canvas { width: 100%; height: 100%; display: block; position: relative; z-index: 1; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
-#rpRoam624.rpr-sleeping canvas, #rpRoam624.rpr-askable canvas { pointer-events: auto; cursor: pointer; }
+/* [RP-V7.628] The canvas takes taps during EVERY visit (Branden's tap rule: a tap on him stops him and opens his assistant). The box is only his 78x156 frame, so a tap lands on him alone — nothing else on screen changes. */
+#rpRoam624.rpr-on canvas { pointer-events: auto; cursor: pointer; }
 #rpRoam624.rpr-flip canvas { transform: scaleX(-1); }
 #rpRoam624 canvas.rpr-bob { animation: rprBob624 var(--bob624, 833ms) ease-in-out infinite; }
 #rpRoam624.rpr-flip canvas.rpr-bob { animation-name: rprBobFlip624; }
@@ -108894,16 +108916,29 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   window.__rpRoam624 = true;
 
   var CLIP624 = {
-    walk: "/rizz-roam-walk-v3.mp4",
-    silly: "/rizz-roam-silly-v3.mp4",
-    wave: "/rizz-roam-wave-v3.mp4",
-    skip: "/rizz-roam-skip-v3.mp4",
-    skate: "/rizz-roam-skate-v3.mp4",
-    drive: "/rizz-roam-drive-v3.mp4",
-    sleep: "/rizz-roam-sleep-v3.mp4",
-    wake: "/rizz-roam-wake-v3.mp4",
-    approach: "/rizz-roam-approach-v3.mp4",
-    away: "/rizz-roam-away-v3.mp4"
+    /* [RP-V7.628] The ten original clips, re-encoded through the
+       hardened-core union-matte pipeline (Branden: the roamer "looks see
+       through and some things not showing on him" — the V7.624 mattes
+       left mid-range alpha across his body and dropped dark/thin parts).
+       Fresh -v4 URLs per the standing rule: replaced media ships under a
+       new name or the 4-hour cache keeps serving the old files. */
+    walk: "/rizz-roam-walk-v4.mp4",
+    silly: "/rizz-roam-silly-v4.mp4",
+    wave: "/rizz-roam-wave-v4.mp4",
+    skip: "/rizz-roam-skip-v4.mp4",
+    skate: "/rizz-roam-skate-v4.mp4",
+    drive: "/rizz-roam-drive-v4.mp4",
+    sleep: "/rizz-roam-sleep-v4.mp4",
+    wake: "/rizz-roam-wake-v4.mp4",
+    approach: "/rizz-roam-approach-v4.mp4",
+    away: "/rizz-roam-away-v4.mp4",
+    /* [RP-V7.628] Five new scenes (Branden, Dec 3): the hyena chase, the
+       meal endorsement, the love story, the wheelie, the heli arrival. */
+    hyena: "/rizz-roam-hyena-v3.mp4",
+    meal: "/rizz-roam-meal-v3.mp4",
+    love: "/rizz-roam-love-v3.mp4",
+    wheelie: "/rizz-roam-wheelie-v3.mp4",
+    heli: "/rizz-roam-heli-v3.mp4"
   };
   /* Surfaces Rizz may visit: Home, Plaza, Reels, live rooms + the Online
      list, chat rooms, Auctions, profiles. Never the sign-up/login wall,
@@ -108913,7 +108948,21 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     "screen-online": 1, "screen-room": 1, "screen-auctions": 1,
     "screen-profile": 1
   };
-  var BITS624 = ["walk", "silly", "wave", "skip", "skate", "drive", "walk", "approach"]; // walk weighted x2; naps are picked separately
+  /* [RP-V7.628] The pool is weighted (BASE_W628): the exciting new scenes
+     (hyena chase, love story, wheelie, heli arrival) weigh x2, everything
+     else x1 — walk is DOWN from its old x2 to x1 (Branden: "more exciting
+     things to draw a crowd"). Over the base weights ride his daily mood
+     (MOOD_FAV628) and what he has LEARNED people love (learnMult628).
+     Naps are still picked separately. He remains the decider: every pick
+     is a client-side weighted random from his own weights — no schedule,
+     no remote control. */
+  var POOL628 = ["walk", "silly", "wave", "skip", "skate", "drive", "approach", "hyena", "meal", "love", "wheelie", "heli"];
+  var BASE_W628 = { walk: 1, silly: 1, wave: 1, skip: 1, skate: 1, drive: 1, approach: 1, hyena: 2, love: 2, wheelie: 2, heli: 2, meal: 1 };
+  var MOOD_FAV628 = {
+    energetic: { hyena: 1.6, wheelie: 1.6, skate: 1.6, drive: 1.6, approach: 1.6 },
+    playful: { silly: 1.6, love: 1.6, wave: 1.6, skip: 1.6 },
+    chill: { meal: 1.5, walk: 1.5, wave: 1.5 }
+  };
   var ARRIVE_BITS624 = ["wave", "silly", "skip", "skate"]; // what he does when he reaches you on an approach
 
   /* Packed-alpha geometry: each -v3 frame is 440x1760 — color in the
@@ -108946,7 +108995,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   /* His brain: what he did last, which rows he settled on, and how the
      last visit ended. Kept in a module variable and mirrored to
      localStorage so it survives screen hops. */
-  var brain624 = { lastBit: null, lastVisitEnd: 0, angry: false, rested: false, lastRow: null, rowHist: [] };
+  var brain624 = { lastBit: null, lastVisitEnd: 0, angry: false, rested: false, lastRow: null, rowHist: [], stats: {}, moodDay: "", mood: null, visits: 0 };
   try {
     var saved624 = window.localStorage.getItem("rpRoamBrain624");
     if (saved624) {
@@ -108958,6 +109007,12 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
         brain624.rested = !!parsed624.rested;
         brain624.lastRow = (typeof parsed624.lastRow === "number") ? parsed624.lastRow : null;
         if (Object.prototype.toString.call(parsed624.rowHist) === "[object Array]") brain624.rowHist = parsed624.rowHist.slice(0, 2);
+        /* [RP-V7.628] The learning layer: per-bit shown/tapped stats, the
+           daily mood, and the lifetime visit count (familiarity). */
+        if (parsed624.stats && typeof parsed624.stats === "object") brain624.stats = parsed624.stats;
+        brain624.moodDay = parsed624.moodDay || "";
+        brain624.mood = parsed624.mood || null;
+        brain624.visits = parsed624.visits || 0;
       }
     }
   } catch (e) { }
@@ -108989,11 +109044,64 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   /* The brain picks the next move: ~1 visit in 5 is a nap (never two in
      a row, never right after an angry wake); otherwise a bit that is not
      the one he just did. */
+  /* [RP-V7.628] His daily mood: rolled at the first visit of each day and
+     kept all day (energetic / playful / chill). */
+  function mood628() {
+    var today = "";
+    try { today = new Date().toDateString(); } catch (e) { }
+    if (brain624.moodDay !== today || !brain624.mood) {
+      brain624.mood = pick624(["energetic", "playful", "chill"]);
+      brain624.moodDay = today;
+      saveBrain624();
+    }
+    return brain624.mood;
+  }
+  /* [RP-V7.628] What people love bends his picks: engagement is the
+     smoothed tap rate of a bit (taps / times shown); the multiplier is
+     bounded to [0.5x, 2.5x] of base, so he develops favorites without
+     ever collapsing onto one bit. */
+  function learnMult628(bit) {
+    var st = brain624.stats[bit];
+    if (!st || !st.s) return 1;
+    var eng = (st.t + 1) / (st.s + 2);
+    var m = 1 + (eng - 0.5) * 1.6;
+    return Math.max(0.5, Math.min(2.5, m));
+  }
+  function effW628(bit) {
+    var w = BASE_W628[bit] || 1;
+    var fav = MOOD_FAV628[brain624.mood] || {};
+    if (fav[bit]) w *= fav[bit];
+    return w * learnMult628(bit);
+  }
+  function statShown628(bit) {
+    try {
+      var st = brain624.stats[bit] || (brain624.stats[bit] = { s: 0, t: 0 });
+      st.s++;
+      saveBrain624();
+    } catch (e) { }
+  }
+  function statTap628(bit) {
+    try {
+      var st = brain624.stats[bit] || (brain624.stats[bit] = { s: 0, t: 0 });
+      st.t++;
+      saveBrain624();
+    } catch (e) { }
+  }
   function pickBit624() {
-    if (!brain624.angry && brain624.lastBit !== "sleep" && Math.random() < 0.2) return "sleep";
-    var pool = [];
-    for (var i = 0; i < BITS624.length; i++) if (BITS624[i] !== brain624.lastBit) pool.push(BITS624[i]);
-    return pick624(pool.length ? pool : BITS624);
+    var mood = mood628();
+    var napP = mood === "chill" ? 0.32 : 0.2; // [RP-V7.628] a chill day naps more
+    if (!brain624.angry && brain624.lastBit !== "sleep" && Math.random() < napP) return "sleep";
+    var pool = [], total = 0, i, w;
+    for (i = 0; i < POOL628.length; i++) {
+      if (POOL628[i] === brain624.lastBit) continue; // never the same bit twice in a row
+      w = effW628(POOL628[i]);
+      pool.push({ bit: POOL628[i], w: w });
+      total += w;
+    }
+    if (!pool.length) return POOL628[0];
+    var r = Math.random() * total;
+    for (i = 0; i < pool.length; i++) { r -= pool[i].w; if (r <= 0) return pool[i].bit; }
+    return pool[pool.length - 1].bit;
   }
 
   /* The brain picks the visit's floor row: weighted near/mid/far, but a
@@ -109043,9 +109151,18 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     cv624.height = STD_BH624;
     try { cx624 = cv624.getContext("2d", { willReadFrequently: true }); } catch (e) { cx624 = cv624.getContext("2d"); }
     cv624.addEventListener("click", function () {
-      if (!visit624) return;
-      if (visit624.phase === "sleeping") { wake624(); return; }
-      if (visit624.phase === "bit") { askBridge624(); }
+      /* [RP-V7.628] Branden's tap rule: a tap on Rizz during ANY visit
+         stops him right where he is and opens his assistant (which
+         introduces him and asks how he can help); closing the sheet
+         RESUMES what he was doing from the freeze point. One exception,
+         his own earlier rule: the FIRST tap on a nap still wakes him
+         angry — but a SECOND tap during the angry wake / storm-off
+         freezes him and opens the chat like any other tap (the canvas
+         stays tappable through the whole wake/storm window). */
+      if (!visit624 || visit624.frozen628) return;
+      if (visit624.phase === "sleeping") { statTap628("sleep"); wake624(); return; }
+      statTap628(visit624.bit);
+      freezeAsk624();
     });
     box624.appendChild(cv624);
     mcv624 = document.createElement("canvas");
@@ -109131,9 +109248,18 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     return null;
   }
 
+  /* [RP-V7.628] Visit timers are records {id, fn, fireAt, remaining} so a
+     tap can pause the visit's WHOLE clock while the assistant sheet is
+     open and resume every timer with its remaining time (the visit must
+     not time out behind the sheet). */
+  function armTimer628(rec, ms) {
+    rec.fireAt = Date.now() + ms;
+    rec.id = setTimeout(function () { if (visit624) rec.fn(); }, ms);
+  }
   function after624(ms, fn) {
-    var t = setTimeout(function () { if (visit624) fn(); }, ms);
-    if (visit624) visit624.timers.push(t);
+    var rec = { id: 0, fn: fn, fireAt: 0, remaining: null };
+    armTimer628(rec, ms);
+    if (visit624) visit624.timers.push(rec);
   }
 
   function setClip624(name, loop) {
@@ -109150,6 +109276,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   /* Step bob + playback rate, tied to the walk phases: while he walks,
      the bob runs at the step period and the shadow breathes with it. */
   function setBob624(mult) {
+    if (visit624) visit624.bobMult = mult || 0; // [RP-V7.628] so a chat freeze can restore the bob on resume
     if (mult) {
       box624.style.setProperty("--bob624", bobMs624(mult) + "ms");
       cv624.classList.add("rpr-bob");
@@ -109163,6 +109290,9 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   }
 
   function place624(x, flip, animateMs) {
+    /* [RP-V7.628] Animated moves record a glide plan so a chat freeze can
+       pin him mid-glide and resume the same glide afterwards. */
+    if (visit624) visit624.glide = animateMs ? { toX: Math.round(x), dur: animateMs, startedAt: Date.now(), remaining: null } : null;
     box624.style.transition = animateMs ? ("left " + animateMs + "ms linear") : "none";
     box624.style.left = Math.round(x) + "px";
     setFlip624(flip);
@@ -109175,6 +109305,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     var cur = parseFloat(box624.style.left) || 0;
     var dist = Math.abs(x - cur);
     var ms = Math.max(60, Math.round(dist / walkSpeed624(mult) * 1000));
+    if (visit624) visit624.glide = { toX: Math.round(x), dur: ms, startedAt: Date.now(), remaining: null }; // [RP-V7.628]
     setFlip624(x < cur);
     box624.style.transition = "left " + ms + "ms linear";
     box624.style.left = Math.round(x) + "px";
@@ -109185,16 +109316,23 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   /* Depth driver: fn(p) with p in 0..1 over durMs, tick-based so it
      stays in step with the clip under any clock. */
   function depthAnim624(visit, durMs, fn) {
-    var elapsed = 0;
+    /* [RP-V7.628] Elapsed lives on the visit so a chat freeze can pause
+       the depth travel and resume it from the same point. */
+    visit.depthDur = durMs;
+    visit.depthFn = fn;
+    visit.depthElapsed = 0;
     fn(0);
-    var iv = setInterval(function () {
-      if (visit624 !== visit) { clearInterval(iv); return; }
-      elapsed += 50;
-      var p = Math.min(1, elapsed / durMs);
-      fn(p);
-      if (p >= 1) clearInterval(iv);
+    depthTick624(visit);
+  }
+  function depthTick624(visit) {
+    if (visit.depthIv) clearInterval(visit.depthIv);
+    visit.depthIv = setInterval(function () {
+      if (visit624 !== visit) { clearInterval(visit.depthIv); visit.depthIv = 0; return; }
+      visit.depthElapsed += 50;
+      var p = Math.min(1, visit.depthElapsed / visit.depthDur);
+      visit.depthFn(p);
+      if (p >= 1) { clearInterval(visit.depthIv); visit.depthIv = 0; visit.depthDur = 0; }
     }, 50);
-    visit.depthIv = iv;
   }
   function feetRise624(sec) {
     var tab = AWAY_FEET624, i;
@@ -109220,6 +109358,62 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     return true;
   }
 
+  /* [RP-V7.628] The freeze: a tap stops Rizz mid-whatever — the clip
+     pauses on its exact frame, the glide pins where it stands, the
+     depth travel halts, and every visit timer keeps its remaining time
+     (the visit clock effectively pauses while the chat is open). His
+     assistant sheet opens on top. When the sheet closes, resume628()
+     puts everything back in motion from the freeze point — he carries
+     on with what he was doing (after a storm-off second tap, he carries
+     on storming off and the visit ends as an angry exit, as before). */
+  function freezeAsk624() {
+    if (!visit624 || visit624.frozen628 || visit624.phase === "sleeping") return false;
+    var v = visit624, now = Date.now(), i, rec;
+    v.frozen628 = true;
+    v.frozenAt = now;
+    for (i = 0; i < v.timers.length; i++) { rec = v.timers[i]; rec.remaining = Math.max(0, rec.fireAt - now); clearTimeout(rec.id); rec.id = 0; }
+    if (v.depthIv) { clearInterval(v.depthIv); v.depthIv = 0; }
+    if (v.glide) {
+      v.glide.remaining = Math.max(0, v.glide.dur - (now - v.glide.startedAt));
+      box624.style.transition = "none";
+      box624.style.left = window.getComputedStyle(box624).left;
+    }
+    v.frozenBob = v.bobMult || 0;
+    setBob624(0);
+    try { vid624.pause(); } catch (e) { }
+    keyStop624(); // the canvas keeps the last drawn frame — he holds still
+    var opened = false;
+    if (typeof window.rpRizzAsk573 === "function") { try { window.rpRizzAsk573(); opened = true; } catch (e) { } }
+    var sheet0 = document.getElementById("rpAsk573");
+    v.askSeenOpen = !!(sheet0 && sheet0.classList.contains("rpa-open"));
+    v.askPoll = setInterval(function () {
+      if (visit624 !== v || !v.frozen628) { clearInterval(v.askPoll); v.askPoll = 0; return; }
+      var sheet = document.getElementById("rpAsk573");
+      var open = !!(sheet && sheet.classList.contains("rpa-open"));
+      if (open) v.askSeenOpen = true;
+      if ((v.askSeenOpen && !open) || (!v.askSeenOpen && Date.now() - v.frozenAt > 1500)) resume628();
+    }, 350);
+    return opened;
+  }
+  function resume628() {
+    if (!visit624 || !visit624.frozen628) return;
+    var v = visit624, i, rec;
+    if (v.askPoll) { clearInterval(v.askPoll); v.askPoll = 0; }
+    v.frozen628 = false;
+    if (v.glide && v.glide.remaining > 40) {
+      box624.style.transition = "left " + Math.round(v.glide.remaining) + "ms linear";
+      box624.style.left = v.glide.toX + "px";
+    }
+    v.glide = null;
+    if (v.depthDur && v.depthFn && v.depthElapsed < v.depthDur) depthTick624(v);
+    for (i = 0; i < v.timers.length; i++) { rec = v.timers[i]; if (rec.remaining != null) { armTimer628(rec, rec.remaining); rec.remaining = null; } }
+    if (v.frozenBob) setBob624(v.frozenBob);
+    var p = null;
+    try { p = vid624.play(); } catch (e) { }
+    if (p && p.catch) p.catch(function () { });
+    keyStart624();
+  }
+
   /* outcome: "done" (normal visit), "nap" (full undisturbed nap),
      "angry" (tapped awake). [RP-V7.626] Visits are never cut short by
      surface/sheet/typing changes anymore — there are no no-go zones. */
@@ -109227,8 +109421,9 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     if (!visit624) return;
     var timers = visit624.timers, bit = visit624.bit, row = visit624.row;
     if (visit624.depthIv) { clearInterval(visit624.depthIv); visit624.depthIv = 0; }
+    if (visit624.askPoll) { clearInterval(visit624.askPoll); visit624.askPoll = 0; } // [RP-V7.628]
     visit624 = null;
-    for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+    for (var i = 0; i < timers.length; i++) clearTimeout(timers[i].id);
     if (guard624) { clearInterval(guard624); guard624 = 0; }
     keyStop624();
     setBob624(0);
@@ -109270,7 +109465,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   function wake624() {
     if (!visit624 || visit624.phase !== "sleeping") return false;
     visit624.phase = "angry";
-    for (var i = 0; i < visit624.timers.length; i++) clearTimeout(visit624.timers[i]); // cancel the undisturbed wake-up
+    for (var i = 0; i < visit624.timers.length; i++) clearTimeout(visit624.timers[i].id); // cancel the undisturbed wake-up
     visit624.timers.length = 0;
     box624.classList.remove("rpr-sleeping"); // the 💤 hides the moment he wakes
     setBob624(0);
@@ -109353,7 +109548,9 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   function startVisit624(bit) {
     build624();
     var vw = vw624(), W = boxW624();
-    visit624 = { bit: bit, timers: [], phase: "in", depthIv: 0, row: null };
+    visit624 = { bit: bit, timers: [], phase: "in", depthIv: 0, row: null, frozen628: false, askPoll: 0, glide: null, bobMult: 0, frozenBob: 0, depthDur: 0, depthFn: null, depthElapsed: 0 };
+    brain624.visits = (brain624.visits || 0) + 1; // [RP-V7.628] familiarity: he counts his visits
+    saveBrain624();
     box624.classList.add("rpr-on");
     keyStart624();
     /* [RP-V7.626] No guard interval: a visit, once started, is NEVER cut
@@ -109440,6 +109637,38 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
       return;
     }
 
+    if (bit === "hyena") {
+      /* [RP-V7.628] THE CHASE: a treadmill sprint clip (he and the pack
+         stay framed), so the layer supplies the travel — a glide at
+         ~1.6x walk speed with the sprint-rate bob — while the clip
+         itself keeps playing at real-time 1.0x (Branden's top standard:
+         real speed, real weight, never sped up). */
+      visit624.phase = "cross";
+      setRow624(pickRow624());
+      var fromLeftH = Math.random() < 0.5;
+      place624(fromLeftH ? -W - 20 : vw + 20, !fromLeftH, 0);
+      void box624.offsetWidth;
+      setClip624("hyena", true);
+      var msH = glide624(fromLeftH ? vw + 20 : -W - 20, 1.6);
+      try { vid624.playbackRate = 1; } catch (e) { }
+      after624(msH + 300, function () { endVisit624("done"); });
+      return;
+    }
+
+    if (bit === "meal" || bit === "love" || bit === "wheelie" || bit === "heli") {
+      /* [RP-V7.628] Scene bits play in place on his row: the meal
+         endorsement (he stands and walks off inside the clip), the love
+         story (they walk away inside the clip), the wheelie (he tears
+         through the frame inside the clip), the heli arrival (the wave
+         finish is inside the clip). The visit ends when the scene ends. */
+      setRow624(pickRow624());
+      var spotSc = Math.round(rnd624(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04)));
+      place624(spotSc, false, 0);
+      void box624.offsetWidth;
+      doBit624(bit, function () { endVisit624("done"); });
+      return;
+    }
+
     if (bit === "sleep") {
       // Nap visit: walk in on his row, sit down, nod off. Untapped, he
       // wakes on his own after 25-50 s and wanders back out; tapped,
@@ -109489,7 +109718,10 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   function tryVisit624(bit) {
     if (visit624) return false; // [RP-V7.626] reduced-motion no longer suppresses visits
     if (blocked624()) return false;
-    startVisit624(bit && CLIP624[bit] ? bit : pickBit624());
+    mood628(); // [RP-V7.628] the day's mood is set from his first visit of the day, however it starts
+    var b628 = bit && CLIP624[bit] ? bit : pickBit624();
+    statShown628(b628); // [RP-V7.628] he remembers what he has shown
+    startVisit624(b628);
     return true;
   }
 
@@ -109500,7 +109732,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     if (first) delay = rnd624(45000, 90000); // first visit 45-90 s in — soon enough to meet him in a quick session
     else if (brain624.angry) delay = rnd624(90000, 180000); // still annoyed: back in 1.5-3 min
     else if (brain624.rested) delay = rnd624(480000, 900000); // rested: off doing other things for 8-15 min
-    else delay = rnd624(240000, 660000); // normal gap ~4-11 min
+    else { var fam628 = Math.min(0.25, (brain624.visits || 0) * 0.005); delay = rnd624(240000 * (1 - fam628), 660000 * (1 - fam628)); } // normal gap ~4-11 min; [RP-V7.628] familiarity shrinks it up to ~25% as his visit count grows
     schedDelay624 = Math.round(delay);
     sched624 = setTimeout(function () {
       sched624 = 0;
@@ -109522,7 +109754,11 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
       row: visit624 && typeof visit624.row === "number" ? ROWS624[visit624.row].name : null,
       rowHist: brain624.rowHist.slice(0), lastRow: brain624.lastRow,
       blocked: blocked624(), lastBit: brain624.lastBit, angry: brain624.angry, rested: brain624.rested,
-      nextDelay: schedDelay624, walkPxS: Math.round(walkSpeed624(1) * 10) / 10
+      nextDelay: schedDelay624, walkPxS: Math.round(walkSpeed624(1) * 10) / 10,
+      /* [RP-V7.628] The learning brain, exposed for verification. */
+      mood: brain624.mood, visits: brain624.visits, stats: brain624.stats,
+      frozen: !!(visit624 && visit624.frozen628),
+      weights: (function () { var o = {}, i; for (i = 0; i < POOL628.length; i++) o[POOL628[i]] = Math.round(effW628(POOL628[i]) * 100) / 100; return o; })()
     };
   };
 
