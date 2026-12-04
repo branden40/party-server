@@ -109769,6 +109769,456 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
 })();
 </script>
 <!-- [/RP-V7.624] -->
+<!-- [RP-V7.629] THE RIVALS ENTER THE PLAZA (Branden, Dec 3-4, 2026 — "Ok add the rivals"): three ORIGINAL warriors join Rizz Plaza as eternal rivals hunting the Plaza Pot — BLAZE (hero, spiky black hair, black-and-red gi, golden aura; his power-up turns his hair to long stiff GOLDEN spikes), HEXX (emerald-and-black chitin bio-android, blade crest, violet chest core) and NOVA (android woman, red core at her collarbone, machine-seam arm). Rizz keeps the pot hidden and safe; his roam module (RP-V7.624-628) is untouched by this build — no change to his bits, weights, tap rule or brain.
+RENDERING: same packed-alpha canvas keying as Rizz (440x1760 files: picture top half, union-matte bottom half, hardened opaque core; client key ramp 10..245; hidden 2x2 video, never display:none). The rivals are HUMAN-scale: solo box 104x208 CSS px (Rizz is 78x156), clash box 168x336. No box, no frame, no blend modes — true transparency on real hardware, same as Rizz.
+VISITS: solo HUNT beats (Blaze/Hexx/Nova fly a crossing at one of three air lanes, with a mid-crossing sensing stop — the footage's own hover-scan beat), the rarer POWER-UP (Blaze flies in, transforms to his golden final form in place, flies out), and the rarest CLASH (Blaze vs Hexx, the full Playbook sequence, ending with Hexx hurled out of frame). After a clash, the gold pot glints once, low on screen — still hidden, still safe (a small inline-SVG pot + CSS sparkle; no emoji).
+COLLISION RULE (stated per brief): RIZZ HAS PRIORITY. The rivals never start while Rizz is visiting (checked through his own state hook before every start, deferring 45 s and re-checking), and if Rizz comes out during a rival visit, the rivals BOW OUT on the spot — the watcher polls his state every 500 ms and ends the rival visit immediately. The guardian shows up; the hunters scatter. Rizz's module is not modified in any way to achieve this.
+GUARDS: none but the app being off-screen (document.hidden) — the rivals follow Branden's no-no-go-zone rule, same as Rizz. No taps: the rivals' layer never takes pointer events. -->
+<style id="rpRivals629Css">
+/* [RP-V7.629] The rivals' layer: fixed, above the bottom nav like Rizz's (#tabbar z-40, this rides 39 with him), pointer-events none ALWAYS — they are not tappable. The visible element is the CANVAS painted by the packed-alpha key loop; the <video> plays hidden at 2x2/opacity 0. Solo box 104x208 CSS px, clash box 168x336; depth is faked with air lanes (bottom lift + slight scale), transform-origin bottom-center. */
+#rpRivals629 { position: fixed; left: -700px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 104px; height: 208px; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; transform-origin: 50% 100%; }
+#rpRivals629.rpv-on { display: block; }
+#rpRivals629 canvas { width: 100%; height: 100%; display: block; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
+#rpRivals629.rpv-flip canvas { transform: scaleX(-1); }
+#rpRivals629 video { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+/* The pot: a small inline-SVG gold pot (no emoji, per Branden's Rizz-face/icon rule spirit) that glints once after a clash — low on screen, then gone. The sparkle is a CSS 4-point star that swells, turns and fades twice. */
+#rpPot629 { position: fixed; width: 54px; height: 46px; z-index: 39; pointer-events: none; display: none; background: transparent; }
+#rpPot629.rpv-on { display: block; }
+#rpPot629 svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 2px 6px rgba(0,0,0,.55)); }
+#rpPot629 .rpv-glint { position: absolute; left: 30px; top: -8px; width: 22px; height: 22px; background: #fff3b0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; animation: rpvGlint629 .85s ease-in-out 2; }
+@keyframes rpvGlint629 { 0% { transform: scale(.25) rotate(0deg); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1.2) rotate(45deg); opacity: 0; } }
+</style>
+<script>
+(function () {
+  "use strict";
+  /* ================= [RP-V7.629] THE RIVALS — HUNT / POWER-UP / CLASH =================
+     Autonomous rival roamer: timer scheduler only (plus one 500 ms
+     yield watcher during visits). A visit is one of:
+       hunt  — Blaze, Hexx or Nova flies a crossing on an air lane,
+               pausing mid-crossing for the sensing stop in the footage;
+       power — Blaze flies in, powers up to his golden final form in
+               place (the power clip), flies back out;
+       clash — Blaze vs Hexx in the wide box (the clash clip); when it
+               ends, the gold pot glints once, low and untouched.
+     The brain (rpRivalsBrain629) forbids the same hunter twice in a
+     row; the clash (~12% of events) and the power-up (~18%) are rare
+     and never follow themselves or each other back-to-back. Rizz has
+     priority at all times — see the header comment. Rendering is the
+     V7.624 packed-alpha key loop, renamed: dual-signal presented-frame
+     gate (rVFC counter / currentTime advance / wrap / 600 ms watchdog),
+     ramp 10..245, loop runs only during a visit. */
+  if (window.__rpRivals629) return;
+  window.__rpRivals629 = true;
+
+  var CLIP629 = {
+    blaze: "/rizz-rival-blaze-fly-v1.mp4",
+    hexx: "/rizz-rival-hexx-fly-v1.mp4",
+    nova: "/rizz-rival-nova-hunt-v1.mp4",
+    power: "/rizz-rival-blaze-power-v1.mp4",
+    clash: "/rizz-rival-clash-v1.mp4"
+  };
+  var HUNTERS629 = ["blaze", "hexx", "nova"];
+
+  /* Packed-alpha geometry (same files format as Rizz's): 440x1760 —
+     color in the top 440x880, matte in the bottom 440x880. */
+  var PACK_W629 = 440, PACK_H629 = 880;
+  /* Boxes: solo 104x208 CSS px (backing 208x416), clash 168x336
+     (backing 336x672). Human scale next to Rizz's 78x156. */
+  var SOLO_W629 = 104, SOLO_H629 = 208, SOLO_BW629 = 208, SOLO_BH629 = 416;
+  var CLASH_W629 = 168, CLASH_H629 = 336, CLASH_BW629 = 336, CLASH_BH629 = 672;
+
+  /* Air lanes: (floor lift px above the ground line, scale). The
+     rivals fly, so their lanes ride higher than Rizz's floor rows. */
+  var LANES629 = [
+    { lift: 14, scale: 1.0, w: 0.4 },
+    { lift: 116, scale: 0.9, w: 0.35 },
+    { lift: 218, scale: 0.8, w: 0.25 }
+  ];
+  var GND629 = 72; // px — the ground line (before the safe-area inset)
+  function gnd629(lift) { return "calc(" + (GND629 + (lift || 0)) + "px + env(safe-area-inset-bottom))"; }
+
+  /* The rivals' brain: who hunted last, what the last event was, and
+     the running counts. Mirrored to localStorage, all access guarded. */
+  var brain629 = { lastHunter: null, lastEvent: null, visits: 0, clashes: 0 };
+  try {
+    var saved629 = window.localStorage.getItem("rpRivalsBrain629");
+    if (saved629) {
+      var parsed629 = JSON.parse(saved629);
+      if (parsed629 && typeof parsed629 === "object") {
+        brain629.lastHunter = parsed629.lastHunter || null;
+        brain629.lastEvent = parsed629.lastEvent || null;
+        brain629.visits = parsed629.visits || 0;
+        brain629.clashes = parsed629.clashes || 0;
+      }
+    }
+  } catch (e) { }
+  function saveBrain629() {
+    try { window.localStorage.setItem("rpRivalsBrain629", JSON.stringify(brain629)); } catch (e) { }
+  }
+
+  var box629 = null, vid629 = null, cv629 = null, cx629 = null, mcv629 = null, mcx629 = null, pot629 = null;
+  var visit629 = null, sched629 = 0, schedDelay629 = 0, watch629 = 0;
+  var raf629 = 0, presCount629 = 0, lastPres629 = -1, lastCt629 = -1, lastDraw629 = 0;
+
+  function rnd629(a, b) { return a + Math.random() * (b - a); }
+  function pick629(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function vw629() { return window.innerWidth; }
+
+  /* Rizz's own state hook (RP-V7.624+, untouched): is the guardian out? */
+  function rizzOut629() {
+    try {
+      if (typeof window.__rizzRoamState624 === "function") {
+        var s = window.__rizzRoamState624();
+        return !!(s && s.visiting);
+      }
+    } catch (e) { }
+    return false;
+  }
+  /* Why the rivals must stay away right now (null = free to hunt).
+     Rizz visiting outranks everything; then the app being off-screen. */
+  function blocked629() {
+    if (rizzOut629()) return "rizz";
+    if (document.hidden) return "hidden";
+    return null;
+  }
+
+  function build629() {
+    if (box629) return;
+    box629 = document.createElement("div");
+    box629.id = "rpRivals629";
+    box629.setAttribute("aria-hidden", "true");
+    vid629 = document.createElement("video");
+    vid629.muted = true;
+    vid629.setAttribute("muted", "");
+    vid629.setAttribute("playsinline", "");
+    vid629.preload = "none";
+    vid629.loop = false;
+    box629.appendChild(vid629);
+    cv629 = document.createElement("canvas");
+    cv629.width = SOLO_BW629;
+    cv629.height = SOLO_BH629;
+    try { cx629 = cv629.getContext("2d", { willReadFrequently: true }); } catch (e) { cx629 = cv629.getContext("2d"); }
+    box629.appendChild(cv629);
+    mcv629 = document.createElement("canvas");
+    mcv629.width = SOLO_BW629;
+    mcv629.height = SOLO_BH629;
+    try { mcx629 = mcv629.getContext("2d", { willReadFrequently: true }); } catch (e) { mcx629 = mcv629.getContext("2d"); }
+    document.body.appendChild(box629);
+    pot629 = document.createElement("div");
+    pot629.id = "rpPot629";
+    pot629.setAttribute("aria-hidden", "true");
+    pot629.innerHTML = '<svg viewBox="0 0 64 52" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="rpvGold629" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe98a"/><stop offset=".5" stop-color="#f5b921"/><stop offset="1" stop-color="#b97e0e"/></linearGradient></defs><circle cx="32" cy="5.5" r="3.2" fill="#ffd94d"/><rect x="18" y="8" width="28" height="5.5" rx="2.75" fill="url(#rpvGold629)"/><path d="M13.5 15 h37 c2.2 10.5 -0.8 20.5 -7.2 26.5 c-6.2 5.8 -16.4 5.8 -22.6 0 c-6.4 -6 -9.4 -16 -7.2 -26.5 z" fill="url(#rpvGold629)"/><ellipse cx="32" cy="47.5" rx="11" ry="2.6" fill="#8a5f08"/></svg><span class="rpv-glint"></span>';
+    document.body.appendChild(pot629);
+    if (typeof vid629.requestVideoFrameCallback === "function") {
+      var stepPres = function () {
+        presCount629++;
+        if (vid629 && typeof vid629.requestVideoFrameCallback === "function") vid629.requestVideoFrameCallback(stepPres);
+      };
+      try { vid629.requestVideoFrameCallback(stepPres); } catch (e) { }
+    }
+  }
+
+  /* ================= THE KEY LOOP (packed-alpha, as Rizz's) ================= */
+  function drawKey629() {
+    if (!vid629 || !cx629 || vid629.readyState < 2) return;
+    var now = performance.now();
+    var ct = vid629.currentTime || 0;
+    var presented = false;
+    if (presCount629 !== lastPres629) presented = true;
+    else if (Math.abs(ct - lastCt629) >= 0.03) presented = true;
+    else if (ct < lastCt629 - 0.05) presented = true;
+    else if (now - lastDraw629 > 600) presented = true;
+    if (!presented) return;
+    lastPres629 = presCount629;
+    lastCt629 = ct;
+    lastDraw629 = now;
+    var BW = cv629.width, BH = cv629.height;
+    try {
+      cx629.drawImage(vid629, 0, 0, PACK_W629, PACK_H629, 0, 0, BW, BH);
+      mcx629.drawImage(vid629, 0, PACK_H629, PACK_W629, PACK_H629, 0, 0, BW, BH);
+      var img = cx629.getImageData(0, 0, BW, BH);
+      var mid = mcx629.getImageData(0, 0, BW, BH);
+      var d = img.data, m = mid.data, i, mv, a;
+      for (i = 0; i < d.length; i += 4) {
+        mv = m[i];
+        a = mv <= 10 ? 0 : (mv >= 245 ? 255 : Math.round((mv - 10) * 255 / 235));
+        d[i + 3] = a;
+      }
+      cx629.putImageData(img, 0, 0);
+    } catch (e) { }
+  }
+  function keyStart629() {
+    if (raf629) return;
+    lastDraw629 = 0;
+    lastCt629 = -1;
+    lastPres629 = -1;
+    var step = function () {
+      raf629 = 0;
+      if (!visit629) return;
+      drawKey629();
+      raf629 = requestAnimationFrame(step);
+    };
+    raf629 = requestAnimationFrame(step);
+  }
+  function keyStop629() {
+    if (raf629) cancelAnimationFrame(raf629);
+    raf629 = 0;
+  }
+
+  function after629(ms, fn) {
+    var t = setTimeout(function () { if (visit629) fn(); }, ms);
+    if (visit629) visit629.timers.push(t);
+  }
+  function setClip629(name) {
+    var src = CLIP629[name];
+    if (vid629.getAttribute("src") !== src) vid629.src = src;
+    vid629.loop = false;
+    var p = null;
+    try { p = vid629.play(); } catch (e) { }
+    if (p && p.catch) p.catch(function () { });
+  }
+  function setSize629(clash) {
+    var W = clash ? CLASH_W629 : SOLO_W629, H = clash ? CLASH_H629 : SOLO_H629;
+    var BW = clash ? CLASH_BW629 : SOLO_BW629, BH = clash ? CLASH_BH629 : SOLO_BH629;
+    box629.style.width = W + "px";
+    box629.style.height = H + "px";
+    if (cv629.width !== BW || cv629.height !== BH) {
+      cv629.width = BW; cv629.height = BH;
+      mcv629.width = BW; mcv629.height = BH;
+    }
+    return W;
+  }
+  function place629(x, flip) {
+    box629.style.transition = "none";
+    box629.style.left = Math.round(x) + "px";
+    box629.classList.toggle("rpv-flip", !!flip);
+  }
+  function glide629(x, ms) {
+    box629.style.transition = "left " + ms + "ms linear";
+    box629.style.left = Math.round(x) + "px";
+  }
+  function pickLane629() {
+    var sum = LANES629[0].w + LANES629[1].w + LANES629[2].w, r = Math.random() * sum, i;
+    for (i = 0; i < 3; i++) { r -= LANES629[i].w; if (r <= 0) return i; }
+    return 0;
+  }
+  function applyLane629(idx) {
+    visit629.lane = idx;
+    box629.style.bottom = gnd629(LANES629[idx].lift);
+    box629.style.transform = "scale(" + LANES629[idx].scale + ")";
+  }
+
+  function endVisit629(outcome) {
+    if (!visit629) return;
+    var timers = visit629.timers, kind = visit629.kind, who = visit629.who;
+    visit629 = null;
+    for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+    if (watch629) { clearInterval(watch629); watch629 = 0; }
+    keyStop629();
+    try { vid629.pause(); } catch (e) { }
+    vid629.removeAttribute("src");
+    vid629.loop = false;
+    try { vid629.load(); } catch (e) { }
+    if (cx629) cx629.clearRect(0, 0, cv629.width, cv629.height);
+    box629.classList.remove("rpv-on");
+    box629.classList.remove("rpv-flip");
+    box629.style.transition = "none";
+    box629.style.left = "-700px";
+    box629.style.transform = "";
+    box629.style.bottom = "";
+    if (pot629) pot629.classList.remove("rpv-on");
+    if (outcome !== "yield" && outcome !== "hidden") {
+      brain629.lastEvent = kind;
+      if (kind === "hunt") brain629.lastHunter = who;
+      if (kind === "clash") brain629.clashes++;
+      brain629.visits++;
+      saveBrain629();
+    }
+    schedule629(false);
+  }
+
+  /* The yield watcher: Rizz has priority — if the guardian comes out
+     mid-visit (or the app goes off-screen), the rivals scatter. */
+  function armWatch629() {
+    if (watch629) clearInterval(watch629);
+    watch629 = setInterval(function () {
+      if (!visit629) { clearInterval(watch629); watch629 = 0; return; }
+      if (rizzOut629()) endVisit629("yield");
+      else if (document.hidden) endVisit629("hidden");
+    }, 500);
+  }
+
+  function beginVisit629(kind, who) {
+    build629();
+    visit629 = { kind: kind, who: who || null, timers: [], phase: "in", lane: null };
+    box629.classList.add("rpv-on");
+    keyStart629();
+    armWatch629();
+  }
+
+  /* HUNT: a crossing on an air lane — glide in to mid-screen, hold for
+     the footage's sensing stop, glide out the far edge. The clip plays
+     once through (10 s); the two glides + hold fill it. */
+  function startHunt629(who) {
+    beginVisit629("hunt", who);
+    var W = setSize629(false);
+    applyLane629(pickLane629());
+    var vw = vw629();
+    var fromLeft = Math.random() < 0.5;
+    var mid = Math.round(rnd629(vw * 0.3, Math.max(vw * 0.32, vw * 0.62)));
+    place629(fromLeft ? -W - 24 : vw + 24, !fromLeft);
+    void box629.offsetWidth;
+    setClip629(who);
+    visit629.phase = "cross";
+    glide629(mid, 4200);
+    after629(4200, function () {
+      if (!visit629 || visit629.phase !== "cross") return;
+      visit629.phase = "sense"; // the sensing stop — the hover-scan in the footage
+      after629(1400, function () {
+        if (!visit629 || visit629.phase !== "sense") return;
+        visit629.phase = "out";
+        box629.classList.toggle("rpv-flip", fromLeft);
+        glide629(fromLeft ? vw + 24 : -W - 24, 4200);
+        after629(4400, function () { endVisit629("done"); });
+      });
+    });
+  }
+
+  /* POWER-UP: Blaze flies in on his fly clip, transforms in place
+     (the power clip, played to its end), flies back out. */
+  function startPower629() {
+    beginVisit629("power", "blaze");
+    var W = setSize629(false);
+    applyLane629(0); // the detonation happens on the low lane, big and close
+    var vw = vw629();
+    var fromLeft = Math.random() < 0.5;
+    var spot = Math.round(rnd629(vw * 0.2, Math.max(vw * 0.24, vw - W - vw * 0.2)));
+    place629(fromLeft ? -W - 24 : vw + 24, !fromLeft);
+    void box629.offsetWidth;
+    setClip629("blaze");
+    visit629.phase = "in";
+    glide629(spot, 2200);
+    after629(2250, function () {
+      if (!visit629 || visit629.phase !== "in") return;
+      visit629.phase = "power";
+      box629.classList.remove("rpv-flip");
+      setClip629("power");
+      var myVisit = visit629;
+      var done = function () {
+        if (!visit629 || visit629 !== myVisit || visit629.phase !== "power") return;
+        vid629.removeEventListener("ended", done);
+        visit629.phase = "out";
+        box629.classList.toggle("rpv-flip", !fromLeft);
+        setClip629("blaze");
+        glide629(fromLeft ? -W - 24 : vw + 24, 2200);
+        after629(2300, function () { endVisit629("done"); });
+      };
+      vid629.addEventListener("ended", done);
+      after629(10600, done); // fallback if 'ended' never lands
+    });
+  }
+
+  /* CLASH: the wide box, centered, mid-air. When the clip ends, the
+     pot glints once, low on screen — still hidden, still safe. */
+  function startClash629() {
+    beginVisit629("clash", null);
+    var W = setSize629(true);
+    var vw = vw629();
+    var cx = Math.round((vw - W) / 2);
+    box629.style.bottom = gnd629(64);
+    box629.style.transform = "scale(1)";
+    place629(cx, false);
+    void box629.offsetWidth;
+    setClip629("clash");
+    visit629.phase = "clash";
+    var myVisit = visit629;
+    var done = function () {
+      if (!visit629 || visit629 !== myVisit || visit629.phase !== "clash") return;
+      vid629.removeEventListener("ended", done);
+      visit629.phase = "pot";
+      /* the pot beat: a brief gold glint low on screen, near where
+         the fight just raged — the pot was never in danger. */
+      var potX = Math.max(8, Math.min(vw - 62, cx + Math.round(W / 2) - 27 + Math.round(rnd629(-36, 36))));
+      pot629.style.left = potX + "px";
+      pot629.style.bottom = gnd629(4);
+      pot629.classList.add("rpv-on");
+      after629(1750, function () {
+        if (pot629) pot629.classList.remove("rpv-on");
+        endVisit629("done");
+      });
+    };
+    vid629.addEventListener("ended", done);
+    after629(10600, done); // fallback if 'ended' never lands
+  }
+
+  /* The event roll: hunts are the bread and butter; the power-up and
+     the clash are rare, and never follow themselves or each other. */
+  function pickEvent629() {
+    var roll = Math.random();
+    var rareOK = brain629.lastEvent !== "clash" && brain629.lastEvent !== "power";
+    if (rareOK && roll < 0.12) return "clash";
+    if (rareOK && roll < 0.30) return "power";
+    return "hunt";
+  }
+  function pickHunter629() {
+    var pool = [];
+    for (var i = 0; i < HUNTERS629.length; i++) if (HUNTERS629[i] !== brain629.lastHunter) pool.push(HUNTERS629[i]);
+    return pick629(pool.length ? pool : HUNTERS629);
+  }
+
+  function startEvent629(kind, who) {
+    if (kind === "clash") startClash629();
+    else if (kind === "power") startPower629();
+    else startHunt629(who && CLIP629[who] ? who : pickHunter629());
+  }
+
+  function tryVisit629(kind, who) {
+    if (visit629) return false;
+    if (blocked629()) return false;
+    startEvent629(kind || pickEvent629(), who);
+    return true;
+  }
+
+  function schedule629(first) {
+    if (sched629) clearTimeout(sched629);
+    var delay;
+    if (first) delay = rnd629(60000, 120000); // first hunt 1-2 min in — just after Rizz's own first visit (45-90 s); Branden looks for them fast, so they must not keep him waiting (adjusted at ship, Dec 4)
+    else delay = rnd629(300000, 660000); // then every ~5-11 min
+    schedDelay629 = Math.round(delay);
+    sched629 = setTimeout(function () {
+      sched629 = 0;
+      if (!tryVisit629()) { // Rizz is out, or the app is off-screen — check back soon instead of a full gap
+        sched629 = setTimeout(function () { sched629 = 0; if (!tryVisit629()) schedule629(false); }, 45000);
+      }
+    }, delay);
+  }
+
+  /* Rig/debug hooks (same spirit as Rizz's). */
+  window.__rpRivalsNow629 = function (kind) {
+    if (visit629) endVisit629("done");
+    if (kind === "blaze" || kind === "hexx" || kind === "nova") return tryVisit629("hunt", kind);
+    return tryVisit629(kind || null);
+  };
+  window.__rpRivalsState629 = function () {
+    return {
+      visiting: !!visit629,
+      kind: visit629 ? visit629.kind : null,
+      who: visit629 ? visit629.who : null,
+      phase: visit629 ? visit629.phase : null,
+      lane: visit629 && typeof visit629.lane === "number" ? visit629.lane : null,
+      blocked: blocked629(),
+      potShown: !!(pot629 && pot629.classList && pot629.classList.contains("rpv-on")),
+      lastHunter: brain629.lastHunter, lastEvent: brain629.lastEvent,
+      visits: brain629.visits, clashes: brain629.clashes,
+      nextDelay: schedDelay629
+    };
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { schedule629(true); });
+  else schedule629(true);
+})();
+</script>
+<!-- [/RP-V7.629] -->
 
 </body>
 </html>
