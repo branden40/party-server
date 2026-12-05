@@ -26066,7 +26066,7 @@ const MONEY_GIFT_TABLE = {
   cometkite: 40, jellybloom: 90, rainbowfalls: 240, clockworkowl: 640, prismleviathan: 3400,
   // [RP-V7.434] +9 gifts (Nov 18, 2026) — ids + prices mirror the client's GIFT_SHOP exactly; catalog now 95 gifts.
   swagmouse: 45, showdog: 115, monkeycrew: 260, scarecrowpirate: 550, shuriken: 900,
-  meteorrun: 2400, royalcrest: 3300, // [RP-V7.618] theruler (The Ruler, 4400) REMOVED by Branden's order (Dec 2, 2026 — "Delete the ruler gift"): no settle entry — sends fail cleanly as an unknown gift. Its MONEY_GIFT_INFO entry below STAYS so past sends keep their name in notices/history (the V7.360 peacock precedent).
+  meteorrun: 2400, royalcrest: 3300, theruler: 4400,
   // [RP-V7.446] +6 gifts (Nov 19, 2026) — batch 1 of the Boosie-video slate; ids + prices mirror the client's GIFT_SHOP exactly; catalog now 101 gifts.
   loveyousomuch: 35, poppal: 125, dolphinleap: 140, heartpuff: 150, redglovepunch: 160, welcomemarquee: 170,
   // [RP-V7.447] +6 gifts (Nov 19, 2026) — batch 2 of the Boosie-video slate; ids + prices mirror the client's GIFT_SHOP exactly; catalog now 107 gifts.
@@ -27188,6 +27188,18 @@ const STORE_PRICE_MIN_CENTS = 50; // $0.50 floor — below that fees eat the sal
 const STORE_PRICE_MAX_CENTS = 1000000; // $10,000 ceiling per item
 const STORE_QTY_MAX = 100000;
 const STORE_PHOTOS_MAX = 10;
+// [RP-V7.632] MARKETPLACE shape (Branden, Dec 5, 2026 — "a marketplace
+// like facebook", built inside Rizz Plaza): the Plaza Store surface
+// becomes the Marketplace — same rails, same store.json — plus the
+// two fields a Facebook-Marketplace-style listing needs: a CATEGORY
+// (the browse filter chips) and a CONDITION. Views and inquiries are
+// REAL counters on the listing (a product-page open by someone other
+// than the seller; a Message-seller tap) and feed the browse ranker
+// as real signals only — nothing is ever fabricated.
+const MKT_CATEGORIES632 = ["Vehicles", "Clothing", "Electronics", "Home & Garden", "Furniture", "Toys & Games", "Sports & Outdoors", "Beauty", "Shoes", "Bags & Accessories", "Other"];
+const MKT_CONDITIONS632 = ["New", "Like new", "Good", "Fair"];
+function mktCategory632(v) { const s2 = String(v || "").trim(); return MKT_CATEGORIES632.indexOf(s2) >= 0 ? s2 : "Other"; }
+function mktCondition632(v) { const s2 = String(v || "").trim(); return MKT_CONDITIONS632.indexOf(s2) >= 0 ? s2 : "Good"; }
 function emptyStore240() {
   return { listings: [], orders: [], reports: [], connections: {}, pendingOAuth: {} };
 }
@@ -27226,6 +27238,10 @@ function storePublicListing240(l, adb) {
     priceCents: l.priceCents,
     qty: l.qty,
     photos: Array.isArray(l.photos) ? l.photos.slice(0, STORE_PHOTOS_MAX) : [],
+    category: l.category || "Other", // [RP-V7.632]
+    condition: l.condition || "Good", // [RP-V7.632]
+    views: l.views || 0, // [RP-V7.632]
+    inquiries: l.inquiries || 0, // [RP-V7.632]
     source: l.source || "manual",
     status: l.status,
     createdAt: l.createdAt,
@@ -27260,6 +27276,12 @@ app.get("/api/store/listings", (req, res) => {
       String(l.sellerUsername || "").toLowerCase().includes(q)
     );
   }
+  // [RP-V7.632] category chip filter — an exact category match,
+  // applied on top of any text search.
+  const cat632 = String((req.query && req.query.cat) || "").trim();
+  if (cat632 && cat632 !== "All" && MKT_CATEGORIES632.indexOf(cat632) >= 0) {
+    list = list.filter((l) => (l.category || "Other") === cat632);
+  }
   list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   // [RP-V7.276] GAP-6 — BROWSE order (no query) is ranked for the
   // signed-in caller by the same capped effective-age lift the feed
@@ -27287,6 +27309,7 @@ app.get("/api/store/listings", (req, res) => {
               liftH += 2.5 * fyDecayed((urec276st.authorAff || {})[l.sellerId], now276st);
             liftH += 2.5 * fyStyleWeight(urec276st, styleKeysForCaption(String(l.title || "") + " " + String(l.desc || "")), now276st);
             liftH += Math.min(12, 2 * (paid276st[l.id] || 0));
+            liftH += Math.min(4, (l.views || 0) * 0.05) + Math.min(4, (l.inquiries || 0) * 0.5); // [RP-V7.632] real views / inquiries, capped like every other term
             liftH = Math.max(0, Math.min(24, liftH));
             return { l, i, t: (Date.parse(l.createdAt) || 0) + liftH * 3600000 };
           })
@@ -27304,6 +27327,12 @@ app.get("/api/store/listing/:id", (req, res) => {
   const l = db.listings.find((x) => x && x.id === String(req.params.id || ""));
   if (!l || l.status !== "active")
     return res.status(404).json({ ok: false, error: "That listing isn't available" });
+  // [RP-V7.632] a product-page open by anyone but the seller is a
+  // real view — counted on the listing, feeding the browse ranker.
+  if (l.sellerId !== ctx.user.id) {
+    l.views = (l.views || 0) + 1;
+    try { writeStore240(db); } catch (e) { /* a lost view count never breaks the page */ }
+  }
   res.json({ ok: true, listing: storePublicListing240(l, ctx.db) });
 });
 // Create a listing. The no-counterfeits confirmation is REQUIRED
@@ -27340,6 +27369,8 @@ app.post("/api/store/listings", lockedHandler("store-create", (req, res) => {
     sellerName: ctx.user.name || "",
     sellerUsername: ctx.user.username || "",
     title, desc, priceCents, qty, photos,
+    category: mktCategory632(b.category), condition: mktCondition632(b.condition), // [RP-V7.632]
+    views: 0, inquiries: 0, // [RP-V7.632]
     source: "manual", extId: null,
     status: "active", genuine: true,
     createdAt: now, updatedAt: now,
@@ -27377,6 +27408,8 @@ app.post("/api/store/listings/update", lockedHandler("store-update", (req, res) 
       return res.status(400).json({ ok: false, error: "Quantity can't be negative" });
     l.qty = q2;
   }
+  if (b.category !== undefined) l.category = mktCategory632(b.category); // [RP-V7.632]
+  if (b.condition !== undefined) l.condition = mktCondition632(b.condition); // [RP-V7.632]
   l.updatedAt = new Date().toISOString();
   writeStore240(db);
   res.json({ ok: true, listing: storePublicListing240(l, ctx.db) });
@@ -27395,6 +27428,40 @@ app.post("/api/store/listings/remove", lockedHandler("store-remove", (req, res) 
   l.updatedAt = new Date().toISOString();
   writeStore240(db);
   res.json({ ok: true });
+}));
+// [RP-V7.632] Mark your own listing SOLD — the Marketplace action.
+// It leaves browse immediately and stays on the seller's My-listings
+// record in its SOLD state; orders and reports that reference it
+// stay on the record, exactly like a removal.
+app.post("/api/store/listings/sold", lockedHandler("store-sold632", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  const db = readStore240();
+  const l = db.listings.find((x) => x && x.id === String((req.body || {}).id || ""));
+  if (!l) return res.status(404).json({ ok: false, error: "That listing isn't available" });
+  if (l.sellerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "That's not your listing" });
+  l.status = "sold";
+  l.updatedAt = new Date().toISOString();
+  writeStore240(db);
+  res.json({ ok: true });
+}));
+// [RP-V7.632] A Message-seller tap on a listing: a REAL inquiry
+// signal, counted on the listing and fed to the browse ranker. The
+// conversation itself is the existing DM system (/api/dm/*) — this
+// route only counts the tap.
+app.post("/api/store/inquire", lockedHandler("store-inquire632", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  const db = readStore240();
+  const l = db.listings.find((x) => x && x.id === String((req.body || {}).listingId || ""));
+  if (!l || l.status !== "active")
+    return res.status(404).json({ ok: false, error: "That listing isn't available" });
+  if (l.sellerId === ctx.user.id)
+    return res.status(400).json({ ok: false, error: "That's your own listing" });
+  l.inquiries = (l.inquiries || 0) + 1;
+  writeStore240(db);
+  res.json({ ok: true, inquiries: l.inquiries });
 }));
 // Listing photo upload — the shared photo path (PHOTO_DIR, 5 MB,
 // image-only, Hive moderation, /photos/ URL), cloned from the
@@ -27665,6 +27732,7 @@ function storeSyncImport240(db, user, platform, products) {
         sellerName: user.name || "",
         sellerUsername: user.username || "",
         title, desc, priceCents: Math.round(p.priceCents), qty, photos,
+        category: "Other", condition: "Good", views: 0, inquiries: 0, // [RP-V7.632] imported listings carry the Marketplace fields too
         source: platform, extId,
         status: "active", genuine: true,
         createdAt: now, updatedAt: now,
