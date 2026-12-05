@@ -109098,6 +109098,13 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
 #rpRoam624 .rpr-zzz { position: absolute; top: 0; right: 2px; z-index: 2; font-size: 17px; line-height: 1; display: none; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); animation: rprZzz624 2.6s ease-in-out infinite; }
 #rpRoam624.rpr-sleeping .rpr-zzz { display: block; }
 @keyframes rprZzz624 { 0%,100% { transform: translateY(4px) rotate(-4deg); opacity: .7; } 50% { transform: translateY(-5px) rotate(5deg); opacity: 1; } }
+/* [RP-V7.639] Rizz's reaction bubble — the rivals' .rpv-bubble in his
+   own layer: same black pill, Plaza-red border, white text. It is a
+   sibling of the canvas inside #rpRoam624, and the flip rule mirrors
+   only the canvas, so the words can never mirror. */
+#rpRoam624 .rpr-bubble { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); z-index: 2; width: max-content; max-width: 168px; padding: 4px 8px 5px; border: 1px solid #fe2c2c; border-radius: 10px; background: rgba(0,0,0,.85); color: #fff; font: 600 11px/1.25 -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s ease; }
+#rpRoam624 .rpr-bubble.rpr-bub-on { opacity: 1; }
+#rpRoam624 .rpr-bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -4px; border: 4px solid transparent; border-top-color: #fe2c2c; border-bottom: 0; }
 </style>
 <script>
 (function () {
@@ -109120,7 +109127,12 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
      speed is derived from that at his live rendered height (base height
      x current row/depth scale), so his feet land on the floor instead
      of gliding. Guards are re-checked on a slow interval for the whole
-     visit; any guard trip ends the visit on the spot. */
+     visit; any guard trip ends the visit on the spot.
+     UPDATE (Dec 5, [RP-V7.639]): every bit crosses the screen now;
+     the keyer carries a full-opaque guard so no rectangle can paint;
+     and Rizz REACTS to rivals — see reactToRival639 below: a startled
+     bubble, the taunt ("Ha ha! You'll never find that pot of gold!"),
+     and a run off his travel edge, handing the screen to the rival. */
   if (window.__rpRoam624) return;
   window.__rpRoam624 = true;
 
@@ -109232,7 +109244,17 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   var RM624 = false;
   try { RM624 = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { }
 
-  var box624 = null, vid624 = null, cv624 = null, cx624 = null, mcv624 = null, mcx624 = null, ccv624 = null, ccx624 = null, zzz624 = null, shad624 = null, visit624 = null, sched624 = 0, guard624 = 0, schedDelay624 = 0;
+  var box624 = null, vid624 = null, cv624 = null, cx624 = null, mcv624 = null, mcx624 = null, ccv624 = null, ccx624 = null, zzz624 = null, shad624 = null, visit624 = null, sched624 = 0, guard624 = 0, schedDelay624 = 0, bub624 = null, bubText624 = null;
+  /* [RP-V7.639] Rizz reacts to rivals (Branden, Dec 5: "When Rizz sees
+     rivals he says rivals in a surprised way and runs" — and "While
+     he's running he says you'll never find that pot of gold and
+     laugh"). The startled lines rotate under the same no-repeat
+     discipline as the rivals' hunt lines; the taunt is his fixed
+     signature line for the beat, with Branden's sentence intact. */
+  var REACT_LINES639 = ["\uD83D\uDE31 The rivals are here!", "They're after the pot!", "Gotta keep the pot hidden!"];
+  var TAUNT639 = "Ha ha! You'll never find that pot of gold! \uD83D\uDE02";
+  var RUN_MULT639 = 2.75; // the run-off pace: ~2.75x his cruise speed
+  var lastReactLine639 = null;
   /* Row/depth state for the live visit (scale composition). */
   var rowScale624 = 1, depthScale624 = 1, curLift624 = 0;
   /* Key-loop state. */
@@ -109387,6 +109409,16 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     zzz624.className = "rpr-zzz";
     zzz624.textContent = "\uD83D\uDCA4"; // 💤
     box624.appendChild(zzz624);
+    /* [RP-V7.639] His reaction bubble (see reactToRival639): a sibling
+       of the canvas, like the rivals' bubble — the flip mirrors only
+       the canvas, so the words always read forwards. */
+    bub624 = document.createElement("div");
+    bub624.className = "rpr-bubble";
+    bub624.setAttribute("aria-hidden", "true");
+    bubText624 = document.createElement("span");
+    bubText624.className = "rpr-bub-text";
+    bub624.appendChild(bubText624);
+    box624.appendChild(bub624);
     document.body.appendChild(box624);
     /* Presented-frame signal for the key gate (the V7.614 pattern): a
        requestVideoFrameCallback counter when the browser offers it. */
@@ -109434,12 +109466,18 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
       mcx624.drawImage(vid624, 0, PACK_H624, PACK_W624, PACK_H624, 0, 0, BW, BH);
       var img = ccx624.getImageData(0, 0, BW, BH);
       var mid = mcx624.getImageData(0, 0, BW, BH);
-      var d = img.data, m = mid.data, i, mv, a;
+      var d = img.data, m = mid.data, i, mv, a, opq = 0;
       for (i = 0; i < d.length; i += 4) {
         mv = m[i];
         a = mv <= 10 ? 0 : (mv >= 245 ? 255 : Math.round((mv - 10) * 255 / 235));
         d[i + 3] = a;
+        if (a >= 250) opq++;
       }
+      /* [RP-V7.639] FULL-OPAQUE GUARD: if ~the whole frame keys opaque
+         (a missing/broken matte would do exactly that), the "frame" is
+         a solid rectangle — paint NOTHING instead. Real frames measure
+         16-63% opaque; the guard trips only at >=98%. */
+      if (opq * 50 > (d.length / 4) * 49) return;
       cx624.putImageData(img, 0, 0);
     } catch (e) { }
   }
@@ -109534,6 +109572,19 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     box624.style.left = Math.round(x) + "px";
     setBob624(mult || 1);
     return ms;
+  }
+
+  /* [RP-V7.639] End a crossing visit when its glide does: if the bit's
+     clip ends a beat before the crossing finishes, hold the end until
+     he reaches the far edge instead of vanishing mid-screen. The wait
+     is an ordinary visit timer, so a chat freeze pauses it too. */
+  function endWhenGlideDone639() {
+    if (!visit624 || visit624.ending639) return;
+    visit624.ending639 = true;
+    var g = visit624.glide;
+    var left = g ? Math.max(0, g.dur - (Date.now() - g.startedAt)) : 0;
+    if (left > 60) after624(left + 30, function () { endVisit624("done"); });
+    else endVisit624("done");
   }
 
   /* Depth driver: fn(p) with p in 0..1 over durMs, tick-based so it
@@ -109663,6 +109714,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     box624.classList.remove("rpr-on");
     box624.classList.remove("rpr-sleeping");
     box624.classList.remove("rpr-askable");
+    hideReactBubble639(); // [RP-V7.639] the reaction bubble can never outlive its visit
     box624.classList.remove("rpr-flip");
     box624.style.transition = "none";
     box624.style.left = "-400px";
@@ -109691,6 +109743,13 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     for (var i = 0; i < visit624.timers.length; i++) clearTimeout(visit624.timers[i].id); // cancel the undisturbed wake-up
     visit624.timers.length = 0;
     box624.classList.remove("rpr-sleeping"); // the 💤 hides the moment he wakes
+    /* [RP-V7.639] Pin the nap drift where it stands (the same pin the
+       chat freeze uses) so the wake clip plays in place and the
+       storm-off starts from where he actually is, not the drift's
+       target edge. */
+    box624.style.transition = "none";
+    box624.style.left = window.getComputedStyle(box624).left;
+    visit624.glide = null;
     setBob624(0);
     setClip624("wake", false);
     var myVisitW = visit624;
@@ -109878,17 +109937,40 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
       return;
     }
 
-    if (bit === "meal" || bit === "love" || bit === "wheelie" || bit === "heli") {
-      /* [RP-V7.628] Scene bits play in place on his row: the meal
-         endorsement (he stands and walks off inside the clip), the love
-         story (they walk away inside the clip), the wheelie (he tears
-         through the frame inside the clip), the heli arrival (the wave
-         finish is inside the clip). The visit ends when the scene ends. */
+    if (bit === "meal" || bit === "love" || bit === "wheelie") {
+      /* [RP-V7.639] Scene bits CROSS now (Branden, Dec 5: "Make ALL his
+         clips travel across the screen, not just some" — in V7.628
+         these played in place on a spot he teleported to). The scene
+         clip plays while place624 carries the layer edge to edge over
+         the clip's length: the drive crossing's own mechanism, with
+         the same glide plan, so a tap-freeze pins and resumes the
+         crossing together with the clip. The scenes stay unflipped, as
+         they have always been (cinematic clips are never mirrored). */
       setRow624(pickRow624());
-      var spotSc = Math.round(rnd624(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04)));
-      place624(spotSc, false, 0);
+      var fromLeftSc = Math.random() < 0.5;
+      place624(fromLeftSc ? -W - 20 : vw + 20, false, 0);
       void box624.offsetWidth;
-      doBit624(bit, function () { endVisit624("done"); });
+      doBit624(bit, function () { endWhenGlideDone639(); });
+      place624(fromLeftSc ? vw + 20 : -W - 20, false, 10200);
+      return;
+    }
+
+    if (bit === "heli") {
+      /* [RP-V7.639] The heli arrival crosses too — gently. The clip's
+         own flight brings him in, so he plays in place for the arrival
+         as the scene is framed; at ~4.6 s the crossing takes him out
+         the far edge over the rest of the clip. A full-length glide
+         from t=0 would fight the footage's own landing path. */
+      setRow624(pickRow624());
+      var spotH = Math.round(rnd624(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04)));
+      place624(spotH, false, 0);
+      void box624.offsetWidth;
+      doBit624(bit, function () { endWhenGlideDone639(); });
+      var exitRightH = Math.random() < 0.5;
+      after624(4600, function () {
+        if (!visit624 || visit624.bit !== "heli" || visit624.phase !== "bit") return;
+        place624(exitRightH ? vw + 20 : -W - 20, false, 5200);
+      });
       return;
     }
 
@@ -109909,11 +109991,20 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
         setBob624(0);
         setClip624("sleep", true);
         box624.classList.add("rpr-sleeping");
-        after624(rnd624(25000, 50000), function () {
+        /* [RP-V7.639] He crosses while he naps (Branden: ALL clips
+           travel): a slow drift to the far edge spread over the whole
+           nap, on a place624 glide plan. His sleeping orientation is
+           kept exactly as the walk-in left it. A tap still wakes him —
+           wake624 pins this drift before the storm-off — and when the
+           nap runs out he walks off the far side he drifted to. */
+        var napMs639 = rnd624(25000, 50000);
+        var flipS639 = box624.classList.contains("rpr-flip");
+        place624(fromLeftS ? vw + 20 : -W - 20, flipS639, Math.round(napMs639));
+        after624(napMs639, function () {
           if (!visit624 || visit624.phase !== "sleeping") return;
           box624.classList.remove("rpr-sleeping");
           setClip624("walk", true);
-          exitEdge624(fromLeftS, "nap");
+          exitEdge624(!fromLeftS, "nap");
         });
       });
       return;
@@ -109931,10 +110022,14 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     var ms = glide624(spot, 1);
     after624(ms + 50, function () {
       if (!visit624 || visit624.phase !== "in") return;
-      doBit624(bit, function () {
-        if (Math.random() < 0.5) awayOut624("done");
-        else exitEdge624(fromLeft, "done");
-      });
+      /* [RP-V7.639] The bit itself crosses now (Branden: ALL clips
+         travel): while the bit clip plays, place624 carries him on to
+         the far edge over the clip's length — he performs on the move,
+         the hyena treadmill's own trick, on the same glide plan a
+         tap-freeze pins and resumes. When the clip ends he is at (or
+         just past) the far edge and the visit closes there. */
+      doBit624(bit, function () { endWhenGlideDone639(); });
+      place624(fromLeft ? vw + 20 : -W - 20, !fromLeft, 9800);
     });
   }
 
@@ -109965,6 +110060,106 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     }, delay);
   }
 
+  /* ================= [RP-V7.639] RIZZ REACTS TO RIVALS =================
+     The rivals module calls __rizzRoamReact639 at the moment a rival
+     visit would start while Rizz is out. If he is free to react (a
+     live visit, not frozen in a tap-to-chat, not already leaving), he
+     startles — a surprised bubble for ~1.2 s while he keeps traveling
+     — then the bubble swaps to his taunt and he RUNS off the edge he
+     was already heading toward at ~2.75x cruise, ending the visit
+     early; the rival enters the moment he is gone. A frozen visit
+     refuses, and the rival keeps today's priority rule exactly (it
+     simply stays away). A nap startles awake into the same beat — no
+     wake clip, no angry storm-off: he was startled, not tapped.
+     Brain accounting: the visit was already counted as shown when it
+     started (statShown628 + the visits counter), and the reaction
+     ends it as an ordinary "done" — lastBit is recorded (the
+     no-repeat rule holds), angry and rested both stay false, and the
+     next gap is the normal one, so the reaction never corrupts the
+     brain's stats, gaps or weights. */
+  function pickReactLine639() {
+    var line = pick624(REACT_LINES639);
+    if (REACT_LINES639.length > 1 && line === lastReactLine639) line = REACT_LINES639[(REACT_LINES639.indexOf(line) + 1) % REACT_LINES639.length];
+    lastReactLine639 = line;
+    return line;
+  }
+  function showReactBubble639(text) {
+    if (!bub624 || !bubText624) return;
+    bubText624.textContent = text;
+    bub624.classList.add("rpr-bub-on");
+  }
+  function hideReactBubble639() {
+    if (bub624) bub624.classList.remove("rpr-bub-on");
+  }
+  function reactToRival639() {
+    if (!visit624 || visit624.frozen628 || visit624.reacting639) return false;
+    var ph = visit624.phase;
+    if (ph === "angry" || ph === "storm" || ph === "away" || ph === "out" || ph === "react" || ph === "runoff") return false; // already leaving (or already reacting)
+    visit624.reacting639 = true;
+    /* The reaction drives the visit from here: every pending beat
+       (bit ends, scene exits, the nap's own wake-up) is cancelled. The
+       'ended' listeners left on the video all re-check the phase, so
+       they stay inert under the new "react"/"runoff" phases. */
+    for (var i = 0; i < visit624.timers.length; i++) clearTimeout(visit624.timers[i].id);
+    visit624.timers.length = 0;
+    if (visit624.depthIv) { clearInterval(visit624.depthIv); visit624.depthIv = 0; }
+    var vw = vw624(), W = boxW624();
+    var cur = parseFloat(window.getComputedStyle(box624).left);
+    if (isNaN(cur)) cur = parseFloat(box624.style.left) || 0;
+    /* His exit edge: the edge he was already heading toward (the side
+       his live glide targets); with no lateral glide running
+       (approach, early heli) the nearest edge — the storm-off rule. */
+    var heading = null;
+    if (visit624.glide && typeof visit624.glide.toX === "number" && visit624.glide.toX !== cur) heading = visit624.glide.toX > cur ? 1 : -1;
+    if (heading === null) heading = (cur + W / 2) <= vw / 2 ? -1 : 1;
+    visit624.reactExitX639 = heading > 0 ? vw + 20 : -W - 20;
+    if (ph === "sleeping") {
+      /* Startled awake: the nap ends here — no wake clip, no angry
+         storm-off. Pin the nap drift where it stands (the wake624
+         pin) so the run starts from where he actually is. */
+      box624.classList.remove("rpr-sleeping");
+      box624.style.transition = "none";
+      box624.style.left = window.getComputedStyle(box624).left;
+      visit624.glide = null;
+      setBob624(0);
+    }
+    visit624.phase = "react";
+    box624.classList.remove("rpr-askable");
+    showReactBubble639(pickReactLine639());
+    after624(1200, function () {
+      if (!visit624 || visit624.phase !== "react") return;
+      showReactBubble639(TAUNT639); // the taunt rides the whole run
+      runOff639();
+    });
+    return true;
+  }
+  function runOff639() {
+    if (!visit624) return;
+    visit624.phase = "runoff";
+    var vw = vw624(), W = boxW624();
+    var cur = parseFloat(window.getComputedStyle(box624).left);
+    if (isNaN(cur)) cur = parseFloat(box624.style.left) || 0;
+    var exitX = (typeof visit624.reactExitX639 === "number") ? visit624.reactExitX639 : ((cur + W / 2) <= vw / 2 ? -W - 20 : vw + 20);
+    var dist = Math.abs(exitX - cur);
+    /* Run pace: ~2.75x the cruise he was actually making — his live
+       glide's own speed when he has one, and never less than 2.75x
+       the module's standard cruise (walkSpeed624). */
+    var cruise = walkSpeed624(1);
+    var g = visit624.glide;
+    if (g && g.dur > 0 && typeof g.toX === "number") {
+      var remMs = Math.max(1, g.dur - (Date.now() - g.startedAt));
+      var remDist = Math.abs(g.toX - cur);
+      if (remDist > 4) cruise = Math.max(cruise, remDist / (remMs / 1000));
+    }
+    var runMs = Math.max(280, Math.round(dist / (cruise * RUN_MULT639) * 1000));
+    var keepClip = (visit624.bit === "drive" || visit624.bit === "heli");
+    if (!keepClip) { setClip624("walk", true); setBob624(RUN_MULT639); } // the storm-off pattern at run pace: clip rate and travel scale together
+    else { try { vid624.loop = true; } catch (e) { } } // a car / a helicopter does not climb out and run — it speeds off on its own clip
+    place624(exitX, keepClip ? box624.classList.contains("rpr-flip") : (exitX < cur), runMs);
+    after624(runMs + 60, function () { endVisit624("done"); });
+  }
+  window.__rizzRoamReact639 = function () { return reactToRival639(); };
+
   /* Rig/debug hooks (same spirit as the other modules' window hooks). */
   window.__rizzRoamNow = function (bit) {
     if (visit624) endVisit624();
@@ -109981,6 +110176,10 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
       /* [RP-V7.628] The learning brain, exposed for verification. */
       mood: brain624.mood, visits: brain624.visits, stats: brain624.stats,
       frozen: !!(visit624 && visit624.frozen628),
+      /* [RP-V7.639] The rival reaction, exposed for verification. */
+      reacting: !!(visit624 && visit624.reacting639),
+      reactBubble: !!(bub624 && bub624.classList && bub624.classList.contains("rpr-bub-on")),
+      reactText: bubText624 ? bubText624.textContent : null,
       weights: (function () { var o = {}, i; for (i = 0; i < POOL628.length; i++) o[POOL628[i]] = Math.round(effW628(POOL628[i]) * 100) / 100; return o; })()
     };
   };
@@ -110043,7 +110242,19 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
      Branden's phone verdict (its framing read boxed-in and cropped —
      not free like Rizz). Hunts and the power-up only. startClash629
      stays in the file but no caller can reach it, and the pot-glint
-     beat that closed the clash goes with it — it can never fire. */
+     beat that closed the clash goes with it — it can never fire.
+     UPDATE (Dec 5, [RP-V7.639]): the hunt out-leg and the power-up
+     fly-out flew BACKWARDS (a flip set for a turn-around the glide
+     never makes). Both legs now face their direction of travel — all
+     three hunt clips are baked facing right (V7.639 audit, Step C).
+     Plus the full-opaque matte guard in drawKey629: no rectangle can
+     ever paint, even from a broken matte.
+     UPDATE (Dec 5, later, [RP-V7.639] item 4): RIZZ REACTS — when a
+     rival visit would start while Rizz is out, tryVisit629 first asks
+     Rizz to react (the startle + taunt + run-off live in his module);
+     the rival then enters the moment he clears the screen. If he is
+     frozen in a tap-to-chat he refuses, and today's stay-away rule
+     stands untouched. */
   if (window.__rpRivals629) return;
   window.__rpRivals629 = true;
 
@@ -110205,12 +110416,17 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       mcx629.drawImage(vid629, 0, PACK_H629, PACK_W629, PACK_H629, 0, 0, BW, BH);
       var img = ccx629.getImageData(0, 0, BW, BH);
       var mid = mcx629.getImageData(0, 0, BW, BH);
-      var d = img.data, m = mid.data, i, mv, a;
+      var d = img.data, m = mid.data, i, mv, a, opq = 0;
       for (i = 0; i < d.length; i += 4) {
         mv = m[i];
         a = mv <= 10 ? 0 : (mv >= 245 ? 255 : Math.round((mv - 10) * 255 / 235));
         d[i + 3] = a;
+        if (a >= 250) opq++;
       }
+      /* [RP-V7.639] FULL-OPAQUE GUARD (as Rizz's keyer): a frame that
+         keys ~fully opaque means the matte is missing/broken and the
+         picture would paint as a solid rectangle — paint nothing. */
+      if (opq * 50 > (d.length / 4) * 49) return;
       cx629.putImageData(img, 0, 0);
     } catch (e) { }
   }
@@ -110373,7 +110589,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       after629(1400, function () {
         if (!visit629 || visit629.phase !== "sense") return;
         visit629.phase = "out";
-        box629.classList.toggle("rpv-flip", fromLeft);
+        box629.classList.toggle("rpv-flip", !fromLeft); // [RP-V7.639] he flies OUT the far edge — the same direction he flew in — so the flip stays exactly what the in-leg set and he faces his travel for the whole crossing (was: flipped at the sensing stop, which flew the whole out-leg backwards)
         glide629(fromLeft ? vw + 24 : -W - 24, 4200);
         after629(4400, function () { endVisit629("done"); });
       });
@@ -110405,7 +110621,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
         if (!visit629 || visit629 !== myVisit || visit629.phase !== "power") return;
         vid629.removeEventListener("ended", done);
         visit629.phase = "out";
-        box629.classList.toggle("rpv-flip", !fromLeft);
+        box629.classList.toggle("rpv-flip", fromLeft); // [RP-V7.639] the fly-out travels back the way he came in — opposite the entry leg — so its flip is the entry flip's opposite (was: same as entry, which flew him out backwards)
         setClip629("blaze");
         glide629(fromLeft ? -W - 24 : vw + 24, 2200);
         after629(2300, function () { endVisit629("done"); });
@@ -110474,9 +110690,52 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 
   function tryVisit629(kind, who) {
     if (visit629) return false;
-    if (blocked629()) return false;
+    var blk = blocked629();
+    if (blk) {
+      /* [RP-V7.639] THE HANDOFF (Branden, Dec 5): if Rizz is out and
+         free to react, his reaction IS the rival's entrance cue — he
+         startles, taunts and runs off, and the rival enters the
+         moment he is gone (waitForRizz629). If he refuses (frozen in
+         a tap-to-chat, or already leaving), the standing priority
+         rule is untouched: the rival simply stays away and the
+         scheduler retries exactly as it always has. */
+      if (blk === "rizz" && rizzReact629()) { waitForRizz629(kind, who); return true; }
+      return false;
+    }
     startEvent629(kind || pickEvent629(), who);
     return true;
+  }
+
+  /* Ask Rizz's module for the reaction (its [RP-V7.639] hook). False
+     when he cannot react — no visit, frozen in a chat, already
+     leaving — and the caller falls back to today's priority rule. */
+  function rizzReact629() {
+    try { if (typeof window.__rizzRoamReact639 === "function") return !!window.__rizzRoamReact639(); } catch (e) { }
+    return false;
+  }
+  /* After a successful reaction, poll for the screen to clear, then
+     start the pending event. A 90 s cap (a tap-to-chat freeze can
+     hold Rizz mid-reaction) hands the visit back to the normal
+     schedule instead of starting a rival late out of nowhere. */
+  var waitRizz629 = 0, pending629 = null;
+  function stopWait629() {
+    if (waitRizz629) { clearInterval(waitRizz629); waitRizz629 = 0; }
+    pending629 = null;
+  }
+  function waitForRizz629(kind, who) {
+    if (waitRizz629) return;
+    pending629 = { kind: kind || null, who: who || null, since: Date.now() };
+    waitRizz629 = setInterval(function () {
+      if (visit629 || !pending629) { stopWait629(); return; }
+      if (!rizzOut629()) {
+        var p = pending629;
+        stopWait629();
+        if (!document.hidden) startEvent629(p.kind || pickEvent629(), p.who);
+        else schedule629(false);
+        return;
+      }
+      if (Date.now() - pending629.since > 90000) { stopWait629(); schedule629(false); }
+    }, 250);
   }
 
   function schedule629(first) {
@@ -110512,7 +110771,8 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       bubbleText: bubText629 ? bubText629.textContent : null,
       lastHunter: brain629.lastHunter, lastEvent: brain629.lastEvent,
       visits: brain629.visits, clashes: brain629.clashes,
-      nextDelay: schedDelay629
+      nextDelay: schedDelay629,
+      reactWait: !!waitRizz629 /* [RP-V7.639] a reaction handoff is pending */
     };
   };
 
