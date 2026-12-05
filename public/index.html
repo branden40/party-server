@@ -5184,7 +5184,13 @@
       function show(screenId) {
         // Signed-out (and not a teen-locked device profile), every
         // screen except the wall itself routes back to the wall.
-        if (screenId !== "screen-signup" && !rpAcctSignedIn()) screenId = "screen-signup";
+        // [RP-V7.641] GUEST PREVIEW (Branden, Dec 5, 2026): when the
+  // guest hook is installed it decides the signed-out destination
+  // (age gate first, then the look-only preview screens; member
+  // screens answer with the join prompt). Absent the hook, the
+  // line below is exactly the old startup wall.
+  if (!rpAcctSignedIn() && window.rpGuestRoute641) screenId = window.rpGuestRoute641(screenId);
+  else if (screenId !== "screen-signup" && !rpAcctSignedIn()) screenId = "screen-signup";
         var faithOk = screenId === "screen-room" && currentRoom && (currentRoom.id === "faith");
         var faithOnlineOk = screenId === "screen-online" && typeof Online !== "undefined" && Online && Online.room === "faith"; // [RP-V7.25] the online Fellowship is all-ages too — same door-gate exemption as the scenic prayer room above
         var liveOnlineOk = screenId === "screen-online" && typeof Online !== "undefined" && Online && rpIsLiveRoomId(Online.room); // [RP-V7.75] standing in a live room (Live Stage or a personal live) — all-ages for signed-in accounts, teens included
@@ -110893,5 +110899,262 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 #homeStrip { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; flex-wrap: nowrap; }
 #homeStrip::-webkit-scrollbar { display: none; }
 #homeStrip > * { flex: 0 0 auto; }</style>
+<script>
+/* ================= [RP-V7.641] GUEST PREVIEW =================
+   Branden (Dec 3, 2026): "Guest preview — age check stays, look but
+   can't touch." Moved ahead of the arcade Dec 5, 2026.
+
+   A signed-out visitor now meets the SAME neutral birth-date screen
+   the 18+ doors use (screen-agegate) BEFORE any content — nothing
+   Plaza-side renders or loads first (the boot wall lands here via
+   the show() hook below). Confirming 18+ opens a look-only preview
+   for THIS browser session (sessionStorage rpGuest641 — close the
+   app and the next visit confirms again): Home, Reels and Photos
+   browse on the server's existing guest payloads (RP-V7.487), and
+   public profiles read through the public-only /api/guest/profile.
+   EVERY interaction — like, comment, follow, gift, DM, post, save,
+   download, member tabs and screens, dating doors — answers with
+   one join prompt that routes to the existing sign-up screen (which
+   carries log-in too). Dating rooms stay members-only: they live
+   behind screens a guest can never open, and no dating endpoint
+   serves a guest. Lives: watching rides the account-verified
+   socket gate ([RP-V7.52]/[RP-V7.75] — "Sign in with a Plaza
+   account to enter a live"), so the Live door answers with the
+   join prompt too; no guest socket class was added.
+
+   Members never see any of this: every hook below requires a
+   signed-out session, and the show() gate edit falls back to the
+   exact old wall when this module is absent. */
+(function () {
+  "use strict";
+  var SS_KEY = "rpGuest641";
+  var PREVIEW = { "screen-home243": 1, "screen-moments": 1, "screen-signup": 1, "screen-agegate": 1 };
+
+  function signedIn641() { try { return !!window.rpAcctSignedIn(); } catch (e) { return false; } }
+  function confirmed641() { try { return sessionStorage.getItem(SS_KEY) === "1"; } catch (e) { return false; } }
+  function guestOn641() { return !signedIn641() && confirmed641(); }
+  window.rpGuestOn641 = guestOn641;
+
+  function esc641(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+  /* ---------- the join prompt (one reusable sheet) ---------- */
+  function joinPrompt641() {
+    if (typeof window.openSheet !== "function") { try { window.show("screen-signup"); } catch (e) { } return; }
+    window.openSheet(
+      '<div class="rpGuest641-ui" style="padding:22px 20px 26px;text-align:center;">' +
+      '<div style="font-size:34px;line-height:1;">🎉</div>' +
+      '<h3 style="margin:10px 0 6px;font-size:21px;">Join Rizz Plaza — it\'s free</h3>' +
+      '<p style="margin:0 auto 18px;max-width:340px;color:#b9b9c7;font-size:14.5px;line-height:1.45;">You\'re browsing as a guest. Create your free account to like, comment, gift, message, post and go live.</p>' +
+      '<button type="button" class="btn-primary" id="rpGuestJoinGo641" style="width:100%;padding:13px;">Create your free account</button>' +
+      '<button type="button" class="ghost" id="rpGuestLoginGo641" style="width:100%;padding:11px;margin-top:8px;">Log in — I already have an account</button>' +
+      "</div>");
+    var go = document.getElementById("rpGuestJoinGo641");
+    var li = document.getElementById("rpGuestLoginGo641");
+    function toWall() { try { window.closeSheet(); } catch (e) { } try { window.show("screen-signup"); } catch (e) { } }
+    if (go) go.addEventListener("click", toWall);
+    if (li) li.addEventListener("click", toWall);
+  }
+  window.rpGuestJoin641 = joinPrompt641;
+
+  /* ---------- the show() gate hook ---------- */
+  window.rpGuestRoute641 = function (screenId) {
+    if (screenId === "screen-agegate") return "screen-agegate";
+    if (!confirmed641()) return "screen-agegate"; // age check first, before any content
+    if (PREVIEW[screenId]) return screenId;
+    // a member screen while browsing as a guest: stay put + invite
+    setTimeout(joinPrompt641, 0);
+    var cur = document.querySelector(".screen.active");
+    return (cur && cur.id) ? cur.id : "screen-home243";
+  };
+
+  /* ---------- entering the preview ---------- */
+  function enterGuest641() {
+    try { document.body.classList.add("rp-guest641"); } catch (e) { }
+    try { window.show("screen-home243"); } catch (e) { }
+  }
+  window.rpGuestEnter641 = enterGuest641;
+
+  /* ---------- age-gate Continue: the guest door ----------
+     Capture-phase, so a confirmed adult entering as a GUEST is
+     claimed here before the agegate's own handler can fall into
+     its guide → sign-up flow. Stands down for: signed-in members,
+     a pending door resume (rpDoorGate flow), empty/invalid dates
+     and under-18 answers — the original handler shows its own
+     errors for all of those, exactly as today. */
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest || !t.closest("#btnDobGo")) return;
+    if (signedIn641()) return;
+    try { if (window.rpDoorResume) return; } catch (err) { }
+    var inp = document.getElementById("dobInput");
+    var v = inp ? String(inp.value || "").trim() : "";
+    if (!v) return;
+    var age = -1;
+    try { age = window.rpDobAge(v); } catch (err) { age = -1; }
+    if (age < 18) return; // invalid (<0) and under-18 alike: the door's own handler answers
+    e.preventDefault();
+    e.stopPropagation();
+    try { localStorage.setItem("rpDob.v1", v); } catch (err) { } // the door's own write, kept so sign-up keeps the DOB
+    try { sessionStorage.setItem(SS_KEY, "1"); } catch (err) { }
+    enterGuest641();
+    try { window.toast("You're 18+ — welcome in! 🎉 Take a look around.", 3400); } catch (err) { }
+  }, true);
+
+  /* ---------- boot: land a signed-out visitor on the gate ----------
+     Registered after rpBootHome's own DOMContentLoaded listener
+     (its script sits earlier in the file), so the wall's landing is
+     immediately re-routed: gate first, or straight into the
+     preview when this session already confirmed. */
+  function boot641() {
+    if (signedIn641()) return;
+    if (confirmed641()) enterGuest641();
+    else { try { window.show("screen-agegate"); } catch (e) { } }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot641);
+  else boot641();
+
+  /* ---------- tab bar: member doors answer with the prompt ----------
+     Capture on the bar itself, ahead of the bar's own handlers (and
+     ahead of the swipe module, which navigates by clicking these
+     same buttons). Home + Reels pass through. */
+  var bar641 = document.getElementById("tabbar");
+  if (bar641) bar641.addEventListener("click", function (e) {
+    if (!guestOn641() || !e.target || !e.target.closest) return;
+    var b = e.target.closest(".tab-btn");
+    if (!b) return;
+    var t = b.getAttribute("data-tab");
+    if (t && t !== "home" && t !== "moments") { e.preventDefault(); e.stopPropagation(); joinPrompt641(); }
+  }, true);
+
+  /* ---------- in-surface interactions: one delegated guard ----------
+     Capture-phase on the document: a guest tap on any interaction
+     control is stopped before its own handler runs (no network
+     write is ever attempted — and every write route 401s for a
+     guest server-side regardless). Viewing taps (photo open,
+     author → profile, share-out) are NOT in the block list. */
+  var BLOCK641 = ".mom-act.like,.mom-act.cmt,.mom-act.repost,.mom-act.gift,.mom-act.rp-save349,.pp-del243,.pp-gift,.pp-dl316,.follow-btn,[data-save349],#ggPost541,#btnHomeChannels455,#rpRizzActor570,#rpRizzCanvas572,#rpRizzImg570";
+  document.addEventListener("click", function (e) {
+    if (!guestOn641() || !e.target || !e.target.closest) return;
+    if (e.target.closest(".rpGuest641-ui")) return;
+    var hit = e.target.closest(BLOCK641) || e.target.closest("#sheet .like, #sheet .cmt, #sheet .repost");
+    if (hit) { e.preventDefault(); e.stopPropagation(); joinPrompt641(); }
+  }, true);
+  document.addEventListener("dblclick", function (e) {
+    if (!guestOn641() || !e.target || !e.target.closest) return;
+    if (e.target.closest("#momFeed") || e.target.closest(".mom-photo")) { e.preventDefault(); e.stopPropagation(); joinPrompt641(); }
+  }, true);
+
+  /* ---------- guest profile sheet (public data only) ---------- */
+  function guestProfile641(userId, name) {
+    if (typeof window.openSheet !== "function" || !userId) return;
+    var initial = (String(name || "?").trim().charAt(0) || "?").toUpperCase();
+    window.openSheet(
+      '<div class="rpGuest641-ui"><div class="pprof">' +
+      '<div class="pprof-avatar"><div class="rpdm-ava" style="width:108px;height:108px;font-size:42px;">' + esc641(initial) + "</div></div>" +
+      '<h3 class="pprof-name">' + esc641(name || "Member") + "</h3>" +
+      '<p class="pprof-username" id="rpGpUser641" hidden></p>' +
+      '<div class="pprof-stats">' +
+      '<div class="pprof-stat"><b id="rpGpFollowing641">–</b><small>Following</small></div>' +
+      '<div class="pprof-stat"><b id="rpGpFollowers641">–</b><small>Followers</small></div>' +
+      '<div class="pprof-stat"><b id="rpGpLikes641">–</b><small>Likes</small></div></div>' +
+      '<p class="pprof-bio" id="rpGpBio641" hidden></p>' +
+      '<div class="pprof-actions"><button type="button" class="follow-btn big" id="rpGpFollow641">Follow</button>' +
+      '<button type="button" class="follow-btn big" id="rpGpMsg641" style="margin-top:8px;">Message</button></div>' +
+      '<h4 class="pprof-gridtitle">Posts</h4>' +
+      '<div class="rpmedia-grid bleed" id="rpGpGrid641"><p class="age-note" style="grid-column:1/-1;text-align:center;">Loading…</p></div>' +
+      "</div></div>");
+    var fb = document.getElementById("rpGpFollow641");
+    var mb = document.getElementById("rpGpMsg641");
+    if (fb) fb.addEventListener("click", joinPrompt641);
+    if (mb) mb.addEventListener("click", joinPrompt641);
+    fetch("/api/guest/profile?id=" + encodeURIComponent(userId), { headers: {} })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var grid = document.getElementById("rpGpGrid641");
+        if (!grid) return; // sheet moved on
+        if (!j || !j.ok) { grid.innerHTML = '<p class="age-note" style="grid-column:1/-1;text-align:center;">That profile isn\'t available.</p>'; return; }
+        var av = document.querySelector("#sheet .pprof-avatar");
+        if (av && j.photo) av.innerHTML = '<img class="p-photo" src="' + esc641(j.photo) + '" alt=""/>';
+        var un = document.getElementById("rpGpUser641");
+        if (un && j.username) { un.textContent = "@" + j.username; un.hidden = false; }
+        var nm = document.querySelector("#sheet .pprof-name");
+        if (nm && j.name) nm.textContent = j.name;
+        var f1 = document.getElementById("rpGpFollowing641"); if (f1) f1.textContent = j.followingCount;
+        var f2 = document.getElementById("rpGpFollowers641"); if (f2) f2.textContent = j.followersCount;
+        var f3 = document.getElementById("rpGpLikes641"); if (f3) f3.textContent = j.likesTotal || 0;
+        var bio = document.getElementById("rpGpBio641");
+        if (bio && j.bio) { bio.textContent = j.bio; bio.hidden = false; }
+        var posts = Array.isArray(j.posts) ? j.posts : [];
+        if (!posts.length) { grid.innerHTML = '<p class="age-note" style="grid-column:1/-1;text-align:center;">No public posts yet.</p>'; return; }
+        grid.innerHTML = "";
+        posts.forEach(function (p) {
+          var tile = document.createElement("button");
+          tile.type = "button";
+          tile.className = "rpmedia-tile";
+          var img = p.poster || p.url || "";
+          tile.style.cssText = "position:relative;padding:0;border:0;background:#14141c;aspect-ratio:3/4;overflow:hidden;cursor:pointer;";
+          tile.innerHTML = (img ? '<img src="' + esc641(img) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;"/>' : "") +
+            (p.kind === "reel" ? '<span style="position:absolute;top:6px;right:8px;color:#fff;font-size:13px;text-shadow:0 1px 4px rgba(0,0,0,.8);">▶</span>' : "");
+          tile.addEventListener("click", joinPrompt641);
+          grid.appendChild(tile);
+        });
+      })
+      .catch(function () {
+        var grid = document.getElementById("rpGpGrid641");
+        if (grid) grid.innerHTML = '<p class="age-note" style="grid-column:1/-1;text-align:center;">Couldn\'t load that profile — check your connection.</p>';
+      });
+  }
+  window.rpGuestProfile641 = guestProfile641;
+
+  /* ---------- member funnels, guest-wrapped ----------
+     Each wrap stands down the moment an account exists, so the
+     member experience is the original function, untouched. */
+  function wrap641(obj, key, guestFn) {
+    if (!obj || typeof obj[key] !== "function" || obj[key].__rp641) return false;
+    var orig = obj[key];
+    var w = function () {
+      if (guestOn641()) return guestFn.apply(null, arguments);
+      return orig.apply(this, arguments);
+    };
+    w.__rp641 = true;
+    w.__orig641 = orig;
+    obj[key] = w;
+    return true;
+  }
+  function installWraps641() {
+    var done = true;
+    if (window.rpDm) {
+      done = wrap641(window.rpDm, "openProfile", function (userId, name) { guestProfile641(userId, name); }) && done;
+      done = wrap641(window.rpDm, "openInbox", function () { joinPrompt641(); }) && done;
+      done = wrap641(window.rpDm, "openPeople", function () { joinPrompt641(); }) && done;
+      done = wrap641(window.rpDm, "openWith", function () { joinPrompt641(); }) && done;
+    } else done = false;
+    done = wrap641(window, "openGiftSheet", function () { joinPrompt641(); }) && done;
+    done = wrap641(window, "rpStoreOpen", function () { joinPrompt641(); }) && done;
+    done = wrap641(window, "rpFriendsOpen", function () { joinPrompt641(); }) && done;
+    // sign-out while a guest session is live returns to the preview, not the wall
+    if (typeof window.rpEnforceWall === "function" && !window.rpEnforceWall.__rp641) {
+      var origWall = window.rpEnforceWall;
+      var wWall = function () {
+        if (signedIn641()) return origWall();
+        if (confirmed641()) { enterGuest641(); return; }
+        try { window.show("screen-agegate"); } catch (e) { }
+      };
+      wWall.__rp641 = true;
+      window.rpEnforceWall = wWall;
+    }
+    return done;
+  }
+  if (!installWraps641()) {
+    var tries641 = 0;
+    var iv641 = setInterval(function () {
+      tries641++;
+      if (installWraps641() || tries641 > 40) clearInterval(iv641);
+    }, 500);
+  }
+})();
+/* ================= [/RP-V7.641] ================= */
+</script>
+
 </body>
 </html>
