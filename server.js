@@ -19718,6 +19718,72 @@ app.get("/api/social/profile", (req, res) => {
     })(),
   });
 });
+// [RP-V7.641] GUEST PREVIEW profile read (Branden, Dec 5, 2026):
+// the one profile surface a signed-out, age-confirmed visitor may
+// read. Deliberately NOT a guest branch of /api/social/profile —
+// that payload is viewer-personalized (iFollow, presence, fan-sub /
+// club state, gifter + host charms, gallery senders). This route
+// returns public-profile fields only: the identity basics a member
+// shows everyone, follow counts, a likes total over PUBLIC posts,
+// and the member's public posts (audience "everyone"; subscriber /
+// club posts are excluded whole — not even locked placeholders).
+// Never returned: email, phone, DOB, presence/lastSeen, any my*
+// state, wallet/charms figures, fan-sub or club data, pins,
+// collections, testimony or any faith/dating profile data.
+app.get("/api/guest/profile", (req, res) => {
+  const db = readAccounts();
+  const wantId = String(req.query.id || "");
+  const target = wantId ? db.users.find((u) => u.id === wantId) : null;
+  if (!target || target.deletionAt || accountLockedOut(target)) {
+    if (wantId && isTombstonedAccount(wantId))
+      return res.status(404).json({ ok: false, error: "This account no longer exists", deleted: true });
+    return res.status(404).json({ ok: false, error: "Account not found" });
+  }
+  const sdb = readSocial();
+  const vdb = readViews();
+  const likesDb641 = readPhotoLikes();
+  const commentsDb641 = readPhotoComments();
+  const posts = [];
+  let likesTotal = 0;
+  try {
+    for (const r of listReels()) {
+      if (!r) continue;
+      if (reelAuthorKeyFor(db, r) !== target.id && collabAccId453(r) !== target.id) continue;
+      if ((r.audience || "everyone") !== "everyone" || r.subsOnly || r.clubOnly) continue;
+      const likes = Array.isArray(r.heartLikes) ? r.heartLikes.length : 0;
+      likesTotal += likes;
+      posts.push({ kind: "reel", id: r.id, url: r.url || (r.file ? "/reel-files/" + r.file : null), poster: rpPosterUrl482(r), caption: r.caption || "", createdAt: r.createdAt || null, views: mediaViewCount(vdb, "reel:" + r.id), likes, commentCount: Array.isArray(r.comments) ? r.comments.length : 0 });
+    }
+  } catch (e) { }
+  try {
+    for (const p of readPhotoPosts().posts) {
+      if (!p) continue;
+      if (p.owner !== target.id && collabAccId453(p) !== target.id) continue;
+      if ((p.audience || "everyone") !== "everyone" || p.subsOnly || p.clubOnly) continue;
+      const lk641 = (likesDb641.photos || {})[p.id];
+      const likes = Array.isArray(lk641) ? lk641.length : 0;
+      const cm641 = (commentsDb641.photos || {})[p.id];
+      likesTotal += likes;
+      posts.push({ kind: "photo", id: p.id, url: p.photo || null, urls: Array.isArray(p.urls) ? p.urls : null, poster: p.photoThumb || p.photo || null, caption: p.caption || "", createdAt: p.createdAt || p.ts || null, views: mediaViewCount(vdb, "photo:" + p.id), likes, commentCount: Array.isArray(cm641) ? cm641.length : 0 });
+    }
+  } catch (e) { }
+  posts.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  res.json({
+    ok: true,
+    id: target.id,
+    name: target.name,
+    username: target.username || null,
+    profileType: profileTypeOf(target),
+    photo: target.photo || livePhotoForAccount(target),
+    bio: typeof target.bio === "string" ? target.bio : "",
+    link: typeof target.link === "string" ? target.link : "",
+    liveNow: [...liveRegistry.values()].some((e) => e && e.name === target.name),
+    followersCount: socialFollowerIds(sdb, target.id).length,
+    followingCount: socialFollowingIds(sdb, target.id).length,
+    likesTotal,
+    posts: posts.slice(0, 30),
+  });
+});
 // [RP-V7.142] WHO LIKED ME (Branden, Oct 30, 2026: "When I click on
 // likes it don't show me who liked me"). The profile Likes stat was a
 // dead <div>; it now opens a list built from the SAME durable like
