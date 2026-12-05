@@ -27200,6 +27200,28 @@ const MKT_CATEGORIES632 = ["Vehicles", "Clothing", "Electronics", "Home & Garden
 const MKT_CONDITIONS632 = ["New", "Like new", "Good", "Fair"];
 function mktCategory632(v) { const s2 = String(v || "").trim(); return MKT_CATEGORIES632.indexOf(s2) >= 0 ? s2 : "Other"; }
 function mktCondition632(v) { const s2 = String(v || "").trim(); return MKT_CONDITIONS632.indexOf(s2) >= 0 ? s2 : "Good"; }
+// [RP-V7.636] LOCAL PICKUP + ONLINE (Branden, Dec 5, 2026 — the
+// Marketplace gains the FB-style split: a listing is picked up in
+// person, shipped, or either). delivery ∈ {"pickup","ship","both"};
+// location is the seller's pickup area as {city, state} — plain
+// short strings, matched exactly (case-insensitive) by the Local
+// browse filter. NO distances, NO GPS, NO "miles" anywhere: local
+// means the same city/state, stated plainly. Listings written
+// before V7.636 (and every imported listing) carry neither field —
+// the read-time defaults below make them "ship" with no location,
+// so nothing already in store.json needs migrating.
+const MKT_DELIVERY636 = ["pickup", "ship", "both"];
+function mktDelivery636(v) { const s2 = String(v || "").trim().toLowerCase(); return MKT_DELIVERY636.indexOf(s2) >= 0 ? s2 : "ship"; }
+function mktLocation636(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const city = String(v.city || "").trim().replace(/\s+/g, " ").slice(0, 60);
+  const state = String(v.state || "").trim().replace(/\s+/g, " ").slice(0, 30);
+  if (!city || !state) return null;
+  return { city, state };
+}
+function mktDeliveryOf636(l) { return mktDelivery636(l && l.delivery); }
+function mktLocationOf636(l) { return mktLocation636(l && l.location); }
+function mktPickupCapable636(l) { const d = mktDeliveryOf636(l); return d === "pickup" || d === "both"; }
 function emptyStore240() {
   return { listings: [], orders: [], reports: [], connections: {}, pendingOAuth: {} };
 }
@@ -27242,6 +27264,8 @@ function storePublicListing240(l, adb) {
     condition: l.condition || "Good", // [RP-V7.632]
     views: l.views || 0, // [RP-V7.632]
     inquiries: l.inquiries || 0, // [RP-V7.632]
+    delivery: mktDeliveryOf636(l), // [RP-V7.636] read-time default "ship" for pre-V7.636 listings
+    location: mktLocationOf636(l), // [RP-V7.636] {city, state} or null
     source: l.source || "manual",
     status: l.status,
     createdAt: l.createdAt,
@@ -27281,6 +27305,29 @@ app.get("/api/store/listings", (req, res) => {
   const cat632 = String((req.query && req.query.cat) || "").trim();
   if (cat632 && cat632 !== "All" && MKT_CATEGORIES632.indexOf(cat632) >= 0) {
     list = list.filter((l) => (l.category || "Other") === cat632);
+  }
+  // [RP-V7.636] delivery filter: ?delivery=pickup shows the listings
+  // a buyer can pick up in person (pickup or both); ?delivery=ship
+  // shows the ones that can be shipped (ship or both). Composes with
+  // search and the category chip above.
+  const del636 = String((req.query && req.query.delivery) || "").trim().toLowerCase();
+  if (del636 === "pickup") {
+    list = list.filter((l) => mktPickupCapable636(l));
+  } else if (del636 === "ship") {
+    list = list.filter((l) => { const d = mktDeliveryOf636(l); return d === "ship" || d === "both"; });
+  }
+  // [RP-V7.636] LOCAL filter: ?city=&state= — pickup-capable
+  // listings whose pickup area is that same city and state
+  // (case-insensitive exact match on the plain strings; no radius,
+  // no distance math — local means the same city/state).
+  const city636 = String((req.query && req.query.city) || "").trim().toLowerCase();
+  const state636 = String((req.query && req.query.state) || "").trim().toLowerCase();
+  if (city636 && state636) {
+    list = list.filter((l) => {
+      if (!mktPickupCapable636(l)) return false;
+      const loc = mktLocationOf636(l);
+      return !!loc && loc.city.toLowerCase() === city636 && loc.state.toLowerCase() === state636;
+    });
   }
   list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   // [RP-V7.276] GAP-6 — BROWSE order (no query) is ranked for the
@@ -27361,6 +27408,12 @@ app.post("/api/store/listings", lockedHandler("store-create", (req, res) => {
     return res.status(400).json({ ok: false, error: "Price must be between $0.50 and $10,000" });
   if (!isFinite(qty) || qty < 1 || qty > STORE_QTY_MAX)
     return res.status(400).json({ ok: false, error: "Quantity must be at least 1" });
+  // [RP-V7.636] delivery + pickup place: a pickup-capable listing
+  // must say where the pickup is (city + state) — refused without.
+  const delivery636 = mktDelivery636(b.delivery);
+  const location636 = mktLocation636(b.location);
+  if ((delivery636 === "pickup" || delivery636 === "both") && !location636)
+    return res.status(400).json({ ok: false, error: "Pickup listings need a pickup city and state" });
   const db = readStore240();
   const now = new Date().toISOString();
   const listing = {
@@ -27370,6 +27423,7 @@ app.post("/api/store/listings", lockedHandler("store-create", (req, res) => {
     sellerUsername: ctx.user.username || "",
     title, desc, priceCents, qty, photos,
     category: mktCategory632(b.category), condition: mktCondition632(b.condition), // [RP-V7.632]
+    delivery: delivery636, location: location636, // [RP-V7.636]
     views: 0, inquiries: 0, // [RP-V7.632]
     source: "manual", extId: null,
     status: "active", genuine: true,
@@ -27410,6 +27464,12 @@ app.post("/api/store/listings/update", lockedHandler("store-update", (req, res) 
   }
   if (b.category !== undefined) l.category = mktCategory632(b.category); // [RP-V7.632]
   if (b.condition !== undefined) l.condition = mktCondition632(b.condition); // [RP-V7.632]
+  if (b.delivery !== undefined) l.delivery = mktDelivery636(b.delivery); // [RP-V7.636]
+  if (b.location !== undefined) l.location = mktLocation636(b.location); // [RP-V7.636]
+  // [RP-V7.636] the RESULTING listing must satisfy the pickup rule:
+  // pickup-capable with no pickup place is refused, same as create.
+  if (mktPickupCapable636(l) && !mktLocationOf636(l))
+    return res.status(400).json({ ok: false, error: "Pickup listings need a pickup city and state" });
   l.updatedAt = new Date().toISOString();
   writeStore240(db);
   res.json({ ok: true, listing: storePublicListing240(l, ctx.db) });
@@ -27534,6 +27594,11 @@ app.post("/api/store/checkout", async (req, res) => {
     return res.status(404).json({ ok: false, error: "That listing isn't available" });
   if (l.sellerId === ctx.user.id)
     return res.status(400).json({ ok: false, error: "That's your own listing" });
+  // [RP-V7.636] a pickup-ONLY listing has no online checkout: the
+  // buyer messages the seller and arranges the pickup in person.
+  // Ship and both listings check out exactly as before (90/10).
+  if (mktDeliveryOf636(l) === "pickup")
+    return res.status(400).json({ ok: false, error: "pickup-only — message the seller to arrange pickup" });
   const qty = Math.floor(Number(b.qty)) || 1;
   if (qty < 1) return res.status(400).json({ ok: false, error: "Quantity must be at least 1" });
   if (qty > l.qty)
