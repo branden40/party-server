@@ -339,6 +339,16 @@ function livesPayloadFor(socket, snap, pre) {
   return { lives: fyRankLives(user, shot, pre), ranked: true };
 }
 function broadcastLives() {
+  // [RP-V7.642] A registry change may have ENDED a live (every
+  // deletion path — unregister, host disconnect, walk-out, raid,
+  // staleness sweep — broadcasts): reap any guest seats whose live
+  // is gone BEFORE the snapshot counts watchers.
+  try {
+    const gone642 = new Set();
+    for (const gp of players.values())
+      if (gp && gp.guest642 && !liveRegistry.has(gp.room.slice(5))) gone642.add(gp.room.slice(5));
+    for (const k642 of gone642) guestLiveEnded642(k642);
+  } catch (e) { }
   // [RP-V7.40] personalized at emit time, per socket — no shared order.
   // [RP-V7.63] …but the snapshot + shared stores are computed ONCE here
   // and handed down (see livesPayloadFor): per-socket work is now just
@@ -19784,6 +19794,110 @@ app.get("/api/guest/profile", (req, res) => {
     posts: posts.slice(0, 30),
   });
 });
+// ---------------------------------------------------------------------------
+// [RP-V7.642] GUEST LIVE-WATCHING (Branden, Dec 5, 2026 — "Yes" to
+// guests watching lives, ahead of the arcade). The member live gate
+// ([RP-V7.52]/[RP-V7.75] — socketMayEnterRoom + the private/ticket
+// doors) is NOT touched: this is a parallel, least-privilege door.
+// An age-confirmed guest (the V7.641 flow) fetches a short-lived,
+// single-live VIEW TOKEN here; presenting it on the socket
+// (guest-watch642, in the connection handlers below) seats the
+// socket as a receive-only "Guest" viewer: a server-named player
+// record (no account, no device key) plus a per-socket packet
+// fence that drops every interactive event before any handler
+// runs, and a voice-signal filter that lets the seat only ANSWER
+// live media handshakes, never publish. Tokens are minted only
+// for lives that are public at issuance AND re-checked at seat
+// time: registered, not private, not ticketed, not hosted from a
+// dating room (org "love"/"singles" — the client ROOMS dating
+// flags; Faith Match hosts no live room of its own). Church lives
+// (org "faith") are watchable — no commerce exists in them and
+// every guest control routes to the join prompt regardless.
+// ---------------------------------------------------------------------------
+const GUEST_LIVE_TTL642 = Math.max(1000, Number(process.env.GUEST_LIVE_TTL_MS) || 15 * 60 * 1000); // view-token lifetime (admission only; the client re-mints on reconnect)
+const GUEST_LIVE_DATING_ORGS642 = new Set(["love", "singles"]);
+const guestLiveTokens642 = new Map(); // token -> { key, room, startedAt, exp }
+const guestLiveMints642 = new Map(); // ip -> [mint timestamps, last 60s]
+function guestLiveRefusal642(e) {
+  // Why this live may not be guest-watched, or null when it may.
+  if (!e) return "live-not-found";
+  const acc = liveAccess138.get(e.key);
+  if (e.priv || (acc && acc.priv)) return "live-private";
+  if ((e.ticketPrice || 0) > 0) return "live-ticketed";
+  let org = "";
+  try { org = liveOrg391(e) || ""; } catch (err) { }
+  if (GUEST_LIVE_DATING_ORGS642.has(org)) return "live-dating";
+  return null;
+}
+function guestLiveHostSocket642(key) {
+  // The host's current socket id for this live key, resolved
+  // exactly the way livesSnapshot resolves it (device-key map).
+  for (const [sid, k] of clientKeys) if (k === key) return sid;
+  return null;
+}
+function guestLiveEnded642(key) {
+  // A live is gone: reap its guest seats. The seat hears
+  // guest-live-ended642, the room hears the seat leave, and the
+  // (still fenced) socket may fetch a fresh token for another
+  // live. Called from broadcastLives — every registry-deletion
+  // path broadcasts — and from the backstop sweep below.
+  const room = "live-" + key;
+  for (const [sid, gp] of [...players]) {
+    if (!gp || !gp.guest642 || gp.room !== room) continue;
+    const gs = io.sockets.sockets.get(sid);
+    if (gs) { try { gs.to(room).emit("player-left", { id: sid }); } catch (e) { } }
+    players.delete(sid);
+    chatTimes.delete(sid);
+    if (gs) {
+      try { gs.emit("guest-live-ended642", { key, room }); } catch (e) { }
+      try { gs.leave(room); } catch (e) { }
+      if (gs.data) delete gs.data.guest642;
+    }
+  }
+}
+setInterval(() => {
+  // [RP-V7.642] token GC + seat backstop (a deletion path that
+  // somehow never broadcast still reaps within one tick).
+  const now = Date.now();
+  for (const [tok, rec] of [...guestLiveTokens642])
+    if (!rec || rec.exp < now) guestLiveTokens642.delete(tok);
+  const rooms = new Set();
+  for (const gp of players.values()) if (gp && gp.guest642) rooms.add(gp.room);
+  for (const room of rooms)
+    if (!liveRegistry.has(room.slice(5))) guestLiveEnded642(room.slice(5));
+}, 15000);
+app.get("/api/guest/lives", (req, res) => {
+  // The guest live directory: the SAME public shape the headerless
+  // /api/trending-lives and /api/categories/:room already serve
+  // (catLives391 excludes private lives server-side). Dating-org
+  // and ticketed rows ride along so the client can badge them —
+  // the doors themselves are refused at token issuance below.
+  res.json({ ok: true, lives: catLives391() });
+});
+app.get("/api/guest/live-token", (req, res) => {
+  const key = String(req.query.key || "").slice(0, 40);
+  const e = key ? liveRegistry.get(key) : null;
+  if (!e) return res.status(404).json({ ok: false, error: "live-not-found" });
+  const why = guestLiveRefusal642(e);
+  if (why) return res.status(403).json({ ok: false, error: why });
+  const ip = String(req.ip || "");
+  const now = Date.now();
+  const mints = (guestLiveMints642.get(ip) || []).filter((t) => now - t < 60000);
+  if (mints.length >= 30) return res.status(429).json({ ok: false, error: "too-many-requests" });
+  mints.push(now);
+  guestLiveMints642.set(ip, mints);
+  const token = newLiveToken138(); // the V7.138 128-bit token primitive
+  const exp = now + GUEST_LIVE_TTL642;
+  guestLiveTokens642.set(token, { key: e.key, room: e.room, startedAt: e.startedAt, exp });
+  let watchers = 0;
+  for (const p of players.values()) if (p.room === e.room) watchers++;
+  res.json({
+    ok: true, token, key: e.key, room: e.room, exp,
+    hostSocketId: guestLiveHostSocket642(e.key),
+    name: e.name, title: e.title, topic: e.topic, photo: e.photo || null,
+    watchers,
+  });
+});
 // [RP-V7.142] WHO LIKED ME (Branden, Oct 30, 2026: "When I click on
 // likes it don't show me who liked me"). The profile Likes stat was a
 // dead <div>; it now opens a list built from the SAME durable like
@@ -39154,6 +39268,86 @@ io.on("connection", (socket) => {
     spark519JoinEarn(socket, player); // [RP-V7.519] +1 Plaza Spark for joining a live (once per ET day)
   });
 
+  // [RP-V7.642] GUEST LIVE SEAT — the parallel door beside join.
+  // A socket presenting a valid view token (minted by
+  // /api/guest/live-token after the live passed the public /
+  // unticketed / non-dating checks) is seated as a receive-only
+  // viewer WITHOUT the join handler: the seat's identity is
+  // server-assigned ("Guest", no account, no device key), and a
+  // per-socket packet fence installed at seat time drops every
+  // interactive event before any handler runs. The member doors
+  // (join / switch-room / acct-presence / socketMayEnterRoom) are
+  // untouched and a fenced socket can never reach them — a member
+  // always arrives on their own fresh socket, exactly as today.
+  function guestSeatLeave642(notify) {
+    const g = socket.data.guest642;
+    if (!g) return;
+    const p = players.get(socket.id);
+    if (p) {
+      socket.to(p.room).emit("player-left", { id: p.id });
+      players.delete(socket.id);
+      chatTimes.delete(socket.id);
+    }
+    try { socket.leave(g.room); } catch (e) { }
+    delete socket.data.guest642;
+    if (notify) socket.emit("guest-left642", { room: g.room });
+  }
+  socket.on("guest-watch642", (data = {}) => {
+    const fail = (error) => socket.emit("guest-watch-denied642", { error });
+    if (socket.data.accountId) return fail("member-socket"); // members use the member doors
+    const token = String(data.token || "").slice(0, 64);
+    const rec = token ? guestLiveTokens642.get(token) : null;
+    if (!rec) return fail("bad-token");
+    if (rec.exp < Date.now()) { guestLiveTokens642.delete(token); return fail("expired-token"); }
+    if (data.key && String(data.key).slice(0, 40) !== rec.key) return fail("wrong-live"); // a token opens only its own live
+    const e = liveRegistry.get(rec.key);
+    if (!e || e.room !== rec.room || e.startedAt !== rec.startedAt) return fail("live-ended");
+    const why = guestLiveRefusal642(e); // re-checked at seat time: the live may have flipped private / ticketed since issuance
+    if (why) return fail(why);
+    guestSeatLeave642(false); // switching lives re-seats cleanly
+    // The receive-only fence (socket.io packet middleware): only
+    // the guest door itself and the (separately filtered) media
+    // relay may ever reach a handler from this socket again.
+    // Disconnect packets never pass through this chain (socket.io
+    // routes them straight to ondisconnect), so the standard
+    // disconnect cleanup always runs.
+    if (!socket.data.guestFence642) {
+      socket.data.guestFence642 = true;
+      socket.use((packet, next) => {
+        const ev = packet && packet[0];
+        if (ev === "guest-watch642" || ev === "guest-unwatch642" || ev === "voice-signal") return next();
+        // dropped — a guest seat is receive-only: no chat, no join,
+        // no stage, no gifts, no bids, no battles, no presence.
+      });
+    }
+    const player = {
+      id: socket.id,
+      name: "Guest",
+      avatar: { skin: "tone3", hair: "short", hairColor: "black", top: "tee", bottom: "jeans", outfit: "tee" },
+      room: rec.room,
+      x: 100 + Math.random() * 200,
+      y: 100 + Math.random() * 200,
+      dancing: false,
+      photoUrl: null,
+      acctId: null, // no account identity — nothing account-keyed can ever resolve this seat
+      guest642: true,
+    };
+    players.set(socket.id, player);
+    socket.data.guest642 = { key: rec.key, room: rec.room };
+    socket.join(rec.room);
+    socket.emit("room-state", roomState(rec.room)); // the roster, the guest seat included
+    socket.emit("lives-update", livesPayloadFor(socket)); // [RP-V7.28] the guest-order snapshot, private-filtered as always
+    socket.emit("guest-seated642", {
+      key: rec.key, room: rec.room,
+      hostSocketId: guestLiveHostSocket642(rec.key),
+      name: e.name, title: e.title, topic: e.topic, photo: e.photo || null,
+    });
+    socket.to(rec.room).emit("player-joined", Object.assign({}, player, { glv: 0, spark519: 0 })); // stage clients now offer media to the seat through the unchanged mesh
+    try { liveGoal519Join(socket, rec.room); } catch (err) { } // [RP-V7.519] the room's goal state, read-only like a member join
+    try { battle539SnapshotFor(socket); } catch (err) { } // [RP-V7.539] a live battle in this room, read-only like a member join
+  });
+  socket.on("guest-unwatch642", () => { guestSeatLeave642(true); });
+
   // [RP-V7.30] Account presence: a signed-in client announces which
   // account this socket belongs to so the DM routes know the person
   // is online (no offline alert needs queueing for them). The token
@@ -40168,6 +40362,19 @@ io.on("connection", (socket) => {
     const sameRoom = target.room === me.room;
     const matched = matches.has(dmKey(socket.id, target.id));
     if (!sameRoom && !matched) return;
+    // [RP-V7.642] Guest seats are receive-only at the relay too: a
+    // guest seat may only ANSWER a live handshake (live-answer /
+    // live-ice) addressed to a member of the room it is watching,
+    // and may only RECEIVE live offers / ICE from that room.
+    // Offers, room-voice types and vc-* never cross to or from a
+    // guest seat (vc-* was already adult-gated above). The
+    // member-to-member relay below is untouched.
+    if (me.guest642 || target.guest642) {
+      const t642 = String(data.type || "");
+      if (!sameRoom) return;
+      if (me.guest642 && t642 !== "live-answer" && t642 !== "live-ice") return;
+      if (target.guest642 && t642 !== "live-offer" && t642 !== "live-ice") return;
+    }
     io.to(target.id).emit("voice-signal", {
       from: socket.id,
       fromName: me.name,
