@@ -26211,6 +26211,7 @@
         // receivers render charms for it, never a $ price (Honesty Fix).
         var gp217 = { k: "gift", to: targetId, tn: targetName || "", g: g.name, ic: g.icon, v: cost, n: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
         if (opts && opts.__co) gp217.co = 1;
+        if (opts && opts.__play) gp217.pl = 1; // [RP-V7.643] a play-paid gift rides the same broadcast with its currency marked
         if (cnt219 > 1) gp217.c = cnt219; // [RP-V7.219] ONE broadcast per batch: v stays the unit value, c carries the count — receivers multiply for totals and advance streaks by c; the single nonce above is registered once and the echo consumed once
         rpGiftEchoRegister(gp217); // [RP-V7.464] register BEFORE the send (was: only after protoSend reported success — any echo that escaped the fromId guard before registration, or on a send path that misreported, rendered the sender's own gift a second time)
         var sent = Online.state === "on" && protoSend(gp217);
@@ -26225,7 +26226,7 @@
         if (sent) {
           if (targetName) affinityBump(targetName, "g"); // ✨ For You memory: I gifted this host
           var bonus = Math.round(cost * giftBonusNow()) * cnt219;
-          var map = giftEarnedMap(); map[targetId] = (map[targetId] || 0) + total219 + bonus;
+          if (!(opts && opts.__play)) { var map = giftEarnedMap(); map[targetId] = (map[targetId] || 0) + total219 + bonus; } // [RP-V7.643] play sends stay out of the event map (its settle pays REGULAR charms)
           if (targetName) Party.names[targetId] = targetName;
           if (typeof inLiveRoom === "function" && inLiveRoom()) liveGiftFeedShow(rpT("name_you"), targetName || rpT("gift_them"), cnt219 > 1 ? Object.assign({}, g, { __cnt: cnt219 }) : g, total219, (window.RpGifter338 ? RpGifter338.myLevel() : 0)); // [RP-V7.338] own sends carry my level
           toast(rpTf(cnt219 > 1 ? "gift_sent_batch" : "gift_sent_one", { n: cnt219, gift: g.name, price: giftPriceLabel(total219), name: (targetName || rpT("gift_them")) }) + (bonus ? rpTf("gift_bonus_note", { n: bonus }) : ""), 3600);
@@ -26247,7 +26248,7 @@
         try { if (window.rpGiftSeen) window.rpGiftSeen(cnt219 > 1 ? Object.assign({}, o, { v: o.v * cnt219 }) : o, fromId, fromName); } catch (e) { }
         if (!o || !o.to || typeof o.v !== "number") return;
         var bonus = Math.round(o.v * giftBonusNow()) * cnt219;
-        var map = giftEarnedMap(); map[o.to] = (map[o.to] || 0) + o.v * cnt219 + bonus;
+        if (!o.pl) { var map = giftEarnedMap(); map[o.to] = (map[o.to] || 0) + o.v * cnt219 + bonus; } // [RP-V7.643] SEAL: a play gift credits nothing here — the server already moved PLAY balances
         // 🔥 a gift landing on the live's host is the heaviest engagement
         // signal — every device in the room scores it from this same proto
         if (fromId && typeof Live !== "undefined" && Live.active && Live.hostId && o.to === Live.hostId) engRecord(Live.hostId, fromId, "gift", o.v * cnt219);
@@ -26264,13 +26265,20 @@
           // stays the silenced no-op) — no cha-ching in lives, either
           // direction.
           try { if (!(typeof inLiveRoom === "function" && inLiveRoom())) { var rg231 = (typeof giftByName === "function") ? giftByName(o.g || "") : null; if ((rg231 && (rg231.tier === "big" || rg231.tier === "prestige")) || o.v >= 2000) AudioFX.chaChingBig(); else AudioFX.chaChing(); } } catch (e) { }
-          awardCharms(o.v * cnt219 + bonus, null);
+          // [RP-V7.643] A PLAY gift awards NO charms and banks NO
+          // earnings on the receiver's client either — the server
+          // credited their PLAY balance; just refresh it.
+          if (o.pl) { try { if (window.rpPlayRefresh643) window.rpPlayRefresh643(); } catch (e) { } }
+          else awardCharms(o.v * cnt219 + bonus, null);
           // [RP-V7.217] Honesty Fix: a charms-only gift (o.co — teen on
           // either side) banks CHARMS, never earnings: it stays out of
           // the earnings ledger and is never described as money.
-          if (!o.co) bankGiftEarnings(o.v * cnt219 + bonus, fromName, o.g || rpT("name_gift_low"));
+          if (!o.co && !o.pl) bankGiftEarnings(o.v * cnt219 + bonus, fromName, o.g || rpT("name_gift_low")); // [RP-V7.643] play gifts never enter the earnings ledger
           emojiBurst(o.ic || "🎁", 10);
-          if (o.co) {
+          if (o.pl) { // [RP-V7.643] play receipt: frost wording, never money language
+            toast("\u2744 " + (fromName || "Someone") + " sent you the " + (o.g || "gift") + (cnt219 > 1 ? " \u00D7" + cnt219 : "") + " \u00B7 " + (o.v * cnt219).toLocaleString("en-US") + " play charms \u00B7 PLAY", 4200);
+            addChatSystem("\u2744 " + (fromName || "Someone") + " sent you a " + (o.g || "gift") + " with play charms \u00B7 PLAY");
+          } else if (o.co) {
             toast(rpTf("gift_received_co", { from: fromName, gift: (o.g || rpT("name_gift_low")), cnt: (cnt219 > 1 ? " ×" + cnt219 : ""), amt: (o.v * cnt219 + bonus) }), 4200);
             addChatSystem(rpTf("gift_sys_co", { from: fromName, gift: (o.g || rpT("name_gift_low")), cnt: (cnt219 > 1 ? " ×" + cnt219 : ""), amt: (o.v * cnt219 + bonus) }));
           } else {
@@ -26282,7 +26290,7 @@
         // [RP-V7.217] a consumed echo (my own broadcast coming back) renders nothing twice.
         if (typeof inLiveRoom === "function" && inLiveRoom() && fromId !== Online.myId && !rpGiftEchoConsume(o, fromName)) {
           var gg0 = giftByName(o.g || "") || { id: "gift", name: o.g || rpT("name_gift_cap"), icon: o.ic || "🎁", cents: o.v, tier: o.v >= 2000 ? "big" : (o.v >= 200 ? "medium" : "small"), fx: o.v >= 2000 ? "burst" : "float" };
-          var gg = (o.co || cnt219 > 1) ? Object.assign({}, gg0, o.co ? { __co: 1 } : null, cnt219 > 1 ? { __cnt: cnt219 } : null) : gg0; // [RP-V7.217] the charms-only marker rides a copy — the shared catalog entry is never mutated — [RP-V7.219] the batch count (__cnt) rides the same copy into the show layer
+          var gg = (o.co || o.pl || cnt219 > 1) ? Object.assign({}, gg0, o.co ? { __co: 1 } : null, o.pl ? { __play: 1 } : null, cnt219 > 1 ? { __cnt: cnt219 } : null) : gg0; // [RP-V7.643] play copies keep their currency mark // [RP-V7.217] the charms-only marker rides a copy — the shared catalog entry is never mutated — [RP-V7.219] the batch count (__cnt) rides the same copy into the show layer
           var toNm = o.to === Online.myId ? (Online.name || "You") : (o.tn || liveName(o.to));
           liveGiftFeedShow(fromName, toNm, gg, o.v * cnt219, glv338); // [RP-V7.338]
           if (o.to === Live.hostId || o.to === Online.myId) playGiftFx(gg, fromName, toNm);
@@ -26540,6 +26548,7 @@
         else if (typeof o.k === "string" && o.k.indexOf("live-") === 0) liveProto(o, fromId, fromName);
         else if (typeof o.k === "string" && o.k.indexOf("auc-") === 0) aucProto(o, fromId, fromName);
         else if (typeof o.k === "string" && o.k.indexOf("shop-") === 0) { try { if (window.rpShopProto) window.rpShopProto(o, fromId, fromName); } catch (e) { } }
+        else if (o.k === "entrance643" || o.k === "jackpot643" || o.k === "fx643") { try { if (window.rpStageProto643) window.rpStageProto643(o, fromId, fromName); } catch (e) { } } // [RP-V7.643] arcade stage lanes ride the same PX door
       }
       /* ---------- reactions & big moments ---------- */
       function emojiBurst(emoji, n) { return; /* [RP-V7.29] SH3: emoji bursts removed */
@@ -27135,7 +27144,7 @@
       function giftFxReduced() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
       function giftFxCaption(fromName, toName, g) {
         // [RP-V7.217] Honesty Fix: an observed charms-only gift (g.__co) captions in charms — never a $ price to the receiver.
-        return "<b>" + escHtml(fromName || "Someone") + "</b> sent <b>" + escHtml(toName || "them") + "</b> the <b>" + (g.icon || "🎁") + " " + escHtml(g.name || "Gift") + "</b> · " + ((g && g.__co) ? (g.cents || 0).toLocaleString("en-US") + " charms · charms-only" : giftPriceLabel(g.cents || 0));
+        return "<b>" + escHtml(fromName || "Someone") + "</b> sent <b>" + escHtml(toName || "them") + "</b> the <b>" + (g.icon || "🎁") + " " + escHtml(g.name || "Gift") + "</b> · " + ((g && g.__play) ? (window.rpFrostLabel643 ? window.rpFrostLabel643(g.cents || 0) : (g.cents || 0).toLocaleString("en-US") + " play charms") + " <span class=\"arc643-playtag\">PLAY</span>" : (g && g.__co) ? (g.cents || 0).toLocaleString("en-US") + " charms · charms-only" : giftPriceLabel(g.cents || 0)) // [RP-V7.643];
       }
       /* [RP-V7.366] POST-CONTEXT SHOW BOX (cut-off fix — REPORT
          section 6.1): a show fired from a photo/reel post is sized
@@ -28024,15 +28033,19 @@
       /* ---------- live gift feed & session totals ---------- */
       var LiveGifts = { total: 0, count: 0, bySender: {} };
       function liveGiftFeedShow(fromName, toName, g, v, glv338) { // [RP-V7.338]
-        LiveGifts.total += v; LiveGifts.count++;
+        // [RP-V7.643] two lines, never summed: play gifts accrue to
+        // their own counter and NEVER touch LiveGifts.total (the
+        // money figure the host sees) or the top-sender board.
+        if (g && g.__play) { LiveGifts.playTotal643 = (LiveGifts.playTotal643 || 0) + v; } else { LiveGifts.total += v; }
+        LiveGifts.count++;
         var key = fromName || "Someone";
-        LiveGifts.bySender[key] = (LiveGifts.bySender[key] || 0) + v;
+        if (!(g && g.__play)) LiveGifts.bySender[key] = (LiveGifts.bySender[key] || 0) + v; // [RP-V7.643] play senders stay off the money board
         if (g && g.__co) { LiveGifts.coTotal = (LiveGifts.coTotal || 0) + v; LiveGifts.bySenderCo = LiveGifts.bySenderCo || {}; LiveGifts.bySenderCo[key] = (LiveGifts.bySenderCo[key] || 0) + v; } // [RP-V7.217] charms-only charms tracked apart so the session $ figure below never includes them
         var feed = $("liveGiftFeed");
         if (feed) {
           var row = document.createElement("div");
           row.className = "lgf-row";
-          var gv217 = (g && g.__co) ? (v || 0).toLocaleString("en-US") + " charms · charms-only" : giftPriceLabel(v); // [RP-V7.217] the feed line reads charms for a charms-only gift
+          var gv217 = (g && g.__play) ? (window.rpFrostLabel643 ? window.rpFrostLabel643(v) : (v || 0).toLocaleString("en-US") + " play charms · PLAY") : (g && g.__co) ? (v || 0).toLocaleString("en-US") + " charms · charms-only" : giftPriceLabel(v); // [RP-V7.643] frost line for play gifts // [RP-V7.217] the feed line reads charms for a charms-only gift
           row.innerHTML = '<span class="gi">' + (g.icon || "🎁") + '</span><span><b>' + escHtml(fromName || "Someone") + '</b>' + (glv338 ? rpGifterBadge338(glv338) : "") + ' sent <b>' + escHtml(toName || "the host") + '</b> a ' + escHtml(g.name || "gift") + '</span><span class="gv">' + gv217 + '</span>'; // [RP-V7.338] gifter badge beside the sender
           feed.insertBefore(row, feed.firstChild);
           while (feed.children.length > 30) feed.removeChild(feed.lastChild);
@@ -28046,6 +28059,7 @@
           var topCo = (top && LiveGifts.bySenderCo && LiveGifts.bySenderCo[top]) || 0;
           var topLbl = topCo >= topV ? (topV || 0).toLocaleString("en-US") + rpT("gifts_charms_only_suffix") : giftPriceLabel(topV - topCo);
           tot.textContent = rpTf("gifts_session", { n: LiveGifts.total.toLocaleString("en-US"), amt: moneyLabel(LiveGifts.total - (LiveGifts.coTotal || 0)) }) + (top ? rpTf("gifts_top", { name: top, label: topLbl }) : "");
+          if (LiveGifts.playTotal643) tot.textContent += " · \u2744 " + LiveGifts.playTotal643.toLocaleString("en-US") + " play charms · PLAY"; // [RP-V7.643] the separate play line
         }
       }
       /* ---------- earnings & Stripe Connect cash-out ---------- */
@@ -111544,6 +111558,725 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   }
 })();
 /* ================= [/RP-V7.642] ================= */
+</script>
+
+<script>
+/* ============================================================
+   [RP-V7.643] THE ARCADE — Rizz Games + Play Charms + Play Vault.
+   Play charms are a SEALED second currency: this module talks only
+   to /api/arcade/* (and the gift/store rails with pay:"play"); the
+   regular wallet is never summed with the play wallet anywhere —
+   two lines, always. Games are server-authoritative: the client
+   sends moves, never outcomes. Guests get the join prompt.
+   ============================================================ */
+(function () {
+  "use strict";
+  var LS_SEEN = "rpArcadeSeen643";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function fmt(n) { return (Math.floor(Number(n) || 0)).toLocaleString("en-US"); }
+  function acct() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) ? a : null; } catch (e) { return null; } }
+  function isMember() { return !!acct(); }
+  function api(path, method, body) {
+    var a = acct();
+    var h = { "Content-Type": "application/json" };
+    if (a) h.Authorization = "Bearer " + a.token;
+    return fetch(path, { method: method || "GET", headers: h, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "bad-response" }; }).then(function (j) { return { status: r.status, j: j }; }); });
+  }
+  function toast643(msg, ms) { try { if (typeof toast === "function") return toast(msg, ms || 3200); } catch (e) { } }
+  // ---- Frost identity: the play-charm coin (silver-blue paw) ----
+  var FROST_SVG = '<svg viewBox="0 0 48 48" width="1em" height="1em" style="vertical-align:-0.12em" aria-hidden="true"><defs><radialGradient id="rpfg643" cx="35%" cy="30%" r="80%"><stop offset="0%" stop-color="#eef7ff"/><stop offset="45%" stop-color="#a9c8e8"/><stop offset="100%" stop-color="#5b84b8"/></radialGradient></defs><circle cx="24" cy="24" r="22" fill="url(#rpfg643)" stroke="#dfeeff" stroke-width="2"/><g fill="#f4faff"><ellipse cx="24" cy="29" rx="7.5" ry="6"/><ellipse cx="13.5" cy="21" rx="3.4" ry="4.4" transform="rotate(-18 13.5 21)"/><ellipse cx="20" cy="16.5" rx="3.4" ry="4.6"/><ellipse cx="28" cy="16.5" rx="3.4" ry="4.6"/><ellipse cx="34.5" cy="21" rx="3.4" ry="4.4" transform="rotate(18 34.5 21)"/></g></svg>';
+  function frostCoin(px) { return '<span style="display:inline-flex;width:' + (px || 18) + 'px;height:' + (px || 18) + 'px">' + FROST_SVG.replace('width="1em" height="1em"', 'width="100%" height="100%"') + "</span>"; }
+  window.rpFrostLabel643 = function (n) { return fmt(n) + " play charms \u00B7 PLAY"; };
+  // ---- State ----
+  var S = { me: null, play: 0, payMode: "charms", sess: null, game: null, busy: false };
+  window.rpPlayBalance643 = function () { return S.play; };
+  window.rpPlayRefresh643 = function () {
+    if (!isMember()) return Promise.resolve(null);
+    return api("/api/arcade/me").then(function (r) {
+      if (r.j && r.j.ok) { S.me = r.j; S.play = r.j.play || 0; renderWallets(); renderVault(); }
+      return r.j;
+    }).catch(function () { return null; });
+  };
+  // ---- CSS (black, true-red accent, glow only when active) ----
+  var css = ""
+    + "#screen-arcade643{background:#000;color:#fff}"
+    + ".arc643-wrap{max-width:560px;margin:0 auto;padding:14px 14px 90px}"
+    + ".arc643-head{display:flex;align-items:center;gap:10px}"
+    + ".arc643-head img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #e10600}"
+    + ".arc643-title{font-size:22px;font-weight:900;letter-spacing:.02em}"
+    + ".arc643-sub{color:#9fb3c8;font-size:12.5px}"
+    + ".arc643-info{margin-left:auto;background:#111;border:1px solid #333;color:#fff;border-radius:999px;width:34px;height:34px;font-size:17px;cursor:pointer}"
+    + ".arc643-wallets{display:flex;gap:10px;margin:14px 0}"
+    + ".arc643-wallet{flex:1;background:#0d0d0d;border:1px solid #262626;border-radius:14px;padding:10px 12px}"
+    + ".arc643-wallet .lab{font-size:11px;color:#9fb3c8;text-transform:uppercase;letter-spacing:.08em}"
+    + ".arc643-wallet .amt{font-size:20px;font-weight:800;margin-top:2px}"
+    + ".arc643-wallet.play{border-color:#5b84b8}"
+    + ".arc643-caps{font-size:12px;color:#9fb3c8;margin:2px 0 10px}"
+    + ".arc643-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}"
+    + ".arc643-game{background:#0d0d0d;border:1px solid #262626;border-radius:16px;padding:14px;text-align:left;color:#fff;cursor:pointer}"
+    + ".arc643-game:active{border-color:#e10600;box-shadow:0 0 14px rgba(225,6,0,.55)}"
+    + ".arc643-game .gn{font-size:16px;font-weight:800}"
+    + ".arc643-game .gb{font-size:12px;color:#9fb3c8;margin:5px 0 8px;min-height:30px}"
+    + ".arc643-game .gp{font-size:12.5px;color:#bcd7f5;font-weight:700}"
+    + ".arc643-panel{background:#0d0d0d;border:1px solid #262626;border-radius:16px;padding:16px;margin-top:12px}"
+    + ".arc643-panel h3{margin:0 0 6px;font-size:17px}"
+    + ".arc643-btn{background:#e10600;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:800;cursor:pointer;font-size:14px}"
+    + ".arc643-btn.ghost{background:#161616;border:1px solid #333}"
+    + ".arc643-btn.frostb{background:#31517a;border:1px solid #5b84b8}"
+    + ".arc643-btn:disabled{opacity:.45;cursor:default}"
+    + ".arc643-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}"
+    + ".arc643-big{font-size:26px;font-weight:900;text-align:center;padding:10px 0}"
+    + ".arc643-status{text-align:center;color:#cfe2f5;min-height:22px;font-size:14.5px}"
+    + ".arc643-pads{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:300px;margin:10px auto}"
+    + ".arc643-pad{height:86px;border-radius:16px;border:2px solid #333;cursor:pointer;opacity:.85}"
+    + ".arc643-pad.lit{opacity:1;box-shadow:0 0 22px currentColor;border-color:#fff}"
+    + ".arc643-spots{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}"
+    + ".arc643-spot{height:52px;border-radius:10px;background:#101418;border:1px solid #232a31;cursor:pointer;font-size:18px;color:#5b84b8}"
+    + ".arc643-vault h3{margin:18px 0 4px;font-size:17px}"
+    + ".arc643-item{display:flex;gap:10px;align-items:center;background:#0d0d0d;border:1px solid #262626;border-radius:14px;padding:10px 12px;margin-top:8px}"
+    + ".arc643-item .in{flex:1}.arc643-item .inm{font-weight:800;font-size:14.5px}.arc643-item .ibl{font-size:12px;color:#9fb3c8}"
+    + ".arc643-item .ipr{font-weight:800;color:#bcd7f5;white-space:nowrap}"
+    + ".arc643-giftart{width:52px;height:52px;border-radius:10px;object-fit:cover;background:#000}"
+    + ".arc643-overlay{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:9990;display:flex;align-items:center;justify-content:center;padding:18px}"
+    + ".arc643-card{background:#0a0a0a;border:1px solid #2c2c2c;border-radius:18px;max-width:430px;width:100%;padding:20px;max-height:88vh;overflow:auto}"
+    + ".arc643-card h2{margin:0 0 10px;font-size:20px}"
+    + ".arc643-card p{font-size:14.5px;line-height:1.5;color:#e8eef5}"
+    + ".arc643-jackpot{position:fixed;inset:0;z-index:9995;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(255,196,0,.28),rgba(0,0,0,.9) 65%);text-align:center;padding:20px}"
+    + ".arc643-jackpot .big{font-size:34px;font-weight:1000;color:#ffd34d;text-shadow:0 0 26px rgba(255,190,0,.8)}"
+    + ".arc643-stage643{position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}"
+    + ".arc643-stage643 img{width:min(62vw,300px);border-radius:18px;box-shadow:0 0 44px rgba(255,196,0,.45)}"
+    + ".arc643-stage643 .cap{margin-top:10px;font-weight:900;font-size:17px;color:#fff;text-shadow:0 2px 10px #000}"
+    + ".arc643-playtag{display:inline-block;background:#31517a;border:1px solid #9cc4ee;color:#eaf4ff;border-radius:6px;font-size:10.5px;font-weight:900;padding:1px 6px;letter-spacing:.06em;vertical-align:middle}"
+    + ".gs643-toggle{display:flex;gap:8px;align-items:center;margin:8px 2px;font-size:13px;color:#cfe2f5}"
+    + ".gs643-toggle button{background:#161616;border:1px solid #333;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer}"
+    + ".gs643-toggle button.on{border-color:#e10600;box-shadow:0 0 10px rgba(225,6,0,.6)}"
+    + ".gs643-toggle button.on.froston{border-color:#5b84b8;box-shadow:0 0 10px rgba(120,170,230,.7)}"
+    + ".gs643-sect{font-weight:900;font-size:13.5px;color:#bcd7f5;margin:12px 2px 2px;letter-spacing:.03em}";
+  var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+  // ---- Screen scaffold ----
+  function ensureScreen() {
+    if ($("screen-arcade643")) return;
+    var sec = document.createElement("section");
+    sec.className = "screen"; sec.id = "screen-arcade643";
+    sec.innerHTML = '<div class="arc643-wrap">'
+      + '<div class="arc643-head"><img src="/img/arcade/rizz643.webp" alt="Rizz">'
+      + '<div><div class="arc643-title">Rizz Games</div><div class="arc643-sub">The Arcade \u00B7 free to play \u00B7 wins pay Play Charms</div></div>'
+      + '<button class="arc643-info" id="arc643InfoBtn" aria-label="What are Play Charms?">i</button></div>'
+      + '<div class="arc643-wallets"><div class="arc643-wallet"><div class="lab">Charms</div><div class="amt" id="arc643GoldAmt">\u2014</div></div>'
+      + '<div class="arc643-wallet play"><div class="lab">Play Charms</div><div class="amt" id="arc643PlayAmt">\u2014</div></div></div>'
+      + '<div class="arc643-caps" id="arc643Caps"></div>'
+      + '<div class="arc643-grid" id="arc643Grid"></div>'
+      + '<div id="arc643PanelHost"></div>'
+      + '<div class="arc643-vault" id="arc643VaultHost"></div>'
+      + "</div>";
+    document.body.appendChild(sec);
+    $("arc643InfoBtn").addEventListener("click", function () { openExplainer(); });
+  }
+  function renderWallets() {
+    var g = $("arc643GoldAmt"), p = $("arc643PlayAmt"), c = $("arc643Caps");
+    if (!g || !S.me) return;
+    var gold = 0;
+    try { if (typeof window.charms === "number") gold = window.charms; else if (typeof charms === "number") gold = charms; } catch (e) { }
+    g.textContent = fmt(gold);
+    p.innerHTML = "";
+    var sp = document.createElement("span"); sp.innerHTML = frostCoin(20) + " " + fmt(S.play); p.appendChild(sp);
+    if (S.me.day) c.textContent = "Today: " + S.me.day.plays + " plays \u00B7 " + S.me.day.wins + " of " + S.me.day.winCap + " paid wins used \u00B7 Pot of Gold Jackpot: " + fmt(S.me.jackpot) + " play charms on every play";
+  }
+  // ---- Explainer (Branden's settled copy — do not reword) ----
+  function openExplainer() {
+    if ($("arc643Explainer")) return;
+    var ov = document.createElement("div");
+    ov.className = "arc643-overlay"; ov.id = "arc643Explainer";
+    ov.innerHTML = '<div class="arc643-card"><h2>What are Play Charms?</h2>'
+      + "<p>\u{1F3AE} <b>Win them.</b> Play Rizz's games in the Arcade and win Play Charms \u2014 including the 1,000,000-charm Pot of Gold Jackpot.</p>"
+      + '<p>\u{1F381} <b>Spend them.</b> Play Charms buy the good stuff in the Play Vault: entrance effects, Vault-only gifts, and the "Rizz, come here" token.</p>'
+      + "<p>\u{1F48C} <b>Pass them on.</b> Send a gift with Play Charms and your friend receives Play Charms \u2014 the fun keeps moving.</p>"
+      + "<p>\u{1F6E1}\uFE0F <b>They're for playing, not paying.</b> Play Charms are not money. They can't be bought and can never be cashed out \u2014 that's exactly what keeps the games free and fair for everybody.</p>"
+      + "<p><b>Gold = real charms. Frost paw = play charms.</b></p>"
+      + '<button class="arc643-btn" id="arc643ExplainerOk" style="width:100%">Got it</button></div>';
+    document.body.appendChild(ov);
+    $("arc643ExplainerOk").addEventListener("click", function () { ov.remove(); });
+    ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+  }
+  window.rpArcadeExplainer643 = openExplainer;
+  // ---- Entry ----
+  window.rpOpenArcade643 = function () {
+    if (!isMember()) {
+      if (typeof window.rpGuestJoin641 === "function") return window.rpGuestJoin641();
+      return toast643("Join Rizz Plaza to play the Arcade");
+    }
+    ensureScreen();
+    if (typeof show === "function") show("screen-arcade643");
+    window.rpPlayRefresh643().then(function () { renderGames(); });
+    try { if (!localStorage.getItem(LS_SEEN)) { localStorage.setItem(LS_SEEN, "1"); openExplainer(); } } catch (e) { }
+  };
+  function renderGames() {
+    var grid = $("arc643Grid"); if (!grid || !S.me) return;
+    grid.innerHTML = "";
+    Object.keys(S.me.games).forEach(function (id) {
+      var g = S.me.games[id];
+      var b = document.createElement("button");
+      b.className = "arc643-game"; b.type = "button";
+      b.innerHTML = '<div class="gn">' + esc(g.name) + '</div><div class="gb">' + esc(g.blurb) + '</div><div class="gp">' + frostCoin(15) + " Win " + fmt(g.prize) + " play charms</div>";
+      b.addEventListener("click", function () { openGame(id); });
+      grid.appendChild(b);
+    });
+  }
+  // ---- Game plumbing ----
+  function panel(html) { var h = $("arc643PanelHost"); if (h) h.innerHTML = '<div class="arc643-panel">' + html + "</div>"; return h; }
+  function status(msg) { var s = $("arc643Status"); if (s) s.textContent = msg || ""; }
+  function jackpotMoment(amount) {
+    var ov = document.createElement("div");
+    ov.className = "arc643-jackpot";
+    ov.innerHTML = '<div><div class="big">POT OF GOLD JACKPOT!</div><div style="font-size:20px;font-weight:800;margin-top:8px">' + frostCoin(26) + ' +' + fmt(amount) + ' play charms</div><div style="color:#ffe9a8;margin-top:6px">Rizz found the pot \u2014 and it\u2019s yours.</div><button class="arc643-btn" style="margin-top:16px">Collect</button></div>';
+    document.body.appendChild(ov);
+    ov.querySelector("button").addEventListener("click", function () { ov.remove(); });
+    setTimeout(function () { if (ov.parentNode) ov.remove(); }, 9000);
+  }
+  function settleUi(r) {
+    if (typeof r.play === "number") { S.play = r.play; renderWallets(); }
+    if (r.jackpot) jackpotMoment(r.jackpot);
+    if (r.capped) return "You won \u2014 but today's paid wins are capped (" + (S.me ? S.me.day.winCap : 10) + "/day). The win still counts!";
+    if (r.won) return "You won " + fmt(r.prize) + " play charms!";
+    return null;
+  }
+  function startGame(game, usePerk) {
+    if (S.busy) return Promise.resolve(null);
+    S.busy = true;
+    return api("/api/arcade/play/start", "POST", { game: game, usePerk: !!usePerk }).then(function (r) {
+      S.busy = false;
+      if (!r.j.ok) { toast643(r.j.error === "daily-play-cap" ? "You've hit today's play limit \u2014 back tomorrow!" : ("Couldn't start: " + (r.j.error || "error"))); return null; }
+      S.sess = r.j.sessionId; S.game = game;
+      if (typeof r.j.play === "number") { S.play = r.j.play; renderWallets(); }
+      return r.j;
+    }).catch(function () { S.busy = false; toast643("Network hiccup \u2014 try again"); return null; });
+  }
+  function move(body) {
+    return api("/api/arcade/play/move", "POST", Object.assign({ sessionId: S.sess }, body)).then(function (r) { return r.j; });
+  }
+  function finish(body) {
+    return api("/api/arcade/play/finish", "POST", Object.assign({ sessionId: S.sess }, body)).then(function (r) { return r.j; });
+  }
+  function perkRow(game) {
+    if (!S.me || !S.me.vault) return "";
+    var sc = (S.me.vault.perks || {})["perk-second-chance"] || 0;
+    var lp = (S.me.vault.perks || {})["perk-lucky-paw"] || 0;
+    var h = "";
+    if ((game === "guess" || game === "flip") && sc > 0) h += '<label style="font-size:13px"><input type="checkbox" id="arc643UsePerk"> Use a Second Chance (' + sc + " left)</label>";
+    if (lp > 0) h += '<div style="font-size:12.5px;color:#bcd7f5">Lucky Paw armed: your next win pays double (' + lp + " held)</div>";
+    return h;
+  }
+  function openGame(game) {
+    var cfg = S.me && S.me.games[game]; if (!cfg) return;
+    var head = "<h3>" + esc(cfg.name) + '</h3><div class="arc643-status" id="arc643Status">' + esc(cfg.blurb) + "</div>";
+    if (game === "guess") {
+      panel(head + perkRow(game) + '<div class="arc643-row" style="justify-content:center;margin-top:8px"><input id="arc643GuessIn" type="number" min="1" max="100" placeholder="1\u2013100" style="width:110px;padding:10px;border-radius:10px;border:1px solid #333;background:#111;color:#fff;font-size:16px"><button class="arc643-btn" id="arc643GuessGo">Guess</button></div><div class="arc643-status" id="arc643GuessLeft"></div>');
+      var left = 3;
+      $("arc643GuessGo").addEventListener("click", function () {
+        var usePerk = $("arc643UsePerk") && $("arc643UsePerk").checked;
+        var go = function () {
+          var n = parseInt($("arc643GuessIn").value, 10);
+          if (!(n >= 1 && n <= 100)) return status("Pick a number from 1 to 100.");
+          move({ n: n }).then(function (r) {
+            if (!r.ok) return status("That play ended (" + (r.error || "error") + ").");
+            if (r.final) { var m = settleUi(r); status(r.won ? m : "Out of guesses \u2014 Rizz keeps his number. Play again!"); $("arc643GuessGo").disabled = true; }
+            else { left = r.guessesLeft; $("arc643GuessLeft").textContent = "Nope. " + left + (left === 1 ? " guess" : " guesses") + " left \u2014 and Rizz isn't hinting."; }
+          });
+        };
+        if (!S.sess || S.game !== "guess") startGame("guess", usePerk).then(function (s) { if (s) { left = s.pub.guessesLeft; go(); } });
+        else go();
+      });
+    }
+    else if (game === "flip") {
+      panel(head + perkRow(game) + '<div class="arc643-big" id="arc643FlipFace">\u{1FA99}</div><div class="arc643-row" style="justify-content:center"><button class="arc643-btn frostb" data-call="heads">Heads</button><button class="arc643-btn frostb" data-call="tails">Tails</button></div><div class="arc643-status" id="arc643FlipStreak">Streak: 0 of 6</div>');
+      panelHostFlipBind();
+    }
+    else if (game === "rps") {
+      panel(head + '<div class="arc643-big" id="arc643RpsFace">\u{1F43E}</div><div class="arc643-row" style="justify-content:center"><button class="arc643-btn ghost" data-throw="rock">\u{1FAA8} Rock</button><button class="arc643-btn ghost" data-throw="paper">\u{1F4C4} Paper</button><button class="arc643-btn ghost" data-throw="scissors">\u2702\uFE0F Claws</button></div><div class="arc643-status" id="arc643RpsStreak">Streak: 0 of 3 \u2014 a tie breaks it too.</div>');
+      bindRps();
+    }
+    else if (game === "quickpaws") {
+      panel(head + '<div class="arc643-big" id="arc643QpFace">Wait for it\u2026</div><div class="arc643-row" style="justify-content:center"><button class="arc643-btn" id="arc643QpBtn">Start</button></div><div class="arc643-status">Tap the very instant Rizz flashes GO. Too soon is a foul.</div>');
+      bindQuickPaws();
+    }
+    else if (game === "trivia") {
+      panel(head + '<div id="arc643TriviaHost"><div class="arc643-row" style="justify-content:center"><button class="arc643-btn" id="arc643TriviaGo">Start \u2014 10 questions</button></div></div>');
+      $("arc643TriviaGo").addEventListener("click", function () {
+        startGame("trivia").then(function (s) { if (s) triviaAsk(s.pub.question); });
+      });
+    }
+    else if (game === "memory") {
+      panel(head + '<div class="arc643-pads" id="arc643Pads"></div><div class="arc643-row" style="justify-content:center"><button class="arc643-btn" id="arc643MemGo">Watch the pattern</button></div><div class="arc643-status" id="arc643MemStatus">Ten steps. One perfect playback wins.</div>');
+      bindMemory();
+    }
+    else if (game === "hide") {
+      panel(head + '<div class="arc643-row" style="justify-content:center"><button class="arc643-btn" id="arc643HideGo">Rizz, hide!</button></div><div class="arc643-status">He\u2019ll peek from one of 30 spots around the Plaza. One tap \u2014 find him in 30 seconds.</div>');
+      $("arc643HideGo").addEventListener("click", function () {
+        startGame("hide").then(function (s) { if (s) hideRound(); });
+      });
+    }
+  }
+  function panelHostFlipBind() {
+    var streak = 0;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-call]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var call = btn.getAttribute("data-call");
+        var go = function () {
+          move({ call: call }).then(function (r) {
+            if (!r.ok) return status("That play ended (" + (r.error || "error") + ").");
+            $("arc643FlipFace").textContent = r.flip === "tails" ? "\u{1F43E}" : "\u{1FA99}";
+            if (r.final) { var m = settleUi(r); status(r.won ? m : "The streak breaks at " + streak + ". So close \u2014 flip again!"); }
+            else { streak = r.streak; $("arc643FlipStreak").textContent = (r.forgiven ? "Miss forgiven by Second Chance! " : "") + "Streak: " + streak + " of 6"; }
+          });
+        };
+        if (!S.sess || S.game !== "flip") { var usePerk = $("arc643UsePerk") && $("arc643UsePerk").checked; startGame("flip", usePerk).then(function (s) { if (s) go(); }); }
+        else go();
+      });
+    });
+  }
+  function bindRps() {
+    var names = { rock: "\u{1FAA8}", paper: "\u{1F4C4}", scissors: "\u2702\uFE0F" };
+    Array.prototype.forEach.call(document.querySelectorAll("[data-throw]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var t = btn.getAttribute("data-throw");
+        var go = function () {
+          move({ "throw": t }).then(function (r) {
+            if (!r.ok) return status("That play ended (" + (r.error || "error") + ").");
+            $("arc643RpsFace").textContent = "Rizz: " + (names[r.rizz] || "");
+            if (r.final) { var m = settleUi(r); status(r.won ? m : (r.outcome === "tie" ? "A tie \u2014 and a tie breaks the streak. Rizz grins." : "Rizz takes the round. The streak ends.")); }
+            else $("arc643RpsStreak").textContent = "Streak: " + r.streak + " of 3";
+          });
+        };
+        if (!S.sess || S.game !== "rps") startGame("rps").then(function (s) { if (s) go(); }); else go();
+      });
+    });
+  }
+  function bindQuickPaws() {
+    var btn = $("arc643QpBtn"), face = $("arc643QpFace"), goAt = 0, t0 = 0, timer = null;
+    btn.addEventListener("click", function () {
+      if (btn.textContent === "Start") {
+        startGame("quickpaws").then(function (s) {
+          if (!s) return;
+          goAt = s.pub.goAt; btn.textContent = "TAP!"; btn.disabled = true; face.textContent = "Wait for it\u2026";
+          timer = setTimeout(function () { face.textContent = "GO! \u{1F43E}"; t0 = performance.now(); btn.disabled = false; }, Math.max(0, goAt - Date.now()));
+        });
+        return;
+      }
+      if (timer) { clearTimeout(timer); timer = null; }
+      var reaction = t0 ? Math.round(performance.now() - t0) : 0;
+      finish({ reactionMs: reaction }).then(function (r) {
+        btn.textContent = "Start";
+        if (!r.ok) return status("That play ended (" + (r.error || "error") + ").");
+        var m = settleUi(r);
+        status(r.won ? m + " (" + r.reactionMs + "ms!)" : (r.result === "foul" ? "Too soon \u2014 that's a foul. Wait for GO." : "Too slow: " + r.reactionMs + "ms. The window is 185ms."));
+      });
+    });
+  }
+  function triviaAsk(q) {
+    var host = $("arc643TriviaHost"); if (!host || !q) return;
+    var left = q.secs, iv = null;
+    host.innerHTML = '<div style="font-size:12.5px;color:#9fb3c8">Question ' + q.n + " of " + q.total + ' \u00B7 <span id="arc643TTime">' + left + "</span>s</div>"
+      + '<div style="font-size:17px;font-weight:800;margin:8px 0">' + esc(q.text) + "</div>"
+      + '<div class="arc643-grid">' + q.choices.map(function (c, i) { return '<button class="arc643-game" data-ans="' + i + '" style="text-align:center"><div class="gn" style="font-size:14.5px">' + esc(c) + "</div></button>"; }).join("") + "</div>";
+    iv = setInterval(function () { left--; var t = $("arc643TTime"); if (t) t.textContent = Math.max(0, left); if (left <= 0) { clearInterval(iv); answer(-1); } }, 1000);
+    var done = false;
+    function answer(i) {
+      if (done) return; done = true; if (iv) clearInterval(iv);
+      move({ answer: i }).then(function (r) {
+        if (!r.ok) { host.innerHTML = '<div class="arc643-status">That run ended (' + (r.error || "error") + ").</div>"; return; }
+        if (r.final) { var m = settleUi(r); host.innerHTML = '<div class="arc643-status">' + (r.won ? m : (r.result === "timeout" ? "Time! Rizz doesn't wait \u2014 the run ends." : "Wrong \u2014 the perfect run ends at question " + (r.atQuestion || "") + ".")) + "</div>"; }
+        else triviaAsk(r.question);
+      });
+    }
+    Array.prototype.forEach.call(host.querySelectorAll("[data-ans]"), function (b) {
+      b.addEventListener("click", function () { answer(parseInt(b.getAttribute("data-ans"), 10)); });
+    });
+  }
+  function bindMemory() {
+    var colors = ["#e10600", "#ffd34d", "#3fa7ff", "#37d67a"];
+    var padsHost = $("arc643Pads"), seq = [], attempt = [], accepting = false;
+    padsHost.innerHTML = "";
+    colors.forEach(function (c, i) {
+      var d = document.createElement("button");
+      d.className = "arc643-pad"; d.style.background = c; d.style.color = c; d.type = "button";
+      d.addEventListener("click", function () {
+        if (!accepting) return;
+        flash(i);
+        attempt.push(i);
+        if (attempt.length === seq.length) {
+          accepting = false;
+          finish({ attempt: attempt }).then(function (r) {
+            if (!r.ok) return ($("arc643MemStatus").textContent = "That play ended (" + (r.error || "error") + ").");
+            var m = settleUi(r);
+            $("arc643MemStatus").textContent = r.won ? m : "One step off \u2014 Rizz reshuffles the pattern.";
+          });
+        }
+      });
+      padsHost.appendChild(d);
+    });
+    function flash(i) { var p = padsHost.children[i]; if (!p) return; p.classList.add("lit"); setTimeout(function () { p.classList.remove("lit"); }, 320); }
+    $("arc643MemGo").addEventListener("click", function () {
+      startGame("memory").then(function (s) {
+        if (!s) return;
+        seq = s.pub.seq; attempt = []; accepting = false;
+        $("arc643MemStatus").textContent = "Watch\u2026";
+        var i = 0;
+        var step = function () { if (i < seq.length) { flash(seq[i]); i++; setTimeout(step, 520); } else { accepting = true; $("arc643MemStatus").textContent = "Your turn \u2014 play it back."; } };
+        setTimeout(step, 450);
+      });
+    });
+  }
+  function hideRound() {
+    var spots = [];
+    var ov = document.createElement("div");
+    ov.className = "arc643-overlay"; ov.id = "arc643HideOv";
+    var cells = "";
+    for (var i = 0; i < 30; i++) cells += '<button class="arc643-spot" data-spot="' + i + '">\u00B7</button>';
+    ov.innerHTML = '<div class="arc643-card"><h2>Find Rizz! <span id="arc643HideT" style="float:right;font-size:15px;color:#ffd34d">30</span></h2><p style="margin:4px 0 10px">He\u2019s peeking from exactly one spot. One tap.</p><div class="arc643-spots">' + cells + "</div></div>";
+    document.body.appendChild(ov);
+    var left = 30, done = false;
+    var iv = setInterval(function () { left--; var t = $("arc643HideT"); if (t) t.textContent = left; if (left <= 0) { clearInterval(iv); if (!done) { done = true; finish({ spot: -1 }).then(function (r) { settleUi(r); ov.remove(); toast643("Time's up \u2014 Rizz was hiding too well."); }); } } }, 1000);
+    Array.prototype.forEach.call(ov.querySelectorAll("[data-spot]"), function (b) {
+      b.addEventListener("click", function () {
+        if (done) return; done = true; clearInterval(iv);
+        finish({ spot: parseInt(b.getAttribute("data-spot"), 10) }).then(function (r) {
+          ov.remove();
+          if (!r.ok) return toast643("That play ended (" + (r.error || "error") + ").");
+          var m = settleUi(r);
+          toast643(r.won ? "Found him! " + (m || "") : "Not there \u2014 Rizz slips away. Play again!", 4200);
+        });
+      });
+    });
+  }
+  // ---- The Play Vault ----
+  function renderVault() {
+    var host = $("arc643VaultHost"); if (!host || !S.me) return;
+    var v = S.me.vault || { effects: [], equipped: null, tokens: 0, shoutouts: 0, livefx: {}, perks: {}, calm: false };
+    var h = "<h3>The Play Vault <button class=\"arc643-info\" id=\"arc643VaultInfo\" style=\"width:28px;height:28px;font-size:14px\">i</button></h3>"
+      + '<div class="arc643-sub">Play charms only \u00B7 ' + frostCoin(15) + " " + fmt(S.play) + ' available</div>'
+      + '<div class="gs643-sect">\u2726 VAULT-ONLY GIFTS \u2014 send them from any gift sheet</div>';
+    (S.me.playGifts || []).forEach(function (g) {
+      h += '<div class="arc643-item">' + (g.art ? '<img class="arc643-giftart" src="' + esc(g.art) + '" alt="">' : '<div class="arc643-giftart" style="display:flex;align-items:center;justify-content:center;font-size:26px">' + esc(g.icon) + "</div>")
+        + '<div class="in"><div class="inm">' + esc(g.name) + '</div><div class="ibl">Play-only gift \u00B7 receiver gets play charms</div></div><div class="ipr">' + frostCoin(15) + " " + fmt(g.price) + "</div></div>";
+    });
+    h += '<div class="gs643-sect">\u2726 ENTRANCE EFFECTS \u2014 own one, equip it, it plays when you enter a live</div>';
+    Object.keys(S.me.vaultItems || {}).forEach(function (id) {
+      var it = S.me.vaultItems[id];
+      var owned = it.kind === "effect" ? (v.effects || []).indexOf(id) >= 0 : 0;
+      var count = it.kind === "token" ? (v.tokens || 0) : it.kind === "shoutout" ? (v.shoutouts || 0) : it.kind === "livefx" ? ((v.livefx || {})[id] || 0) : it.kind === "perk" ? ((v.perks || {})[id] || 0) : 0;
+      var right = "";
+      if (it.kind === "effect") right = owned
+        ? (v.equipped === id ? '<span class="arc643-playtag" style="background:#7a1010;border-color:#e10600;color:#fff">EQUIPPED</span>' : '<button class="arc643-btn ghost" data-equip="' + id + '">Equip</button>')
+        : '<button class="arc643-btn frostb" data-buy="' + id + '">' + frostCoin(14) + " " + fmt(it.price) + "</button>";
+      else right = '<span class="ipr">' + (count ? "\u00D7" + count + " held \u00B7 " : "") + '</span><button class="arc643-btn frostb" data-buy="' + id + '">' + frostCoin(14) + " " + fmt(it.price) + "</button>"
+        + (count && it.kind !== "perk" ? ' <button class="arc643-btn ghost" data-use="' + id + '">Use</button>' : "");
+      h += '<div class="arc643-item"><div class="in"><div class="inm">' + esc(it.name) + '</div><div class="ibl">' + esc(it.blurb) + '</div></div><div style="text-align:right">' + right + "</div></div>";
+    });
+    h += '<div class="arc643-item"><div class="in"><div class="inm">Calm mode (hosts)</div><div class="ibl">When ON, entrance effects and Vault moments in YOUR live arrive as a name banner + feed line instead of full-screen.</div></div><button class="arc643-btn ' + (v.calm ? "" : "ghost") + '" id="arc643CalmBtn">' + (v.calm ? "Calm: ON" : "Calm: OFF") + "</button></div>";
+    host.innerHTML = h;
+    var vi = $("arc643VaultInfo"); if (vi) vi.addEventListener("click", openExplainer);
+    Array.prototype.forEach.call(host.querySelectorAll("[data-buy]"), function (b) {
+      b.addEventListener("click", function () {
+        api("/api/arcade/vault/buy", "POST", { item: b.getAttribute("data-buy") }).then(function (r) {
+          if (!r.j.ok) return toast643(r.j.error === "insufficient-play-charms" ? "Not enough play charms \u2014 you have " + fmt(r.j.playBalance || 0) + ", it costs " + fmt(r.j.needed || 0) + "." : "Couldn't buy: " + (r.j.error || "error"));
+          toast643("Bought! It\u2019s in your Vault.");
+          window.rpPlayRefresh643();
+        });
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll("[data-equip]"), function (b) {
+      b.addEventListener("click", function () {
+        api("/api/arcade/vault/equip", "POST", { effect: b.getAttribute("data-equip") }).then(function (r) { if (r.j.ok) { toast643("Equipped \u2014 it plays when you enter a live."); window.rpPlayRefresh643(); } });
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll("[data-use]"), function (b) {
+      b.addEventListener("click", function () { useVaultItem(b.getAttribute("data-use")); });
+    });
+    var cb = $("arc643CalmBtn");
+    if (cb) cb.addEventListener("click", function () {
+      api("/api/arcade/calm", "POST", { on: !(S.me.vault && S.me.vault.calm) }).then(function () { window.rpPlayRefresh643(); });
+    });
+  }
+  window.rpRenderVault643 = renderVault;
+  function useVaultItem(item) {
+    api("/api/arcade/vault/use", "POST", { item: item }).then(function (r) {
+      if (!r.j.ok) return toast643("Couldn't use it: " + (r.j.error || "error"));
+      window.rpPlayRefresh643();
+      if (r.j.kind === "token") {
+        // "Rizz, come here" — the roam module's on-demand visit.
+        try { if (typeof window.__rizzRoamNow === "function") window.__rizzRoamNow(); toast643("Rizz is on his way\u2026"); } catch (e) { }
+      } else if (r.j.kind === "shoutout") {
+        stageLocal({ kind: "shoutout", name: r.j.name });
+      } else if (r.j.kind === "livefx") {
+        var room = currentRoomKey();
+        if (room && typeof window.rpProtoSend === "function") { try { window.rpProtoSend({ k: "fx643", fx: item, room: room }); } catch (e) { } stageLocal({ kind: "livefx", fx: item, name: r.j.name }); }
+        else toast643("Use live effects while you're in a live \u2014 this one's saved for your next one? No: it was just spent here. (It plays in lives.)");
+      }
+    });
+  }
+  // ---- Live room helpers ----
+  function currentRoomKey() {
+    try {
+      var lo = window.LiveOnline;
+      if (lo && lo.watching && lo.watching.key) return lo.watching.key;
+      if (lo && lo.hosting) return (acct() && (acct().name || acct().username)) || null;
+    } catch (e) { }
+    return null;
+  }
+  // ---- Stage discipline: ONE full-screen moment at a time ----
+  // Priority: big paid gift (the existing gift FX owns the stage —
+  // we simply never start while one is up) > Vault/jackpot moments
+  // > entrance effects (which yield, and overflow to a banner).
+  var stageBusyUntil = 0;
+  function stageOccupied() {
+    if (Date.now() < stageBusyUntil) return true;
+    try {
+      if (document.querySelector(".gfx,.giftfx,.fx-overlay,.finn-stage,.arc643-stage643")) return true;
+    } catch (e) { }
+    return false;
+  }
+  function feedLine(text) {
+    try { if (typeof addChatSystem === "function") addChatSystem(text); } catch (e) { }
+    toast643(text, 3600);
+  }
+  function stagePlay(build, ms) {
+    var scr = document.querySelector(".screen.active");
+    if (!scr) return false;
+    var el = document.createElement("div");
+    el.className = "arc643-stage643";
+    el.innerHTML = build;
+    scr.appendChild(el);
+    stageBusyUntil = Date.now() + (ms || 2600);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, ms || 2600);
+    return true;
+  }
+  function entranceVisual(effect, who) {
+    if (effect === "fx-heli-drop") return '<div class="cap" style="font-size:44px">\u{1F681}</div><div class="cap">' + esc(who) + " drops in!</div>";
+    if (effect === "fx-rival-storm") return '<div class="cap" style="font-size:44px">\u26A1</div><div class="cap">' + esc(who) + " storms in!</div>";
+    return '<div class="cap" style="font-size:44px">\u2728</div><div class="cap">' + esc(who) + " arrives in gold!</div>";
+  }
+  function stageLocal(o) {
+    if (o.kind === "shoutout") {
+      var me = acct() || {};
+      if (!stageOccupied()) stagePlay('<img src="/img/arcade/rizz643.webp" alt="Rizz"><div class="cap">Rizz: "Shout-out to ' + esc(me.name || "you") + '!"</div>', 3000);
+      else feedLine("Rizz shouts out " + (me.name || "you") + "!");
+      return;
+    }
+    if (o.kind === "livefx") {
+      var ic = o.fx === "livefx-roar" ? "\u{1F42F}" : o.fx === "livefx-fireworks" ? "\u{1F386}" : "\u{1FA99}";
+      if (!stageOccupied()) stagePlay('<div class="cap" style="font-size:52px">' + ic + '</div><div class="cap">' + esc(o.name || "Live effect") + "</div>", 2400);
+    }
+  }
+  window.rpStageProto643 = function (o, fromId, fromName) {
+    if (!o) return;
+    var calm = !!(S.me && S.me.vault && S.me.vault.calm);
+    if (o.k === "jackpot643") {
+      if (!stageOccupied() && !calm) stagePlay('<div class="cap" style="font-size:40px">\u{1F3C6}</div><div class="cap">' + esc(fromName || "Someone") + " hit the POT OF GOLD JACKPOT \u2014 " + fmt(o.amt) + ' play charms!</div>', 4000);
+      else feedLine("\u{1F3C6} " + (fromName || "Someone") + " hit the Pot of Gold Jackpot (" + fmt(o.amt) + " play charms)!");
+      return;
+    }
+    if (o.k === "entrance643") {
+      if (calm || stageOccupied()) return feedLine("\u2728 " + (fromName || "Someone") + " entered with " + (o.nm || "an entrance effect"));
+      stagePlay(entranceVisual(o.fx, fromName || "Someone"), 2600);
+      return;
+    }
+    if (o.k === "fx643") {
+      var names = { "livefx-coinrain": "Coin Rain", "livefx-roar": "Roar Blast", "livefx-fireworks": "Fireworks" };
+      if (calm || stageOccupied()) return feedLine((fromName || "Someone") + " fired " + (names[o.fx] || "a live effect"));
+      var ic = o.fx === "livefx-roar" ? "\u{1F42F}" : o.fx === "livefx-fireworks" ? "\u{1F386}" : "\u{1FA99}";
+      stagePlay('<div class="cap" style="font-size:52px">' + ic + '</div><div class="cap">' + esc(names[o.fx] || "Live effect") + " \u2014 from " + esc(fromName || "someone") + "</div>", 2400);
+    }
+  };
+  // Entrance fire: when the member enters a live room with an
+  // equipped effect, the server vets the cooldown, then the effect
+  // broadcasts on the room's existing PX lane.
+  var lastRoom643 = null;
+  setInterval(function () {
+    var room = currentRoomKey();
+    if (room === lastRoom643) return;
+    lastRoom643 = room;
+    if (!room || !isMember()) return;
+    if (!(S.me && S.me.vault && S.me.vault.equipped)) return;
+    api("/api/arcade/entrance", "POST", { room: room }).then(function (r) {
+      if (r.j && r.j.ok && typeof window.rpProtoSend === "function") {
+        try { window.rpProtoSend({ k: "entrance643", fx: r.j.effect, nm: r.j.name, room: room }); } catch (e) { }
+        if (!stageOccupied()) stagePlay(entranceVisual(r.j.effect, "You"), 2600);
+      }
+    }).catch(function () { });
+  }, 2500);
+  // ---- Gift sheet: wallet toggle + Vault section + play sends ----
+  var PLAY_GIFTS_LOCAL = [
+    { id: "vaultdiamond", name: "Diamond Charm", cents: 25000, icon: "\u{1F48E}", art: "/img/gifts/vaultdiamond643.webp", tier: "big" },
+    { id: "vaultpaw", name: "Golden Paw", cents: 50000, icon: "\u{1F43E}", art: "/img/gifts/vaultpaw643.webp", tier: "big" },
+    { id: "vaultrizz", name: "Golden Rizz", cents: 100000, icon: "\u2726", art: "/img/gifts/vaultrizz643.webp", tier: "prestige" },
+    { id: "vaultfountain", name: "Charm Fountain", cents: 250000, icon: "\u26F2", art: null, tier: "prestige" },
+    { id: "vaultpot", name: "Pot of Gold", cents: 500000, icon: "\u{1FA99}", art: null, tier: "prestige" },
+  ];
+  function playGiftById(id) { for (var i = 0; i < PLAY_GIFTS_LOCAL.length; i++) if (PLAY_GIFTS_LOCAL[i].id === id) return PLAY_GIFTS_LOCAL[i]; return null; }
+  function refreshPlayGiftPrices() {
+    if (!S.me || !S.me.playGifts) return;
+    S.me.playGifts.forEach(function (g) { var l = playGiftById(g.id); if (l) { l.cents = g.price; l.name = g.name; l.art = g.art; l.tier = g.tier; } });
+  }
+  function giftHeaders() {
+    var a = acct();
+    return { "Content-Type": "application/json", Authorization: a ? "Bearer " + a.token : "" };
+  }
+  // A play send rides the SAME server gift endpoint with pay:"play";
+  // on success it replays through the normal local send path with
+  // __srv + __play so every client behaves identically (broadcast
+  // carries pl:1; receivers credit nothing locally — the server
+  // already moved the PLAY balances).
+  function sendGiftPlay643(targetId, targetName, gift, count, opts, prevSend) {
+    count = Math.max(1, Math.min(1000, Math.floor(Number(count) || 1)));
+    var body = { toName: targetName, giftId: gift.id, count: count, pay: "play", charms: (gift.cents || 0) * count, idem: "play" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+    if (opts && opts.postKey) body.postKey = opts.postKey;
+    if (opts && opts.src) body.src = opts.src;
+    return fetch("/api/money/gift", { method: "POST", headers: giftHeaders(), body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) {
+        if (j && j.error === "insufficient-play-charms") toast643("Not enough play charms \u2014 you have " + fmt(j.playBalance || 0) + " play charms; this gift needs " + fmt(j.needed || 0) + ".", 4200);
+        else toast643("Couldn't send: " + ((j && j.error) || "error"), 3600);
+        return j;
+      }
+      S.play = j.playBalance;
+      try {
+        if (typeof window.rpWalletPreBump === "function") window.rpWalletPreBump(j.balance, (gift.cents || 0) * count);
+        var g2 = {}; for (var k in gift) g2[k] = gift[k]; g2.__play = 1;
+        var p = prevSend(targetId, targetName, g2, Object.assign({}, opts || {}, { __srv: true, __play: true, count: count }));
+        if (p && p.catch) p.catch(function () { });
+        if (typeof window.rpWalletHardSync === "function") window.rpWalletHardSync(j.balance);
+      } catch (e) { }
+      renderWallets();
+      return j;
+    }).catch(function () { toast643("Network hiccup \u2014 gift not sent"); return null; });
+  }
+  function installGiftHooks() {
+    if (typeof window.openGiftSheet !== "function" || typeof window.sendGift !== "function") return false;
+    var prevOpen = window.openGiftSheet;
+    var prevSend = window.sendGift;
+    window.openGiftSheet = function (tid, tname, opts) {
+      var r = prevOpen.apply(this, arguments);
+      try { setTimeout(function () { injectSheet643(tid, tname, opts, prevSend); }, 60); } catch (e) { }
+      return r;
+    };
+    window.sendGift = function (targetId, targetName, gift, opts) {
+      var isPlayGift = gift && playGiftById(gift.id);
+      if (isPlayGift || S.payMode === "play") {
+        if (!isMember()) { if (typeof window.rpGuestJoin641 === "function") window.rpGuestJoin641(); return Promise.resolve(null); }
+        var g = isPlayGift ? Object.assign({}, gift, playGiftById(gift.id)) : gift;
+        var cnt = (opts && opts.count) || (typeof window.__giftQty === "function" ? window.__giftQty() : 1) || 1;
+        return sendGiftPlay643(targetId, targetName, g, cnt, opts || {}, prevSend);
+      }
+      return prevSend.apply(this, arguments);
+    };
+    return true;
+  }
+  function injectSheet643(tid, tname, opts, prevSend) {
+    var sheet = document.querySelector(".sheet-card") || document.body;
+    var grid = sheet.querySelector(".gift-grid");
+    if (!grid || grid.querySelector(".gs643-toggle")) return;
+    window.rpPlayRefresh643().then(refreshPlayGiftPrices);
+    var bar = document.createElement("div");
+    bar.className = "gs643-toggle";
+    bar.innerHTML = "<span>Paying with:</span>";
+    var bGold = document.createElement("button"); bGold.type = "button"; bGold.textContent = "Charms";
+    var bPlay = document.createElement("button"); bPlay.type = "button";
+    function paint() {
+      bGold.className = S.payMode === "charms" ? "on" : "";
+      bPlay.className = S.payMode === "play" ? "on froston" : "";
+      bPlay.innerHTML = "";
+      var s = document.createElement("span"); s.innerHTML = frostCoin(14) + " Play Charms \u00B7 " + fmt(S.play); bPlay.appendChild(s);
+    }
+    bGold.addEventListener("click", function () { S.payMode = "charms"; paint(); });
+    bPlay.addEventListener("click", function () { S.payMode = "play"; paint(); });
+    bar.appendChild(bGold); bar.appendChild(bPlay); paint();
+    grid.parentNode.insertBefore(bar, grid);
+    var sect = document.createElement("div");
+    sect.className = "gs643-sect";
+    sect.textContent = "\u2726 THE PLAY VAULT \u2014 play charms only";
+    grid.parentNode.insertBefore(sect, grid.nextSibling);
+    var vg = document.createElement("div");
+    vg.className = "gift-grid";
+    PLAY_GIFTS_LOCAL.forEach(function (g) {
+      var cell = document.createElement("button");
+      cell.type = "button"; cell.className = "gift-cell"; cell.setAttribute("data-gid", g.id);
+      cell.innerHTML = (g.art ? '<span class="gift-art"><img src="' + esc(g.art) + '" alt=""></span>' : '<span class="gift-ic">' + esc(g.icon) + "</span>")
+        + "<b>" + esc(g.name) + '</b><span class="gift-price">' + frostCoin(13) + " " + fmt(g.cents) + ' <span class="arc643-playtag">PLAY</span></span>';
+      cell.addEventListener("click", function () {
+        var cnt = (typeof window.__giftQty === "function" ? window.__giftQty() : 1) || 1;
+        sendGiftPlay643(tid, tname, g, cnt, opts || {}, prevSend);
+      });
+      vg.appendChild(cell);
+    });
+    grid.parentNode.insertBefore(vg, sect.nextSibling);
+  }
+  var hookTries = 0;
+  var hookIv = setInterval(function () {
+    hookTries++;
+    if (installGiftHooks() || hookTries > 40) clearInterval(hookIv);
+  }, 500);
+  // ---- Home entry button (beside the Games button, V7.641 style) ----
+  function installEntry() {
+    var anchor = $("btnHomeGaming243");
+    if (!anchor || $("btnArcade643")) return !!$("btnArcade643");
+    var b = document.createElement("button");
+    b.id = "btnArcade643"; b.type = "button";
+    b.setAttribute("aria-label", "Rizz Games \u2014 the Arcade");
+    b.textContent = "\u{1F3AE}";
+    b.style.cssText = anchor.style.cssText || "";
+    b.className = anchor.className || "";
+    anchor.parentNode.insertBefore(b, anchor.nextSibling);
+    b.addEventListener("click", function () { window.rpOpenArcade643(); });
+    return true;
+  }
+  var entryTries = 0;
+  var entryIv = setInterval(function () {
+    entryTries++;
+    if (installEntry() || entryTries > 40) clearInterval(entryIv);
+  }, 500);
+  // ---- Store: "Pay with Play Charms" beside the store's Buy button ----
+  // The store renders its product page internally; this module
+  // remembers the listing id from the browse tile the member tapped
+  // and adds the play-rail button next to #storeBuyBtn when the
+  // product page paints (never on own listings / pickup-only, where
+  // the store shows no Buy button at all).
+  var lastListing643 = null;
+  document.addEventListener("click", function (e) {
+    var t = e.target && e.target.closest ? e.target.closest("[data-listing]") : null;
+    if (t) lastListing643 = t.getAttribute("data-listing");
+  }, true);
+  setInterval(function () {
+    var buy = $("storeBuyBtn");
+    if (!buy || $("storeBuyPlay643") || !lastListing643) return;
+    var b = document.createElement("button");
+    b.id = "storeBuyPlay643"; b.type = "button"; b.className = "btn-primary";
+    b.style.cssText = "width:auto;padding:12px 22px;background:#31517a;border:1px solid #5b84b8;margin-left:8px";
+    b.innerHTML = "";
+    var s = document.createElement("span"); s.innerHTML = frostCoin(15) + " Pay with Play Charms"; b.appendChild(s);
+    buy.parentNode.insertBefore(b, buy.nextSibling);
+    b.addEventListener("click", function () {
+      var qty = parseInt((($("storeQty") || {}).value || "1"), 10) || 1;
+      b.disabled = true;
+      window.rpStoreBuyPlay643(lastListing643, qty).then(function (j) {
+        b.disabled = false;
+        var msg = $("storeBuyMsg");
+        if (j && j.ok && msg) msg.innerHTML = '<p class="store-note">Bought with play charms \u2014 the seller was paid in play charms. Your play balance: ' + fmt(j.play) + ".</p>";
+      });
+    });
+  }, 900);
+  window.rpStoreBuyPlay643 = function (listingId, qty) {
+    if (!isMember()) { if (typeof window.rpGuestJoin641 === "function") window.rpGuestJoin641(); return Promise.resolve(null); }
+    return api("/api/store/checkout-play", "POST", { listingId: listingId, qty: qty || 1 }).then(function (r) {
+      if (!r.j.ok) { toast643(r.j.error === "insufficient-play-charms" ? "Not enough play charms for that listing." : ("Couldn't buy: " + (r.j.error || "error"))); return r.j; }
+      S.play = r.j.play; renderWallets();
+      toast643("Bought with play charms \u2014 the seller was paid in play charms.");
+      return r.j;
+    });
+  };
+  // Members: warm the play wallet so sheet/stage code has truth.
+  if (isMember()) window.rpPlayRefresh643();
+})();
 </script>
 
 </body>
