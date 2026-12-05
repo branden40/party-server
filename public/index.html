@@ -4159,6 +4159,11 @@
             <button class="btn-mini" id="btnStoreConnect" type="button" data-i18n="store_connect">🔗 Connect a store</button>
           </div>
           <p class="store-sub" data-i18n-html="store_sub">Real members, real products — fixed price, buy it now. Sellers keep 90% of every sale; the Plaza keeps 10%. Looking for bidding? That's <b>Live Auctions</b>, in its own section.</p>
+          <div class="mkt-tabs" id="mktTabs636">
+            <button type="button" class="mkt-tab on" data-mkttab="shop">🛍️ Shop</button>
+            <button type="button" class="mkt-tab" data-mkttab="local">📍 Local</button>
+            <button type="button" class="mkt-tab" data-mkttab="sell">＋ Sell</button>
+          </div>
           <div class="store-searchrow" id="storeSearchRow">
             <input type="search" id="storeSearch" data-i18n-ph="store_search_ph" placeholder="Search products or sellers…" autocomplete="off" />
           </div>
@@ -93303,6 +93308,13 @@ html, body { overflow-x: clip; }
 /* [RP-V7.632] Marketplace: category chips, tile meta, seller card */
 .mkt-chips{ display:flex; gap:8px; overflow-x:auto; padding:10px 2px 2px; scrollbar-width:none; }
 .mkt-chips::-webkit-scrollbar{ display:none; }
+/* [RP-V7.636] Marketplace top tabs (Shop / Local / Sell), the tile
+   delivery line, and the Local area header */
+.mkt-tabs{ display:flex; gap:8px; margin:12px 0 2px; }
+.mkt-tab{ flex:1 1 0; background:rgba(255,255,255,.06); color:var(--ink-soft); border:1px solid rgba(255,255,255,.12); border-radius:999px; padding:9px 6px; font:inherit; font-size:14px; font-weight:800; cursor:pointer; }
+.mkt-tab.on{ color:#fe2c2c; border-color:#fe2c2c; box-shadow:0 0 10px rgba(254,44,44,.45); }
+.store-tile .td{ color:var(--ink-soft); font-weight:600; font-size:12px; margin:1px 1px 0; display:block; }
+.mkt-localhead{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 2px 2px; font-weight:700; font-size:14.5px; }
 .mkt-chip{ flex:0 0 auto; background:rgba(255,255,255,.06); color:var(--ink-soft); border:1px solid rgba(255,255,255,.12); border-radius:999px; padding:7px 14px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
 .mkt-chip.on{ color:#fe2c2c; border-color:#fe2c2c; box-shadow:0 0 10px rgba(254,44,44,.45); }
 .store-tile .tc{ color:var(--ink-soft); font-weight:600; font-size:12px; margin:1px 1px 0; display:block; }
@@ -93365,6 +93377,13 @@ html, body { overflow-x: clip; }
    and Message seller (the existing DMs) on the product page, and a
    Mark-sold action in My store. Buys still settle through the same
    real Stripe checkout at 90/10; the money path did not change.
+   [RP-V7.636] LOCAL PICKUP + ONLINE (Branden, Dec 5, 2026): Shop /
+   Local / Sell top tabs in that same shape — a listing is picked up
+   in person, shipped, or either. Local matches the buyer's saved
+   area (a browse preference in localStorage, never account data)
+   by same city/state: NO distances, NO GPS, NO miles anywhere.
+   Pickup-only listings message the seller instead of checking out;
+   ship-capable ones keep the same Stripe rail at 90/10.
    18+ is enforced on the server on every route; this screen also
    rides RP_DOOR_18 in the main show() gate, and the Home card is
    data-adult, so teens never see either door. */
@@ -93396,9 +93415,45 @@ html, body { overflow-x: clip; }
         .catch(function () { clearTimeout(to); resolve({ status: 0, json: null }); });
     });
   }
-  var S = { view: "browse", listings: [], current: null, mine: null, conn: null, sellPhotos: [], q: "", cat: "All", searchTimer: null };
+  var S = { view: "browse", tab: "shop", listings: [], current: null, mine: null, conn: null, sellPhotos: [], q: "", cat: "All", searchTimer: null }; // [RP-V7.636] tab: shop | local | sell
   var MKT_CATS632 = ["All", "Vehicles", "Clothing", "Electronics", "Home & Garden", "Furniture", "Toys & Games", "Sports & Outdoors", "Beauty", "Shoes", "Bags & Accessories", "Other"]; // [RP-V7.632] mirrors the server list
   var MKT_CONDS632 = ["New", "Like new", "Good", "Fair"]; // [RP-V7.632] mirrors the server list
+  /* [RP-V7.636] LOCAL PICKUP + ONLINE — delivery helpers and the
+     buyer's saved area. The area is a BROWSE PREFERENCE on this
+     device only (localStorage), never account data; Local filters
+     by same city/state — no distances, no GPS, no miles. */
+  var MKT_AREA_KEY636 = "rpStoreArea636";
+  function mktArea636() {
+    try { var a = JSON.parse(localStorage.getItem(MKT_AREA_KEY636) || "null"); if (a && a.city && a.state) return { city: String(a.city), state: String(a.state) }; } catch (e) { }
+    return null;
+  }
+  function mktSetArea636(city, state) { try { localStorage.setItem(MKT_AREA_KEY636, JSON.stringify({ city: city, state: state })); } catch (e) { } }
+  function mktDelivery636(l) { var d = String((l && l.delivery) || "ship"); return (d === "pickup" || d === "both") ? d : "ship"; }
+  function mktLocLine636(l) { var loc = l && l.location; return (loc && loc.city && loc.state) ? (String(loc.city) + ", " + String(loc.state)) : ""; }
+  function mktBadge636(l) {
+    var d = mktDelivery636(l), loc = mktLocLine636(l);
+    if (d === "pickup") return "📍 Local pickup" + (loc ? " · " + loc : "");
+    if (d === "both") return "📍 Pickup or 🚚 shipping" + (loc ? " · " + loc : "");
+    return "🚚 Ships to you";
+  }
+  function renderTabs636() {
+    var host = $("mktTabs636"); if (!host) return;
+    host.querySelectorAll("[data-mkttab]").forEach(function (b) {
+      if (b.getAttribute("data-mkttab") === S.tab) b.classList.add("on"); else b.classList.remove("on");
+    });
+  }
+  function tileHtml636(l) { // [RP-V7.636] one tile builder for the Shop and Local grids: the V7.632 FB shape plus the delivery badge line
+    var ph = (l.photos && l.photos[0]) || "";
+    return '<button class="store-tile" type="button" data-listing="' + esc(l.id) + '">' +
+      (ph ? '<img src="' + esc(ph) + '" alt=""/>' : '<img alt=""/>') +
+      '<span class="tp">' + fmt$(l.priceCents) + '</span>' +
+      '<span class="tt">' + esc(l.title) + '</span>' +
+      '<span class="tc">' + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + '</span>' +
+      '<span class="td">' + esc(mktBadge636(l)) + '</span>' +
+      '<span class="ts">' + rpT("sto_by") + ' ' + esc(l.sellerName || "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + '</span>' +
+      (l.qty > 0 ? '<span class="ts">' + rpTf("sto_avail", { n: l.qty }) + '</span>' : '<span class="ts soldout">' + rpT("sto_soldout") + '</span>') +
+      '</button>';
+  }
   function bodyEl() { return $("storeBody"); }
   function setSearchVisible(v) { var r = $("storeSearchRow"); if (r) r.style.display = v ? "" : "none"; var ch = $("mktChips632"); if (ch) ch.hidden = !v; } // [RP-V7.632] chips live and die with the search row (browse only)
   function gateBounce(r) {
@@ -93426,11 +93481,11 @@ html, body { overflow-x: clip; }
       return '<button type="button" class="mkt-chip' + (S.cat === c ? " on" : "") + '" data-mktcat="' + esc(c) + '">' + esc(c) + "</button>";
     }).join("");
     host.querySelectorAll("[data-mktcat]").forEach(function (b) {
-      b.addEventListener("click", function () { S.cat = b.getAttribute("data-mktcat") || "All"; renderBrowse(); });
+      b.addEventListener("click", function () { S.cat = b.getAttribute("data-mktcat") || "All"; if (S.tab === "local") renderLocal636(); else renderBrowse(); }); // [RP-V7.636] chips compose with the Local filter too
     });
   }
   function renderBrowse() {
-    S.view = "browse"; setSearchVisible(true); renderChips632();
+    S.view = "browse"; S.tab = "shop"; renderTabs636(); setSearchVisible(true); renderChips632(); // [RP-V7.636]
     var el = bodyEl(); if (!el) return;
     el.innerHTML = '<p class="store-note" data-i18n="store_loading">Loading the store…</p>';
     var qs632 = []; // [RP-V7.632] text search and the category chip combine
@@ -93458,19 +93513,68 @@ html, body { overflow-x: clip; }
         return;
       }
       var h = '<div class="store-grid">';
-      S.listings.forEach(function (l) {
-        var ph = (l.photos && l.photos[0]) || "";
-        h += '<button class="store-tile" type="button" data-listing="' + esc(l.id) + '">' +
-          (ph ? '<img src="' + esc(ph) + '" alt=""/>' : '<img alt=""/>') +
-          '<span class="tp">' + fmt$(l.priceCents) + '</span>' +
-          '<span class="tt">' + esc(l.title) + '</span>' +
-          '<span class="tc">' + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + '</span>' + // [RP-V7.632]
-          '<span class="ts">' + rpT("sto_by") + ' ' + esc(l.sellerName || "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + '</span>' +
-          (l.qty > 0 ? '<span class="ts">' + rpTf("sto_avail", { n: l.qty }) + '</span>' : '<span class="ts soldout">' + rpT("sto_soldout") + '</span>') +
-          '</button>';
-      });
+      S.listings.forEach(function (l) { h += tileHtml636(l); }); // [RP-V7.636] shared tile builder (adds the delivery badge line)
       h += '</div>';
       el.innerHTML = h;
+      el.querySelectorAll("[data-listing]").forEach(function (b) {
+        b.addEventListener("click", function () { renderProduct(b.getAttribute("data-listing")); });
+      });
+    });
+  }
+
+  /* ---------------- Local (pickup near you) ---------------- */
+  function wireLocalHead636() { // [RP-V7.636] the Change link clears the saved area and re-asks
+    var ch = $("mktAreaChange636");
+    if (ch) ch.addEventListener("click", function () {
+      try { localStorage.removeItem(MKT_AREA_KEY636); } catch (e) { }
+      renderLocal636();
+    });
+  }
+  function renderLocal636() {
+    S.view = "local"; S.tab = "local"; renderTabs636(); setSearchVisible(true); renderChips632();
+    var el = bodyEl(); if (!el) return;
+    var area = mktArea636();
+    if (!area) { // no area saved on this device yet — ask, plainly
+      el.innerHTML = '<div class="store-empty"><div class="big">📍</div><h3>See pickup listings near you</h3>' +
+        '<p>Some sellers offer in-person pickup: you meet in their city, grab the item, and pay them there — no shipping, no waiting. Tell us your city and state and we will show the pickup listings listed there. Same city and state is all "local" means here — we never track your location.</p>' +
+        '<div class="store-form" style="text-align:left; max-width:340px; margin:0 auto;">' +
+        '<label>City <input type="text" id="mktAreaCity636" maxlength="60" placeholder="e.g. Daytona Beach" autocomplete="off"/></label>' +
+        '<label>State <input type="text" id="mktAreaState636" maxlength="30" placeholder="e.g. FL" autocomplete="off"/></label>' +
+        '<button class="btn-primary" style="width:auto; padding:11px 24px;" id="mktAreaSave636" type="button">Save my area</button></div></div>';
+      var sv = $("mktAreaSave636");
+      if (sv) sv.addEventListener("click", function () {
+        var city = (($("mktAreaCity636") || {}).value || "").trim();
+        var state = (($("mktAreaState636") || {}).value || "").trim();
+        if (!city || !state) { toast2("Add both your city and your state.", 3000); return; }
+        mktSetArea636(city, state);
+        renderLocal636();
+      });
+      return;
+    }
+    el.innerHTML = '<p class="store-note" data-i18n="store_loading">Loading the store…</p>';
+    var qs636 = []; // search + category compose with the local filter, same as Shop
+    if (S.q) qs636.push("q=" + encodeURIComponent(S.q));
+    if (S.cat && S.cat !== "All") qs636.push("cat=" + encodeURIComponent(S.cat));
+    qs636.push("city=" + encodeURIComponent(area.city));
+    qs636.push("state=" + encodeURIComponent(area.state));
+    api("/api/store/listings?" + qs636.join("&"), "GET").then(function (r) {
+      if (gateBounce(r)) return;
+      if (!r.json || !r.json.ok) { el.innerHTML = '<p class="store-note">' + rpT("sto_load_fail") + '</p>'; return; }
+      var list = r.json.listings || [];
+      var head = '<div class="mkt-localhead"><span>📍 Pickup near <b>' + esc(area.city) + ", " + esc(area.state) + '</b></span><button class="btn-mini" id="mktAreaChange636" type="button">Change</button></div>';
+      if (!list.length) {
+        el.innerHTML = head + '<div class="store-empty"><div class="big">📍</div><h3>No local pickup listings in ' + esc(area.city) + ", " + esc(area.state) + ' yet</h3>' +
+          '<p>Nothing for in-person pickup is listed there right now — try Shop for shipped items; they reach you anywhere.</p>' +
+          '<button class="btn-mini" id="mktLocalShop636" type="button">Browse Shop instead</button></div>';
+        wireLocalHead636();
+        var bs = $("mktLocalShop636"); if (bs) bs.addEventListener("click", function () { renderBrowse(); });
+        return;
+      }
+      var h = head + '<div class="store-grid">';
+      list.forEach(function (l) { h += tileHtml636(l); });
+      h += '</div>';
+      el.innerHTML = h;
+      wireLocalHead636();
       el.querySelectorAll("[data-listing]").forEach(function (b) {
         b.addEventListener("click", function () { renderProduct(b.getAttribute("data-listing")); });
       });
@@ -93487,6 +93591,7 @@ html, body { overflow-x: clip; }
       if (!r.json || !r.json.ok || !r.json.listing) { toast2("That listing isn't available any more.", 3600); renderBrowse(); return; }
       var l = r.json.listing; S.current = l;
       var mine = acctRec() && String(acctRec().userId || "") === String(l.sellerId);
+      var pickupOnly636 = mktDelivery636(l) === "pickup"; // [RP-V7.636] pickup-only: Message seller is the action — there is no checkout
       var photos = (l.photos && l.photos.length) ? l.photos : [""];
       var h = '<button class="store-backlink" id="storeProdBack" type="button">' + rpT("sto_back") + '</button>' +
         '<div class="store-prod">' +
@@ -93496,24 +93601,29 @@ html, body { overflow-x: clip; }
         '<div class="store-price">' + fmt$(l.priceCents) + '</div>' +
         '<p class="store-seller">' + rpT("sto_sold_by") + ' ' + esc(l.sellerName || "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + (l.source && l.source !== "manual" ? rpTf("sto_imported", { src: esc(l.source) }) : "") + '</p>' +
         '<p class="mkt-condline">' + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + '</p>' + // [RP-V7.632]
+        '<p class="mkt-condline">' + esc(mktBadge636(l)) + '</p>' + // [RP-V7.636] delivery + pickup place, right under condition/category
         '<button class="mkt-sellercard" id="mktSellerCard632" type="button"><span class="av">👤</span><span class="who"><b>' + esc(l.sellerName || "") + '</b><span>@' + esc(l.sellerUsername || "") + ' · view profile</span></span><span aria-hidden="true">›</span></button>' + // [RP-V7.632]
-        (mine ? '' : '<div class="mkt-msgrow"><button class="btn-mini" id="mktMsgSeller632" type="button" style="padding:11px 18px;">💬 Message seller</button></div>') + // [RP-V7.632]
+        (mine ? '' : '<div class="mkt-msgrow">' + (pickupOnly636
+          ? '<button class="btn-primary" id="mktMsgSeller632" type="button" style="width:auto; padding:12px 22px;">💬 Message seller — arrange pickup</button>'
+          : '<button class="btn-mini" id="mktMsgSeller632" type="button" style="padding:11px 18px;">💬 Message seller</button>') + '</div>') + // [RP-V7.632] + [RP-V7.636] pickup-only makes it the primary action
         (l.desc ? '<p class="store-desc">' + esc(l.desc) + '</p>' : '') +
         (l.qty > 0
-          ? '<div class="store-buyrow"><label style="font-weight:800;">' + rpT("sto_qty") + ' <select id="storeQty">' +
-            (function () { var o = ""; var max = Math.min(l.qty, 10); for (var i = 1; i <= max; i++) o += '<option value="' + i + '">' + i + '</option>'; return o; })() +
-            '</select></label>' +
-            (mine ? '<span class="store-note" style="margin:0;">' + rpT("sto_own_listing") + '</span>' : '<button class="btn-primary" style="width:auto; padding:12px 28px;" id="storeBuyBtn" type="button">' + rpTf("sto_buy_now", { price: fmt$(l.priceCents) }) + '</button>') +
-            '</div><p class="store-note" style="margin:0;">' + rpTf("sto_prod_note", { qty: l.qty }) + '</p>'
+          ? (pickupOnly636 // [RP-V7.636] pickup-only: no qty picker, no Buy button, no Stripe note — the deal happens in person
+            ? '<div class="store-buyrow"><span class="store-note" style="margin:0;">' + (mine ? rpT("sto_own_listing") : (l.qty + ' available · Pickup only — message the seller to arrange a time and place, and pay them in person when you meet.')) + '</span></div>'
+            : '<div class="store-buyrow"><label style="font-weight:800;">' + rpT("sto_qty") + ' <select id="storeQty">' +
+              (function () { var o = ""; var max = Math.min(l.qty, 10); for (var i = 1; i <= max; i++) o += '<option value="' + i + '">' + i + '</option>'; return o; })() +
+              '</select></label>' +
+              (mine ? '<span class="store-note" style="margin:0;">' + rpT("sto_own_listing") + '</span>' : '<button class="btn-primary" style="width:auto; padding:12px 28px;" id="storeBuyBtn" type="button">' + rpTf("sto_buy_now", { price: fmt$(l.priceCents) }) + '</button>') +
+              '</div><p class="store-note" style="margin:0;">' + rpTf("sto_prod_note", { qty: l.qty }) + '</p>')
           : '<p class="store-note">' + rpT("sto_soldout_note") + '</p>') +
         '<div id="storeBuyMsg"></div>' +
-        (mine ? '' : '<input autocomplete="off" id="rp392StoreCpn" type="text" maxlength="24" placeholder="' + rpT("sto_coupon_ph") + '" style="text-transform:uppercase;width:100%;box-sizing:border-box;margin-top:8px">') + // [RP-V7.392]
-        (mine ? '' : '<div id="rp393StoreClub" data-rp393-seller="' + esc(String(l.sellerId || "")) + '"></div>') + // [RP-V7.393] rewards-club standing + credit with this seller
+        ((mine || pickupOnly636) ? '' : '<input autocomplete="off" id="rp392StoreCpn" type="text" maxlength="24" placeholder="' + rpT("sto_coupon_ph") + '" style="text-transform:uppercase;width:100%;box-sizing:border-box;margin-top:8px">') + // [RP-V7.392] (+ [RP-V7.636] coupons ride checkout, so pickup-only hides it)
+        ((mine || pickupOnly636) ? '' : '<div id="rp393StoreClub" data-rp393-seller="' + esc(String(l.sellerId || "")) + '"></div>') + // [RP-V7.393] rewards-club standing + credit with this seller
         '<div style="margin-top:20px;"><button class="btn-mini" id="storeReportBtn" type="button">' + rpT("sto_report_btn") + '</button></div>' +
         '<div id="storeReportBox"></div>' +
         '</div>';
       el.innerHTML = h;
-      var bk = $("storeProdBack"); if (bk) bk.addEventListener("click", renderBrowse);
+      var bk = $("storeProdBack"); if (bk) bk.addEventListener("click", function () { if (S.tab === "local") renderLocal636(); else renderBrowse(); }); // [RP-V7.636] back to the grid you came from
       el.querySelectorAll("[data-thumb]").forEach(function (im) {
         im.addEventListener("click", function () { var m = $("storeProdMain"); if (m) m.src = im.src; });
       });
@@ -93559,7 +93669,7 @@ html, body { overflow-x: clip; }
 
   /* ---------------- Sell ---------------- */
   function renderSell() {
-    S.view = "sell"; setSearchVisible(false);
+    S.view = "sell"; S.tab = "sell"; renderTabs636(); setSearchVisible(false); // [RP-V7.636]
     var el = bodyEl(); if (!el) return;
     S.sellPhotos = [];
     el.innerHTML =
@@ -93573,13 +93683,25 @@ html, body { overflow-x: clip; }
       '<label>' + rpT("sto_desc_label") + '<textarea autocomplete="off" id="storeSellDesc" rows="3" maxlength="1000" placeholder="' + rpT("sto_desc_ph") + '"></textarea></label>' +
       '<label>Category <select id="storeSellCat632">' + MKT_CATS632.slice(1).map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + "</option>"; }).join("") + '</select></label>' + // [RP-V7.632]
       '<label>Condition <select id="storeSellCond632">' + MKT_CONDS632.map(function (c) { return '<option value="' + esc(c) + '"' + (c === "Good" ? " selected" : "") + '>' + esc(c) + "</option>"; }).join("") + '</select></label>' + // [RP-V7.632]
+      '<label>Delivery <select id="storeSellDeliv636"><option value="ship">Shipping</option><option value="pickup">Local pickup</option><option value="both">Pickup or shipping</option></select></label>' + // [RP-V7.636]
+      '<div id="storeSellLoc636" hidden>' + // [RP-V7.636] the pickup place — shown only when pickup is part of the deal
+      '<label>Pickup city <input type="text" id="storeSellCity636" maxlength="60" placeholder="e.g. Daytona Beach" autocomplete="off"/></label>' +
+      '<label>Pickup state <input type="text" id="storeSellState636" maxlength="30" placeholder="e.g. FL" autocomplete="off"/></label>' +
+      '<p class="store-note" style="margin:0;">Buyers meet you in this city for pickup — your exact address stays private; arrange the spot in messages.</p></div>' +
       '<label>' + rpT("sto_price_label") + '<input type="number" id="storeSellPrice" min="0.50" max="10000" step="0.01" inputmode="decimal" placeholder="25.00"/></label>' +
       '<label>' + rpT("sto_qty_label") + '<input type="number" id="storeSellQty" min="1" max="100000" step="1" value="1"/></label>' +
       '<p class="store-note" style="margin:0;">Listing policy: <b>no counterfeits, no illegal items.</b> List only genuine items you own.</p>' + // [RP-V7.632] the standing seller rule, on the form
       '<div class="store-genuine"><input type="checkbox" id="storeSellGenuine"/><span>' + rpT("sto_genuine") + '</span></div>' +
       '<button class="btn-primary" style="width:auto; padding:12px 28px;" id="storeSellGo" type="button">' + rpT("sto_list_btn") + '</button>' +
+      '<p style="margin:14px 0 0;"><button class="store-backlink" id="storeSellMine636" type="button">🏪 My listings →</button></p>' + // [RP-V7.636] My listings stays one tap away from Sell
       '</div>';
     var bk = $("storeSellBack"); if (bk) bk.addEventListener("click", renderBrowse);
+    var sm636 = $("storeSellMine636"); if (sm636) sm636.addEventListener("click", renderMine); // [RP-V7.636]
+    var dlv636 = $("storeSellDeliv636"); // [RP-V7.636] the pickup-place fields show only when pickup is part of the deal
+    if (dlv636) dlv636.addEventListener("change", function () {
+      var loc = $("storeSellLoc636"); if (!loc) return;
+      loc.hidden = !(dlv636.value === "pickup" || dlv636.value === "both");
+    });
     var file = $("storeSellFile");
     if (file) file.addEventListener("change", function () {
       var files = Array.prototype.slice.call(file.files || []);
@@ -93615,8 +93737,12 @@ html, body { overflow-x: clip; }
       if (!(dollars >= 0.5)) { toast2("Price must be at least $0.50.", 3000); return; }
       if (!(qty >= 1)) { toast2("Quantity must be at least 1.", 3000); return; }
       if (!genuine) { toast2("Confirm your item is genuine first — no counterfeits in the Plaza Store.", 4000); return; }
+      var delivery636 = ($("storeSellDeliv636") || {}).value || "ship"; // [RP-V7.636] mirrors the server rule below
+      var locCity636 = (($("storeSellCity636") || {}).value || "").trim();
+      var locState636 = (($("storeSellState636") || {}).value || "").trim();
+      if ((delivery636 === "pickup" || delivery636 === "both") && (!locCity636 || !locState636)) { toast2("Add the pickup city and state — buyers need to know where pickup is.", 3800); return; }
       go.disabled = true; go.textContent = rpT("sto_listing");
-      api("/api/store/listings", "POST", { title: title, desc: desc, priceCents: Math.round(dollars * 100), qty: qty, photos: S.sellPhotos, genuine: true, category: ($("storeSellCat632") || {}).value || "Other", condition: ($("storeSellCond632") || {}).value || "Good" }, 30000).then(function (r) {
+      api("/api/store/listings", "POST", { title: title, desc: desc, priceCents: Math.round(dollars * 100), qty: qty, photos: S.sellPhotos, genuine: true, category: ($("storeSellCat632") || {}).value || "Other", condition: ($("storeSellCond632") || {}).value || "Good", delivery: delivery636, location: (locCity636 && locState636) ? { city: locCity636, state: locState636 } : null }, 30000).then(function (r) { // [RP-V7.636] delivery + pickup place ride along
         go.disabled = false; go.textContent = rpT("sto_list_btn");
         if (gateBounce(r)) return;
         if (r.json && r.json.ok) { toast2("Listed 🛍️ — your item is live in the Plaza Store.", 4200); renderBrowse(); return; }
@@ -93641,7 +93767,7 @@ html, body { overflow-x: clip; }
         var ph = (l.photos && l.photos[0]) || "";
         h += '<div class="store-row">' + (ph ? '<img src="' + esc(ph) + '" alt=""/>' : '<img alt=""/>') +
           '<div class="grow"><b>' + esc(l.title) + (l.status === "removed" ? ' <span style="color:#fe2c2c;">' + rpT("sto_removed") + '</span>' : '') + (l.status === "sold" ? '<span class="mkt-soldbadge">SOLD</span>' : '') + '</b>' +
-          '<span>' + (l.source && l.source !== "manual" ? rpTf("sto_imported_from", { src: esc(l.source) }) : "") + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + ' · ' + rpTf("sto_in_stock", { n: l.qty }) + '</span></div>' +
+          '<span>' + (l.source && l.source !== "manual" ? rpTf("sto_imported_from", { src: esc(l.source) }) : "") + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + ' · ' + rpTf("sto_in_stock", { n: l.qty }) + ' · ' + esc(mktBadge636(l)) + '</span></div>' + // [RP-V7.636] delivery/location summary
           (l.status === "active"
             ? '<input type="number" step="0.01" min="0.50" value="' + (l.priceCents / 100).toFixed(2) + '" data-price="' + esc(l.id) + '" aria-label="' + rpT("sto_price_al") + '"/>' +
               '<input type="number" step="1" min="0" value="' + l.qty + '" data-qty="' + esc(l.id) + '" aria-label="' + rpT("sto_qty_al") + '" style="width:64px;"/>' +
@@ -93831,6 +93957,14 @@ html, body { overflow-x: clip; }
     if (hm632) hm632.addEventListener("click", function () { openStore("browse"); });
     var back = $("btnStoreBack");
     if (back) back.addEventListener("click", function () { if (typeof window.show === "function") window.show("screen-plaza"); });
+    document.querySelectorAll("[data-mkttab]").forEach(function (b) { // [RP-V7.636] Shop / Local / Sell top tabs
+      b.addEventListener("click", function () {
+        var t = b.getAttribute("data-mkttab");
+        if (t === "local") renderLocal636();
+        else if (t === "sell") renderSell();
+        else renderBrowse();
+      });
+    });
     var sell = $("btnStoreSell");
     if (sell) sell.addEventListener("click", renderSell);
     var mine = $("btnStoreMine");
@@ -93843,6 +93977,7 @@ html, body { overflow-x: clip; }
       S.searchTimer = setTimeout(function () {
         S.q = search.value.trim();
         if (S.view === "browse") renderBrowse();
+        else if (S.view === "local") renderLocal636(); // [RP-V7.636] search composes with the Local filter
       }, 350);
     });
     // Render fresh whenever the Store screen is shown (the main
