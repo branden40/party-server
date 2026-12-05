@@ -109023,7 +109023,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   var RM624 = false;
   try { RM624 = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { }
 
-  var box624 = null, vid624 = null, cv624 = null, cx624 = null, mcv624 = null, mcx624 = null, zzz624 = null, shad624 = null, visit624 = null, sched624 = 0, guard624 = 0, schedDelay624 = 0;
+  var box624 = null, vid624 = null, cv624 = null, cx624 = null, mcv624 = null, mcx624 = null, ccv624 = null, ccx624 = null, zzz624 = null, shad624 = null, visit624 = null, sched624 = 0, guard624 = 0, schedDelay624 = 0;
   /* Row/depth state for the live visit (scale composition). */
   var rowScale624 = 1, depthScale624 = 1, curLift624 = 0;
   /* Key-loop state. */
@@ -109169,6 +109169,11 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     mcv624.width = STD_BW624;
     mcv624.height = STD_BH624;
     try { mcx624 = mcv624.getContext("2d", { willReadFrequently: true }); } catch (e) { mcx624 = mcv624.getContext("2d"); }
+    /* [RP-V7.630] Color scratch for the fail-invisible keyer (see drawKey624). */
+    ccv624 = document.createElement("canvas");
+    ccv624.width = STD_BW624;
+    ccv624.height = STD_BH624;
+    try { ccx624 = ccv624.getContext("2d", { willReadFrequently: true }); } catch (e) { ccx624 = ccv624.getContext("2d"); }
     zzz624 = document.createElement("span");
     zzz624.className = "rpr-zzz";
     zzz624.textContent = "\uD83D\uDCA4"; // 💤
@@ -109193,7 +109198,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
      counter, currentTime advance >= 0.03, loop wrap, or a 600 ms
      watchdog) — the same gate the parked mascot's V7.614 keyer uses. */
   function drawKey624() {
-    if (!vid624 || !cx624 || vid624.readyState < 2) return;
+    if (!vid624 || !cx624 || !ccx624 || !mcx624 || vid624.readyState < 2) return;
     var now = performance.now();
     var ct = vid624.currentTime || 0;
     var presented = false;
@@ -109207,9 +109212,18 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     lastDraw624 = now;
     var BW = cv624.width, BH = cv624.height;
     try {
-      cx624.drawImage(vid624, 0, 0, PACK_W624, PACK_H624, 0, 0, BW, BH);
+      /* [RP-V7.630] FAIL-INVISIBLE: the frame is composed on the
+         scratch canvas (ccv624) and only the finished keyed frame is
+         putImageData'd onto the visible canvas. Before this fix the
+         color half was drawn straight onto the visible canvas and
+         keyed in place — if the matte draw or a getImageData threw
+         mid-frame, the catch left the RAW OPAQUE FRAME (a rectangle)
+         on screen for the rest of the visit. Now any failure before
+         the final write leaves the last good keyed frame — or a
+         still-transparent canvas — untouched. No box can paint. */
+      ccx624.drawImage(vid624, 0, 0, PACK_W624, PACK_H624, 0, 0, BW, BH);
       mcx624.drawImage(vid624, 0, PACK_H624, PACK_W624, PACK_H624, 0, 0, BW, BH);
-      var img = cx624.getImageData(0, 0, BW, BH);
+      var img = ccx624.getImageData(0, 0, BW, BH);
       var mid = mcx624.getImageData(0, 0, BW, BH);
       var d = img.data, m = mid.data, i, mv, a;
       for (i = 0; i < d.length; i += 4) {
@@ -109769,18 +109783,27 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
 })();
 </script>
 <!-- [/RP-V7.624] -->
-<!-- [RP-V7.629] THE RIVALS ENTER THE PLAZA (Branden, Dec 3-4, 2026 — "Ok add the rivals"): three ORIGINAL warriors join Rizz Plaza as eternal rivals hunting the Plaza Pot — BLAZE (hero, spiky black hair, black-and-red gi, golden aura; his power-up turns his hair to long stiff GOLDEN spikes), HEXX (emerald-and-black chitin bio-android, blade crest, violet chest core) and NOVA (android woman, red core at her collarbone, machine-seam arm). Rizz keeps the pot hidden and safe; his roam module (RP-V7.624-628) is untouched by this build — no change to his bits, weights, tap rule or brain.
+<!-- [RP-V7.630] THE RIVALS ENTER THE PLAZA (Branden, Dec 3-4, 2026 — "Ok add the rivals"): three ORIGINAL warriors join Rizz Plaza as eternal rivals hunting the Plaza Pot — BLAZE (hero, spiky black hair, black-and-red gi, golden aura; his power-up turns his hair to long stiff GOLDEN spikes), HEXX (emerald-and-black chitin bio-android, blade crest, violet chest core) and NOVA (android woman, red core at her collarbone, machine-seam arm). Rizz keeps the pot hidden and safe; his roam module (RP-V7.624-628) is untouched by this build — no change to his bits, weights, tap rule or brain.
 RENDERING: same packed-alpha canvas keying as Rizz (440x1760 files: picture top half, union-matte bottom half, hardened opaque core; client key ramp 10..245; hidden 2x2 video, never display:none). The rivals are HUMAN-scale: solo box 104x208 CSS px (Rizz is 78x156), clash box 168x336. No box, no frame, no blend modes — true transparency on real hardware, same as Rizz.
 VISITS: solo HUNT beats (Blaze/Hexx/Nova fly a crossing at one of three air lanes, with a mid-crossing sensing stop — the footage's own hover-scan beat), the rarer POWER-UP (Blaze flies in, transforms to his golden final form in place, flies out), and the rarest CLASH (Blaze vs Hexx, the full Playbook sequence, ending with Hexx hurled out of frame). After a clash, the gold pot glints once, low on screen — still hidden, still safe (a small inline-SVG pot + CSS sparkle; no emoji).
 COLLISION RULE (stated per brief): RIZZ HAS PRIORITY. The rivals never start while Rizz is visiting (checked through his own state hook before every start, deferring 45 s and re-checking), and if Rizz comes out during a rival visit, the rivals BOW OUT on the spot — the watcher polls his state every 500 ms and ends the rival visit immediately. The guardian shows up; the hunters scatter. Rizz's module is not modified in any way to achieve this.
 GUARDS: none but the app being off-screen (document.hidden) — the rivals follow Branden's no-no-go-zone rule, same as Rizz. No taps: the rivals' layer never takes pointer events. -->
 <style id="rpRivals629Css">
-/* [RP-V7.629] The rivals' layer: fixed, above the bottom nav like Rizz's (#tabbar z-40, this rides 39 with him), pointer-events none ALWAYS — they are not tappable. The visible element is the CANVAS painted by the packed-alpha key loop; the <video> plays hidden at 2x2/opacity 0. Solo box 104x208 CSS px, clash box 168x336; depth is faked with air lanes (bottom lift + slight scale), transform-origin bottom-center. */
+/* [RP-V7.630] The rivals' layer: fixed, above the bottom nav like Rizz's (#tabbar z-40, this rides 39 with him), pointer-events none ALWAYS — they are not tappable. The visible element is the CANVAS painted by the packed-alpha key loop; the <video> plays hidden at 2x2/opacity 0. Solo box 104x208 CSS px, clash box 168x336; depth is faked with air lanes (bottom lift + slight scale), transform-origin bottom-center. */
 #rpRivals629 { position: fixed; left: -700px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 104px; height: 208px; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; transform-origin: 50% 100%; }
 #rpRivals629.rpv-on { display: block; }
 #rpRivals629 canvas { width: 100%; height: 100%; display: block; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
 #rpRivals629.rpv-flip canvas { transform: scaleX(-1); }
 #rpRivals629 video { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+/* The hunt bubble: a small caption chip that rides inside the rival's
+   own box (so it tracks him as he flies), black with the Plaza red
+   edge, shown for a few seconds early in a hunt or power-up so anyone
+   watching can tell WHY he is here — he is hunting the Plaza Pot.
+   Pointer-events none, like the whole rivals layer. */
+#rpRivals629 .rpv-bubble { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); z-index: 2; width: max-content; max-width: 168px; padding: 4px 8px 5px; border: 1px solid #fe2c2c; border-radius: 10px; background: rgba(0,0,0,.85); color: #fff; font: 600 11px/1.25 -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s ease; }
+#rpRivals629 .rpv-bubble.rpv-bub-on { opacity: 1; }
+#rpRivals629 .rpv-bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -4px; border: 4px solid transparent; border-top-color: #fe2c2c; border-bottom: 0; }
+#rpRivals629 .rpv-bubble svg { width: 13px; height: 11px; vertical-align: -1px; margin-right: 4px; }
 /* The pot: a small inline-SVG gold pot (no emoji, per Branden's Rizz-face/icon rule spirit) that glints once after a clash — low on screen, then gone. The sparkle is a CSS 4-point star that swells, turns and fades twice. */
 #rpPot629 { position: fixed; width: 54px; height: 46px; z-index: 39; pointer-events: none; display: none; background: transparent; }
 #rpPot629.rpv-on { display: block; }
@@ -109791,7 +109814,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 <script>
 (function () {
   "use strict";
-  /* ================= [RP-V7.629] THE RIVALS — HUNT / POWER-UP / CLASH =================
+  /* ================= [RP-V7.630] THE RIVALS — HUNT / POWER-UP / CLASH =================
      Autonomous rival roamer: timer scheduler only (plus one 500 ms
      yield watcher during visits). A visit is one of:
        hunt  — Blaze, Hexx or Nova flies a crossing on an air lane,
@@ -109806,7 +109829,12 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
      priority at all times — see the header comment. Rendering is the
      V7.624 packed-alpha key loop, renamed: dual-signal presented-frame
      gate (rVFC counter / currentTime advance / wrap / 600 ms watchdog),
-     ramp 10..245, loop runs only during a visit. */
+     ramp 10..245, loop runs only during a visit.
+     UPDATE (Dec 4, later): the CLASH is pulled from the rotation on
+     Branden's phone verdict (its framing read boxed-in and cropped —
+     not free like Rizz). Hunts and the power-up only. startClash629
+     stays in the file but no caller can reach it, and the pot-glint
+     beat that closed the clash goes with it — it can never fire. */
   if (window.__rpRivals629) return;
   window.__rpRivals629 = true;
 
@@ -109818,6 +109846,16 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     clash: "/rizz-rival-clash-v1.mp4"
   };
   var HUNTERS629 = ["blaze", "hexx", "nova"];
+  /* The hunt, in their own words: short lines the bubble cycles while
+     a rival visits, so the story reads at a glance — they are hunting
+     the Plaza Pot and Rizz keeps it hidden. The power-up gets the one
+     line that explains Blaze's transformation. */
+  var HUNT_LINES629 = {
+    blaze: ["Where's that pot\u2026?", "I can smell the gold\u2026", "Rizz hid it somewhere\u2026"],
+    hexx: ["That pot is MINE.", "Scanning for gold\u2026", "Rizz hid it somewhere\u2026"],
+    nova: ["Where's that pot\u2026?", "Gold signature detected\u2026", "That pot is MINE."]
+  };
+  var POWER_LINE629 = "I NEED that pot's power!";
 
   /* Packed-alpha geometry (same files format as Rizz's): 440x1760 —
      color in the top 440x880, matte in the bottom 440x880. */
@@ -109856,7 +109894,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     try { window.localStorage.setItem("rpRivalsBrain629", JSON.stringify(brain629)); } catch (e) { }
   }
 
-  var box629 = null, vid629 = null, cv629 = null, cx629 = null, mcv629 = null, mcx629 = null, pot629 = null;
+  var box629 = null, vid629 = null, cv629 = null, cx629 = null, mcv629 = null, mcx629 = null, ccv629 = null, ccx629 = null, pot629 = null, bubble629 = null, bubText629 = null, lastLine629 = null;
   var visit629 = null, sched629 = 0, schedDelay629 = 0, watch629 = 0;
   var raf629 = 0, presCount629 = 0, lastPres629 = -1, lastCt629 = -1, lastDraw629 = 0;
 
@@ -109903,6 +109941,17 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     mcv629.width = SOLO_BW629;
     mcv629.height = SOLO_BH629;
     try { mcx629 = mcv629.getContext("2d", { willReadFrequently: true }); } catch (e) { mcx629 = mcv629.getContext("2d"); }
+    /* Color scratch for the fail-invisible keyer (see drawKey629). */
+    ccv629 = document.createElement("canvas");
+    ccv629.width = SOLO_BW629;
+    ccv629.height = SOLO_BH629;
+    try { ccx629 = ccv629.getContext("2d", { willReadFrequently: true }); } catch (e) { ccx629 = ccv629.getContext("2d"); }
+    bubble629 = document.createElement("div");
+    bubble629.className = "rpv-bubble";
+    bubble629.setAttribute("aria-hidden", "true");
+    bubble629.innerHTML = '<svg viewBox="0 0 64 52" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="rpvGoldB629" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe98a"/><stop offset=".5" stop-color="#f5b921"/><stop offset="1" stop-color="#b97e0e"/></linearGradient></defs><rect x="18" y="8" width="28" height="5.5" rx="2.75" fill="url(#rpvGoldB629)"/><path d="M13.5 15 h37 c2.2 10.5 -0.8 20.5 -7.2 26.5 c-6.2 5.8 -16.4 5.8 -22.6 0 c-6.4 -6 -9.4 -16 -7.2 -26.5 z" fill="url(#rpvGoldB629)"/></svg><span class="rpv-bub-text"></span>';
+    bubText629 = bubble629.querySelector(".rpv-bub-text");
+    box629.appendChild(bubble629);
     document.body.appendChild(box629);
     pot629 = document.createElement("div");
     pot629.id = "rpPot629";
@@ -109920,7 +109969,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 
   /* ================= THE KEY LOOP (packed-alpha, as Rizz's) ================= */
   function drawKey629() {
-    if (!vid629 || !cx629 || vid629.readyState < 2) return;
+    if (!vid629 || !cx629 || !ccx629 || !mcx629 || vid629.readyState < 2) return;
     var now = performance.now();
     var ct = vid629.currentTime || 0;
     var presented = false;
@@ -109934,9 +109983,12 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     lastDraw629 = now;
     var BW = cv629.width, BH = cv629.height;
     try {
-      cx629.drawImage(vid629, 0, 0, PACK_W629, PACK_H629, 0, 0, BW, BH);
+      /* Fail-invisible (Dec 4 box fix, same as Rizz's keyer): compose
+         on the scratch canvas; only the finished keyed frame reaches
+         the visible canvas, so a mid-frame failure paints nothing. */
+      ccx629.drawImage(vid629, 0, 0, PACK_W629, PACK_H629, 0, 0, BW, BH);
       mcx629.drawImage(vid629, 0, PACK_H629, PACK_W629, PACK_H629, 0, 0, BW, BH);
-      var img = cx629.getImageData(0, 0, BW, BH);
+      var img = ccx629.getImageData(0, 0, BW, BH);
       var mid = mcx629.getImageData(0, 0, BW, BH);
       var d = img.data, m = mid.data, i, mv, a;
       for (i = 0; i < d.length; i += 4) {
@@ -109965,6 +110017,26 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     raf629 = 0;
   }
 
+  /* The bubble: shown only from inside a live visit, hidden by a
+     visit timer or by endVisit629 — it can never outlive its rival,
+     including the Rizz-priority bow-out (endVisit629 strips the class
+     on every outcome). */
+  function showBubble629(text, holdMs) {
+    if (!visit629 || !bubble629) return;
+    if (bubText629) bubText629.textContent = text;
+    bubble629.classList.add("rpv-bub-on");
+    after629(holdMs, hideBubble629);
+  }
+  function hideBubble629() {
+    if (bubble629) bubble629.classList.remove("rpv-bub-on");
+  }
+  function pickLine629(who) {
+    var pool = HUNT_LINES629[who] || HUNT_LINES629.blaze;
+    var line = pick629(pool);
+    if (pool.length > 1 && line === lastLine629) line = pool[(pool.indexOf(line) + 1) % pool.length];
+    lastLine629 = line;
+    return line;
+  }
   function after629(ms, fn) {
     var t = setTimeout(function () { if (visit629) fn(); }, ms);
     if (visit629) visit629.timers.push(t);
@@ -109985,6 +110057,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     if (cv629.width !== BW || cv629.height !== BH) {
       cv629.width = BW; cv629.height = BH;
       mcv629.width = BW; mcv629.height = BH;
+      ccv629.width = BW; ccv629.height = BH;
     }
     return W;
   }
@@ -110027,6 +110100,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     box629.style.transform = "";
     box629.style.bottom = "";
     if (pot629) pot629.classList.remove("rpv-on");
+    hideBubble629();
     if (outcome !== "yield" && outcome !== "hidden") {
       brain629.lastEvent = kind;
       if (kind === "hunt") brain629.lastHunter = who;
@@ -110070,6 +110144,12 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     void box629.offsetWidth;
     setClip629(who);
     visit629.phase = "cross";
+    /* Tell the story early: as he crosses in, the bubble names the
+       hunt for a few seconds, then fades before he leaves. */
+    after629(1200, function () {
+      if (!visit629 || visit629.kind !== "hunt") return;
+      showBubble629(pickLine629(who), 3400);
+    });
     glide629(mid, 4200);
     after629(4200, function () {
       if (!visit629 || visit629.phase !== "cross") return;
@@ -110103,6 +110183,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       visit629.phase = "power";
       box629.classList.remove("rpv-flip");
       setClip629("power");
+      showBubble629(POWER_LINE629, 3000);
       var myVisit = visit629;
       var done = function () {
         if (!visit629 || visit629 !== myVisit || visit629.phase !== "power") return;
@@ -110156,8 +110237,10 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   function pickEvent629() {
     var roll = Math.random();
     var rareOK = brain629.lastEvent !== "clash" && brain629.lastEvent !== "power";
-    if (rareOK && roll < 0.12) return "clash";
-    if (rareOK && roll < 0.30) return "power";
+    /* The clash is out of the rotation (pulled Dec 4): its old band
+       (roll < 0.12) hunts like the rest, and the power-up keeps its
+       exact ~18% band (0.12-0.30) behind the same rareOK gate. */
+    if (rareOK && roll >= 0.12 && roll < 0.30) return "power";
     return "hunt";
   }
   function pickHunter629() {
@@ -110167,8 +110250,9 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   }
 
   function startEvent629(kind, who) {
-    if (kind === "clash") startClash629();
-    else if (kind === "power") startPower629();
+    /* The clash branch is gone (pulled Dec 4): no caller — rotation or
+       rig hook — can start it, so its pot-glint beat can never fire. */
+    if (kind === "power") startPower629();
     else startHunt629(who && CLIP629[who] ? who : pickHunter629());
   }
 
@@ -110208,6 +110292,8 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       lane: visit629 && typeof visit629.lane === "number" ? visit629.lane : null,
       blocked: blocked629(),
       potShown: !!(pot629 && pot629.classList && pot629.classList.contains("rpv-on")),
+      bubbleShown: !!(bubble629 && bubble629.classList && bubble629.classList.contains("rpv-bub-on")),
+      bubbleText: bubText629 ? bubText629.textContent : null,
       lastHunter: brain629.lastHunter, lastEvent: brain629.lastEvent,
       visits: brain629.visits, clashes: brain629.clashes,
       nextDelay: schedDelay629
@@ -110218,7 +110304,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   else schedule629(true);
 })();
 </script>
-<!-- [/RP-V7.629] -->
+<!-- [/RP-V7.630] -->
 
 </body>
 </html>
