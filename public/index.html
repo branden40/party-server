@@ -93319,6 +93319,12 @@ html, body { overflow-x: clip; }
 .mkt-chip.on{ color:#fe2c2c; border-color:#fe2c2c; box-shadow:0 0 10px rgba(254,44,44,.45); }
 .store-tile .tc{ color:var(--ink-soft); font-weight:600; font-size:12px; margin:1px 1px 0; display:block; }
 .mkt-soldbadge{ display:inline-block; background:#fe2c2c; color:#fff; font-size:11px; font-weight:900; border-radius:6px; padding:2px 7px; margin-left:6px; vertical-align:2px; }
+/* [RP-V7.640] Marketplace Promote: badge + tier rows */
+.mkt-promobadge{ display:inline-block; background:#fe2c2c; color:#fff; font-size:11px; font-weight:900; border-radius:6px; padding:2px 7px; margin-left:6px; vertical-align:2px; }
+.mkt-promorow{ display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; box-sizing:border-box; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:12px 14px; margin:8px 0; color:inherit; font:inherit; cursor:pointer; text-align:left; }
+.mkt-promorow.on{ border-color:#fe2c2c; box-shadow:0 0 10px rgba(254,44,44,.45); }
+.mkt-promorow b{ font-size:15.5px; }
+.mkt-promorow span{ color:var(--ink-soft); font-weight:700; font-size:13px; }
 .mkt-sellercard{ display:flex; align-items:center; gap:10px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09); border-radius:12px; padding:10px 12px; margin:14px 0 4px; width:100%; box-sizing:border-box; text-align:left; color:inherit; font:inherit; cursor:pointer; }
 .mkt-sellercard .av{ width:40px; height:40px; border-radius:50%; background:rgba(254,44,44,.18); display:flex; align-items:center; justify-content:center; font-size:19px; flex:0 0 auto; }
 .mkt-sellercard .who{ flex:1 1 auto; min-width:0; }
@@ -93384,6 +93390,12 @@ html, body { overflow-x: clip; }
    by same city/state: NO distances, NO GPS, NO miles anywhere.
    Pickup-only listings message the seller instead of checking out;
    ship-capable ones keep the same Stripe rail at 90/10.
+   [RP-V7.640] PROMOTE (Branden, Dec 5, 2026): a paid boost for your
+   own listing — pick a daily budget ($2/$4/$6/$8/$10), the listing
+   runs promoted for 4 days (badge + boosted placement in Shop and
+   Local), charged once at daily x 4 through the same Stripe
+   checkout. NO reach/impression numbers are ever shown — the Plaza
+   does not invent stats; tiers state price and duration only.
    18+ is enforced on the server on every route; this screen also
    rides RP_DOOR_18 in the main show() gate, and the Home card is
    data-adult, so teens never see either door. */
@@ -93447,7 +93459,7 @@ html, body { overflow-x: clip; }
     return '<button class="store-tile" type="button" data-listing="' + esc(l.id) + '">' +
       (ph ? '<img src="' + esc(ph) + '" alt=""/>' : '<img alt=""/>') +
       '<span class="tp">' + fmt$(l.priceCents) + '</span>' +
-      '<span class="tt">' + esc(l.title) + '</span>' +
+      '<span class="tt">' + esc(l.title) + (l.promoted ? '<span class="mkt-promobadge">Promoted</span>' : '') + '</span>' + // [RP-V7.640]
       '<span class="tc">' + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + '</span>' +
       '<span class="td">' + esc(mktBadge636(l)) + '</span>' +
       '<span class="ts">' + rpT("sto_by") + ' ' + esc(l.sellerName || "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + '</span>' +
@@ -93602,10 +93614,14 @@ html, body { overflow-x: clip; }
         '<p class="store-seller">' + rpT("sto_sold_by") + ' ' + esc(l.sellerName || "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + (l.source && l.source !== "manual" ? rpTf("sto_imported", { src: esc(l.source) }) : "") + '</p>' +
         '<p class="mkt-condline">' + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + '</p>' + // [RP-V7.632]
         '<p class="mkt-condline">' + esc(mktBadge636(l)) + '</p>' + // [RP-V7.636] delivery + pickup place, right under condition/category
+        (l.promoted ? '<p class="mkt-condline"><span class="mkt-promobadge" style="margin-left:0;">Promoted</span></p>' : '') + // [RP-V7.640]
         '<button class="mkt-sellercard" id="mktSellerCard632" type="button"><span class="av">👤</span><span class="who"><b>' + esc(l.sellerName || "") + '</b><span>@' + esc(l.sellerUsername || "") + ' · view profile</span></span><span aria-hidden="true">›</span></button>' + // [RP-V7.632]
         (mine ? '' : '<div class="mkt-msgrow">' + (pickupOnly636
           ? '<button class="btn-primary" id="mktMsgSeller632" type="button" style="width:auto; padding:12px 22px;">💬 Message seller — arrange pickup</button>'
           : '<button class="btn-mini" id="mktMsgSeller632" type="button" style="padding:11px 18px;">💬 Message seller</button>') + '</div>') + // [RP-V7.632] + [RP-V7.636] pickup-only makes it the primary action
+        (mine ? '<div class="mkt-msgrow">' + (l.promoted
+          ? '<span class="store-note" style="margin:0;">🚀 Promoted · ends ' + esc(String(l.promotedUntil || "").slice(0, 10)) + '</span><button class="btn-mini" id="mktPromoteEnd640" type="button" style="padding:11px 18px;">End promotion</button>'
+          : '<button class="btn-mini" id="mktPromoteBtn640" type="button" style="padding:11px 18px;">🚀 Promote this listing</button>') + '</div><div id="mktPromoteBox640"></div>' : '') + // [RP-V7.640] the owner's boost controls live on their own product page
         (l.desc ? '<p class="store-desc">' + esc(l.desc) + '</p>' : '') +
         (l.qty > 0
           ? (pickupOnly636 // [RP-V7.636] pickup-only: no qty picker, no Buy button, no Stripe note — the deal happens in person
@@ -93650,6 +93666,16 @@ html, body { overflow-x: clip; }
         if (window.rpDm && window.rpDm.openWith) window.rpDm.openWith(String(l.sellerId), l.sellerName || "");
         else toast2("Open the Inbox tab to message the seller.", 3200);
       });
+      var pb640 = $("mktPromoteBtn640"); // [RP-V7.640]
+      if (pb640) pb640.addEventListener("click", function () { renderPromote640(l, $("mktPromoteBox640")); });
+      var pe640 = $("mktPromoteEnd640"); // [RP-V7.640]
+      if (pe640) pe640.addEventListener("click", function () {
+        pe640.disabled = true;
+        api("/api/store/promote/end", "POST", { listingId: l.id }).then(function (r9) {
+          if (r9.json && r9.json.ok) { toast2("Promotion ended.", 2800); renderProduct(l.id); }
+          else { pe640.disabled = false; toast2((r9.json && r9.json.error) || "That didn't end — try again.", 3400); }
+        });
+      });
       var rep = $("storeReportBtn");
       if (rep) rep.addEventListener("click", function () {
         var box = $("storeReportBox"); if (!box) return;
@@ -93665,6 +93691,56 @@ html, body { overflow-x: clip; }
         });
       });
     });
+  }
+
+  /* ---------------- Promote [RP-V7.640] ----------------
+     The boost sheet for your own listing: preview, the five daily
+     budgets as selectable rows ($2 picked by default), the 4-day
+     total stated plainly, and Promote now -> the Stripe checkout.
+     No reach or impression estimates anywhere — price + duration
+     only, per the Plaza's no-fake-numbers rule. Ends on its own
+     after 4 days, the moment the listing sells, or whenever the
+     seller ends it; no refunds for the days already run, and the
+     sheet says so before anyone pays. */
+  var MKT_PROMOTE_TIERS640 = [2, 4, 6, 8, 10];
+  var MKT_PROMOTE_DAYS640 = 4;
+  function renderPromote640(l, box) {
+    if (!box) return;
+    var daily = 2;
+    var ph = (l.photos && l.photos[0]) || "";
+    function tiersHtml() {
+      return MKT_PROMOTE_TIERS640.map(function (d) {
+        return '<button type="button" class="mkt-promorow' + (d === daily ? " on" : "") + '" data-promotier640="' + d + '"><b>$' + d + " / day</b><span>$" + (d * MKT_PROMOTE_DAYS640) + " total · " + MKT_PROMOTE_DAYS640 + " days</span></button>";
+      }).join("");
+    }
+    function paint() {
+      box.innerHTML = '<div class="store-row" style="border-top:0; padding-bottom:2px;">' + (ph ? '<img src="' + esc(ph) + '" alt=""/>' : '<img alt=""/>') +
+        '<div class="grow"><b>' + esc(l.title) + '</b><span>' + fmt$(l.priceCents) + '</span></div></div>' +
+        '<p class="store-note" style="margin:6px 0 2px;">Promoted listings carry a <b>Promoted</b> badge and surface ahead of other listings in Shop and Local while the promotion runs.</p>' +
+        '<div id="mktPromoteTiers640">' + tiersHtml() + "</div>" +
+        '<p class="store-note" style="margin:8px 0;">Promotes for ' + MKT_PROMOTE_DAYS640 + " days — <b>$" + (daily * MKT_PROMOTE_DAYS640) + " total</b>. It ends on its own after 4 days, right away if the listing sells, or whenever you end it. You can stop it anytime; there are no refunds for the days already run.</p>" +
+        '<button class="btn-primary" style="width:auto; padding:12px 26px;" id="mktPromoteGo640" type="button">Promote now — $' + (daily * MKT_PROMOTE_DAYS640) + "</button>" +
+        '<div id="mktPromoteMsg640"></div>';
+      box.querySelectorAll("[data-promotier640]").forEach(function (b) {
+        b.addEventListener("click", function () { daily = parseInt(b.getAttribute("data-promotier640"), 10) || 2; paint(); });
+      });
+      var go = $("mktPromoteGo640");
+      if (go) go.addEventListener("click", function () {
+        go.disabled = true; go.textContent = "Opening checkout…";
+        api("/api/store/promote/checkout", "POST", { listingId: l.id, daily: daily }, 30000).then(function (r) {
+          if (r.json && r.json.ok && r.json.url) { location.href = r.json.url; return; }
+          go.disabled = false; go.textContent = "Promote now — $" + (daily * MKT_PROMOTE_DAYS640);
+          if (r.json && r.json.error === "payments-not-configured") {
+            var msg = $("mktPromoteMsg640");
+            if (msg) msg.innerHTML = '<p class="store-note">Promote is being set up — payments for boosts are not switched on yet, so nothing was charged.</p>';
+            return;
+          }
+          toast2((r.json && r.json.error) || "That didn't start — try again in a moment.", 3800);
+        });
+      });
+    }
+    paint();
+    try { box.scrollIntoView({ block: "nearest" }); } catch (e) { }
   }
 
   /* ---------------- Sell ---------------- */
@@ -93767,15 +93843,18 @@ html, body { overflow-x: clip; }
         var ph = (l.photos && l.photos[0]) || "";
         h += '<div class="store-row">' + (ph ? '<img src="' + esc(ph) + '" alt=""/>' : '<img alt=""/>') +
           '<div class="grow"><b>' + esc(l.title) + (l.status === "removed" ? ' <span style="color:#fe2c2c;">' + rpT("sto_removed") + '</span>' : '') + (l.status === "sold" ? '<span class="mkt-soldbadge">SOLD</span>' : '') + '</b>' +
-          '<span>' + (l.source && l.source !== "manual" ? rpTf("sto_imported_from", { src: esc(l.source) }) : "") + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + ' · ' + rpTf("sto_in_stock", { n: l.qty }) + ' · ' + esc(mktBadge636(l)) + '</span></div>' + // [RP-V7.636] delivery/location summary
+          '<span>' + (l.source && l.source !== "manual" ? rpTf("sto_imported_from", { src: esc(l.source) }) : "") + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + ' · ' + rpTf("sto_in_stock", { n: l.qty }) + ' · ' + esc(mktBadge636(l)) + '</span>' + (l.promoted ? '<span>🚀 Promoted · ends ' + esc(String(l.promotedUntil || "").slice(0, 10)) + " · $" + (l.promoteDaily || 0) + "/day</span>" : "") + '</div>' + // [RP-V7.636] delivery/location summary // [RP-V7.640] live promotion state
           (l.status === "active"
             ? '<input type="number" step="0.01" min="0.50" value="' + (l.priceCents / 100).toFixed(2) + '" data-price="' + esc(l.id) + '" aria-label="' + rpT("sto_price_al") + '"/>' +
               '<input type="number" step="1" min="0" value="' + l.qty + '" data-qty="' + esc(l.id) + '" aria-label="' + rpT("sto_qty_al") + '" style="width:64px;"/>' +
               '<button class="btn-mini" type="button" data-save="' + esc(l.id) + '">' + rpT("act_save") + '</button>' +
               '<button class="btn-mini" type="button" data-sold632="' + esc(l.id) + '">Mark sold</button>' +
-              '<button class="btn-mini" type="button" data-remove="' + esc(l.id) + '">' + rpT("cedit_remove") + '</button>'
+              '<button class="btn-mini" type="button" data-remove="' + esc(l.id) + '">' + rpT("cedit_remove") + '</button>' +
+              (l.promoted
+                ? '<button class="btn-mini" type="button" data-promoteend640="' + esc(l.id) + '">End promotion</button>'
+                : '<button class="btn-mini" type="button" data-promote640="' + esc(l.id) + '">Promote</button>') // [RP-V7.640]
             : '<span class="store-note" style="margin:0;">' + fmt$(l.priceCents) + '</span>') +
-          '</div>';
+          '</div><div id="mktPromoteBox640-' + esc(l.id) + '"></div>'; // [RP-V7.640] promote sheet host for this row
       });
       h += '<h3 class="store-sec">' + rpT("sto_my_sales") + '</h3>';
       if (!d.sales.length) h += '<p class="store-note">' + rpT("sto_no_sales") + '</p>';
@@ -93814,6 +93893,23 @@ html, body { overflow-x: clip; }
           api("/api/store/listings/sold", "POST", { id: id }).then(function (r2) {
             if (r2.json && r2.json.ok) { toast2("Marked sold 🏷️", 2800); renderMine(); }
             else { b.disabled = false; toast2((r2.json && r2.json.error) || "That didn't save — try again.", 3400); }
+          });
+        });
+      });
+      el.querySelectorAll("[data-promote640]").forEach(function (b) { // [RP-V7.640]
+        b.addEventListener("click", function () {
+          var id = b.getAttribute("data-promote640");
+          var l640 = (d.listings || []).find(function (x) { return x.id === id; });
+          if (l640) renderPromote640(l640, $("mktPromoteBox640-" + id));
+        });
+      });
+      el.querySelectorAll("[data-promoteend640]").forEach(function (b) { // [RP-V7.640]
+        b.addEventListener("click", function () {
+          var id = b.getAttribute("data-promoteend640");
+          b.disabled = true;
+          api("/api/store/promote/end", "POST", { listingId: id }).then(function (r2) {
+            if (r2.json && r2.json.ok) { toast2("Promotion ended.", 2800); renderMine(); }
+            else { b.disabled = false; toast2((r2.json && r2.json.error) || "That didn't end — try again.", 3400); }
           });
         });
       });
