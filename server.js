@@ -27222,8 +27222,31 @@ function mktLocation636(v) {
 function mktDeliveryOf636(l) { return mktDelivery636(l && l.delivery); }
 function mktLocationOf636(l) { return mktLocation636(l && l.location); }
 function mktPickupCapable636(l) { const d = mktDeliveryOf636(l); return d === "pickup" || d === "both"; }
+// [RP-V7.640] PROMOTE (Branden, Dec 5, 2026 — the Marketplace gains a
+// paid boost, in the shape of the flow he sent over: the seller picks
+// a DAILY BUDGET, the listing runs promoted for exactly 4 DAYS, and
+// the charge — taken once, up front, through the same Stripe
+// Checkout rail as a purchase — is daily x 4). Promotion state is
+// two fields on the listing (promotedUntil, promoteDaily) plus a
+// promotions record per purchase (pending -> paid, found by Stripe
+// session id at settle, exactly like a store order). "Promoted" is
+// DERIVED from promotedUntil at read time — no cron, no migration:
+// an expired promotion simply stops reading as promoted, and
+// listings written before V7.640 carry neither field and read as
+// never promoted. The fee is 100% Plaza revenue (it is not a sale —
+// no 90/10 split, no seller earnings credit) and lands on the money
+// ledger as a "store-promote" tx, reported on the owner board as
+// its own stream (plazaStorePromoteCents).
+const MKT_PROMOTE_TIERS640 = [2, 4, 6, 8, 10]; // dollars per day — the only budgets offered
+const MKT_PROMOTE_DAYS640 = 4; // every promotion runs exactly this many days
+function mktPromoteTier640(v) { const n = Number(v); return MKT_PROMOTE_TIERS640.indexOf(n) >= 0 ? n : 0; }
+function mktPromoted640(l, nowMs) {
+  if (!l || !l.promotedUntil) return false;
+  const t = Date.parse(l.promotedUntil);
+  return isFinite(t) && t > (nowMs || Date.now());
+}
 function emptyStore240() {
-  return { listings: [], orders: [], reports: [], connections: {}, pendingOAuth: {} };
+  return { listings: [], orders: [], reports: [], connections: {}, pendingOAuth: {}, promotions: [] }; // [RP-V7.640] promotions
 }
 function readStore240() {
   const d = storeReadJson(
@@ -27235,6 +27258,7 @@ function readStore240() {
   if (!Array.isArray(d.reports)) d.reports = [];
   if (!d.connections || typeof d.connections !== "object" || Array.isArray(d.connections)) d.connections = {};
   if (!d.pendingOAuth || typeof d.pendingOAuth !== "object" || Array.isArray(d.pendingOAuth)) d.pendingOAuth = {};
+  if (!Array.isArray(d.promotions)) d.promotions = []; // [RP-V7.640]
   return d;
 }
 function writeStore240(db) {
@@ -27266,6 +27290,9 @@ function storePublicListing240(l, adb) {
     inquiries: l.inquiries || 0, // [RP-V7.632]
     delivery: mktDeliveryOf636(l), // [RP-V7.636] read-time default "ship" for pre-V7.636 listings
     location: mktLocationOf636(l), // [RP-V7.636] {city, state} or null
+    promoted: mktPromoted640(l), // [RP-V7.640] derived from promotedUntil at read time — an expired boost reads false
+    promotedUntil: mktPromoted640(l) ? l.promotedUntil : null, // [RP-V7.640]
+    promoteDaily: mktPromoted640(l) ? (l.promoteDaily || 0) : 0, // [RP-V7.640] $/day tier while live
     source: l.source || "manual",
     status: l.status,
     createdAt: l.createdAt,
@@ -27364,6 +27391,18 @@ app.get("/api/store/listings", (req, res) => {
           .map((x) => x.l);
       }
     } catch (e) { /* browse order must never break browse */ }
+  }
+  // [RP-V7.640] PROMOTE placement: a live promotion surfaces ahead
+  // of unpromoted listings. The partition is STABLE — the promoted
+  // group keeps the order the ranker (or newest-first) gave it, and
+  // so does everyone else — and it runs after every filter above,
+  // so a promoted listing outside the buyer's search / category /
+  // delivery / local filters never leaks in.
+  {
+    const nowP640 = Date.now();
+    const prom640 = [], rest640 = [];
+    for (const l of list) (mktPromoted640(l, nowP640) ? prom640 : rest640).push(l);
+    if (prom640.length) list = prom640.concat(rest640);
   }
   res.json({ ok: true, listings: list.slice(0, 200).map((l) => storePublicListing240(l, ctx.db)) });
 });
@@ -27502,9 +27541,97 @@ app.post("/api/store/listings/sold", lockedHandler("store-sold632", (req, res) =
   if (l.sellerId !== ctx.user.id)
     return res.status(403).json({ ok: false, error: "That's not your listing" });
   l.status = "sold";
+  l.promotedUntil = null; l.promoteDaily = 0; // [RP-V7.640] selling ends any live promotion on the spot
   l.updatedAt = new Date().toISOString();
   writeStore240(db);
   res.json({ ok: true });
+}));
+// [RP-V7.640] PROMOTE checkout: the seller pays to boost their own
+// listing. The tier is a daily budget ($2/$4/$6/$8/$10); the charge
+// is daily x 4 days, taken once through the same Stripe Checkout
+// rail as a purchase, and the pending promotion is recorded against
+// the Stripe session id — activation happens in the webhook
+// (settleStorePromote640), never on the client's say-so. One live
+// promotion per listing: buying again while one is running is
+// refused with a clear error (end it first, or let it run out).
+// With Stripe unconfigured the answer is the store's own honest
+// "payments-not-configured" — nothing pretends to promote.
+app.post("/api/store/promote/checkout", async (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  const b = req.body || {};
+  const db = readStore240();
+  const l = db.listings.find((x) => x && x.id === String(b.listingId || ""));
+  if (!l || l.status === "removed")
+    return res.status(404).json({ ok: false, error: "That listing isn't available" });
+  if (l.sellerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "That's not your listing" });
+  if (l.status !== "active")
+    return res.status(400).json({ ok: false, error: "Only a live listing can be promoted" });
+  const daily640 = mktPromoteTier640(b.daily);
+  if (!daily640)
+    return res.status(400).json({ ok: false, error: "Pick a daily budget: $2, $4, $6, $8 or $10" });
+  if (mktPromoted640(l))
+    return res.status(400).json({ ok: false, error: "already-promoted — this listing is promoted until " + String(l.promotedUntil).slice(0, 10) + "; end it or let it run out before promoting again" });
+  if (!stripeConfigured()) return stripeNotConfigured(res);
+  try {
+    const origin = siteOrigin(req);
+    const totalCents640 = daily640 * MKT_PROMOTE_DAYS640 * 100;
+    const session = await stripeApi("POST", "/checkout/sessions", {
+      mode: "payment",
+      success_url: origin + "/?store=promoted",
+      cancel_url: origin + "/?store=cancel",
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: totalCents640,
+            product_data: { name: "Plaza Marketplace — Promote \"" + l.title + "\" ($" + daily640 + "/day x " + MKT_PROMOTE_DAYS640 + " days)" },
+          },
+        },
+      ],
+      metadata: { kind: "store-promote", acctId: ctx.user.id, listingId: l.id, daily: String(daily640) },
+    });
+    const sdb = readStore240();
+    if (!Array.isArray(sdb.promotions)) sdb.promotions = [];
+    sdb.promotions.push({
+      id: "stp" + crypto.randomBytes(8).toString("hex"),
+      sessionId: session.id,
+      listingId: l.id,
+      sellerId: ctx.user.id,
+      daily: daily640,
+      days: MKT_PROMOTE_DAYS640,
+      totalCents: totalCents640,
+      status: "pending",
+      at: new Date().toISOString(),
+      paidAt: null,
+    });
+    writeStore240(sdb);
+    res.json({ ok: true, url: session.url });
+  } catch (e) {
+    console.error("[store] promote checkout failed", e.message);
+    res.status(502).json({ ok: false, error: "stripe-error" });
+  }
+});
+// [RP-V7.640] End a promotion early — the seller's own switch, on
+// their own listing only. The boost stops on the spot; there is no
+// refund for the days not run (the promote sheet says so before the
+// seller pays).
+app.post("/api/store/promote/end", lockedHandler("store-promote-end640", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  const db = readStore240();
+  const l = db.listings.find((x) => x && x.id === String((req.body || {}).listingId || ""));
+  if (!l || l.status === "removed")
+    return res.status(404).json({ ok: false, error: "That listing isn't available" });
+  if (l.sellerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "That's not your listing" });
+  l.promotedUntil = null;
+  l.promoteDaily = 0;
+  l.updatedAt = new Date().toISOString();
+  writeStore240(db);
+  res.json({ ok: true, listing: storePublicListing240(l, ctx.db) });
 }));
 // [RP-V7.632] A Message-seller tap on a listing: a REAL inquiry
 // signal, counted on the listing and fed to the browse ranker. The
@@ -27708,6 +27835,38 @@ function settleStoreOrder240(mdb, sessionObj) {
   writeStore240(sdb);
   try { rcEvaluate393(readAccounts(), mdb, order.buyerId, order.sellerId); } catch (e) {} // [RP-V7.393] rewards-club tier check on the settled store purchase
   console.log("[store] sale settled", order.id, "gross", gross, "net", net, "to seller", order.sellerId);
+}
+// [RP-V7.640] Webhook settle for a PROMOTE purchase — called from
+// handleStripeEvent (checkout.session.completed, kind
+// "store-promote") with the money db in hand. The pending promotion
+// is found by SESSION ID and its recorded tier/total are the truth
+// (the event's metadata is never trusted for amounts): the listing
+// is stamped promoted for exactly 4 days from activation, and the
+// fee lands on the money ledger as a "store-promote" tx — 100%
+// Plaza revenue, no 90/10 split, no seller earnings credit. If the
+// listing was sold or removed between checkout and payment, the
+// revenue still records and the promotion simply never activates.
+function settleStorePromote640(mdb, sessionObj) {
+  const sdb = readStore240();
+  const promo = (sdb.promotions || []).find((p) => p && p.sessionId === sessionObj.id && p.status === "pending");
+  if (!promo) {
+    console.log("[store] promote webhook for unknown or already-settled session", sessionObj.id);
+    return;
+  }
+  promo.status = "paid";
+  promo.paidAt = new Date().toISOString();
+  const listing = sdb.listings.find((l) => l && l.id === promo.listingId);
+  if (listing && listing.status === "active") {
+    listing.promotedUntil = new Date(Date.now() + MKT_PROMOTE_DAYS640 * 24 * 3600 * 1000).toISOString();
+    listing.promoteDaily = promo.daily;
+    listing.updatedAt = new Date().toISOString();
+  }
+  moneyTx(mdb, {
+    type: "store-promote", from: promo.sellerId, to: null,
+    charms: 0, cents: promo.totalCents, cut: promo.totalCents, ref: promo.id,
+  });
+  writeStore240(sdb);
+  console.log("[store] promotion settled", promo.id, "listing", promo.listingId, "daily", promo.daily, "total", promo.totalCents);
 }
 // Report a product. Reports land on the owner board (the count
 // rides /api/owner/sales) and in the store record for review.
@@ -28444,6 +28603,12 @@ function handleStripeEvent(event) {
       // 90% earnings credit and the "store-sale" tx all land in
       // this same webhook write.
       settleStoreOrder240(db, obj);
+    } else if (md.kind === "store-promote") {
+      // [RP-V7.640] Marketplace Promote: activate the 4-day boost
+      // recorded at checkout (found by session id inside
+      // settleStorePromote640) and log the fee as Plaza revenue on
+      // the same webhook write.
+      settleStorePromote640(db, obj);
     } else {
       return; // unknown kind — do not mark processed
     }
@@ -35048,6 +35213,7 @@ function rpOwnerUserId(adb) {
 }
 function rpSalesStreams(mdb) {
   let charmPacksCents = 0, premiumSubsCents = 0, giftsVolumeCents = 0, auctionsVolumeCents = 0, bizadsCents = 0, plazaStoreSalesCents = 0, plazaStoreCutCents = 0; // [RP-V7.240] plazaStore* = the member Plaza Store ("store-sale" tx: cents = gross sale, cut = the Plaza's 10%)
+  let plazaStorePromoteCents = 0; // [RP-V7.640] Marketplace Promote fees ("store-promote" tx: cents = the whole fee — 100% Plaza revenue, no seller split)
   // [RP-V7.294] Profile tips: volume + charm count ride the
   // "tip-sent" rows (cents = the tip's dollar value, 0 for a
   // charms-only tip exactly like gift-sent); the creator 70% and
@@ -35083,6 +35249,7 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "auction-paid") auctionsVolumeCents += c;
     else if (tx.type === "bizads" || tx.type === "bizads-renew") bizadsCents += c; // [RP-V7.224]
     else if (tx.type === "store-sale") { plazaStoreSalesCents += c; plazaStoreCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.240]
+    else if (tx.type === "store-promote") { plazaStorePromoteCents += c; } // [RP-V7.640]
     else if (tx.type === "tip-sent") { profileTipsVolumeCents += c; profileTipsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.294]
     else if (tx.type === "profile-tip") { profileTipsCreatorCents += c; profileTipsCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.294]
     else if (tx.type === "fansub-sent") { fanSubsVolumeCents += c; fanSubsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.296]
@@ -35093,7 +35260,7 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "live-ticket") { ticketsCreatorCents += c; ticketsCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.299]
     else if (tx.type === "shoutout") { shoutoutsCreatorCents += c; shoutoutsCutCents += Math.round(Number(tx.cut) || 0); shoutoutsVolumeCents += c + Math.round(Number(tx.cut) || 0); shoutoutsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.300] settled shoutouts only — escrow never reaches this row type
   }
-  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents }; // [RP-V7.240] // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
+  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents }; // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
 }
 // [RP-V7.224] How many Business Ads subscriptions are active right now
 // (state-checked, so a lapsed sub never counts).
@@ -35743,7 +35910,7 @@ app.get("/api/owner/sales", (req, res) => {
   const s = rpSalesStreams(mdb);
   const storeCents = mdb.ownerStore && isFinite(Number(mdb.ownerStore.storeCents)) ? Math.round(Number(mdb.ownerStore.storeCents)) : null;
   const storeAsOf = storeCents === null ? null : (mdb.ownerStore.at || null);
-  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + (storeCents || 0); // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
+  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + (storeCents || 0); // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
   // [RP-V7.300] Shoutout escrow state: fulfilled count + what is
   // held in escrow right now (records still "requested") — read off
   // the request records, never the ledger, so an unsettled hold can
@@ -35800,6 +35967,7 @@ app.get("/api/owner/sales", (req, res) => {
       bizadsActive: rpBizAdsActiveCount(mdb), // [RP-V7.224]
       plazaStoreSalesCents: s.plazaStoreSalesCents, // [RP-V7.240]
       plazaStoreCutCents: s.plazaStoreCutCents, // [RP-V7.240]
+      plazaStorePromoteCents: s.plazaStorePromoteCents, // [RP-V7.640] Marketplace Promote fees, all time
       plazaStoreListings: rpStoreActiveListings240(), // [RP-V7.240]
       plazaStoreReports: rpStoreReportsCount240(), // [RP-V7.240]
       storeCents,
