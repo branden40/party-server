@@ -40154,6 +40154,11 @@ function stageStreakBump(key, add) {
       Bat.myPts = Bat.aId === mine2 ? ap : bp;
       Bat.oppPts = Bat.aId === mine2 ? bp : ap;
       var winnerId = ap > bp ? Bat.aId : (bp > ap ? Bat.bId : "");
+      /* [RP-V7.657] rounds: the card's streak follows the
+         server's named winner (wName), not the totals — a match
+         can be won 2-1 on rounds with the lower total. */
+      if (wName && wName === Bat.aName) winnerId = Bat.aId;
+      else if (wName && wName === Bat.bName) winnerId = Bat.bId;
       var st = { s: 0, w: 0 };
       try { st = JSON.parse(localStorage.getItem("rpBatStreak") || '{"s":0,"w":0}'); } catch (e) { }
       if (winnerId && winnerId === mine2) { st.s = (st.s || 0) + 1; st.w = (st.w || 0) + 1; }
@@ -40249,6 +40254,14 @@ function stageStreakBump(key, add) {
     $("bbFillA").style.width = share + "%";
     $("bbFillB").style.width = (100 - share) + "%";
     var left = Math.max(0, Math.round((ends - Date.now()) / 1000));
+    /* [RP-V7.657] rounds: while a rounds match runs, the pill
+       shows the ROUND clock (the 657 layer reads the server's
+       rounds view off the battle payloads); the FINAL 10s state
+       below keys on the same number, so it fires per round. In
+       the break the pill sits at 0:00 — the round card carries
+       that moment. No rounds -> the hook answers null and the
+       match clock rules exactly as before. */
+    try { var lft657 = window.__rp657ClockLeft ? window.__rp657ClockLeft() : null; if (lft657 !== null && lft657 !== undefined) left = lft657; } catch (e) { }
     var tm = $("bbTime");
     tm.textContent = "⚔️ " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
     tm.className = "bb-time" + (left <= 30 ? " hot" : "");
@@ -98245,6 +98258,7 @@ body:not(.live-fs) #rpBoostChips306, body:not(.live-fs) #rpBoostTray306{ display
       else if ((ev.mults || []).indexOf("frozen") >= 0) feedLine("🔨 " + sideName(ev.side) + "'s gift landed but the freeze kept it at 0 points.");
       else if (ev.pts > 0) feedLine("⚔️ " + (ev.fromName || "A fan") + "'s " + (ev.giftName || "gift") + " scored " + Number(ev.pts).toLocaleString() + " for " + sideName(ev.side) + multTxt);
       if ((ev.mults || []).indexOf("gloves5") >= 0) callout("🥊 GLOVES ×5!", sideName(ev.side) + "'s gift just scored five times");
+      if (ev.bonusStart) { feedLine("🥊 Gold Gloves! " + sideName(ev.side) + " opened a ×2 BONUS window — every gift to them scores DOUBLE for 30 seconds!"); callout("×2 BONUS!", sideName(ev.side) + "'s gifts score double for 30s"); } // [RP-V7.656] the gift-triggered window opens out loud
       if (ev.dropItem && ev.dropSide === B.youSide && isHost()) toast2("🎁 A gift in your battle dropped a booster for you — check your tray!", 3600);
     } else if (ev && ev.kind === "mist") { callout("🌫️ MIST!", sideName(ev.side) + "'s score is hidden for 30s"); feedLine("🌫️ " + sideName(ev.side) + " raised the Mist — their score is hidden."); }
     else if (ev && ev.kind === "gloves") { callout("🥊 GLOVES ON!", sideName(ev.side) + " — gifts can land ×5 for 30s"); }
@@ -98504,6 +98518,7 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
     var endBtn = $("tbEnd336");
     if (endBtn) { var want = isPart() ? "" : "none"; if (endBtn.style.display !== want) endBtn.style.display = want; }
     var left = Math.max(0, Math.round((T.endsAt - Date.now()) / 1000));
+    try { var lft657b = window.__rp657ClockLeft ? window.__rp657ClockLeft() : null; if (lft657b !== null && lft657b !== undefined) left = lft657b; } catch (e) { } // [RP-V7.657] the team pill shows the ROUND clock in a rounds match (2v2); FFA payloads carry no rounds, so the hook stays silent there
     var clock = "⚔️ " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
     var tm = $("tbTime336");
     if (tm && tm.textContent !== clock) tm.textContent = clock;
@@ -98813,6 +98828,7 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
       else if ((ev.mults || []).indexOf("frozen") >= 0) feedLine("🔨 " + sideLabel(ev.side) + "'s gift landed but the freeze kept it at 0 points.");
       else if (ev.pts > 0) feedLine("⚔️ " + (ev.fromName || "A fan") + "'s " + (ev.giftName || "gift") + " scored " + Number(ev.pts).toLocaleString() + " for " + (T.format === "2v2" ? sideLabel(ev.side) : partName(ev.partSock)) + multTxt);
       if ((ev.mults || []).indexOf("gloves5") >= 0) callout("🥊 GLOVES ×5!", sideLabel(ev.side) + "'s gift just scored five times");
+      if (ev.bonusStart) { feedLine("🥊 Gold Gloves! " + sideLabel(ev.side) + " opened a ×2 BONUS window — every gift to them scores DOUBLE for 30 seconds!"); callout("×2 BONUS!", sideLabel(ev.side) + "'s gifts score double for 30s"); } // [RP-V7.656] the gift-triggered window opens out loud
       if (ev.dropItem && ev.partSock === myId() && isPart()) toast2("🎁 A gift in your battle dropped a booster for you — check your tray!", 3600);
     } else if (ev && ev.kind === "mist") { callout("🌫️ MIST!", sideLabel(ev.side) + "'s score is hidden for 30s"); feedLine("🌫️ " + sideLabel(ev.side) + " raised the Mist — their score is hidden."); }
     else if (ev && ev.kind === "gloves") { callout("🥊 GLOVES ON!", sideLabel(ev.side) + " — gifts can land ×5 for 30s"); }
@@ -106277,6 +106293,12 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
     return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : null;
   }
   function battleLeft516() {
+    /* [RP-V7.657] rounds: while a DECISIVE round runs (the final
+       round, or a side one pip from the match), the final-10
+       countdown + Validating beat read the ROUND clock — that
+       is the match's real last 10 seconds now. Any other moment
+       the 657 layer answers null and the match clock rules. */
+    try { var l657 = window.__rp657Left ? window.__rp657Left() : null; if (l657 !== null && l657 !== undefined) return l657; } catch (e) { }
     var ends = batEnds516();
     if (ends) return (ends - Date.now()) / 1000;
     var kind = barShown516();
@@ -106443,7 +106465,7 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
   };
 
   /* ================= +N score popups (scope §5) ================= */
-  function popup516(side, pts) {
+  function popup516(side, pts, x2) { // [RP-V7.656] x2: this gift scored doubled inside the gift-triggered Bonus window
     if (!pts || pts <= 0 || pops516 >= 5) return;
     var target = null;
     if (last336 && last336.sides) {
@@ -106460,7 +106482,7 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
     if (!r.width && !r.height) return;
     var el = document.createElement("div");
     el.className = "rp-pop516";
-    el.textContent = "+" + Number(pts).toLocaleString();
+    el.textContent = "+" + Number(pts).toLocaleString() + (x2 ? " \u00d72" : ""); if (x2) el.classList.add("rp-pop516-x2"); // [RP-V7.656] doubled popup carries the x2 mark
     el.style.left = Math.max(2, r.left + r.width / 2 - 16) + "px";
     el.style.top = Math.max(2, r.top - 8) + "px";
     document.body.appendChild(el);
@@ -106506,10 +106528,18 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
         var r = origFin.apply(this, arguments);
         try {
           onBattleEnd516();
-          if (ap !== bp) {
+          if (ap !== bp || wName) {
             var winSide = ap > bp ? "a" : "b";
-            setWinner516(winSide, ap > bp ? ap : bp, "");
-            stampLoser516(ap > bp ? "b" : "a");
+            /* [RP-V7.657] a rounds match is won on ROUNDS — the
+               server's named winner (wName, from winnerSide)
+               takes the pill even when the other side's match
+               TOTAL is higher (two narrow rounds beat one
+               blowout), and a totals tie with a rounds winner
+               still crowns. The pill prints the winner's own
+               total. Non-rounds battles: wName IS the points
+               winner, so nothing changes. */
+            try { var nm657 = sideNames516(); if (wName && nm657.a === wName) winSide = "a"; else if (wName && nm657.b === wName) winSide = "b"; else if (!wName && ap === bp) winSide = ""; } catch (e) { }
+            if (winSide) { setWinner516(winSide, winSide === "a" ? ap : bp, ""); stampLoser516(winSide === "a" ? "b" : "a"); }
           }
         } catch (e) { }
         return r;
@@ -106538,7 +106568,7 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
     if (!p) return;
     var ev = p.ev;
     if (ev && ev.kind === "gift" && ev.side) {
-      popup516(ev.side, ev.pts);
+      popup516(ev.side, ev.pts, !!ev.x2); // [RP-V7.656] server flags gifts scored inside the Bonus window
       if (ev.side !== roomSide516()) paneBanner516(ev.side, ev.fromName, ev.giftName, Math.max(1, ev.count || 1), ev.giftId || null, ev.fromPhoto || ""); // [RP-V7.517] batch count + art id + sender photo
     }
     if (p.ended) {
@@ -106556,7 +106586,7 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
     if (p.sides) last336 = { sides: p.sides, parts: p.parts || [], format: p.format || "" };
     var ev = p.ev;
     if (ev && ev.kind === "gift" && ev.side) {
-      popup516(ev.side, ev.pts);
+      popup516(ev.side, ev.pts, !!ev.x2); // [RP-V7.656] server flags gifts scored inside the Bonus window
       if (ev.side !== roomSide336()) paneBanner516(ev.side, ev.fromName, ev.giftName, Math.max(1, ev.count || 1), ev.giftId || null, ev.fromPhoto || ""); // [RP-V7.517] batch count + art id + sender photo
     }
     if (p.ended) {
@@ -112913,6 +112943,390 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   };
   // Members: warm the play wallet so sheet/stage code has truth.
   if (isMember()) window.rpPlayRefresh643();
+})();
+</script>
+<script>
+/* =====================================================================
+   [RP-V7.656] BATTLE BONUS x2 — the gift-triggered Bonus window's room
+   furniture (Branden, Dec 6, 2026, from the TikTok battle recording:
+   a giant jeweled x2 over the boosted host's pane while the room
+   plays "on x2"). The SERVER owns the window (V7.306 booster slot,
+   opened by a settled Gold Gloves gift — see battle306OnGift656 in
+   server.js); this layer only PAINTS what the payloads declare:
+   effects[side].bonusX2 (ms left) in battle306 / battle336 payloads.
+   - A big glossy red-crystal x2 (Plaza black + true-red law, never
+     TikTok pink) centered on the boosted side's pane — in 2v2, on
+     BOTH teammates' panes — with a depleting timer ring + seconds.
+   - A red x2 badge on the boosted side of the score bar
+     (#rpBatBar in 1v1, the team rows in 2v2).
+   - Scope: 1v1 + 2v2. FFA keeps the V7.521 per-pane multiplier chip,
+     which already reads the same side effects — no second display.
+   - Pane furniture, NOT a stage-queue item: it never blocks or
+     delays a gift film, and the host calm-mode toggle does not
+     suppress it (it is score information, not spectacle).
+   - Every DOM write is signature-guarded (the MutationObserver
+     rule): a write happens only when the displayed second changes.
+   ===================================================================== */
+(function () {
+  "use strict";
+  var boundSock = null, last306 = null, last336 = null;
+  var until = { a: 0, b: 0 };       // local wall-clock end per side
+  var lastSig = "";                  // whole-render signature
+  function $(id) { return document.getElementById(id); }
+  function sock656() { try { return window.rpSocket ? window.rpSocket() : null; } catch (e) { return null; } }
+  function fresh656(p) { return !!(p && p.battleId && !p.ended && !(p.endsAt && Date.now() > p.endsAt + 10000)); }
+
+  var GEM656 = '<svg viewBox="0 0 200 200" aria-hidden="true">'
+    + '<defs><linearGradient id="rpX2g656" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" stop-color="#ff8a8a"/><stop offset=".45" stop-color="#fe2c2c"/><stop offset="1" stop-color="#8f0f0f"/>'
+    + '</linearGradient></defs>'
+    + '<polygon points="100,8 176,58 100,192 24,58" fill="url(#rpX2g656)" stroke="#ffd9d9" stroke-width="3" stroke-linejoin="round"/>'
+    + '<polygon points="100,8 176,58 100,86 24,58" fill="#ffffff" opacity=".30"/>'
+    + '<polygon points="24,58 100,86 100,192" fill="#000000" opacity=".16"/>'
+    + '<polygon points="176,58 100,86 100,192" fill="#ffffff" opacity=".08"/>'
+    + '<text x="100" y="140" text-anchor="middle" font-size="76" font-weight="900" font-style="italic" fill="#ffffff" stroke="#7a0d0d" stroke-width="2" style="font-family:Arial,Helvetica,sans-serif">&#215;2</text>'
+    + '</svg>';
+
+  var CSS656 = ''
+    + '.rp-x2-656{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:31}'
+    + '.rp-x2-656 .rp-x2-ring{width:158px;height:158px;border-radius:50%;padding:7px;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 34px rgba(254,44,44,.45);animation:rpX2pop656 .45s cubic-bezier(.2,1.6,.4,1)}'
+    + '.rp-x2-656 .rp-x2-in{width:100%;height:100%;border-radius:50%;background:rgba(5,5,10,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;animation:rpX2pulse656 1.2s ease-in-out infinite}'
+    + '.rp-x2-656 svg{width:104px;height:104px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.55))}'
+    + '.rp-x2-656 .rp-x2-cd{margin-top:-16px;color:#fff;font-weight:900;font-size:15px;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px #000;letter-spacing:.4px}'
+    + '.rp-x2-656 .rp-x2-lb{color:#ffb3b3;font-weight:800;font-size:10.5px;letter-spacing:2.2px;text-shadow:0 2px 6px #000}'
+    + '@keyframes rpX2pop656{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}'
+    + '@keyframes rpX2pulse656{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}'
+    + '.rp-x2-badge656{display:inline-flex;align-items:center;gap:4px;background:linear-gradient(180deg,#fe2c2c,#a31212);color:#fff;border:1px solid #ff9a9a;border-radius:99px;padding:1px 8px;font-size:11px;font-weight:900;font-variant-numeric:tabular-nums;box-shadow:0 0 10px rgba(254,44,44,.55);margin-left:6px;vertical-align:middle;white-space:nowrap}'
+    + '.rp-pop516-x2{color:#ff6b6b !important;text-shadow:0 0 12px rgba(254,44,44,.8),0 2px 6px #000 !important}';
+
+  var styleDone656 = false;
+  function ensureStyle656() {
+    if (styleDone656) return; styleDone656 = true;
+    var st = document.createElement("style"); st.id = "rpX2Style656"; st.textContent = CSS656;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function adopt656(effects) {
+    if (!effects) return;
+    var now = Date.now();
+    ["a", "b"].forEach(function (sd) {
+      var e = effects[sd]; if (!e) return;
+      var ms = e.bonusX2 || 0;
+      if (ms > 0) { var cand = now + ms; if (Math.abs(cand - (until[sd] || 0)) > 1500) until[sd] = cand; }
+      else until[sd] = 0;
+    });
+    render656();
+  }
+  function on306656(p) { if (!p || !p.battleId) return; last306 = p; adopt656(p.effects); }
+  function on336656(p) {
+    if (!p || !p.battleId) return; last336 = p;
+    if (p.sides) { var eff = {}; p.sides.forEach(function (s) { eff[s.side] = s.effects; }); adopt656(eff); }
+  }
+  function bind656() {
+    var s = sock656();
+    if (s && boundSock !== s) {
+      boundSock = s;
+      try { s.on("battle306", on306656); } catch (e) { }
+      try { s.on("battle336", on336656); } catch (e) { }
+    }
+  }
+
+  function tiles656() {
+    var g = $("liveGrid"); if (!g) return [];
+    return Array.prototype.slice.call(g.querySelectorAll(".live-tile, .rp-team-tile336"));
+  }
+  function tileByName656(name) {
+    if (!name) return null;
+    var ts = tiles656();
+    for (var i = 0; i < ts.length; i++) {
+      var nm = ts[i].querySelector(".lt-name") || ts[i].querySelector(".rp-bat-name");
+      if (nm && nm.textContent.indexOf(name) >= 0) return ts[i];
+    }
+    return null;
+  }
+  // side -> [pane elements] for the current battle shape
+  function panes656() {
+    var out = { a: [], b: [] };
+    if (last336 && last336.sides && fresh656(last336)) {
+      if (last336.format !== "2v2") return out; // FFA: the 521 chip already shows the multiplier — leave it alone
+      last336.sides.forEach(function (s) {
+        (s.members || []).forEach(function (nm) { var t = tileByName656(nm); if (t && out[s.side]) out[s.side].push(t); });
+      });
+      return out;
+    }
+    if (last306 && fresh656(last306)) {
+      var ta = tileByName656(last306.aName), tb = tileByName656(last306.bName);
+      if (ta) out.a.push(ta);
+      if (tb && tb !== ta) out.b.push(tb);
+    }
+    return out;
+  }
+  function fmt656(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return "0:" + (s < 10 ? "0" : "") + s; }
+
+  function syncPane656(pane, secs, frac) {
+    var el = pane.querySelector(":scope > .rp-x2-656");
+    if (secs <= 0) { if (el) el.remove(); if (pane.__x2sig656) pane.__x2sig656 = ""; return; }
+    var sig = secs + "|" + Math.round(frac * 60);
+    if (!el) {
+      el = document.createElement("div"); el.className = "rp-x2-656";
+      el.innerHTML = '<div class="rp-x2-ring"><div class="rp-x2-in">' + GEM656 + '<div class="rp-x2-lb">BONUS</div><div class="rp-x2-cd"></div></div></div>';
+      pane.appendChild(el);
+    }
+    if (pane.__x2sig656 === sig) return;
+    pane.__x2sig656 = sig;
+    var ring = el.querySelector(".rp-x2-ring");
+    if (ring) ring.style.background = "conic-gradient(#fe2c2c " + Math.round(frac * 360) + "deg, rgba(255,255,255,.16) 0deg)";
+    var cd = el.querySelector(".rp-x2-cd");
+    if (cd && cd.textContent !== fmt656(secs * 1000)) cd.textContent = fmt656(secs * 1000);
+  }
+  function syncBadge656(side, secs) {
+    var host = null;
+    if (last336 && last336.sides && fresh656(last336) && last336.format === "2v2") {
+      var label = side === "a" ? "Team A" : "Team B";
+      var rows = document.querySelectorAll("#tbRows336 .tb-row");
+      rows.forEach(function (r) { var nm = r.querySelector(".tb-nm"); if (!host && nm && nm.textContent.indexOf(label) >= 0) host = r; });
+    } else {
+      var pt = $(side === "a" ? "bbPtA" : "bbPtB");
+      if (pt) host = pt.closest ? (pt.closest(".bb-ptwrap") || pt.parentNode) : pt.parentNode;
+    }
+    var badge = document.querySelector('.rp-x2-badge656[data-side="' + side + '"]');
+    if (secs <= 0) { if (badge) badge.remove(); return; }
+    if (!host) { if (badge) badge.remove(); return; }
+    if (!badge) { badge = document.createElement("span"); badge.className = "rp-x2-badge656"; badge.setAttribute("data-side", side); }
+    if (badge.parentNode !== host) host.appendChild(badge);
+    var txt = "&#215;2 BONUS " + fmt656(secs * 1000);
+    if (badge.__sig656 !== txt) { badge.__sig656 = txt; badge.innerHTML = txt; }
+  }
+  function render656() {
+    bind656();
+    var now = Date.now();
+    var remA = Math.max(0, (until.a || 0) - now), remB = Math.max(0, (until.b || 0) - now);
+    var anyBattle = (last306 && fresh656(last306)) || (last336 && fresh656(last336));
+    var sig = (anyBattle ? "1" : "0") + "|" + Math.ceil(remA / 1000) + "|" + Math.ceil(remB / 1000);
+    if (sig === lastSig && (remA > 0 || remB > 0)) { /* still tick the rings below at 1s granularity via sig */ }
+    lastSig = sig;
+    if (!anyBattle && remA <= 0 && remB <= 0) {
+      // battle over / gone: sweep any stragglers once
+      document.querySelectorAll(".rp-x2-656").forEach(function (el) { el.remove(); });
+      document.querySelectorAll(".rp-x2-badge656").forEach(function (el) { el.remove(); });
+      return;
+    }
+    if (remA <= 0 && remB <= 0) {
+      document.querySelectorAll(".rp-x2-656").forEach(function (el) { el.remove(); });
+      document.querySelectorAll(".rp-x2-badge656").forEach(function (el) { el.remove(); });
+      return;
+    }
+    ensureStyle656();
+    var panes = panes656();
+    var seen = [];
+    [["a", remA], ["b", remB]].forEach(function (pair) {
+      var sd = pair[0], rem = pair[1];
+      var secs = Math.ceil(rem / 1000), frac = Math.max(0, Math.min(1, rem / 30000));
+      (panes[sd] || []).forEach(function (pn) { syncPane656(pn, secs, frac); seen.push(pn); });
+      syncBadge656(sd, secs);
+    });
+    // a pane that lost its window (or its side) keeps no overlay
+    document.querySelectorAll(".rp-x2-656").forEach(function (el) {
+      var p = el.parentNode;
+      if (seen.indexOf(p) < 0) { el.remove(); if (p) p.__x2sig656 = ""; }
+    });
+  }
+
+  window.__rpX2_656 = { until: until, render: render656, version: "RP-V7.656" }; // diagnostic/test readout (rig)
+  setInterval(render656, 500);
+  setInterval(bind656, 1500);
+  bind656();
+})();
+</script>
+<style>
+/* ================= RP-V7.657: BATTLE ROUNDS =================
+   The in-bar rounds furniture (ROUND tag + rounds-won pips riding
+   the existing battle bars' mid/head rows) and the round-result
+   card. Plaza idiom: black glass, true red accent (#fe2c2c), side
+   colours matching the tug fills (a = Plaza red, b = gold), gold
+   reserved for the winner's name — the #rpBatBar / #rp65Series
+   furniture language. No new floating seats: nothing here can
+   collide with the chips row, the series line or the tray. */
+.r657-mid{ text-align:center; font-size:11.5px; font-weight:900; letter-spacing:.07em; color:#fff; white-space:nowrap; margin-top:3px; }
+.r657-mid::before{ content:"◆ "; color:#fe2c2c; }
+.r657-pip{ font-size:10px; letter-spacing:2px; }
+.r657-pip.a{ color:#fe2c2c; }
+.r657-pip.b{ color:#f5b93f; }
+.r657-pip .off{ color:rgba(255,255,255,.28); }
+#rpTeamBar336 .r657-tag{ font-size:11.5px; font-weight:900; letter-spacing:.07em; color:#fff; white-space:nowrap; }
+#rpTeamBar336 .r657-tag::before{ content:"◆ "; color:#fe2c2c; }
+#rp657Round{ position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center; pointer-events:none; }
+#rp657Round.on{ display:flex; }
+#rp657Round .r657-card{ background:rgba(10,10,18,.92); border:1.5px solid #fe2c2c; border-radius:18px; padding:20px 30px; text-align:center; color:#fff; box-shadow:0 18px 50px rgba(0,0,0,.6); animation:r657pop .35s cubic-bezier(.2,1.4,.4,1); max-width:min(420px,88vw); }
+#rp657Round .r657-big{ font-size:15px; font-weight:900; letter-spacing:.14em; color:#ffb3b3; }
+#rp657Round .r657-win{ font-size:24px; font-weight:900; margin-top:6px; }
+#rp657Round .r657-win .nm{ color:#ffd23c; }
+#rp657Round .r657-sub{ margin-top:6px; font-size:13px; color:#c9c9d6; font-weight:700; }
+@keyframes r657pop{ 0%{ transform:scale(.8); opacity:0; } 100%{ transform:scale(1); opacity:1; } }
+.rp657-rounds-line{ margin:4px 0 2px; color:#ffb3b3; font-weight:800; font-size:14px; }
+</style>
+<script>
+/* ================= RP-V7.657: BATTLE ROUNDS (client) =================
+   Renders the server's rounds view (payload field `rounds` on
+   battle306 / battle336 — see server [RP-V7.657]) into the existing
+   battle furniture:
+   - a ROUND tag + rounds-won pips inside the 1v1 bar's mid column
+     and the team bar's head row (no new floating seats),
+   - the round clock: __rp657ClockLeft feeds the two bars' timer
+     pills (anchored hooks in rpBatRender / renderBar336), and
+     __rp657Left feeds the V7.516 final-10 countdown + Validating
+     beat — decisive rounds only, so the theatre fires on the
+     match's real last 10 seconds, never mid-match,
+   - the round-result card between rounds ("ROUND 1 — {name} takes
+     it"), pane furniture riding the payload phase — NOT a
+     stage-queue film, so gift shows are never blocked or delayed,
+   - the rounds score line on the result card, beside the totals
+     the card already prints.
+   Every write is guarded (V7.226 law): the strip/card re-render
+   only when their signature changes. Battles without rounds (FFA,
+   legacy) never touch this layer — it stays dark. */
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function sock() { try { return window.rpSocket ? window.rpSocket() : null; } catch (e) { return null; } }
+
+  var R = { id: null, view: null, aName: "", bName: "", format: "", endedRounds: null, boundSock: null, stripSig: "", cardSig: "" };
+  window.__rp657State = function () { return R; }; // rig readout
+
+  /* The bars' timer pills: round seconds left while a rounds match
+     runs; 0 during the break (the round card carries that moment);
+     null when this layer has no rounds — the match clock rules. */
+  window.__rp657ClockLeft = function () {
+    var v = R.view;
+    if (!v || !R.id) return null;
+    if (v.phase === "break") return 0;
+    if (v.phase !== "live") return null;
+    return Math.max(0, Math.round((v.roundEndsAt - Date.now()) / 1000));
+  };
+  /* The V7.516 theatre clock: the round clock ONLY when this round
+     can end the match (the final round, or a side one pip away) —
+     any other moment answers null and 516 falls back as before. */
+  window.__rp657Left = function () {
+    var v = R.view;
+    if (!v || !R.id || v.phase !== "live") return null;
+    var decisive = v.n >= v.max || (v.wins && (v.wins.a >= v.target - 1 || v.wins.b >= v.target - 1));
+    if (!decisive) return null;
+    return (v.roundEndsAt - Date.now()) / 1000;
+  };
+
+  function sideLabel(side) {
+    if (R.format === "2v2") return side === "a" ? "Team A" : "Team B";
+    return side === "a" ? (R.aName || "Host") : (R.bName || "Host");
+  }
+  function pips(side, wins) {
+    var on = (wins && wins[side]) || 0, out = "";
+    for (var i = 0; i < 2; i++) out += i < on ? "●" : '<span class="off">●</span>';
+    return '<span class="r657-pip ' + side + '">' + out + "</span>";
+  }
+  function stripHTML(v) {
+    var tag = "ROUND " + v.n + (v.phase === "break" ? " · DONE" : "");
+    return esc(tag) + " &nbsp;" + pips("a", v.wins) + " — " + pips("b", v.wins);
+  }
+
+  function render657() {
+    var v = R.view;
+    /* --- the in-bar strips --- */
+    var mid = $("rp657Mid"), tbTag = $("rp657TbTag");
+    var bar1 = $("rpBatBar"), barT = $("rpTeamBar336");
+    var show1 = !!(v && bar1 && !bar1.hidden);
+    var showT = !!(v && barT && barT.style.display !== "none" && R.format === "2v2");
+    if (show1) {
+      var midCol = bar1.querySelector(".bb-mid");
+      if (midCol && !mid) { mid = document.createElement("div"); mid.className = "r657-mid"; mid.id = "rp657Mid"; midCol.appendChild(mid); }
+      if (mid) {
+        var h1 = stripHTML(v);
+        if (R.stripSig !== "1|" + h1) { R.stripSig = "1|" + h1; mid.innerHTML = h1; }
+        if (mid.style.display !== "") mid.style.display = "";
+      }
+    } else if (mid && mid.style.display !== "none") mid.style.display = "none";
+    if (showT) {
+      var head = barT.querySelector(".tb-head");
+      if (head && !tbTag) { tbTag = document.createElement("span"); tbTag.className = "r657-tag"; tbTag.id = "rp657TbTag"; var tmEl = $("tbTime336"); if (tmEl && tmEl.parentNode === head) head.insertBefore(tbTag, tmEl); else head.appendChild(tbTag); }
+      if (tbTag) {
+        var hT = stripHTML(v);
+        if (R.stripSig !== "T|" + hT) { R.stripSig = "T|" + hT; tbTag.innerHTML = hT; }
+        if (tbTag.style.display !== "") tbTag.style.display = "";
+      }
+    } else if (tbTag && tbTag.style.display !== "none") tbTag.style.display = "none";
+    /* --- the round-result card (break phase only) --- */
+    var card = $("rp657Round");
+    var showCard = !!(v && v.phase === "break" && v.lastRound);
+    if (showCard) {
+      if (!card) { card = document.createElement("div"); card.id = "rp657Round"; card.innerHTML = '<div class="r657-card"><div class="r657-big"></div><div class="r657-win"></div><div class="r657-sub"></div></div>'; document.body.appendChild(card); }
+      var lr = v.lastRound;
+      var breakLeft = Math.max(0, Math.ceil(((v.breakEndsAt || 0) - Date.now()) / 1000));
+      var winHtml = lr.winnerSide ? '<span class="nm">' + esc(sideLabel(lr.winnerSide)) + "</span> takes it" : "It's a draw";
+      var sub = "Rounds " + ((lr.wins && lr.wins.a) || 0) + "–" + ((lr.wins && lr.wins.b) || 0) + " · Round " + (lr.n + 1) + " starts in " + breakLeft + "s";
+      var sig = lr.n + "|" + (lr.winnerSide || "") + "|" + sub;
+      if (R.cardSig !== sig) {
+        R.cardSig = sig;
+        card.querySelector(".r657-big").textContent = "⚔️ ROUND " + lr.n;
+        card.querySelector(".r657-win").innerHTML = winHtml;
+        card.querySelector(".r657-sub").textContent = sub;
+      }
+      if (!card.classList.contains("on")) card.classList.add("on");
+    } else if (card && card.classList.contains("on")) card.classList.remove("on");
+  }
+
+  /* The result card's rounds line — inserted once per card, after
+     its title; the card itself is the legacy/336 renderers' work. */
+  function injectResultLine() {
+    var er = R.endedRounds; if (!er) return;
+    var ov = $("rpBatResult"); if (!ov) return;
+    if (ov.querySelector(".rp657-rounds-line")) return;
+    var wa = (er.wins && er.wins.a) || 0, wb = (er.wins && er.wins.b) || 0;
+    var line = document.createElement("div");
+    line.className = "rp657-rounds-line";
+    line.textContent = er.winnerSide ? ("🏆 " + sideLabel(er.winnerSide) + " takes the match · Rounds " + wa + "–" + wb) : ("🤝 Match drawn · Rounds " + wa + "–" + wb);
+    var card = ov.querySelector(".card") || ov;
+    var h3 = card.querySelector("h3");
+    if (h3 && h3.nextSibling) card.insertBefore(line, h3.nextSibling); else card.appendChild(line);
+  }
+
+  function adopt(p, isTeam) {
+    if (!p || !p.battleId) return;
+    if (R.id && p.battleId !== R.id) { R.view = null; R.endedRounds = null; R.stripSig = ""; R.cardSig = ""; } // a different battle: stale rounds never bleed across
+    if (p.rounds) {
+      R.id = p.battleId; R.view = p.rounds;
+      if (!isTeam) { if (p.aName) R.aName = p.aName; if (p.bName) R.bName = p.bName; R.format = "1v1"; }
+      else {
+        R.format = p.format || R.format;
+        var sides = p.sides || [];
+        for (var i = 0; i < sides.length; i++) {
+          var nm = (sides[i].members || []).join(" & ");
+          if (sides[i].side === "a" && nm) R.aName = nm;
+          if (sides[i].side === "b" && nm) R.bName = nm;
+        }
+      }
+    }
+    if (p.ended) {
+      if (p.ended.rounds) R.endedRounds = p.ended.rounds;
+      R.view = null;
+    }
+    render657();
+    injectResultLine();
+  }
+
+  function tick657() {
+    var s = sock();
+    if (s && R.boundSock !== s) {
+      R.boundSock = s;
+      try { s.on("battle306", function (p) { adopt(p, false); }); } catch (e) { }
+      try { s.on("battle336", function (p) { adopt(p, true); }); } catch (e) { }
+    }
+    render657();
+    injectResultLine();
+  }
+  try {
+    if (window.rpGate314 && window.rpGate314.add) window.rpGate314.add(tick657, 500, function (sid) { return !!R.id || sid === "screen-online" || sid === "screen-room"; });
+    else setInterval(tick657, 500);
+  } catch (e) { try { setInterval(tick657, 500); } catch (e2) { } }
 })();
 </script>
 
