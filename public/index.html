@@ -25877,6 +25877,12 @@
       // [RP-V7.27] animated gift art in the sheet: the cell shows the gift's
       // looping WebP; if the file can't load, the emoji comes back instead —
       // never a broken-image glyph.
+      /* [RP-V7.668] tile thumbnails: goldengoal + skystepper art ships as
+         full-screen portrait stills (720x1280 / 1080x1920) -- every
+         giftImgHTML consumer is a tile (gift panel, Gift Gallery, gift
+         breakdown), so tiles load the 256px thumbs; gift SHOWS keep the
+         full-size art. */
+      window.RP_TILE_THUMB668 = { "img/gifts/goldengoal.webp": "img/gifts/goldengoal-thumb668.webp", "img/gifts/skystepper.webp": "img/gifts/skystepper-thumb668.webp" };
       function giftImgHTML(g) {
         if (!g || !g.art) return (g && g.icon) || "🎁";
         /* [RP-V7.308] onerror null-guard: when a gift's art fails AND the
@@ -25886,7 +25892,7 @@
            on every gift-sheet open wherever art is missing (incl. gifts
            whose films are not uploaded yet). Attached-node behaviour is
            byte-identical: the emoji fallback still paints. */
-        return '<img class="gift-img" src="' + g.art + '" alt="" onerror="this.parentNode&&(this.parentNode.textContent=\'' + (g.icon || "🎁") + '\')">';
+        return '<img class="gift-img" src="' + ((window.RP_TILE_THUMB668 && window.RP_TILE_THUMB668[g.art]) || g.art) + '" alt="" onerror="this.parentNode&&(this.parentNode.textContent=\'' + (g.icon || "🎁") + '\')">'; // [RP-V7.668] tile thumb when one exists
       }
       function moneyLabel(cents) {
         var neg = cents < 0; cents = Math.abs(Math.round(cents));
@@ -38069,6 +38075,14 @@ body:not(.live-fs) #rp65How { display:none !important; }
     s.textContent = img.getAttribute("data-icon") || "🎁";
     img.parentNode.replaceChild(s, img);
   };
+  /* [RP-V7.668] a tile thumbnail that fails swaps back to the full art
+     once, then to the emoji -- never a broken tile. */
+  window.rpThumbErr668 = function (img) {
+    if (!img) return;
+    var full = img.getAttribute("data-full668");
+    if (full && img.getAttribute("src") !== full) { img.removeAttribute("data-full668"); img.src = full; return; }
+    window.rpGiftImgErr(img);
+  };
   function rpArt(id, icon) {
     var aid = id === "diamond" ? "diamonds" : id; // NAME2ID's spelling vs the shop id
     if (aid && GIFT_ART_IDS[aid]) return '<img class="rp-gift-img" src="img/gifts/' + aid + '.webp" alt="" data-icon="' + (GIFT_ICONS[aid] || icon || "🎁") + '" onerror="rpGiftImgErr(this)">';
@@ -38323,7 +38337,12 @@ body:not(.live-fs) #rp65How { display:none !important; }
     if (!c || c.getAttribute("data-rp")) return;
     c.setAttribute("data-rp", "1");
     var gi = c.querySelector(".gi");
-    if (gi) gi.innerHTML = rpArt(c.getAttribute("data-gid"), gi.textContent);
+    if (gi) {
+      gi.innerHTML = rpArt(c.getAttribute("data-gid"), gi.textContent);
+      var im668 = gi.querySelector("img"); // [RP-V7.668] the panel tile for a portrait-still gift loads its 256px thumb, not the full-screen original
+      var th668 = im668 && window.RP_TILE_THUMB668 ? window.RP_TILE_THUMB668[im668.getAttribute("src")] : null;
+      if (im668 && th668) { im668.setAttribute("data-full668", im668.getAttribute("src")); im668.setAttribute("src", th668); im668.setAttribute("onerror", "rpThumbErr668(this)"); }
+    }
   }
   try {
     /* [RP-V7.257] scroll-lag audit finding 6: this swap watched the
@@ -112334,7 +112353,11 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     + ".gs643-toggle button{background:#161616;border:1px solid #333;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer}"
     + ".gs643-toggle button.on{border-color:#e10600;box-shadow:0 0 10px rgba(225,6,0,.6)}"
     + ".gs643-toggle button.on.froston{border-color:#5b84b8;box-shadow:0 0 10px rgba(120,170,230,.7)}"
-    + ".gs643-sect{font-weight:900;font-size:13.5px;color:#bcd7f5;margin:12px 2px 2px;letter-spacing:.03em}";
+    + ".gs643-sect{font-weight:900;font-size:13.5px;color:#bcd7f5;margin:12px 2px 2px;letter-spacing:.03em}"
+    + ".gift-art{display:block;width:46px;height:46px;flex:none}" /* [RP-V7.668] the Vault tile art was never size-constrained -- the 1600px show art rendered at natural size in the panel */
+    + ".gift-art img{width:46px;height:46px;object-fit:cover;border-radius:11px;display:block}"
+    + ".gs668-explain{font-size:12.5px;line-height:1.5;color:#cfe2f5;margin:4px 2px 8px}"
+    + ".gs668-playbal{font-weight:800;font-size:13.5px;color:#eaf4ff;margin:0 2px 8px}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
   // ---- Screen scaffold ----
   function ensureScreen() {
@@ -112966,6 +112989,18 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     var sheet = document.querySelector(".sheet-card") || document.body;
     var grid = sheet.querySelector(".gift-grid");
     if (!grid || grid.querySelector(".gs643-toggle")) return;
+    // [RP-V7.668] panel views: real-charm gifts and play-charm gifts never
+    // share the panel (Branden, Dec 6, 2026: "Separate the play charms").
+    var pv668 = null, realEls668 = [];
+    function applyView668() {
+      var play = S.payMode === "play";
+      if (pv668) {
+        pv668.style.display = play ? "" : "none";
+        var bal668 = pv668.querySelector(".gs668-playbal");
+        if (bal668) bal668.innerHTML = frostCoin(15) + " Your play charms: " + fmt(S.play);
+      }
+      for (var vi = 0; vi < realEls668.length; vi++) realEls668[vi].style.display = play ? "none" : "";
+    }
     window.rpPlayRefresh643().then(refreshPlayGiftPrices);
     var bar = document.createElement("div");
     bar.className = "gs643-toggle";
@@ -112977,21 +113012,36 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       bPlay.className = S.payMode === "play" ? "on froston" : "";
       bPlay.innerHTML = "";
       var s = document.createElement("span"); s.innerHTML = frostCoin(14) + " Play Charms \u00B7 " + fmt(S.play); bPlay.appendChild(s);
+      applyView668(); // [RP-V7.668] the Charms / Play Charms toggle is the door between the two panel views
     }
     bGold.addEventListener("click", function () { S.payMode = "charms"; paint(); });
     bPlay.addEventListener("click", function () { S.payMode = "play"; paint(); });
     bar.appendChild(bGold); bar.appendChild(bPlay); paint();
     grid.parentNode.insertBefore(bar, grid);
+    // [RP-V7.668] The Play Vault lives in its own view behind the toggle:
+    // header, the plain-language play-charm explainer, the play balance,
+    // and the play gifts (tile thumbnails -- never the full-size show art).
+    pv668 = document.createElement("div");
+    pv668.className = "gs668-playview";
+    pv668.style.display = "none";
     var sect = document.createElement("div");
     sect.className = "gs643-sect";
     sect.textContent = "\u2726 THE PLAY VAULT \u2014 play charms only";
-    grid.parentNode.insertBefore(sect, grid.nextSibling);
+    pv668.appendChild(sect);
+    var expl668 = document.createElement("p");
+    expl668.className = "gs668-explain";
+    expl668.textContent = "Play charms are earned playing Rizz Games. They are not money, cannot be bought, and never cash out \u2014 gifts you send with play charms credit the receiver in play charms.";
+    pv668.appendChild(expl668);
+    var pbal668 = document.createElement("div");
+    pbal668.className = "gs668-playbal";
+    pv668.appendChild(pbal668);
     var vg = document.createElement("div");
     vg.className = "gift-grid";
     PLAY_GIFTS_LOCAL.forEach(function (g) {
       var cell = document.createElement("button");
       cell.type = "button"; cell.className = "gift-cell"; cell.setAttribute("data-gid", g.id);
-      cell.innerHTML = (g.art ? '<span class="gift-art"><img src="' + esc(g.art) + '" alt=""></span>' : '<span class="gift-ic">' + esc(g.icon) + "</span>")
+      var thumb668 = g.art ? String(g.art).replace(/\.webp($|\?)/i, "-thumb668.webp$1") : null; // [RP-V7.668] 256px tile thumb; the 1600px original stays for the gift SHOW only
+      cell.innerHTML = (g.art ? '<span class="gift-art"><img src="' + esc(thumb668) + '" data-full668="' + esc(g.art) + '" alt="" loading="lazy" decoding="async" onerror="rpThumbErr668(this)"></span>' : '<span class="gift-ic">' + esc(g.icon) + "</span>")
         + "<b>" + esc(g.name) + '</b><span class="gift-price">' + frostCoin(13) + " " + fmt(g.cents) + ' <span class="arc643-playtag">PLAY</span></span>';
       cell.addEventListener("click", function () {
         var cnt = (typeof window.__giftQty === "function" ? window.__giftQty() : 1) || 1;
@@ -112999,7 +113049,14 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       });
       vg.appendChild(cell);
     });
-    grid.parentNode.insertBefore(vg, sect.nextSibling);
+    pv668.appendChild(vg);
+    grid.parentNode.insertBefore(pv668, grid);
+    // The real-charm side of the panel: tier headers, the real grids, and
+    // the real-money actions under them -- hidden while the Play view is up.
+    realEls668 = Array.prototype.slice.call(sheet.querySelectorAll(".gift-tier, .gift-grid")).filter(function (el) { return !pv668.contains(el); });
+    var gc668 = sheet.querySelector("#giftGetCharms");
+    if (gc668) { realEls668.push(gc668); var br668 = gc668.nextElementSibling; if (br668 && br668.classList.contains("btn-row")) realEls668.push(br668); }
+    applyView668();
   }
   var hookTries = 0;
   var hookIv = setInterval(function () {
