@@ -10603,6 +10603,30 @@
           if (window.rpViewsPing && !it.locked && !(post && post.locked) && !(post && post.kind === "text"))
             window.rpViewsPing("photopost", it.id, null, null);
         } catch (e) { }
+        // [RP-V7.648] A sounded photo post plays its sound in this
+        // sheet too (Branden's word — the RP-V7.619/620 silence
+        // here is lifted): the SAME viewer-sound machinery as the
+        // full-screen lightbox, under the sheet's own seat, fed
+        // from the post record with the tile item as fallback
+        // (pinned and foreign posts resolve their fields there,
+        // exactly as fi241 does above). The hook itself decides:
+        // a soundless or text post stops any viewer sound still
+        // playing from the paint this sheet replaced, and the
+        // shared observers stop the sheet's sound when the sheet
+        // closes or its content is replaced.
+        try {
+          if (window.rpPhotoSnd648) {
+            var sndPost648 = postFull ? post : null;
+            window.rpPhotoSnd648({
+              id: it.id,
+              textPost: postFull ? (post.kind === "text") : !!it.textPost,
+              musicTrackId: (sndPost648 && sndPost648.musicTrackId) || it.musicTrackId || null,
+              origSoundId: (sndPost648 && sndPost648.origSoundId) || it.origSoundId || null,
+              musicStart: sndPost648 && sndPost648.musicStart != null ? sndPost648.musicStart : it.musicStart,
+              musicVol: sndPost648 && sndPost648.musicVol != null ? sndPost648.musicVol : it.musicVol
+            });
+          }
+        } catch (e) { }
       }
       function rpProfOpen86(j, it, upd, nav) { // [RP-V7.620] nav rides through for the lightbox branch (the photo-post sheet branch is a different surface and ignores it, as in RP-V7.619)
         if (it.kind === "photopost") { rpOpenPhotoPost86(j, it); return; }
@@ -90751,7 +90775,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       attached: null,        // { trackId, start, musicVol, origVol }
       favs: {}, recents: [], usage: {}, style: {}, signedIn: false, loaded: false,
       pickId: null, pickStart: 0, owner: null, photoTid: null, trending: [], trendScores: {}, orig: {}, origList: [], // [RP-V7.335] original (member) sounds, from /api/sounds/state
-      cat647: "all", pview647Tid: null, pview647Id: null // [RP-V7.647] picker category filter + the full-screen photo view's playback seat
+      cat647: "all", pview647Tid: null, pview647Id: null, psheet648Tid: null, psheet648Id: null // [RP-V7.647] picker category filter + the full-screen photo view's playback seat // [RP-V7.648] + the profile sheet view's playback seat
     };
     function sndToken() { try { return typeof reelToken === "function" ? reelToken() : null; } catch (e) { return null; } }
     function sndEl() { return el("rpSndEl"); }
@@ -91515,7 +91539,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         return;
       }
       if (camBusy || Snd.owner === "pick" || Snd.owner === "record") return;
-      if (Snd.owner === "pview647") { // [RP-V7.647] the photo viewer's sound, babysat ahead of the reel branch so a pager reel can neither hijack it nor be hijacked by it — it lives exactly as long as the photo view does (the lightbox's own observers stop it on close/replace; this is the backstop)
+      if (Snd.owner === "pview647" || Snd.owner === "psheet648") { // [RP-V7.647] the photo viewer's sound, babysat ahead of the reel branch so a pager reel can neither hijack it nor be hijacked by it — it lives exactly as long as the photo view does (the lightbox's own observers stop it on close/replace; this is the backstop) // [RP-V7.648] the profile sheet's seat is babysat the same way — its photo box carries the same .rpmedia-photo-view class in the same #sheet
         var pv647 = document.querySelector("#sheet .rpmedia-photo-view");
         if (!pv647 || (typeof AudioFX !== "undefined" && !AudioFX.musicOn())) rpPhotoSnd647Stop();
         return;
@@ -91569,38 +91593,52 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
        carried over: the Plaza's ambient music is held (AudioFX), the
        member's music preference gates playback, volume + start come
        from the post (musicVol / musicStart), and the track loops
-       from its start offset for as long as the photo is viewed. */
+       from its start offset for as long as the photo is viewed.
+       [RP-V7.648] The same machinery now also serves the profile
+       photo-post sheet (rpOpenPhotoPost86) under owner "psheet648"
+       (Branden's word — the sheet's RP-V7.619/620 silence is
+       lifted): ONE shared element, one viewer seat at a time. The
+       two viewers paint into the same #sheet, so the last one
+       opened wins; a play call from either viewer stops the other
+       viewer's seat first, and the stop below — which every
+       V7.647 call site already routes through (both observers,
+       the tick backstop, the hook's own no-track / gate paths) —
+       releases whichever viewer seat is active, so the sheet's
+       sound dies on sheet close / replace with no new stop wiring. */
     function rpPhotoSnd647Stop() {
-      if (Snd.owner !== "pview647") return;
+      if (Snd.owner !== "pview647" && Snd.owner !== "psheet648") return;
+      var own648 = Snd.owner;
       var a = sndEl();
       if (a && a._pviewEnd647) { try { a.removeEventListener("ended", a._pviewEnd647); } catch (e) { } a._pviewEnd647 = null; }
       if (a) a.loop = true; // the shared element's standing state (its markup carries loop; the other owners set it too)
-      sndStop("pview647");
-      Snd.pview647Tid = null; Snd.pview647Id = null;
-      try { AudioFX.releaseMusic("photoview647"); } catch (e) { }
+      sndStop(own648);
+      Snd.pview647Tid = null; Snd.pview647Id = null; Snd.psheet648Tid = null; Snd.psheet648Id = null;
+      try { AudioFX.releaseMusic(own648 === "psheet648" ? "photosheet648" : "photoview647"); } catch (e) { }
     }
     window.rpPhotoSnd647Stop = rpPhotoSnd647Stop;
-    window.rpPhotoSnd647 = function (it) {
+    function rpPhotoSndPlay648(it, owner648, hold648) {
       var tid = (it && !it.textPost) ? (it.musicTrackId || it.origSoundId || null) : null;
       if (!tid) { rpPhotoSnd647Stop(); return; }
       if (typeof AudioFX !== "undefined" && !AudioFX.musicOn()) { rpPhotoSnd647Stop(); return; }
-      if (Snd.owner === "pview647" && Snd.pview647Tid === tid && Snd.pview647Id === (it.id || null)) return; // already playing this post's sound
+      if (Snd.owner === owner648 && Snd[owner648 + "Tid"] === tid && Snd[owner648 + "Id"] === (it.id || null)) return; // already playing this post's sound
       if (Snd.owner === "reel") { sndStop("reel"); try { AudioFX.releaseMusic("reelsnd"); } catch (e) { } }
       else if (Snd.owner === "photo") sndStop("photo");
-      else if (Snd.owner === "pview647") rpPhotoSnd647Stop();
+      else if (Snd.owner === "pview647" || Snd.owner === "psheet648") rpPhotoSnd647Stop();
       if (Snd.owner) return; // the camera / picker / editor owns the element — never fight it
       var a = sndEl(); if (!a) return;
-      Snd.owner = "pview647"; Snd.pview647Tid = tid; Snd.pview647Id = it.id || null;
-      try { AudioFX.holdMusic("photoview647"); } catch (e) { }
+      Snd.owner = owner648; Snd[owner648 + "Tid"] = tid; Snd[owner648 + "Id"] = it.id || null;
+      try { AudioFX.holdMusic(hold648); } catch (e) { }
       sndSetTrack(tid);
       var start647 = num(it.musicStart, 0);
       a.loop = false; // the loop is start-anchored (the ended handler below), not the element's whole-file loop
       a.volume = num(it.musicVol, 0.8);
       try { a.currentTime = start647; } catch (e) { }
-      a._pviewEnd647 = function () { if (Snd.owner !== "pview647") return; try { a.currentTime = start647; } catch (e) { } sndPlay(); };
+      a._pviewEnd647 = function () { if (Snd.owner !== owner648) return; try { a.currentTime = start647; } catch (e) { } sndPlay(); };
       try { a.addEventListener("ended", a._pviewEnd647); } catch (e) { }
       sndPlay();
-    };
+    }
+    window.rpPhotoSnd647 = function (it) { rpPhotoSndPlay648(it, "pview647", "photoview647"); };
+    window.rpPhotoSnd648 = function (it) { rpPhotoSndPlay648(it, "psheet648", "photosheet648"); };
     function useThisSound(id) {
       var o335 = Snd.orig[id]; // [RP-V7.335] member sounds attach the same way; an unusable one stops here (the server refuses too)
       if (!trackById(id) && !o335) return;
