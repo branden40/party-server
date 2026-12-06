@@ -109773,9 +109773,9 @@ window.RP_RIZZ570 = RP_RIZZ570;
 Everything else carries over from V7.623 unchanged: the brain's visit gaps (first visit 45-90 s; normal 4-11 min; post-angry 1.5-3 min and no nap next; post-nap 8-15 min), ~1-in-5 naps of 25-50 s with tap-to-wake-angry, stride-synced walking (1.2 steps/s, speed derived from his rendered height at the current row scale), the surface allowlist and sheet/typing/modal guards, lazy clip loading (only the current visit's clip), and reduced-motion = fully off. Client-only. -->
 <style id="rpRoam624Css">
 /* [RP-V7.624] Rizz's roaming layer: fixed above the bottom nav (#tabbar is z-40, sheets/modals ride 45+). The visible element is the CANVAS — the packed-alpha key loop paints only Rizz into it, so there is no background, no border, no rectangle of any kind, on any hardware. The box is 78x156 CSS px, the parked mascot's exact actor size; depth rows scale it around its bottom-center (transform-origin) so his feet stay planted on the row's floor line while he grows/shrinks. A soft contact shadow (a plain blurred ellipse div) sits under his feet. The <video> plays hidden at 2x2/opacity 0 (never display:none — iOS may pause those). While he sleeps OR does a stationary bit, the canvas alone takes pointer-events: sleep tap = wake angry, bit tap = open his assistant. */
-#rpRoam624 { position: fixed; left: -400px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 78px; height: 156px; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; transform-origin: 50% 100%; }
+#rpRoam624 { position: fixed; left: -400px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 89px; height: 177px; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; transform-origin: 50% 100%; }
 #rpRoam624.rpr-on { display: block; }
-/* [RP-V7.627] No wide drive frame: drive uses this same 78px box (see the module constants). */
+/* [RP-V7.627] No wide drive frame: drive uses this same box (89px since [RP-V7.650], see the module constants). */
 #rpRoam624 canvas { width: 100%; height: 100%; display: block; position: relative; z-index: 1; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
 /* [RP-V7.628] The canvas takes taps during EVERY visit (Branden's tap rule: a tap on him stops him and opens his assistant). The box is only his 78x156 frame, so a tap lands on him alone — nothing else on screen changes. */
 #rpRoam624.rpr-on canvas { pointer-events: auto; cursor: pointer; }
@@ -109831,29 +109831,39 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   window.__rpRoam624 = true;
 
   var CLIP624 = {
+    /* [RP-V7.650] ALL fifteen clips repacked with headroom (fresh -v5
+       URLs): Branden's phone test showed the subjects SLICED by straight
+       edges at the frame borders ("a box around them, can't see all
+       him") — the generations frame several shots wider/taller than the
+       picture itself, and the keyer maps the full frame into the box, so
+       the frame edge WAS the cut. The -v5 packs frame each subject at
+       88% inside the picture (floor anchor kept for grounded bits), and
+       the draw box grew by the same 1/0.88 (see STD_BW624) so his
+       on-screen size is unchanged — only the margin grew. Same footage,
+       same mattes, same timing; nothing regenerated. */
     /* [RP-V7.628] The ten original clips, re-encoded through the
        hardened-core union-matte pipeline (Branden: the roamer "looks see
        through and some things not showing on him" — the V7.624 mattes
        left mid-range alpha across his body and dropped dark/thin parts).
        Fresh -v4 URLs per the standing rule: replaced media ships under a
        new name or the 4-hour cache keeps serving the old files. */
-    walk: "/rizz-roam-walk-v4.mp4",
-    silly: "/rizz-roam-silly-v4.mp4",
-    wave: "/rizz-roam-wave-v4.mp4",
-    skip: "/rizz-roam-skip-v4.mp4",
-    skate: "/rizz-roam-skate-v4.mp4",
-    drive: "/rizz-roam-drive-v4.mp4",
-    sleep: "/rizz-roam-sleep-v4.mp4",
-    wake: "/rizz-roam-wake-v4.mp4",
-    approach: "/rizz-roam-approach-v4.mp4",
-    away: "/rizz-roam-away-v4.mp4",
+    walk: "/rizz-roam-walk-v5.mp4",
+    silly: "/rizz-roam-silly-v5.mp4",
+    wave: "/rizz-roam-wave-v5.mp4",
+    skip: "/rizz-roam-skip-v5.mp4",
+    skate: "/rizz-roam-skate-v5.mp4",
+    drive: "/rizz-roam-drive-v5.mp4",
+    sleep: "/rizz-roam-sleep-v5.mp4",
+    wake: "/rizz-roam-wake-v5.mp4",
+    approach: "/rizz-roam-approach-v5.mp4",
+    away: "/rizz-roam-away-v5.mp4",
     /* [RP-V7.628] Five new scenes (Branden, Dec 3): the hyena chase, the
        meal endorsement, the love story, the wheelie, the heli arrival. */
-    hyena: "/rizz-roam-hyena-v3.mp4",
-    meal: "/rizz-roam-meal-v3.mp4",
-    love: "/rizz-roam-love-v3.mp4",
-    wheelie: "/rizz-roam-wheelie-v3.mp4",
-    heli: "/rizz-roam-heli-v3.mp4"
+    hyena: "/rizz-roam-hyena-v5.mp4",
+    meal: "/rizz-roam-meal-v5.mp4",
+    love: "/rizz-roam-love-v5.mp4",
+    wheelie: "/rizz-roam-wheelie-v5.mp4",
+    heli: "/rizz-roam-heli-v5.mp4"
   };
   /* Surfaces Rizz may visit: Home, Plaza, Reels, live rooms + the Online
      list, chat rooms, Auctions, profiles. Never the sign-up/login wall,
@@ -109886,8 +109896,21 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   /* Canvas backing: 2x the CSS box. [RP-V7.627] ONE frame for every
      bit — 78x156 CSS px, backing 156x312 — drive included (Branden:
      "When he drive it need to be the same frame as the others"). The
-     old wide drive backing (250) is gone; no code path widens the box. */
-  var STD_BW624 = 156, STD_BH624 = 312;
+     old wide drive backing (250) is gone; no code path widens the box.
+     [RP-V7.650] The box is now 89x177 CSS px, backing 178x354: the -v5
+     clips frame Rizz at 88% inside the picture (headroom on every side
+     — the fix for the straight-edge slicing in his Dec 5 report), and
+     the box grows by the same 1/0.88, so his ON-SCREEN size is exactly
+     what it was; only the invisible margin around him grew. BASE_H624
+     (his true on-screen height, 156) is unchanged. */
+  var STD_BW624 = 178, STD_BH624 = 354;
+  /* [RP-V7.650] The heli bit plays on a RAISED STAGE: the helicopter
+     rides at the TOP of its frame, and on the floor rows only a sliver
+     of it cleared the feed's caption/action area — the rest of the bit
+     played hidden in the chrome at the photo's bottom edge (Branden:
+     "can't see all him"). +128px of lift puts the whole bit up over
+     the post. Heli only; every grounded bit keeps the floor rows. */
+  var HELI_LIFT650 = 128;
   var BASE_H624 = 156; // CSS px — the parked mascot's actor height
 
   /* Floor rows: (scale, floor lift px above the near ground line). */
@@ -109957,7 +109980,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   function rnd624(a, b) { return a + Math.random() * (b - a); }
   function pick624(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function vw624() { return window.innerWidth; }
-  function boxW624() { return (box624 && box624.offsetWidth) || 78; }
+  function boxW624() { return (box624 && box624.offsetWidth) || 89; }
   function totalScale624() { return rowScale624 * depthScale624; }
   function rendH624() { return BASE_H624 * totalScale624(); }
 
@@ -110656,6 +110679,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
          the far edge over the rest of the clip. A full-length glide
          from t=0 would fight the footage's own landing path. */
       setRow624(pickRow624());
+      curLift624 += HELI_LIFT650; applyScale624(); // [RP-V7.650] raised stage — the whole bit plays over the post
       var spotH = Math.round(rnd624(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04)));
       place624(spotH, false, 0);
       void box624.offsetWidth;
@@ -110885,14 +110909,14 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
 })();
 </script>
 <!-- [/RP-V7.624] -->
-<!-- [RP-V7.631] THE RIVALS ENTER THE PLAZA (Branden, Dec 3-4, 2026 — "Ok add the rivals"): three ORIGINAL warriors join Rizz Plaza as eternal rivals hunting the Plaza Pot — BLAZE (hero, spiky black hair, black-and-red gi, golden aura; his power-up turns his hair to long stiff GOLDEN spikes), HEXX (REDESIGNED Dec 5, 2026 and picked by Branden: a massively muscular African American powerhouse in a black suit with a flowing violet cape, a glowing violet diamond core emblem on his chest and glowing violet eyes, hovering with arms crossed — the emerald chitin design is RETIRED; his hunt clip is the new /hexx-hunt2.mp4) and NOVA (android woman, red core at her collarbone, machine-seam arm). Rizz keeps the pot hidden and safe; his roam module (RP-V7.624-628) is untouched by this build — no change to his bits, weights, tap rule or brain.
+<!-- [RP-V7.650] THE RIVALS ENTER THE PLAZA (Branden, Dec 3-4, 2026 — "Ok add the rivals"): three ORIGINAL warriors join Rizz Plaza as eternal rivals hunting the Plaza Pot — BLAZE (hero, spiky black hair, black-and-red gi, golden aura; his power-up turns his hair to long stiff GOLDEN spikes), HEXX (REDESIGNED Dec 5, 2026 and picked by Branden: a massively muscular African American powerhouse in a black suit with a flowing violet cape, a glowing violet diamond core emblem on his chest and glowing violet eyes, hovering with arms crossed — the emerald chitin design is RETIRED; his hunt clip is the new /hexx-hunt2.mp4) and NOVA (android woman, red core at her collarbone, machine-seam arm). Rizz keeps the pot hidden and safe; his roam module (RP-V7.624-628) is untouched by this build — no change to his bits, weights, tap rule or brain.
 RENDERING: same packed-alpha canvas keying as Rizz (440x1760 files: picture top half, union-matte bottom half, hardened opaque core; client key ramp 10..245; hidden 2x2 video, never display:none). The rivals are HUMAN-scale: solo box 104x208 CSS px (Rizz is 78x156), clash box 168x336. No box, no frame, no blend modes — true transparency on real hardware, same as Rizz.
 VISITS: solo HUNT beats (Blaze/Hexx/Nova fly a crossing at one of three air lanes, with a mid-crossing sensing stop — the footage's own hover-scan beat), the rarer POWER-UP (Blaze flies in, transforms to his golden final form in place, flies out), and the rarest CLASH (Blaze vs Hexx, the full Playbook sequence, ending with Hexx hurled out of frame). After a clash, the gold pot glints once, low on screen — still hidden, still safe (a small inline-SVG pot + CSS sparkle; no emoji).
 COLLISION RULE (stated per brief): RIZZ HAS PRIORITY. The rivals never start while Rizz is visiting (checked through his own state hook before every start, deferring 45 s and re-checking), and if Rizz comes out during a rival visit, the rivals BOW OUT on the spot — the watcher polls his state every 500 ms and ends the rival visit immediately. The guardian shows up; the hunters scatter. Rizz's module is not modified in any way to achieve this.
 GUARDS: none but the app being off-screen (document.hidden) — the rivals follow Branden's no-no-go-zone rule, same as Rizz. No taps: the rivals' layer never takes pointer events. -->
 <style id="rpRivals629Css">
-/* [RP-V7.631] The rivals' layer: fixed, above the bottom nav like Rizz's (#tabbar z-40, this rides 39 with him), pointer-events none ALWAYS — they are not tappable. The visible element is the CANVAS painted by the packed-alpha key loop; the <video> plays hidden at 2x2/opacity 0. Solo box 104x208 CSS px, clash box 168x336; depth is faked with air lanes (bottom lift + slight scale), transform-origin bottom-center. */
-#rpRivals629 { position: fixed; left: -700px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 104px; height: 208px; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; transform-origin: 50% 100%; }
+/* [RP-V7.650] The rivals' layer: fixed, above the bottom nav like Rizz's (#tabbar z-40, this rides 39 with him), pointer-events none ALWAYS — they are not tappable. The visible element is the CANVAS painted by the packed-alpha key loop; the <video> plays hidden at 2x2/opacity 0. Solo box 118x236 CSS px, clash box 168x336; depth is faked with air lanes (bottom lift + slight scale), transform-origin bottom-center. */
+#rpRivals629 { position: fixed; left: -700px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 118px; height: 236px; z-index: 39; pointer-events: none; display: none; background: transparent; border: 0; box-shadow: none; transform-origin: 50% 100%; }
 #rpRivals629.rpv-on { display: block; }
 #rpRivals629 canvas { width: 100%; height: 100%; display: block; background: transparent; border: 0; box-shadow: none; outline: 0; pointer-events: none; }
 #rpRivals629.rpv-flip canvas { transform: scaleX(-1); }
@@ -110916,7 +110940,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 <script>
 (function () {
   "use strict";
-  /* ================= [RP-V7.631] THE RIVALS — HUNT / POWER-UP / CLASH =================
+  /* ================= [RP-V7.650] THE RIVALS — HUNT / POWER-UP / CLASH =================
      Autonomous rival roamer: timer scheduler only (plus one 500 ms
      yield watcher during visits). A visit is one of:
        hunt  — Blaze, Hexx or Nova flies a crossing on an air lane,
@@ -110953,10 +110977,19 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   window.__rpRivals629 = true;
 
   var CLIP629 = {
-    blaze: "/rizz-rival-blaze-fly-v1.mp4",
+    /* [RP-V7.650] Blaze's fly + power-up and Nova's hunt repacked with
+       headroom (fresh -v2 URLs): their subjects spanned the full frame
+       width (Blaze's dash touches BOTH edges for ~70 straight frames),
+       so the keyer amputated them at the box edges — Branden's "box
+       around them." The -v2 packs frame the subject at 88% inside the
+       picture and the solo box grew by the same 1/0.88 (see SOLO_W629),
+       so their on-screen size is unchanged. Hexx was already framed
+       with headroom in V7.631 and is NOT repacked; clash is untouched
+       (out of rotation since V7.630). */
+    blaze: "/rizz-rival-blaze-fly-v2.mp4",
     hexx: "/hexx-hunt2.mp4",
-    nova: "/rizz-rival-nova-hunt-v1.mp4",
-    power: "/rizz-rival-blaze-power-v1.mp4",
+    nova: "/rizz-rival-nova-hunt-v2.mp4",
+    power: "/rizz-rival-blaze-power-v2.mp4",
     clash: "/rizz-rival-clash-v1.mp4"
   };
   var HUNTERS629 = ["blaze", "hexx", "nova"];
@@ -110976,7 +111009,13 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   var PACK_W629 = 440, PACK_H629 = 880;
   /* Boxes: solo 104x208 CSS px (backing 208x416), clash 168x336
      (backing 336x672). Human scale next to Rizz's 78x156. */
-  var SOLO_W629 = 104, SOLO_H629 = 208, SOLO_BW629 = 208, SOLO_BH629 = 416;
+  /* [RP-V7.650] Solo box 118x236 (backing 236x472), up from 104x208:
+     the -v2 hunt/power clips frame Blaze and Nova at 88% inside the
+     picture (headroom — no more straight-edge slicing), and the box
+     grows by the same 1/0.88 so their on-screen size is unchanged.
+     Hexx keeps his V7.631 120x240 (his clip already had headroom);
+     clash keeps 168x336 (its clip is not repacked). */
+  var SOLO_W629 = 118, SOLO_H629 = 236, SOLO_BW629 = 236, SOLO_BH629 = 472;
   var CLASH_W629 = 168, CLASH_H629 = 336, CLASH_BW629 = 336, CLASH_BH629 = 672;
   /* [RP-V7.631] Hexx's new hunt clip is framed 15% smaller in-frame
      (the reframe that keeps his body AND cape off every edge), so his
@@ -111474,7 +111513,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   else schedule629(true);
 })();
 </script>
-<!-- [/RP-V7.631] -->
+<!-- [/RP-V7.650] -->
 
 
 <style>
