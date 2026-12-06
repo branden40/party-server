@@ -1537,6 +1537,19 @@
       /* a live AUCTION entry inside 🔴 Live Now: gold, hammer-marked */
       .live-now-row.auc-row { border-color: rgba(245,185,63,.7); background: rgba(245,185,63,.12); }
       .lnr-bid { color: var(--gold); font-weight: 900; }
+      /* [RP-V7.663] NEARBY LIVES — the host's city/state label on a
+         directory card, the group heads inside the Nearby box, and
+         the set-your-area form (mirrors the Marketplace Local form) */
+      .lnr-loc663 { font-style: normal; font-size: 12px; color: var(--ink-soft); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .nb663-box { border-color: rgba(255,255,255,.22); background: rgba(255,255,255,.05); box-shadow: none; }
+      .nb663-h { margin: 12px 0 8px; font-size: 14.5px; font-weight: 900; }
+      .nb663-h:first-child { margin-top: 0; }
+      .nb663-area { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 4px; font-weight: 800; color: var(--ink-soft); font-size: 13.5px; }
+      .nb663-area button { flex: none; }
+      .nb663-note { font-weight: 700; color: var(--ink-soft); margin: 2px 0 6px; }
+      .nb663-form label { display: block; font-weight: 800; font-size: 13px; margin: 10px 0 4px; }
+      .nb663-form input { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--chip); color: var(--ink); font: inherit; font-weight: 700; }
+      .nb663-form .btn-primary { margin-top: 14px; }
       /* ---------- Followers ---------- */
       .follow-btn { flex: none; border: 1.5px solid var(--rose); background: linear-gradient(140deg, var(--rose), var(--coral)); color: #fff; font: inherit; font-weight: 800; font-size: 13px; padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
       .follow-btn.on { background: var(--chip); color: var(--ink); border-color: var(--line); }
@@ -3636,6 +3649,15 @@
         <div class="live-now-box" id="liveNowBox">
           <h4 class="live-now-head" data-i18n="livenow_head"><span class="rp-lndot264" aria-hidden="true">🔴</span> Live Now</h4>
           <div id="liveNowList"></div>
+        </div>
+        <!-- [RP-V7.663] NEARBY LIVES — lives from hosts whose SAVED
+             profile area matches the signed-in member's saved area
+             (the Marketplace Local saved area, rpStoreArea636). No
+             GPS, no distances. Rendered by the RP-V7.663 module at
+             the end of the body; guests never see this box. -->
+        <div class="live-now-box nb663-box" id="liveNearbyBox663" hidden>
+          <h4 class="live-now-head">📍 Nearby</h4>
+          <div id="liveNearbyList663"></div>
         </div>
         <div class="online-card" style="margin-top:16px;">
           <div>
@@ -12454,7 +12476,7 @@
         });
         var list = Object.keys(Live.directory).map(function (id) {
           var e = Live.directory[id];
-          var o = { hostId: id, room: e.room, name: e.name || rpT("name_host"), title: e.title || "", topic: e.topic || "Chatting", photo: e.photo || null, n: e.n || 1, seen: e.seen || 0, mine: id === Online.myId, city: e.city || "", state: e.state || "", ints: Array.isArray(e.ints) ? e.ints : [], er: (typeof e.er === "number" ? e.er : 0), erAt: e.erAt || 0, regKey: e.regKey || "", hostAccountId: e.hostAccountId || null, priv: !!e.priv, gaming: !!e.gaming /* [RP-GAMING] */, pot: e.pot || null, poll: e.poll || null, startedAt: e.startedAt || 0, ticketPrice: e.ticketPrice || 0, ticketSold: e.ticketSold || 0, boost: e.boost || 0, league: e.league || null, clv531: e.clv531 || null }; // [RP-LEAGUE] league badge rides the render object // [RP-V7.299] registry fields ride the render object // [RP-V7.394] + the boost pool — the ticket badge/door (and the priv/pot lines liveRowHTML already draws) read them from here // [RP-V7.531] + the Star Ladder tier view
+          var o = { hostId: id, room: e.room, name: e.name || rpT("name_host"), title: e.title || "", topic: e.topic || "Chatting", photo: e.photo || null, n: e.n || 1, seen: e.seen || 0, mine: id === Online.myId, city: e.city || "", state: e.state || "", ints: Array.isArray(e.ints) ? e.ints : [], er: (typeof e.er === "number" ? e.er : 0), erAt: e.erAt || 0, regKey: e.regKey || "", hostAccountId: e.hostAccountId || null, hostArea: e.hostArea || null /* [RP-V7.663] the host's saved profile area {city, state} or null */, priv: !!e.priv, gaming: !!e.gaming /* [RP-GAMING] */, pot: e.pot || null, poll: e.poll || null, startedAt: e.startedAt || 0, ticketPrice: e.ticketPrice || 0, ticketSold: e.ticketSold || 0, boost: e.boost || 0, league: e.league || null, clv531: e.clv531 || null }; // [RP-LEAGUE] league badge rides the render object // [RP-V7.299] registry fields ride the render object // [RP-V7.394] + the boost pool — the ticket badge/door (and the priv/pot lines liveRowHTML already draws) read them from here // [RP-V7.531] + the Star Ladder tier view
           // the host's own announced home + interests win over any
           // fallback location guessed from the room they announced in
           var hm = Live.hostMeta[id];
@@ -12541,6 +12563,7 @@
             if (lv.topic) e.topic = lv.topic;
             if (lv.photo) e.photo = lv.photo;
             if (lv.hostAccountId) e.hostAccountId = lv.hostAccountId; // [RP-V7.40]
+            if (lv.hostArea !== undefined) e.hostArea = lv.hostArea || null; // [RP-V7.663] the host's saved profile area rides the snapshot (null clears a removed area)
             if (lv.priv != null) e.priv = !!lv.priv; // [RP-V7.138] private lives are badged for the people allowed to see them
             if (lv.gaming != null) e.gaming = !!lv.gaming; // [RP-GAMING] the Gaming page's Live-now section filters directory entries on this
             e.pot = lv.pot || null; // [RP-V7.41] Plaza Pot state rides the snapshot
@@ -12556,7 +12579,7 @@
             e.seen = now; e.reg = true; e.regKey = lv.key || e.regKey || "";
             if (foundId !== key && lv.hostId) { Live.directory[key] = e; delete Live.directory[foundId]; }
           } else {
-            Live.directory[key] = { room: lv.room, name: lv.name || "Host", title: lv.title || "", topic: lv.topic || "Chatting", photo: lv.photo || null, n: 1, seen: now, reg: true, regKey: lv.key || "", hostAccountId: lv.hostAccountId || null, priv: !!lv.priv, gaming: !!lv.gaming /* [RP-GAMING] */, pot: lv.pot || null, poll: lv.poll || null, watchers: (typeof lv.watchers === "number" ? lv.watchers : 1), startedAt: lv.startedAt || 0, ticketPrice: lv.ticketPrice || 0, ticketSold: lv.ticketSold || 0, boost: lv.boost || 0, league: lv.league || null, clv531: lv.clv531 || null, battle: lv.battle || null /* [RP-V7.518] */ }; // [RP-LEAGUE] league badge rides the directory entry // [RP-V7.299] ticket badge + price ride the directory entry // [RP-V7.394] + boost pool // [RP-V7.41] pot rides along // [RP-V7.63] + watchers/startedAt for the signup invite // [RP-V7.138] + priv badge // [RP-V7.531] + the Star Ladder tier view
+            Live.directory[key] = { room: lv.room, name: lv.name || "Host", title: lv.title || "", topic: lv.topic || "Chatting", photo: lv.photo || null, n: 1, seen: now, reg: true, regKey: lv.key || "", hostAccountId: lv.hostAccountId || null, hostArea: lv.hostArea || null /* [RP-V7.663] */, priv: !!lv.priv, gaming: !!lv.gaming /* [RP-GAMING] */, pot: lv.pot || null, poll: lv.poll || null, watchers: (typeof lv.watchers === "number" ? lv.watchers : 1), startedAt: lv.startedAt || 0, ticketPrice: lv.ticketPrice || 0, ticketSold: lv.ticketSold || 0, boost: lv.boost || 0, league: lv.league || null, clv531: lv.clv531 || null, battle: lv.battle || null /* [RP-V7.518] */ }; // [RP-LEAGUE] league badge rides the directory entry // [RP-V7.299] ticket badge + price ride the directory entry // [RP-V7.394] + boost pool // [RP-V7.41] pot rides along // [RP-V7.63] + watchers/startedAt for the signup invite // [RP-V7.138] + priv badge // [RP-V7.531] + the Star Ladder tier view
           }
         });
         Live.regRooms = rooms;
@@ -114101,6 +114124,150 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     if (window.rpGate314 && window.rpGate314.add) window.rpGate314.add(tick661, 400, function (sid) { return !!A.id || sid === "screen-online" || sid === "screen-room"; });
     else setInterval(tick661, 400);
   } catch (e) { try { setInterval(tick661, 400); } catch (e2) { } }
+})();
+</script>
+
+<script>
+/* ============================================================
+   [RP-V7.663] NEARBY LIVES — a Nearby section in Home's live
+   discovery (directly under the 🔴 Live Now box): currently-live
+   rooms whose HOST's saved profile area matches the signed-in
+   member's SAVED AREA — the same saved area Marketplace Local
+   uses (localStorage rpStoreArea636, plain {city, state}), synced
+   to the account record (user.area) so it follows the member
+   across devices and so the member's own lives are matchable
+   when THEY host. NO GPS, NO distances, NO inferred locations:
+   matching is exact city/state string equality (case-insensitive)
+   — same city first, then same state, then an honest "More lives"
+   section with the rest of the regular directory; far-away lives
+   are never dressed up as near. Order inside every group is the
+   directory's own order (the ranking brain's), untouched. Guests
+   (no account token) never see the box at all.
+   ============================================================ */
+(function () {
+  "use strict";
+  var AREA_KEY663 = "rpStoreArea636"; // [RP-V7.636] the Marketplace Local saved-area key — the SAME saved area
+  function $(id) { return document.getElementById(id); }
+  function esc663(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function acct663() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) ? a : null; } catch (e) { return null; } }
+  function norm663(v, n) { return String(v == null ? "" : v).trim().replace(/\s+/g, " ").slice(0, n); }
+  function area663() {
+    try {
+      var a = JSON.parse(localStorage.getItem(AREA_KEY663) || "null");
+      if (a && a.city && a.state) { var c = norm663(a.city, 60), s = norm663(a.state, 30); if (c && s) return { city: c, state: s }; }
+    } catch (e) { }
+    return null;
+  }
+  function setArea663(a) {
+    try { localStorage.setItem(AREA_KEY663, JSON.stringify({ city: a.city, state: a.state })); } catch (e) { }
+    try { if (typeof mktSetArea636 === "function") mktSetArea636(a.city, a.state); } catch (e) { } // keep the Marketplace module's own writes identical
+  }
+  function clearArea663() { try { localStorage.removeItem(AREA_KEY663); } catch (e) { } }
+  function api663(path, method, body) {
+    var a = acct663();
+    var h = { "Content-Type": "application/json" };
+    if (a) h.Authorization = "Bearer " + a.token;
+    return fetch(path, { method: method || "GET", headers: h, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }).then(function (j) { return { status: r.status, j: j }; }); });
+  }
+  var S663 = { meBad: false, formOpen: false, formFor: null, sig: "" };
+  function areaKey663(a) { return a ? (a.city.toLowerCase() + "|" + a.state.toLowerCase()) : ""; }
+  // Keep the account's saved area and this device's saved area in
+  // step: the ACCOUNT copy is what other members' Nearby matches
+  // when this member hosts; the DEVICE copy is what this member's
+  // Nearby (and Marketplace Local) matches with.
+  function syncArea663() {
+    if (!acct663()) return;
+    api663("/api/account/me", "GET").then(function (r) {
+      if (!r.j || !r.j.ok || !r.j.user) { S663.meBad = true; render663(); return; }
+      var mine = area663();
+      var theirs = (r.j.user.area && r.j.user.area.city && r.j.user.area.state) ? { city: String(r.j.user.area.city), state: String(r.j.user.area.state) } : null;
+      if (mine && areaKey663(mine) !== areaKey663(theirs)) {
+        api663("/api/account/profile", "POST", { area: mine }).catch(function () { }); // device area wins: push it to the profile
+      } else if (!mine && theirs) {
+        setArea663(theirs); // a fresh device adopts the profile's saved area
+      }
+      render663();
+    }).catch(function () { });
+  }
+  function row663(e) {
+    var h = (typeof liveRowHTML === "function") ? liveRowHTML(e) : "";
+    var a = e.hostArea;
+    if (a && a.city && a.state) h = h.replace("</i>", "</i><span class=\"lnr-loc663\">📍 " + esc663(a.city + ", " + a.state) + "</span>"); // the honest label: the host's saved city, state — never a distance
+    return h;
+  }
+  function render663() {
+    var box = $("liveNearbyBox663"), host = $("liveNearbyList663");
+    if (!box || !host) return;
+    if (!acct663() || S663.meBad) { if (!box.hidden) box.hidden = true; S663.sig = "guest"; return; } // guests get no Nearby — the regular directory only
+    var area = area663();
+    // The set-area form is open: a watcher tick must not wipe what
+    // the member is typing — repaint only when the saved area
+    // itself changed underneath the form.
+    if (S663.formOpen && areaKey663(area) === S663.formFor) return;
+    S663.formOpen = false;
+    var html = "", sig = "";
+    if (!area) {
+      sig = "noarea";
+      html = '<p class="nb663-note">See who\'s live near you. Set your area once — it\'s the same saved area Marketplace Local uses. We never track your location: nearby means the host saved the same city and state.</p>' +
+        '<div class="nb663-form"><label>City <input type="text" id="nbCity663" maxlength="60" placeholder="e.g. Daytona Beach" autocomplete="off"/></label>' +
+        '<label>State <input type="text" id="nbState663" maxlength="30" placeholder="e.g. FL" autocomplete="off"/></label>' +
+        '<button class="btn-primary" style="width:auto; padding:11px 24px;" id="nbSave663" type="button">Save my area</button></div>';
+    } else {
+      var list = [];
+      try { if (typeof liveDirectoryList === "function") list = liveDirectoryList() || []; } catch (e) { list = []; }
+      var cityG = [], stateG = [], moreG = [];
+      list.forEach(function (e) {
+        if (!e || e.mine) return; // my own live is not a discovery result
+        var a = e.hostArea;
+        if (a && a.city && a.state) {
+          if (a.state.toLowerCase() === area.state.toLowerCase() && a.city.toLowerCase() === area.city.toLowerCase()) { cityG.push(e); return; }
+          if (a.state.toLowerCase() === area.state.toLowerCase()) { stateG.push(e); return; }
+        }
+        moreG.push(e);
+      });
+      var sigOf = function (arr) { return arr.map(function (e) { return e.room + ":" + (e.n || 1); }).join(","); };
+      sig = areaKey663(area) + "#" + sigOf(cityG) + "#" + sigOf(stateG) + "#" + sigOf(moreG);
+      html = '<div class="nb663-area"><span>📍 ' + esc663(area.city + ", " + area.state) + '</span><button class="btn-mini" id="nbChange663" type="button">Change</button></div>';
+      if (cityG.length) html += '<h5 class="nb663-h">Live in ' + esc663(area.city) + '</h5>' + cityG.map(row663).join("");
+      if (stateG.length) html += '<h5 class="nb663-h">Live in ' + esc663(area.state) + '</h5>' + stateG.map(row663).join("");
+      if (!cityG.length && !stateG.length) html += '<p class="nb663-note">No one is live near ' + esc663(area.city + ", " + area.state) + ' right now.</p>';
+      if (moreG.length) html += '<h5 class="nb663-h">More lives</h5>' + moreG.map(row663).join("");
+    }
+    box.hidden = false;
+    if (sig === S663.sig) return;
+    S663.sig = sig;
+    host.innerHTML = html;
+    host.querySelectorAll("[data-lnroom]").forEach(function (b) {
+      b.addEventListener("click", function () { if (typeof openLiveFromList === "function") openLiveFromList(b.getAttribute("data-lnroom")); }); // joining from Nearby is the regular join, untouched
+    });
+    var ch = $("nbChange663");
+    if (ch) ch.addEventListener("click", function () { // mirrors the Marketplace Local Change link: clear the saved area and re-ask
+      clearArea663();
+      api663("/api/account/profile", "POST", { area: null }).catch(function () { });
+      S663.sig = ""; render663();
+    });
+    var sv = $("nbSave663");
+    if (sv) {
+      S663.formOpen = true; S663.formFor = areaKey663(area663());
+      sv.addEventListener("click", function () {
+        var city = norm663(($("nbCity663") || {}).value, 60), state = norm663(($("nbState663") || {}).value, 30);
+        if (!city || !state) { try { if (typeof toast === "function") toast("Add your city and state so Nearby can match hosts near you."); } catch (e) { } return; }
+        var a = { city: city, state: state };
+        setArea663(a);
+        S663.formOpen = false; S663.sig = "";
+        api663("/api/account/profile", "POST", { area: a }).catch(function () { }); // the profile copy is what makes THIS member matchable as a host
+        render663();
+      });
+    }
+  }
+  window.rpRenderNearby663 = render663;
+  try {
+    if (window.rpGate314 && window.rpGate314.add) window.rpGate314.add(render663, 4000, function (sid) { return sid === "screen-plaza"; });
+    else setInterval(render663, 4000);
+  } catch (e) { try { setInterval(render663, 4000); } catch (e2) { } }
+  render663();
+  syncArea663();
 })();
 </script>
 
