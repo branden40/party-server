@@ -28921,7 +28921,7 @@
           '<div class="mw-row625"><span class="mw-swrow625" id="mwColors625">' + MW_COLORS625.map(function (c) { return '<button type="button" class="mw-sw625" data-mwcolor="' + c.c + '" style="background:' + c.c + '" aria-label="' + c.n + '"></button>'; }).join("") + '</span><input type="range" class="mw-size625" id="mwSize625" min="30" max="320" step="5" value="110" aria-label="Word size"/></div>' +
           '<div class="mw-row625"><button type="button" class="mw-del625" id="mwDel625" hidden>Delete word</button><span style="flex:1"></span><button type="button" class="mw-done625" id="mwDone625">Done</button></div>' +
           (picks.length > 1 ? '<div class="mw-row625 mw-nav625"><button type="button" class="mw-navb625" id="mwPrev625">‹ Photo</button><span>Photo ' + (momWordsIdx625 + 1) + " of " + picks.length + '</span><button type="button" class="mw-navb625" id="mwNext625">Photo ›</button></div>' : "") +
-          '<p class="mw-hint625">Drag a word to move it · pinch it or use the slider to size it · tap a word to edit it. Words are saved onto the photo when you post.</p>';
+          '<p class="mw-hint625">Type and your words appear on the photo · drag a word to move it · pinch it or use the slider to size it · tap a word to edit it. Words are saved onto the photo when you post.</p>';
         panel.appendChild(ctl);
         function curWord() { var L = mwList625(src); for (var i = 0; i < L.length; i++) if (L[i].id === momWordsSel625) return L[i]; return null; }
         function wordElm(id) { var kids = layer.children; for (var i = 0; i < kids.length; i++) if (kids[i].getAttribute("data-mwid625") === id) return kids[i]; return null; }
@@ -28953,7 +28953,21 @@
         img.onload = function () { paintWords(); };
         paintWords();
         syncCtl();
-        ctl.querySelector("#mwText625").addEventListener("input", function (e) { var w = curWord(); if (w) { w.text = e.target.value; repaint(w); } });
+        ctl.querySelector("#mwText625").addEventListener("input", function (e) { // [RP-V7.652] typing now SHOWS on the photo at once: with no word placed yet, the first typed character places the word (same defaults as Add) and every keystroke after edits it live — before, typing with nothing placed painted nothing until a separate Add tap, so the note "didn't show up". Emptying the box takes the word back off the photo.
+          var w = curWord();
+          var txt = e.target.value;
+          if (!w) {
+            if (!txt.trim()) return;
+            if (!momWords625[src]) momWords625[src] = [];
+            w = { id: "w" + (++momWordsSeq625) + Date.now().toString(36), text: txt.slice(0, 60), style: MW_DEF625.style, color: MW_DEF625.color, size: MW_DEF625.size, x: 0.5, y: 0.42 };
+            momWords625[src].push(w);
+            momWordsSel625 = w.id;
+            paintWords(); syncCtl();
+            return;
+          }
+          if (!txt) { var L = mwList625(src); var i = L.indexOf(w); if (i >= 0) L.splice(i, 1); momWordsSel625 = null; paintWords(); syncCtl(); return; }
+          w.text = txt; repaint(w);
+        });
         ctl.querySelector("#mwAdd625").addEventListener("click", function () {
           var tin = ctl.querySelector("#mwText625");
           if (curWord()) { momWordsSel625 = null; if (tin) tin.value = ""; paintWords(); syncCtl(); if (tin) tin.focus(); return; }
@@ -29088,6 +29102,7 @@
         img.onload = function () { paintStks(); };
         paintStks();
         syncCtl();
+        stkPalSize649(); // [RP-V7.652]
         Array.prototype.forEach.call(ctl.querySelectorAll("[data-stkg649]"), function (b) { b.addEventListener("click", function () {
           if (!momStk649[src]) momStk649[src] = [];
           var s = { id: "s" + (++momStkSeq649) + Date.now().toString(36), g: b.getAttribute("data-stkg649"), style: "Fat", color: "#ffffff", size: MSTK_DEF649, x: 0.5, y: 0.42 };
@@ -29095,7 +29110,10 @@
           momStkSel649 = s.id;
           paintStks(); syncCtl();
         }); });
-        ctl.querySelector("#stkSize649").addEventListener("input", function (e) { var v = parseInt(e.target.value, 10) / 1000; if (!(v > 0)) return; var s = curStk(); if (s) { s.size = v; repaint(s); } });
+        function stkPalSize649() { // [RP-V7.652] the palette previews the pending sticker size, so the Size slider gives visible feedback even before anything is placed
+          Array.prototype.forEach.call(ctl.querySelectorAll("[data-stkg649]"), function (b) { b.style.fontSize = Math.max(16, Math.min(46, Math.round(22 * (MSTK_DEF649 / 0.16)))) + "px"; });
+        }
+        ctl.querySelector("#stkSize649").addEventListener("input", function (e) { var v = parseInt(e.target.value, 10) / 1000; if (!(v > 0)) return; var s = curStk(); if (s) { s.size = v; repaint(s); } else { MSTK_DEF649 = v; stkPalSize649(); } }); // [RP-V7.652] with no sticker selected the slider used to do NOTHING at all (not even set the next sticker's size, unlike the words slider) — now it sets how big the next sticker lands and the palette shows it
         ctl.querySelector("#stkDel649").addEventListener("click", function () { var s = curStk(); if (!s) return; var L = stkList649(src); var i = L.indexOf(s); if (i >= 0) L.splice(i, 1); momStkSel649 = null; paintStks(); syncCtl(); });
         ctl.querySelector("#stkDone649").addEventListener("click", function () { momStkOpen649 = false; panel.hidden = true; panel.innerHTML = ""; var bs = $("btnMomStk649"); if (bs) bs.classList.toggle("on", stkAny649()); });
         var pv = ctl.querySelector("#stkPrev649"); if (pv) pv.addEventListener("click", function () { momStkIdx649 = (momStkIdx649 + picks.length - 1) % picks.length; momStkSel649 = null; rpMomStkRender649(); });
