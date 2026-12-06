@@ -113510,5 +113510,599 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 })();
 </script>
 
+<script>
+/* ================= RP-V7.661: ASHED — the losing side fills with dry-ice fog (client) =================
+   Plaza's own losing-side battle skin (Branden, Dec 6, 2026 — after
+   TikTok's "Saga of the Storms" freeze he ordered "our own special
+   effect", then redirected the look himself with a dry-ice video:
+   "Make it like this like full of dry ice"). In a 1v1 or team tug
+   (2v2) battle, the TRAILING side's pane FILLS with thick white
+   dry-ice vapor. Branden's refinement (same day, on the reference
+   video): "Just the 1st scene" — the freezer opening with fog
+   pouring out in ONE THICK SHEET. So the fog here is a heavy pour:
+   a dense sheet of vapor cascading straight DOWN the pane and
+   pooling thick at the bottom, not light wispy drift. The upper
+   pane stays comparatively clear — the host's face reads through
+   the top while the bottom drowns — and the host stays visible but
+   ghosted inside the fog, emerging from it rather than
+   disappearing.
+   Under the fog the pane's video keeps a subtle grey drain
+   (desaturation + lowered brightness) and the dark edge vignette.
+   A ~600ms fog-surge transition carries the effect on and off.
+   NO label or tag on the pane — the look speaks for itself.
+   Palette: fog whites/greys + black only. (Build codename ASHED;
+   the shipped effect is the dry-ice fog.)
+
+   MECHANICS (pure presentation — driven entirely by the score state
+   the battle306 / battle336 payloads already carry; scoring, the
+   V7.656 x2 window and every money path are untouched; no server
+   change):
+   - A side is the trailer when it has the lower score. Its deficit
+     share = (leader - trailer) / (leader + trailer).
+   - LAND: deficit share >= 15%, at least 10s into the round (rounds
+     matches follow the CURRENT round via the V7.657 view — during
+     the round break NO side is fogged and a new round starts clean),
+     and the condition holds continuously for 3s (sustain — brief
+     1-point swings never toggle it).
+   - CLEAR (instant, no sustain): a tie, the trailer retaking the
+     lead, the deficit recovering under 5%, the round break, or the
+     battle ending. Between 5% and 15% the fog HOLDS if already on
+     and never newly lands — the hysteresis band + the 3s sustain
+     together make threshold flicker impossible.
+   - DENSITY: the deeper the deficit, the thicker the fog reads —
+     the fog layer's target density scales from ~0.45 at the 15%
+     landing threshold to full at a 50%+ deficit, approached
+     smoothly so it never pops.
+   - MIST: while either score is masked (null in this client's
+     payload) the truth is unknowable here, so the layer HOLDS its
+     current state and builds no new candidate — fog never guesses.
+   - FFA (3way/4way) battles: this layer stays dark.
+   - REDUCED MODE: when the device signals prefers-reduced-motion OR
+     the viewer's own account calm setting (V7.643 vault.calm — the
+     same flag the entrance layer honours) is on, the fog still
+     applies but as a STATIC fog frame + greyscale (no animation).
+     (Per-viewer presentation choice, like calm's own semantics; the
+     score skin itself is not a stage show, so calm never suppresses
+     it entirely.)
+   - SYMMETRY: every client computes the same state from the same
+     broadcast payloads, so both hosts and every viewer see the same
+     side fogged — the losing host sees their own pane fogged too.
+   - PERF: fog is pre-rendered soft sprites (offscreen canvases,
+     drawn once) composited on ONE canvas per fogged pane by a
+     single shared rAF loop — no per-frame gradient or blur work.
+     Sprites drift, sink and pool; ~16 sprites per pane at DPR 1.
+     The loop pauses when the tab is hidden, the pane scrolls
+     off-screen (IntersectionObserver), or the pane leaves the DOM.
+     All DOM writes are state-guarded (V7.226 law); tiles are
+     re-resolved every tick so grid wipes re-seat the effect on the
+     fresh tile.
+   Pane seats mirror the V7.517 layer's proven resolution: 1v1 host
+   pane = the grid .live-tile carrying the room host's name (first
+   tile as fallback), opponent pane = the tile carrying the
+   opponent's name, else the non-host tile, else #rpBatTile; team
+   panes = .rp-team-tile336 tiles whose name matches a side's
+   members. The module is fully self-contained (CSS injected once)
+   so it re-bases mechanically onto any later client.
+
+   THE CENTER SEAM (same order, minutes later — TikTok's split is a
+   plain green line; "we need something our style"): Plaza's battle
+   split today is a bare 3px grid gap with the panel background
+   showing through — there is NO divider element in the live client
+   to restyle, so this layer ADDS one: a glowing RED LIGHTNING RIFT
+   down the middle of the split for the whole battle (the RP icon's
+   lightning-slash motif; black/red palette): a jagged red energy
+   bolt with a white-hot core and a soft red glow, pulsing gently
+   (pure CSS animation on one small fixed element — no per-frame
+   work; the pulse dies under prefers-reduced-motion). It tracks
+   the grid's centre on the module tick with guarded writes, sits
+   at z-index 6 (above the panes, below the tug bar and far below
+   the gift stage, which still plays over everything), and exists
+   only while a two-side battle (1v1 / 2v2) owns the split —
+   normal lives and FFA keep their current look. The fog is
+   pane-clipped by construction (every tile clips its children and
+   the fog canvas is exactly the pane's box), so the pour stops at
+   the seam and never bleeds across. */
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function sock() { try { return window.rpSocket ? window.rpSocket() : null; } catch (e) { return null; } }
+  function liveInfo() { try { return window.rpLive ? window.rpLive() : null; } catch (e) { return null; } }
+
+  var LAND_SHARE = 0.15, CLEAR_SHARE = 0.05, SUSTAIN_MS = 3000, ELAPSED_MS = 10000;
+
+  var A = {
+    boundSock: null, id: null, kind: null, ended: false,
+    aPts: null, bPts: null, aId: "", bId: "", aName: "", bName: "",
+    sides: null, startedAt: 0,
+    roundKey: "", roundStart: 0,
+    candSide: null, candSince: 0,
+    ashSide: null, defNow: 0, applied: {}, /* side -> [rec] */
+    reduced: null, rafOn: false, io: null, cssDone: false, sprites: null,
+    seamKey: ""
+  };
+  window.__rp661State = function () { return A; }; // rig readout (657 precedent)
+
+  /* ---------------- reduced mode ---------------- */
+  function reducedNow() {
+    try { if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true; } catch (e) { }
+    try { var S = window.S; if (S && S.me && S.me.vault && S.me.vault.calm) return true; } catch (e) { }
+    return false;
+  }
+
+  /* ---------------- css ---------------- */
+  function ensureCss() {
+    if (A.cssDone) return; A.cssDone = true;
+    var st = document.createElement("style");
+    st.id = "rpAshCss661";
+    st.textContent =
+      ".rp-ashx661 video,.rp-ashx661 .rp-bat-ph,.rp-ashx661 .lt-placeholder,.rp-ashx661 .rp-bat-wait{transition:filter .6s ease}" +
+      ".rp-ash661 video,.rp-ash661 .rp-bat-ph,.rp-ash661 .lt-placeholder,.rp-ash661 .rp-bat-wait{filter:grayscale(.88) brightness(.84) contrast(1.04) !important}" +
+      ".rp-ash-vig661{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .6s ease;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 44%,rgba(0,0,0,.34) 78%,rgba(0,0,0,.58) 100%);box-shadow:inset 0 0 58px rgba(0,0,0,.5)}" +
+      ".rp-ash-vig661.on{opacity:1}" +
+      ".rp-ash-cv661{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}" +
+      ".rp-ash-puff661{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(circle at 30% 66%,rgba(238,241,243,.55),rgba(238,241,243,0) 58%),radial-gradient(circle at 68% 48%,rgba(214,219,223,.5),rgba(214,219,223,0) 62%),radial-gradient(circle at 50% 84%,rgba(196,201,206,.55),rgba(196,201,206,0) 58%)}" +
+      ".rp-ash-puff661.in{animation:rpAshIn661 .6s ease-out forwards}" +
+      ".rp-ash-puff661.out{animation:rpAshOut661 .6s ease-in forwards}" +
+      "@keyframes rpAshIn661{0%{opacity:0;transform:scale(1.04) translateY(-4px)}35%{opacity:.6}100%{opacity:.15;transform:scale(1) translateY(2px)}}" +
+      "@keyframes rpAshOut661{0%{opacity:.34;transform:scale(1) translateY(0)}100%{opacity:0;transform:scale(1.01) translateY(8px)}}" +
+      "#rpSeam661{position:fixed;width:30px;margin-left:-15px;pointer-events:none;z-index:6;display:none;background:linear-gradient(to bottom,rgba(254,44,44,0) 0%,rgba(254,44,44,.13) 16%,rgba(254,44,44,.19) 50%,rgba(254,44,44,.13) 84%,rgba(254,44,44,0) 100%);animation:rpSeamPulse661 2.8s ease-in-out infinite alternate}" +
+      "#rpSeam661 svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 5px rgba(254,44,44,.9)) drop-shadow(0 0 15px rgba(254,44,44,.45))}" +
+      "@keyframes rpSeamPulse661{from{opacity:.78}to{opacity:1}}" +
+      "@media (prefers-reduced-motion: reduce){.rp-ash-puff661.in,.rp-ash-puff661.out{animation:none}#rpSeam661{animation:none}}";
+    document.head.appendChild(st);
+  }
+
+  /* ---------------- pane resolution (V7.517 pattern) ---------------- */
+  function tileName(el) {
+    var nm = el.querySelector(".rp-bat-name") || el.querySelector(".lt-name");
+    return nm ? nm.textContent : "";
+  }
+  function gridTiles() {
+    var g = $("liveGrid"); if (!g) return [];
+    return Array.prototype.slice.call(g.querySelectorAll(".live-tile"));
+  }
+  function hostSide306() {
+    var L = liveInfo(); if (!L || !L.hostId) return null;
+    if (A.aId && A.aId === L.hostId) return "a";
+    if (A.bId && A.bId === L.hostId) return "b";
+    return null;
+  }
+  function hostTile306() {
+    var tiles = gridTiles(); if (!tiles.length) return null;
+    var hs = hostSide306();
+    var hn = hs === "a" ? A.aName : (hs === "b" ? A.bName : "");
+    if (hn) for (var i = 0; i < tiles.length; i++) { if (tileName(tiles[i]).indexOf(hn) >= 0) return tiles[i]; }
+    return tiles[0];
+  }
+  function oppTile306() {
+    var grid = $("liveGrid"); if (!grid) return $("rpBatTile");
+    var tiles = gridTiles();
+    var hs = hostSide306();
+    var on = hs === "a" ? A.bName : (hs === "b" ? A.aName : "");
+    if (on) for (var i = 0; i < tiles.length; i++) { if (tileName(tiles[i]).indexOf(on) >= 0) return tiles[i]; }
+    var ht = hostTile306();
+    for (var j = 0; j < tiles.length; j++) if (tiles[j] !== ht) return tiles[j];
+    return $("rpBatTile");
+  }
+  function panesFor(side) {
+    if (A.kind === "1v1") {
+      var hs = hostSide306(); if (!hs) return [];
+      var el = side === hs ? hostTile306() : oppTile306();
+      return el ? [el] : [];
+    }
+    if (A.kind === "2v2") {
+      var g = $("liveGrid"); if (!g) return [];
+      var sd = A.sides && A.sides[side]; var members = (sd && sd.members) || [];
+      var tiles = Array.prototype.slice.call(g.querySelectorAll(".rp-team-tile336"));
+      var out = [];
+      tiles.forEach(function (t) {
+        var tn = tileName(t); if (!tn) return;
+        for (var i = 0; i < members.length; i++) if (members[i] && tn.indexOf(members[i]) >= 0) { out.push(t); break; }
+      });
+      return out;
+    }
+    return [];
+  }
+
+  /* ---------------- fog sprites (pre-rendered once) ---------------- */
+  function makeFogSprites() {
+    if (A.sprites) return A.sprites;
+    var out = [];
+    for (var s = 0; s < 4; s++) {
+      var cv = document.createElement("canvas");
+      cv.width = 256; cv.height = 256;
+      var ctx = cv.getContext("2d");
+      var blobs = 13 + s * 2;
+      for (var i = 0; i < blobs; i++) {
+        var bx = 52 + Math.random() * 152, by = 66 + Math.random() * 124;
+        var br = 30 + Math.random() * 58;
+        var g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        var a = 0.05 + Math.random() * 0.075;
+        g.addColorStop(0, "rgba(240,243,245," + a.toFixed(3) + ")");
+        g.addColorStop(0.62, "rgba(226,230,233," + (a * 0.55).toFixed(3) + ")");
+        g.addColorStop(1, "rgba(220,224,228,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, 6.283); ctx.fill();
+      }
+      out.push(cv);
+    }
+    A.sprites = out;
+    return out;
+  }
+  /* The pour (Branden's "1st scene" note): the fog is ONE heavy sheet
+     of vapor cascading DOWN the pane and pooling at the bottom — not
+     wispy drift. Pour sprites spawn across the full width at the top,
+     fall fast and wide so they overlap into a sheet, flatten as they
+     reach the floor, and the pool band along the bottom stays thick.
+     The top of the pane stays comparatively clear (face level) — the
+     depth curve below keeps upper sprites faint. */
+  function newPuff(w, h, top) {
+    return {
+      spr: Math.floor(Math.random() * 4),
+      x: (Math.random() * 1.06 - 0.03) * w,
+      y: top ? (-0.16 + Math.random() * 0.10) * h : (Math.random() * 0.82) * h,
+      w: w * (0.72 + Math.random() * 0.48),
+      sink: h * (0.13 + Math.random() * 0.10),
+      drift: (Math.random() - 0.5) * 4,
+      ph: Math.random() * 6.283,
+      grow: 0.010 + Math.random() * 0.012,
+      a: 0.62 + Math.random() * 0.38,
+      pool: 0
+    };
+  }
+  function initFog(rec) {
+    var w = rec.cv.width, h = rec.cv.height;
+    rec.puffs = [];
+    for (var i = 0; i < 11; i++) rec.puffs.push(newPuff(w, h, false));
+    rec.pool = [];
+    for (var j = 0; j < 6; j++) {
+      rec.pool.push({ spr: Math.floor(Math.random() * 4), fx: j / 5 + Math.random() * 0.10, w: w * (0.66 + Math.random() * 0.32), ph: Math.random() * 6.283, a: 0.8 + Math.random() * 0.2 });
+    }
+    rec.density = 0.45;
+  }
+  function densityTarget() {
+    var d = A.defNow || 0;
+    var t = 0.45 + (d - LAND_SHARE) * 1.6;
+    return Math.max(0.45, Math.min(1, t));
+  }
+  /* One fog frame. staticDraw paints a single frozen frame (reduced
+     mode); the animated loop calls this every frame with dt. The
+     composition is the pour: cascade sprites sheet down the pane
+     (alpha scaled by the depth curve — faint in the top third so
+     the face reads, heavy low) over a thick churning pool band. */
+  function drawFog(rec, dt, now, staticDraw) {
+    var ctx = rec.ctx; if (!ctx) return;
+    if (!sizeCanvas(rec)) return;
+    if (!rec.puffs) initFog(rec);
+    var w = rec.cv.width, h = rec.cv.height;
+    var sprs = makeFogSprites();
+    if (rec.density == null) rec.density = 0.45;
+    if (!staticDraw) rec.density += (densityTarget() - rec.density) * Math.min(1, dt * 0.9);
+    var den = staticDraw ? 0.8 : rec.density;
+    ctx.clearRect(0, 0, w, h);
+    // the cascade: wide sprites pour DOWN the pane in an overlapping
+    // sheet, flattening as they reach the floor. The depth curve is
+    // the "1st scene" read: the top stays comparatively clear (the
+    // host's face reads through), the bottom drowns.
+    for (var i = 0; i < rec.puffs.length; i++) {
+      var p = rec.puffs[i];
+      if (!staticDraw) {
+        p.y += p.sink * dt * (p.pool ? 0.16 : 1);
+        p.x += (p.drift + Math.sin(now / 1600 + p.ph) * 2.2) * dt;
+        p.w *= (1 + p.grow * dt);
+        if (p.y > h * 0.62) p.pool = Math.min(1, p.pool + dt * 0.45); // hitting the floor: flatten into the pool
+        if (p.y > h * 0.97 || p.w > w * 2.1) { var np = newPuff(w, h, true); p.spr = np.spr; p.x = np.x; p.y = np.y; p.w = np.w; p.sink = np.sink; p.pool = 0; }
+        if (p.x < -p.w * 0.6) p.x = w + p.w * 0.2; else if (p.x > w + p.w * 0.6) p.x = -p.w * 0.2;
+      }
+      var ph2 = p.w * 0.60 * (p.pool ? (1 - p.pool * 0.42) : 1); // pooled fog flattens hard
+      var yr = Math.max(0, Math.min(1, p.y / h));
+      var depth = yr < 0.33 ? (0.13 + 0.25 * (yr / 0.33)) : (0.38 + 0.62 * ((yr - 0.33) / 0.67)); // clear top, drowned bottom
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.a * den * depth * 2.1));
+      ctx.drawImage(sprs[p.spr], p.x - p.w / 2, p.y - ph2 / 2, p.w, ph2);
+    }
+    // the pool: thick fog banks hugging the floor, slow churn,
+    // spilling over the bottom edge — where the cascade lands
+    for (var j = 0; j < rec.pool.length; j++) {
+      var q = rec.pool[j];
+      var qw = q.w * (staticDraw ? 1 : (1 + Math.sin(now / 2400 + q.ph) * 0.05));
+      var qa = q.a * den * (staticDraw ? 0.98 : (0.9 + Math.sin(now / 1900 + q.ph * 1.7) * 0.1));
+      ctx.globalAlpha = Math.max(0, Math.min(1, qa * 1.9));
+      ctx.drawImage(sprs[q.spr], q.fx * w - qw / 2, h - qw * 0.34, qw, qw * 0.58);
+    }
+    // the spill tongue pouring over the very bottom edge
+    ctx.globalAlpha = 0.62 * den;
+    ctx.drawImage(sprs[1], -w * 0.08, h - w * 0.17, w * 1.16, w * 0.32);
+    ctx.globalAlpha = 1;
+  }
+  function sizeCanvas(rec) {
+    var el = rec.el, w = el.clientWidth || 0, h = el.clientHeight || 0;
+    if (!w || !h) return false;
+    if (rec.cv.width !== w || rec.cv.height !== h) {
+      rec.cv.width = w; rec.cv.height = h;
+      if (!rec.puffs) initFog(rec);
+    }
+    return true;
+  }
+  var lastFrame = 0;
+  function rafLoop(ts) {
+    var live = 0, total = 0;
+    if (!document.hidden && !A.reduced) {
+      var dt = Math.min(0.05, lastFrame ? (ts - lastFrame) / 1000 : 0.016);
+      for (var k in A.applied) {
+        var recs = A.applied[k];
+        for (var j = 0; j < recs.length; j++) {
+          var rec = recs[j];
+          total++;
+          if (!rec.cv || !rec.el.isConnected) continue;
+          live++;
+          if (rec.visible === false) continue;
+          drawFog(rec, dt, ts, false);
+        }
+      }
+    }
+    lastFrame = ts;
+    // keep spinning while any fogged pane lives; a short grace covers
+    // grid wipes (reseat prunes/re-seats within one tick, then this
+    // stops on its own if the battle is truly gone). In reduced mode
+    // the fog is a static frame — the loop never runs.
+    if (!A.reduced && (live > 0 || (total > 0 && A.ashSide))) requestAnimationFrame(rafLoop);
+    else A.rafOn = false;
+  }
+  function kickRaf() {
+    if (A.rafOn || A.reduced) return;
+    A.rafOn = true; lastFrame = 0;
+    requestAnimationFrame(rafLoop);
+  }
+  function observeVis(rec) {
+    if (!("IntersectionObserver" in window)) { rec.visible = true; return; }
+    if (!A.io) {
+      A.io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.target.__ashRec661) en.target.__ashRec661.visible = en.isIntersecting;
+        });
+      }, { threshold: 0.02 });
+    }
+    rec.cv.__ashRec661 = rec;
+    A.io.observe(rec.cv);
+  }
+
+  /* ---------------- apply / clear ---------------- */
+  function puff(el, dir) {
+    try {
+      var p = document.createElement("div");
+      p.className = "rp-ash-puff661 " + dir;
+      el.appendChild(p);
+      setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 700);
+    } catch (e) { }
+  }
+  function attachCanvas(rec) {
+    var cv = document.createElement("canvas");
+    cv.className = "rp-ash-cv661";
+    rec.el.appendChild(cv);
+    rec.cv = cv; rec.ctx = cv.getContext("2d");
+    if (sizeCanvas(rec) && A.reduced) drawFog(rec, 0, 0, true); // static fog frame
+    observeVis(rec);
+  }
+  function detachCanvas(rec) {
+    if (!rec.cv) return;
+    if (A.io) { try { A.io.unobserve(rec.cv); } catch (e) { } }
+    if (rec.cv.parentNode) rec.cv.parentNode.removeChild(rec.cv);
+    rec.cv = null; rec.ctx = null; rec.puffs = null; rec.pool = null; rec.density = null;
+  }
+  function applyToEl(side, el, withPuff) {
+    ensureCss();
+    var recs = A.applied[side] || (A.applied[side] = []);
+    for (var i = 0; i < recs.length; i++) if (recs[i].el === el) return recs[i];
+    var rec = { el: el, cv: null, ctx: null, puffs: null, pool: null, density: null, vig: null, visible: true };
+    if (!el.classList.contains("rp-ashx661")) el.classList.add("rp-ashx661");
+    if (!el.classList.contains("rp-ash661")) el.classList.add("rp-ash661");
+    var vig = document.createElement("div");
+    vig.className = "rp-ash-vig661";
+    el.appendChild(vig);
+    rec.vig = vig;
+    requestAnimationFrame(function () { if (vig.isConnected && vig.classList && !vig.classList.contains("on")) vig.classList.add("on"); });
+    attachCanvas(rec);
+    recs.push(rec);
+    if (withPuff) puff(el, "in");
+    return rec;
+  }
+  function stripEl(rec, withPuff) {
+    var el = rec.el;
+    if (withPuff && el.isConnected) puff(el, "out");
+    if (el.classList.contains("rp-ash661")) el.classList.remove("rp-ash661");
+    if (rec.vig) {
+      var vig = rec.vig;
+      if (vig.classList.contains("on")) vig.classList.remove("on");
+      setTimeout(function () { if (vig.parentNode) vig.parentNode.removeChild(vig); }, 680);
+    }
+    detachCanvas(rec);
+    setTimeout(function () { if (!el.classList.contains("rp-ash661") && el.classList.contains("rp-ashx661")) el.classList.remove("rp-ashx661"); }, 700);
+  }
+  function applyAsh(side) {
+    A.ashSide = side;
+    A.reduced = reducedNow();
+    panesFor(side).forEach(function (el) { applyToEl(side, el, true); });
+    kickRaf();
+  }
+  function clearAsh() {
+    if (!A.ashSide) { A.applied = {}; A.defNow = 0; return; }
+    var side = A.ashSide;
+    A.ashSide = null; A.defNow = 0;
+    var recs = A.applied[side] || [];
+    recs.forEach(function (rec) { stripEl(rec, true); });
+    delete A.applied[side];
+  }
+  function resetBattle() {
+    clearAsh();
+    A.id = null; A.kind = null; A.ended = false;
+    A.aPts = null; A.bPts = null; A.sides = null;
+    A.candSide = null; A.roundKey = ""; A.startedAt = 0;
+  }
+  /* Re-seat the effect on the panes the grid currently shows (tiles
+     are destroyed/recreated by grid renders): transfer to fresh
+     elements silently, prune dead ones; a reduced-mode flip mid-fog
+     swaps the animated layer for the static frame (or back). */
+  function reseat() {
+    if (!A.ashSide) return;
+    var side = A.ashSide;
+    var want = panesFor(side);
+    var recs = A.applied[side] || [];
+    for (var i = recs.length - 1; i >= 0; i--) {
+      if (!recs[i].el.isConnected || want.indexOf(recs[i].el) < 0) { stripEl(recs[i], false); recs.splice(i, 1); }
+    }
+    want.forEach(function (el) { applyToEl(side, el, false); });
+    var red = reducedNow();
+    if (red !== A.reduced) {
+      A.reduced = red;
+      (A.applied[side] || []).forEach(function (rec) {
+        if (!rec.cv) return;
+        if (red) drawFog(rec, 0, 0, true); // freeze on a static fog frame; the rAF loop parks itself
+        else kickRaf();
+      });
+      kickRaf();
+    }
+  }
+
+  /* ---------------- the center seam (red lightning rift) ---------------- */
+  var SEAM_SVG =
+    '<svg viewBox="0 0 30 300" preserveAspectRatio="none" aria-hidden="true">' +
+    '<path d="M17,0 L11,38 L18,45 L8,86 L16,93 L7,138 L15,145 L6,190 L14,197 L8,240 L16,247 L11,300" fill="none" stroke="rgba(254,44,44,.30)" stroke-width="7" stroke-linejoin="round"/>' +
+    '<path d="M17,0 L11,38 L18,45 L8,86 L16,93 L7,138 L15,145 L6,190 L14,197 L8,240 L16,247 L11,300" fill="none" stroke="#fe2c2c" stroke-width="2" stroke-linejoin="round"/>' +
+    '<path d="M17,0 L11,38 L18,45 L8,86 L16,93 L7,138 L15,145 L6,190 L14,197 L8,240 L16,247 L11,300" fill="none" stroke="rgba(255,236,236,.92)" stroke-width="0.7" stroke-linejoin="round"/>' +
+    "</svg>";
+  function seamTick() {
+    var grid = $("liveGrid");
+    var show = !!(A.id && A.kind && !A.ended && grid &&
+      (grid.classList.contains("rp-split") || grid.classList.contains("rp-split2") || grid.classList.contains("rp-split4")));
+    var el = $("rpSeam661");
+    if (!show) {
+      if (el && el.style.display !== "none") el.style.display = "none";
+      if (A.seamKey !== "") A.seamKey = "";
+      return;
+    }
+    var r = grid.getBoundingClientRect();
+    if (r.width < 50 || r.height < 50) {
+      if (el && el.style.display !== "none") el.style.display = "none";
+      return;
+    }
+    ensureCss();
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "rpSeam661";
+      el.innerHTML = SEAM_SVG;
+      document.body.appendChild(el);
+    }
+    var key = Math.round(r.left + r.width / 2) + "|" + Math.round(r.top) + "|" + Math.round(r.height);
+    if (A.seamKey !== key) {
+      A.seamKey = key;
+      el.style.left = (r.left + r.width / 2) + "px";
+      el.style.top = r.top + "px";
+      el.style.height = r.height + "px";
+    }
+    if (el.style.display !== "block") el.style.display = "block";
+  }
+
+  /* ---------------- state adoption ---------------- */
+  function adopt306(p) {
+    if (!p || !p.battleId) return;
+    if (A.id && p.battleId !== A.id) resetBattle();
+    if (!A.id) { A.id = p.battleId; A.kind = "1v1"; A.startedAt = Date.now(); }
+    A.kind = "1v1";
+    if (p.aId) A.aId = p.aId;
+    if (p.bId) A.bId = p.bId;
+    if (p.aName) A.aName = p.aName;
+    if (p.bName) A.bName = p.bName;
+    A.aPts = (typeof p.aPts === "number") ? p.aPts : null;
+    A.bPts = (typeof p.bPts === "number") ? p.bPts : null;
+    if (p.ended) { A.ended = true; clearAsh(); A.candSide = null; }
+  }
+  function adopt336(p) {
+    if (!p || !p.battleId) return;
+    if (p.format && p.format !== "2v2") { // FFA / other shapes: stay dark
+      if (A.id === p.battleId) resetBattle();
+      A.id = p.battleId; A.kind = null;
+      if (p.ended) { A.id = null; }
+      return;
+    }
+    if (A.id && p.battleId !== A.id) resetBattle();
+    if (!A.id) { A.id = p.battleId; A.startedAt = Date.now(); }
+    A.kind = "2v2";
+    var sides = {};
+    (p.sides || []).forEach(function (s) { if (s && (s.side === "a" || s.side === "b")) sides[s.side] = s; });
+    if (sides.a && sides.b) {
+      A.sides = sides;
+      A.aPts = (typeof sides.a.pts === "number" && !sides.a.masked) ? sides.a.pts : null;
+      A.bPts = (typeof sides.b.pts === "number" && !sides.b.masked) ? sides.b.pts : null;
+      if (sides.a.members && sides.a.members[0]) A.aName = sides.a.members.join(" & ");
+      if (sides.b.members && sides.b.members[0]) A.bName = sides.b.members.join(" & ");
+    }
+    if (p.ended) { A.ended = true; clearAsh(); A.candSide = null; }
+  }
+
+  /* ---------------- the mechanic ---------------- */
+  function roundsView() {
+    try {
+      if (!window.__rp657State) return null;
+      var R = window.__rp657State();
+      if (!R || !R.id || R.id !== A.id || !R.view) return null;
+      return R.view;
+    } catch (e) { return null; }
+  }
+  function evaluate() {
+    var now = Date.now();
+    if (!A.id || A.ended || !A.kind) { A.candSide = null; return; }
+    var rv = roundsView();
+    var elapsedOK;
+    if (rv) {
+      if (rv.phase !== "live") { // round break (or any non-live phase): no fog, clean slate
+        clearAsh(); A.candSide = null; A.roundKey = A.id + "|break|" + (rv.n || 0);
+        return;
+      }
+      var key = A.id + "|" + (rv.n || 0) + "|" + (rv.roundEndsAt || 0);
+      if (key !== A.roundKey) { // a new round starts clean
+        A.roundKey = key; A.roundStart = now; A.candSide = null; clearAsh();
+      }
+      elapsedOK = (now - A.roundStart) >= ELAPSED_MS;
+    } else {
+      elapsedOK = (now - A.startedAt) >= ELAPSED_MS;
+    }
+    if (A.aPts === null || A.bPts === null) { A.candSide = null; return; } // Mist: hold, never guess
+    var a = A.aPts, b = A.bPts, combined = a + b;
+    var trailer = a < b ? "a" : (b < a ? "b" : null);
+    var def = (trailer && combined > 0) ? (Math.max(a, b) - Math.min(a, b)) / combined : 0;
+    if (A.ashSide) {
+      A.defNow = (trailer === A.ashSide) ? def : 0;
+      if (trailer !== A.ashSide || def < CLEAR_SHARE) { clearAsh(); A.candSide = null; }
+      else return; // still trailing inside the band or beyond: fog holds
+    }
+    if (!A.ashSide) {
+      if (trailer && def >= LAND_SHARE && elapsedOK) {
+        if (A.candSide === trailer) {
+          if (now - A.candSince >= SUSTAIN_MS) { A.candSide = null; A.defNow = def; applyAsh(trailer); }
+        } else { A.candSide = trailer; A.candSince = now; }
+      } else A.candSide = null;
+    }
+  }
+
+  function tick661() {
+    var s = sock();
+    if (s && A.boundSock !== s) {
+      A.boundSock = s;
+      try { s.on("battle306", adopt306); } catch (e) { }
+      try { s.on("battle336", adopt336); } catch (e) { }
+    }
+    // battle over: the end payload already cleared the fog; drop state
+    if (A.id && A.ended) { A.id = null; A.kind = null; }
+    evaluate();
+    reseat();
+    seamTick();
+  }
+  try {
+    if (window.rpGate314 && window.rpGate314.add) window.rpGate314.add(tick661, 400, function (sid) { return !!A.id || sid === "screen-online" || sid === "screen-room"; });
+    else setInterval(tick661, 400);
+  } catch (e) { try { setInterval(tick661, 400); } catch (e2) { } }
+})();
+</script>
+
 </body>
 </html>
