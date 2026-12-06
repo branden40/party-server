@@ -29847,7 +29847,27 @@ function awardGifterXp338(db, user, charms, idemStoreKey) {
   }
   gifterXpCache338.set(user.id, rec.xp);
   const after = gifterLevel338(rec.xp);
+  if (after > before) gifterLevelUpRoom660(user.id, after); // [RP-V7.660] a level earned inside a live is announced to that room
   return { awarded: Math.floor(charms), xp: rec.xp, level: after, tier: gifterTier338(after), leveledUp: after > before };
+}
+// [RP-V7.660] ROOM-WIDE GIFTER LEVEL-UPS: when a member's gifter level
+// rises while they are standing in a live (as a viewer or as its
+// host), every live room they are in hears it — the client prints a
+// chat line and plays a modest stage banner through the V7.643 stage
+// discipline. A level-up earned anywhere else stays private, exactly
+// as before (nothing is emitted). Display only: no money, XP, score
+// or ranking moves here — the award above already settled those.
+function gifterLevelUpRoom660(userId, level) {
+  try {
+    if (!userId || !(level > 0)) return;
+    const rooms660 = {};
+    for (const p of players.values()) {
+      if (p && p.acctId === userId && p.room && isLiveRoom(p.room)) rooms660[p.room] = p.name || "Someone";
+    }
+    for (const room of Object.keys(rooms660)) {
+      try { io.to(room).emit("gifter-levelup660", { name: String(rooms660[room]).slice(0, 40), level, tier: gifterTier338(level) }); } catch (e) { }
+    }
+  } catch (e) { }
 }
 // The gifter card payload (own view): level + badge state, the
 // progress bar to the next level, the I–VI tier track, the badge
@@ -38727,6 +38747,29 @@ function fanSeenDrop521(sockId) {
   fanSeen521.delete(sockId);
   for (const s of fanSeen521.values()) s.delete(sockId);
 }
+function fanSeenHas521(h, m) { const s = fanSeen521.get(h); return !!(s && s.has(m)); }
+// [RP-V7.660] FAN CLUB JOIN ANNOUNCEMENT: the first time the relay
+// sees a member's fan-join for a host AND the signal arrived standing
+// in that host's own live room, the room gets one fan-join660 event —
+// the client prints a single chat line ("<name> joined the Fan
+// Club"). Chat line only: no stage slot, no toast. Joins made outside
+// the live (a host card tap while the host is elsewhere) announce
+// nothing — there is no live room to hear them; when that fan later
+// enters the live, the fan module's heal re-send is a first sighting
+// in the room and announces then. Nothing here moves money, counts
+// or membership — the host's client still assigns the fan number and
+// the durable record is still the member's account fanState, exactly
+// as before; this is display only, like the sub521 stamp.
+function fanJoinAnnounce660(p, h) {
+  try {
+    if (!p || !h || h === p.id || !p.room || !isLiveRoom(p.room)) return;
+    const key = clientKeys.get(h);
+    if (!key) return;
+    const entry = liveRegistry.get(key);
+    if (!entry || entry.room !== p.room) return;
+    io.to(p.room).emit("fan-join660", { name: String(p.name || "Someone").slice(0, 40) });
+  } catch (e) { }
+}
 // [RP-V7.527] Co-host stage sightings: the server already observes
 // live-stage PX protos in this relay (chatSignal521 below) — keep each
 // host's latest stage roster so a team lobby created from a co-host
@@ -38748,7 +38791,7 @@ function chatSignal521(p, text) {
   if (!o || !o.k) return;
   if (o.k === "live-share") { if (isLiveRoom(p.room)) shareNote521(p.room, Date.now()); }
   else if (o.k === "live-stage") stageSeen527Note(p.id, o.ids); // [RP-V7.527] stage roster for lobby auto-seating
-  else if (o.k === "fan-join") fanSeenNote521(String(o.h || ""), p.id);
+  else if (o.k === "fan-join") { const h660 = String(o.h || ""); const fresh660 = !fanSeenHas521(h660, p.id); fanSeenNote521(h660, p.id); if (fresh660) fanJoinAnnounce660(p, h660); } // [RP-V7.660] the first sighting of the join inside the host's live room -> the room hears it
   else if (o.k === "fan-count") fanSeenNote521(String(o.h || ""), String(o.m || ""));
 }
 function fanSub521(acctId, p) {
@@ -42423,6 +42466,38 @@ app.post("/api/arcade/entrance", lockedHandler("arcade-entrance", (req, res) => 
   db.entrances[ctx.user.id] = { room, at: Date.now() };
   writeArcade643(db);
   res.json({ ok: true, effect: v.equipped, name: (VAULT_ITEMS643[v.equipped] || {}).name || v.equipped });
+}));
+// [RP-V7.660] The gifter-level entrance vet — the plain counterpart to
+// /api/arcade/entrance for members with no Vault effect equipped. The
+// account is required (guests get no banner), and the announcement is
+// allowed ONCE per member per live session: when the room resolves to
+// a registered live, the record keys on that live's own startedAt, so
+// leaving and rejoining the same live can never re-fire, while the
+// host's NEXT live is a new session and announces again. If the room
+// doesn't resolve (a battle cross-room, a registry beat gap), a plain
+// 30-minute per-room cooldown keeps rejoins quiet instead. The
+// response carries the member's REAL gifter level, resolved here —
+// receivers never trust a level from the proto (theirs rides the
+// chat relay's server-stamped glv).
+app.post("/api/arcade/entrance-level", lockedHandler("arcade-entrance-level", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const room = String((req.body || {}).room || "").slice(0, 80);
+  if (!room) return res.status(400).json({ ok: false, error: "room-required" });
+  let sess = "";
+  try { for (const e of liveRegistry.values()) if (e && e.room === room) { sess = String(e.startedAt || ""); break; } } catch (e) { }
+  const db = readArcade643();
+  if (!db.enter660) db.enter660 = {};
+  const last = db.enter660[ctx.user.id];
+  const now660 = Date.now();
+  if (last && last.room === room) {
+    if (sess && last.sess === sess) return res.status(429).json({ ok: false, error: "entrance-already-announced" });
+    if (!sess && now660 - (last.at || 0) < 30 * 60 * 1000) return res.status(429).json({ ok: false, error: "entrance-cooldown" });
+  }
+  db.enter660[ctx.user.id] = { room, sess, at: now660 };
+  writeArcade643(db);
+  const level = gifterLevelOf338(ctx.user.id);
+  res.json({ ok: true, level, tier: gifterTier338(level), name: ctx.user.name || ctx.user.username || "Someone" });
 }));
 app.post("/api/arcade/calm", lockedHandler("arcade-calm", (req, res) => {
   const ctx = requireAccount(req, res);
