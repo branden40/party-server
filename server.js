@@ -197,6 +197,20 @@ function livesSnapshot() {
   try { leagueDb = readLeague(); leagueStand = leagueStandings(leagueDb.weeks[leagueWeekKey(Date.now())] || {}); } catch (e) { leagueDb = null; leagueStand = null; }
   let clv531Db = null; // [RP-V7.531] the Star Ladder store rides the same snapshot pass as the league's
   try { clv531Db = readClv531(); } catch (e) { clv531Db = null; }
+  // [RP-V7.663] Host saved areas, resolved ONCE per snapshot from
+  // the accounts store (the stat-cached read — the same preload
+  // broadcastLives already pays for) and keyed by account id. Only
+  // {city, state} ever leaves the server — no finer location exists
+  // on the record. A host with no saved area maps to nothing and
+  // their entry carries hostArea:null.
+  const areaById663 = new Map();
+  try {
+    for (const u663 of readAccounts().users || []) {
+      if (!u663 || !u663.id) continue;
+      const a663 = areaOf663(u663);
+      if (a663) areaById663.set(u663.id, a663);
+    }
+  } catch (e) { /* the directory must never break on an area lookup */ }
   return [...liveRegistry.values()].map((e) => {
     const sid = byKey.get(e.key) || null;
     // [RP-V7.52] Resolve the host's ACCOUNT id ONLY from the host
@@ -216,6 +230,7 @@ function livesSnapshot() {
       key: e.key,
       hostId: sid,
       hostAccountId,
+      hostArea: hostAccountId ? (areaById663.get(hostAccountId) || null) : null, // [RP-V7.663] the host's saved profile area {city, state}, or null — Nearby matches on this and nothing else
       room: e.room,
       name: e.name,
       title: e.title,
@@ -1938,7 +1953,7 @@ function publicAccount(u) {
   // [RP-V7.88] face rides along too: photo stays the EFFECTIVE face
   // (every surface already reads it); facePhoto is the member's own
   // uploaded photo, kept apart so switching back never loses it.
-  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
+  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
 }
 // [RP-V7.62] The gallery as the rest of the app sees it: the stored
 // array when the record has one. A legacy account that only ever set
@@ -3923,6 +3938,21 @@ app.post("/api/account/profile", (req, res) => {
     if (RP_LANGS_499.indexOf(b.lang) < 0)
       return res.status(400).json({ ok: false, error: "That language isn't one of the Plaza's choices" });
     if (b.lang !== normLang499(ctx.user.lang)) { ctx.user.lang = b.lang; changed = true; }
+  }
+  // [RP-V7.663] Saved area (Nearby Lives + Marketplace Local): the
+  // same {city, state} shape the Local build sanitizes listing
+  // locations with. An absent key changes nothing; null clears; a
+  // present value that can't sanitize to a city AND a state is a
+  // 400, the V7.94 discipline — the server never invents an area.
+  if ("area" in b) {
+    if (b.area === null) {
+      if (ctx.user.area) { ctx.user.area = null; changed = true; }
+    } else {
+      const a663 = mktLocation636(b.area);
+      if (!a663)
+        return res.status(400).json({ ok: false, error: "That area needs a city and a state" });
+      if (JSON.stringify(a663) !== JSON.stringify(areaOf663(ctx.user))) { ctx.user.area = a663; changed = true; }
+    }
   }
   if (changed) writeAccounts(ctx.db);
   res.json({ ok: true, user: publicAccount(ctx.user) });
@@ -27735,6 +27765,15 @@ function mktLocation636(v) {
   if (!city || !state) return null;
   return { city, state };
 }
+// [RP-V7.663] NEARBY LIVES — a member's SAVED AREA rides the account
+// record (user.area) in exactly the Marketplace Local shape above:
+// plain {city, state} strings, sanitized by the same mktLocation636,
+// so a host's saved profile area and a seller's pickup area are the
+// same kind of fact, stated the same plain way. NO GPS, NO distances,
+// NO inferred location anywhere: an account that never saved an area
+// reads null here, and its lives simply carry no area (they never
+// appear in anyone's Nearby — the regular directory is untouched).
+function areaOf663(u) { return mktLocation636(u && u.area); }
 function mktDeliveryOf636(l) { return mktDelivery636(l && l.delivery); }
 function mktLocationOf636(l) { return mktLocation636(l && l.location); }
 function mktPickupCapable636(l) { const d = mktDeliveryOf636(l); return d === "pickup" || d === "both"; }
