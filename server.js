@@ -6509,6 +6509,7 @@ app.get("/api/reels", (req, res) => {
           musicTrackId: null,
           musicStart: null,
           musicVol: null,
+          musicDur: null, // [RP-V7.649]
           origVol: null,
           origSoundId: null, soundId: null, soundName: null, soundOwnerId: null, soundOwnerName: null, soundUses: null, // [RP-V7.335] locked placeholder: no sound credit rides
           crMuted: null,
@@ -6564,6 +6565,7 @@ app.get("/api/reels", (req, res) => {
       // [RP-V7.90] the reel's attached sound (reference + mix), if any.
       musicTrackId: r.musicTrackId || null,
       musicStart: typeof r.musicStart === "number" ? r.musicStart : null,
+      musicDur: typeof r.musicDur === "number" ? r.musicDur : null, // [RP-V7.649]
       musicVol: typeof r.musicVol === "number" ? r.musicVol : null,
       origVol: typeof r.origVol === "number" ? r.origVol : null,
       ...origCredit335("reel", r, reg335r), // [RP-V7.335] member-sound credit (used sound, else this reel's own minted sound)
@@ -8957,12 +8959,14 @@ app.post("/api/reel", (req, res) => {
     // the source creator's allowRemix gates it exactly like duet/stitch
     // above (their own sound is always usable by them).
     let origSoundId335 = musicTrackId ? null : origCleanId335(rb.origSoundId);
+    let origDur649 = null; // [RP-V7.649] the member sound's registry duration, when known
     if (origSoundId335) {
       const v335 = origValidateUse335(origSoundId335, authorUser);
       if (!v335.snd) {
         try { fs.unlink(req.file.path, () => {}); } catch (e) { }
         return res.status(403).json({ ok: false, error: v335.error });
       }
+      if (typeof v335.snd.dur === "number") origDur649 = v335.snd.dur; // [RP-V7.649]
     }
     const anySnd335 = !!(musicTrackId || origSoundId335);
     // [RP-V7.554] Optional LIVE Event attach: host/featured only,
@@ -8971,6 +8975,7 @@ app.post("/api/reel", (req, res) => {
     const musicStart = anySnd335 ? (reelNum(rb.musicStart, 0, 3600) || 0) : null;
     const musicVol = anySnd335 ? (reelNum(rb.musicVol, 0, 1) ?? 0.8) : null;
     const origVol = anySnd335 ? (reelNum(rb.origVol, 0, 1) ?? 1) : null;
+    const musicDur649 = anySnd335 ? sndDur649(rb.musicDur, musicStart || 0, origDur649) : null; // [RP-V7.649] reels accept the same trim window the shared picker sets
     const proc587 = (procTrim587 || procFx587) ? { ...(procTrim587 ? { trim: procTrim587 } : {}), ...(procFx587 ? { fx: procFx587 } : {}) } : null; // [RP-V7.587] the processing hold this post waits under (null = posts exactly as before)
 
     const entry = saveReel({
@@ -9005,9 +9010,9 @@ app.post("/api/reel", (req, res) => {
       ...((rb156.subsOnly === "1" || rb156.subsOnly === "true" || rb156.subsOnly === true) && authorUser ? { subsOnly: true } : {}), // [RP-V7.296] Subscribers-only toggle at creation — needs an account author (the gate keys on the account id)
       ...((rb156.clubOnly === "1" || rb156.clubOnly === "true" || rb156.clubOnly === true) && authorUser ? { clubOnly: true } : {}), // [RP-V7.298] Fan-club toggle at creation — same rule
       ...((rb.category === "gaming" || rpCaptionIsGaming438(caption)) ? { category: "gaming" } : {}), // [RP-V7.438] auto-route: a caption matching RP_GAMING_TERMS stores the category too, toggle or not — and a match never removes a category the toggle set // [RP-GAMING] the composer's Gaming toggle at creation — only the value "gaming" is a category; anything else stores nothing (the default list ignores the field, the Gaming feed filters on it)
-      ...(musicTrackId ? { musicTrackId, musicStart, musicVol, origVol } : {}),
+      ...(musicTrackId ? { musicTrackId, musicStart, musicVol, origVol, ...(musicDur649 ? { musicDur: musicDur649 } : {}) } : {}), // [RP-V7.649]
       ...(eventId554 ? { eventId: eventId554 } : {}), // [RP-V7.554]
-      ...(origSoundId335 ? { origSoundId: origSoundId335, musicStart, musicVol, origVol } : {}), // [RP-V7.335]
+      ...(origSoundId335 ? { origSoundId: origSoundId335, musicStart, musicVol, origVol, ...(musicDur649 ? { musicDur: musicDur649 } : {}) } : {}), // [RP-V7.335] // [RP-V7.649]
     });
     // [RP-V7.453] Composer collab invite (optional; account authors
     // only — a guest post has no account to hold the invite). A bad
@@ -13335,6 +13340,7 @@ function photoPublicPost(p, uid, likesDb, commentsDb, repostsDb, gifts262, fanAc
       musicTrackId: null,
       musicStart: null,
       musicVol: null,
+      musicDur: null, voiceUrl: null, // [RP-V7.649] locked means locked — no window, no voice rides either
       origSoundId: null, soundId: null, soundName: null, soundOwnerId: null, soundOwnerName: null, soundUses: null, // [RP-V7.335]
     };
   }
@@ -13375,10 +13381,69 @@ function photoPublicPost(p, uid, likesDb, commentsDb, repostsDb, gifts262, fanAc
     // [RP-V7.90] attached sound reference on photo posts, same shape as reels.
     musicTrackId: p.musicTrackId || null,
     musicStart: typeof p.musicStart === "number" ? p.musicStart : null,
+    musicDur: typeof p.musicDur === "number" ? p.musicDur : null, // [RP-V7.649]
     musicVol: typeof p.musicVol === "number" ? p.musicVol : null,
+    voiceUrl: p.voiceUrl || null, // [RP-V7.649]
     ...origCredit335("photo", p), // [RP-V7.335] member-sound credit, resolved through the registry
     apprFlag: !!p.apprFlag505, // [RP-V7.505] boolean only, as on reels
   };
+}
+// [RP-V7.649] Photo-post voice-overs ride the app's existing voice
+// rail (the RP-V7.276 voice multer: audio only, 4 MB cap, PHOTO_DIR,
+// /photos/ URLs, CR-enqueued like every other voice file). The
+// composer uploads the take here first, then carries the returned
+// URL on the post; creation accepts only URLs this rail minted
+// (photoVoiceUrl649).
+app.post("/api/photo/voice", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "This account is scheduled for deletion" });
+  voiceUpload276.single("voice")(req, res, (err) => {
+    if (err) {
+      const tooBig = err.code === "LIMIT_FILE_SIZE";
+      return res.status(tooBig ? 413 : 400).json({ ok: false, error: tooBig ? "That voice-over is over the 4 MB limit" : err.message });
+    }
+    if (!req.file) return res.status(400).json({ ok: false, error: "No voice file arrived" });
+    crEnqueue286({ surface: "voice", mediaId: "/photos/" + req.file.filename, authorId: ctx.user.id, filePath: req.file.path }); // [RP-V7.286]
+    return res.json({ ok: true, url: "/photos/" + req.file.filename });
+  });
+});
+// [RP-V7.649] A photo post's voiceUrl is accepted only when it names
+// a file this app's voice rail minted: a /photos/voice-* path
+// (relative, or absolute on this very host) whose file exists in
+// PHOTO_DIR. Foreign hosts, other /photos files and made-up names
+// store nothing.
+function photoVoiceUrl649(v, req) {
+  let s = String(v || "").trim();
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) {
+    let u;
+    try { u = new URL(s); } catch (e) { return null; }
+    if (String(u.host) !== String((req && req.get && req.get("host")) || "")) return null;
+    s = u.pathname || "";
+  }
+  const m = /^\/photos\/(voice-[a-z0-9]+-[a-z0-9]+\.(?:webm|ogg|mp3|m4a|wav))$/.exec(s);
+  if (!m) return null;
+  try { if (!fs.existsSync(path.join(PHOTO_DIR, m[1]))) return null; } catch (e) { return null; }
+  return "/photos/" + m[1];
+}
+// [RP-V7.649] The trim window on a post's sound: musicDur seconds of
+// play from musicStart. Reel-parity clamp (reelNum, 3600s cap like
+// musicStart); a member sound with a registry-known duration clamps
+// so start + dur never runs past the track's end, and a window that
+// shrinks to nothing stores nothing. Catalog durations are not
+// server-known (SOUND_TRACKS carries ids + families only), so
+// catalog windows ride the cap. Returns null = no window (the
+// pre-V7.649 behavior: play to the track's end).
+function sndDur649(raw, start, knownDur) {
+  const d0 = reelNum(raw, 0, 3600);
+  if (d0 === null || !(d0 > 0)) return null;
+  if (typeof knownDur === "number" && isFinite(knownDur)) {
+    const d = Math.min(d0, Math.max(0, knownDur - (Number(start) || 0)));
+    return d > 0 ? d : null;
+  }
+  return d0;
 }
 app.post("/api/photo/post", photoUploadSet(async (req, res) => {
   const ctx = requireAccount(req, res);
@@ -13480,13 +13545,18 @@ app.post("/api/photo/post", photoUploadSet(async (req, res) => {
     const eventId554p = eventAttach554(b.eventId, ctx.user);
     // catalog track — same registry gate as reels.
     let origSoundId335 = musicTrackId ? null : origCleanId335(b.origSoundId);
+    let origDur649 = null; // [RP-V7.649] the member sound's registry duration, when known
     if (origSoundId335) {
       const v335 = origValidateUse335(origSoundId335, ctx.user);
       if (!v335.snd) {
         unlinkPhotoFiles123(req);
         return res.status(403).json({ ok: false, error: v335.error });
       }
+      if (typeof v335.snd.dur === "number") origDur649 = v335.snd.dur; // [RP-V7.649]
     }
+    // [RP-V7.649] the trim window + the voice-over, validated once here
+    const musicDur649 = (musicTrackId || origSoundId335) ? sndDur649(b.musicDur, reelNum(b.musicStart, 0, 3600) || 0, origDur649) : null;
+    const voiceUrl649 = photoVoiceUrl649(b.voiceUrl, req);
     const post = {
       id: "ph" + Date.now().toString(36) + crypto.randomBytes(3).toString("hex"),
       owner: ctx.user.id,
@@ -13504,9 +13574,10 @@ app.post("/api/photo/post", photoUploadSet(async (req, res) => {
       clientKey: clientKey || null,
       ...(apprBand505photo ? { apprFlag505: apprBand505photo } : {}), // [RP-V7.505] screening flagged this post borderline — non-author viewers get the appropriateness question
       ts: new Date().toISOString(),
-      ...(musicTrackId ? { musicTrackId, musicStart: reelNum(b.musicStart, 0, 3600) || 0, musicVol: reelNum(b.musicVol, 0, 1) ?? 0.8 } : {}),
-      ...(origSoundId335 ? { origSoundId: origSoundId335, musicStart: reelNum(b.musicStart, 0, 3600) || 0, musicVol: reelNum(b.musicVol, 0, 1) ?? 0.8 } : {}), // [RP-V7.335]
+      ...(musicTrackId ? { musicTrackId, musicStart: reelNum(b.musicStart, 0, 3600) || 0, musicVol: reelNum(b.musicVol, 0, 1) ?? 0.8, ...(musicDur649 ? { musicDur: musicDur649 } : {}) } : {}), // [RP-V7.649]
+      ...(origSoundId335 ? { origSoundId: origSoundId335, musicStart: reelNum(b.musicStart, 0, 3600) || 0, musicVol: reelNum(b.musicVol, 0, 1) ?? 0.8, ...(musicDur649 ? { musicDur: musicDur649 } : {}) } : {}), // [RP-V7.335] // [RP-V7.649]
       ...(eventId554p ? { eventId: eventId554p } : {}), // [RP-V7.554]
+      ...(voiceUrl649 ? { voiceUrl: voiceUrl649 } : {}), // [RP-V7.649]
     };
     if (musicTrackId) soundTouchUse(ctx.user.id, musicTrackId);
     if (origSoundId335) origRecordUse335(origSoundId335, { kind: "photo", id: post.id, by: ctx.user.id }); // [RP-V7.335]
