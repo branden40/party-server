@@ -22349,17 +22349,26 @@ const dmUpload = multer({
 // setting refuses a NEW thread from this sender, else null. People
 // the recipient follows may always start a thread under "following";
 // an already-accepted thread is exempt (established conversation).
+// [RP-V7.658] Branden's Dec 6, 2026 order (the TikTok private-inbox
+// rule — "if someone wants their inbox to be private, nobody can
+// message them unless the member follows them"): the exemption is
+// ANY existing thread, not only an accepted one. Tightening the
+// setting never locks a conversation that is already open — a
+// still-unanswered message request included; the gate governs NEW
+// threads only. (The block gate, checked before this one at both
+// routes, still cuts any thread off entirely.) The refusal copy
+// names the private inbox, in TikTok's spirit.
 function dmPrivacyError(db, ctx, other) {
   const priv = settingsOf(other).dmPrivacy;
   if (priv === "everyone") return null;
   const t = db.threads[dmThreadKey(ctx.user.id, other.id)];
-  if (t && t.accepted) return null;
+  if (t) return null;
   if (priv === "noone")
-    return other.name + " isn't accepting new messages right now";
+    return other.name + "'s inbox is private — they aren't accepting new messages right now";
   // "following": only people the RECIPIENT follows may start a thread.
   const sdb = readSocial();
   if (socialFollowingIds(sdb, other.id).indexOf(ctx.user.id) < 0)
-    return other.name + " only accepts messages from people they follow";
+    return other.name + "'s inbox is private — they only accept messages from people they follow";
   return null;
 }
 
@@ -25255,6 +25264,160 @@ function battle458View(b) {
   if (!pa || !pb) return { a: false, b: false };
   return { a: !!(m[pa.sock] && m[pa.sock][pb.sock]), b: !!(m[pb.sock] && m[pb.sock][pa.sock]) };
 }
+// [RP-V7.656] ROUND KEY for the one-window-per-side limit. When the
+// battle record carries rounds (the RP-V7.657 rounds build: 2:30
+// rounds, first to 2, scores reset each round), the limit keys PER
+// ROUND — each side may open one gift-triggered window in every
+// round. Any mode without rounds falls back to key 0, i.e. one
+// window per side per battle. The key reads the first round field
+// the record offers, so this build and V7.657 compose in either
+// ship order; if V7.657 lands its counter under a new name, add it
+// here — this helper is the only place that needs to know.
+function battle656RoundKey(b) {
+  if (!b) return 0;
+  const fields = ["roundNo657", "round", "roundIndex", "roundNo", "currentRound"];
+  for (const f of fields) { const v = b[f]; if (typeof v === "number" && isFinite(v)) return v; }
+  if (typeof b.roundEndsAt === "number" && isFinite(b.roundEndsAt)) return b.roundEndsAt;
+  return 0;
+}
+function battle656WindowUsed(b, side) {
+  if (!b || !b.giftBoostUsed656) return false;
+  const spent = b.giftBoostUsed656[side];
+  return spent !== null && spent !== undefined && spent === battle656RoundKey(b);
+}
+// ---------------------------------------------------------------------------
+// [RP-V7.657] BATTLE ROUNDS (Branden, Dec 6, 2026 — "Yes" to rounds
+// after his TikTok battle recordings: "Round 5" / "Round 6", ~2:30 a
+// round, scores resetting each round). The tug-bar formats (1v1 and
+// 2v2 — the modes that share battle306End and the tug presentation)
+// become ROUNDS matches:
+//
+//   - a round is 2:30; the match is FIRST TO 2 ROUNDS (best of 3),
+//     hard-capped at 3 rounds, so a match runs ~5:00-7:38 — the old
+//     single-clock 5:00 match's footprint.
+//   - b.sidePts / pt.pts stay the CURRENT ROUND's scores (every
+//     existing reader — the tug bars, tile popups, the Hammer —
+//     keeps meaning "this round"); the MATCH totals accumulate in
+//     rounds657.totals (+ pt.totPts657) and swap into sidePts /
+//     pt.pts at match end, before the end payloads build, so every
+//     legacy surface (result cards, standings, the Home row) shows
+//     match totals exactly as it once showed match points.
+//   - the winner is decided on ROUNDS WON, then match totals, then
+//     a draw — decided ONCE, inside battle306End, so league
+//     streaks, Star Ladder SP and booster awards still settle
+//     exactly once per MATCH (a round settles nothing; charm
+//     settlement and the 70% split never touch rounds at all).
+//   - round state is server-authoritative and rides every
+//     battle306 / battle336 payload as `rounds` (battle657View):
+//     round number, phase, the round clock, rounds won, match
+//     totals, the last round's result — a spectator adopting
+//     mid-round-2 from the V7.539 snapshot sees the true round.
+//   - b.roundNo657 + b.roundEndsAt mirror the state at the record's
+//     top level: the RP-V7.656 x2 Bonus window keys its
+//     one-window-per-side limit on battle656RoundKey(b), which
+//     reads roundNo657 FIRST — with rounds live, each side may open
+//     one gift window PER ROUND. The round reset also clears the
+//     per-side effects (mist/gloves/booster/freeze), so a window
+//     opened late in a round never leaks into the next one.
+//   - the challenge/lobby `mins` no longer sets the tug formats'
+//     length (rounds own the clock now); b.endsAt becomes the match
+//     HARD CAP (round 3's scheduled end) so every existing endsAt
+//     guard — gift cutoff, snapshot freshness, the client
+//     watchdog — keeps its meaning at match level. The Timer
+//     booster extends the CURRENT round (and the cap with it).
+//   - FFA (3way/4way, ranked rows) is NOT a rounds format: it stays
+//     one continuous clock, exactly as before.
+// Rig-only overrides: RP657_ROUND_MS / RP657_BREAK_MS shrink the
+// clocks for the two-battler rig; production uses the defaults.
+// ---------------------------------------------------------------------------
+const ROUND657_MS = Math.max(1000, parseInt(process.env.RP657_ROUND_MS || "150000", 10) || 150000);
+const ROUND657_BREAK_MS = Math.max(500, parseInt(process.env.RP657_BREAK_MS || "4000", 10) || 4000);
+const ROUND657_TARGET = 2; // rounds to win the match
+const ROUND657_MAX = 3;    // hard cap on rounds
+function battle657View(b) {
+  const r = b && b.rounds657;
+  if (!r) return null;
+  return {
+    n: r.roundNo657, max: ROUND657_MAX, target: ROUND657_TARGET,
+    phase: r.phase, roundEndsAt: r.roundEndsAt, breakEndsAt: r.breakEndsAt || 0,
+    wins: { a: r.wins.a || 0, b: r.wins.b || 0 },
+    totals: { a: r.totals.a || 0, b: r.totals.b || 0 },
+    lastRound: r.lastRound || null,
+  };
+}
+// The match winner from the rounds record: rounds won first, then
+// match totals (the current round's points are already inside the
+// totals — they accumulate at gift time), then a draw. Returns the
+// winnerSides shape battle306End has always used ([] = draw).
+function battle657WinnerSides(b) {
+  const r = b.rounds657, sides = battle336Sides(b);
+  let best = -1;
+  for (const s of sides) best = Math.max(best, r.wins[s] || 0);
+  let tops = sides.filter((s) => (r.wins[s] || 0) === best);
+  if (tops.length === 1) return tops;
+  let topT = -1;
+  for (const s of sides) topT = Math.max(topT, r.totals[s] || 0);
+  tops = sides.filter((s) => (r.totals[s] || 0) === topT);
+  return tops.length === 1 ? tops : [];
+}
+function battle657StartRound(b, now) {
+  const r = b.rounds657;
+  r.phase = "live";
+  r.roundEndsAt = now + ROUND657_MS;
+  r.breakEndsAt = 0;
+  b.roundNo657 = r.roundNo657; // [RP-V7.656 seam] the x2 window's per-round key reads this field first
+  b.roundEndsAt = r.roundEndsAt;
+  for (const s of battle336Sides(b)) {
+    b.sidePts[s] = 0;
+    b.effects[s] = { mistUntil: 0, glovesUntil: 0, boosterUntil: 0, boosterMult: 0, freezeUntil: 0 };
+  }
+  for (const pt of b.parts) pt.pts = 0;
+  // Re-anchor the match hard cap to THIS round: the rounds
+  // that remain, their breaks, plus a 5s drift grace. Tick
+  // latency under load can no longer let the fixed cap cut
+  // the final round short — the cap stays a safety net for
+  // a stuck record, never a participant in the match.
+  const left657 = ROUND657_MAX - r.roundNo657 + 1;
+  b.endsAt = now + left657 * ROUND657_MS + (left657 - 1) * ROUND657_BREAK_MS + 5000;
+}
+// The round clock. A round that expires banks its pip, then either
+// ends the match (target reached, or the final round is done)
+// through the ONE battle306End path, or holds a short break — the
+// finished round's scores stay on the bars behind the round-result
+// card — and the next round starts itself. Forfeit / host-end /
+// grace-expiry still resolve the whole match through battle306End
+// exactly as before; this tick only ever touches live records.
+function battle657Tick() {
+  try {
+    const now = Date.now();
+    for (const b of [...battles306.values()]) {
+      if (b.ended || !b.rounds657) continue;
+      const r = b.rounds657;
+      if (r.phase === "live" && now >= r.roundEndsAt) {
+        let top = -1;
+        for (const s of battle336Sides(b)) top = Math.max(top, b.sidePts[s] || 0);
+        const tops = battle336Sides(b).filter((s) => (b.sidePts[s] || 0) === top);
+        const winSide = tops.length === 1 ? tops[0] : null;
+        if (winSide) r.wins[winSide] = (r.wins[winSide] || 0) + 1;
+        const snap = { a: 0, b: 0 };
+        for (const s of battle336Sides(b)) snap[s] = b.sidePts[s] || 0;
+        r.lastRound = { n: r.roundNo657, winnerSide: winSide, aPts: snap.a || 0, bPts: snap.b || 0, wins: { a: r.wins.a || 0, b: r.wins.b || 0 } };
+        const decided = (winSide && (r.wins[winSide] || 0) >= ROUND657_TARGET) || r.roundNo657 >= ROUND657_MAX;
+        console.log("[battle657] round end", b.id, "round", r.roundNo657, JSON.stringify(snap), "winner", winSide || "draw", "pips", JSON.stringify(r.wins), decided ? "MATCH DECIDED" : "");
+        if (decided) { r.phase = "done"; battle306End(b, "time"); continue; }
+        r.phase = "break";
+        r.breakEndsAt = now + ROUND657_BREAK_MS;
+        battleEmit336(b, { kind: "round-end", round: r.lastRound });
+      } else if (r.phase === "break" && now >= r.breakEndsAt) {
+        r.roundNo657 += 1;
+        battle657StartRound(b, now);
+        console.log("[battle657] round start", b.id, "round", r.roundNo657);
+        battleEmit336(b, { kind: "round-start", n: r.roundNo657 });
+      }
+    }
+  } catch (e) { }
+}
+try { const iv657 = setInterval(battle657Tick, 250); if (iv657 && iv657.unref) iv657.unref(); } catch (e) { }
 function battle306EffectsView(b, side, now) {
   const e = b.effects[side];
   return {
@@ -25262,6 +25425,12 @@ function battle306EffectsView(b, side, now) {
     gloves: Math.max(0, (e.glovesUntil || 0) - now),
     booster: Math.max(0, (e.boosterUntil || 0) - now),
     boosterMult: (e.boosterUntil || 0) > now ? (e.boosterMult || 2) : 0,
+    // [RP-V7.656] the gift-triggered x2 Bonus window (Gold Gloves): ms
+    // left while it runs, and whether this side has spent its one
+    // window this battle. Stock boosters never set boostSrc "gift",
+    // so they keep their chip-only display exactly as before.
+    bonusX2: (e.boostSrc656 === "gift" && (e.boosterUntil || 0) > now) ? Math.max(0, e.boosterUntil - now) : 0,
+    bonusX2Used: battle656WindowUsed(b, side), // [RP-V7.656] spent for the current round key (per-round with rounds, per-battle without)
     freeze: Math.max(0, (e.freezeUntil || 0) - now),
     timerUsed: !!b.timerUsed[side],
   };
@@ -25308,6 +25477,7 @@ function battle306Payload(b, forSide, forHostAcct, ev) {
     rush: battle519RushView(b, now), // [RP-V7.519] the room-wide Rush Window, when open
     ev: ev || null,
   };
+  p.rounds = battle657View(b); // [RP-V7.657] rounds state rides every 1v1 payload (null when the battle has no rounds)
   // [RP-V7.517] per-side top gifters (the podium). A side whose score
   // is Mist-hidden from this audience sends an EMPTY list — the real
   // number never leaves the server in any shape (the V7.306 rule).
@@ -25328,7 +25498,8 @@ function battle306Payload(b, forSide, forHostAcct, ev) {
     const db = readBoosters306();
     p.stock = Object.assign({}, boosterStockOf306(db, forHostAcct));
   }
-  if (b.ended) { p.ended = { winnerSide: b.winnerSide || null, aPts: b.sidePts.a || 0, bPts: b.sidePts.b || 0, mvp: battle517Mvp(b, b.winnerSide) }; } // [RP-V7.517] MVP: the winning side's top gifter, server-decided (null on a draw or an ungifted win)
+  if (b.ended) { p.ended = { winnerSide: b.winnerSide || null, aPts: b.sidePts.a || 0, bPts: b.sidePts.b || 0, mvp: battle517Mvp(b, b.winnerSide) }; }
+  if (b.ended && b.rounds657) { p.ended.rounds = battle657View(b); p.ended.rounds.winnerSide = b.winnerSide || null; } // [RP-V7.657] the rounds score rides the end state — the result card prints it beside the totals // [RP-V7.517] MVP: the winning side's top gifter, server-decided (null on a draw or an ungifted win)
   return p;
 }
 // [RP-V7.518] The neutral-audience directory view of one battle for
@@ -25733,6 +25904,7 @@ function battle336Payload(b, forSide, forHostAcct, ev) {
     rush: battle519RushView(b, now), // [RP-V7.519] the room-wide Rush Window, when open
     ev: ev || null,
   };
+  p.rounds = battle657View(b); // [RP-V7.657] rounds state rides every team payload (null outside the tug formats — FFA keeps its single clock)
   if (forHostAcct) {
     const db = readBoosters306();
     p.stock = Object.assign({}, boosterStockOf306(db, forHostAcct));
@@ -25749,6 +25921,7 @@ function battle336Payload(b, forSide, forHostAcct, ev) {
       mvps: mvps517, // [RP-V7.517]
       standings: battle336Sides(b).map((side) => ({ side, pts: b.sidePts[side] || 0, names: b.parts.filter((pt) => pt.side === side).map((pt) => pt.name) })).sort((x, y) => y.pts - x.pts),
     };
+    if (b.rounds657) { p.ended.rounds = battle657View(b); p.ended.rounds.winnerSide = (b.winnerSides && b.winnerSides[0]) || null; } // [RP-V7.657] rounds score + totals for the result card
   }
   return p;
 }
@@ -25824,22 +25997,37 @@ function battleBuild336(format, parts, endsAt) {
   // A battle too short to fit the window legally gets no mission.
   const mSkip = mLatest <= now + 1000;
   const sidePts = {}, effects = {}, timerUsed = {};
+  const giftBoostUsed656 = {}; // [RP-V7.656] per-side: the ROUND KEY of the gift-triggered x2 Bonus window this side has spent (null = unspent). Keyed per round when the battle has rounds (RP-V7.657), per battle otherwise.
   for (const pt of parts) {
     pt.pts = 0;
     if (!(pt.side in sidePts)) {
       sidePts[pt.side] = 0;
       effects[pt.side] = { mistUntil: 0, glovesUntil: 0, boosterUntil: 0, boosterMult: 0, freezeUntil: 0 };
       timerUsed[pt.side] = false;
+      giftBoostUsed656[pt.side] = null;
     }
   }
   const b = {
-    id, format, parts, sidePts, effects, timerUsed,
+    id, format, parts, sidePts, effects, timerUsed, giftBoostUsed656,
     mutes458: {}, // [RP-V7.458] opponent-mute state: muter socket id -> { target socket id: true }; dies with the record
     endsAt, startedAt: now, ended: false, winnerSide: null, winnerSides: null,
     mission: { kind: mKind519, startsAt: mSkip ? endsAt + 1 : mStart, endsAt: mStart + mWin519, announced: false, closed: mSkip, usedBy: {}, gifters: {}, target: 1, done: false }, // [RP-V7.519] kind/gifters/target/done: the gifter variant's state (target 1 = the recorded spec, third recording's 0/1 pill)
     rush519: null, // [RP-V7.519] the Rush Window unlocked by the gifter mission: { startsAt, endsAt, announcedEnd }
     gifters517: {}, // [RP-V7.517] per-side gifter totals: side -> acctId -> {acct,name,photo,glv,charms,pts,firstAt}; the podium/MVP source — real settles only, written in battle306OnGift
   };
+  // [RP-V7.657] tug-bar formats open as ROUNDS matches (see the
+  // rounds block above battle306EffectsView): round 1 starts now,
+  // and endsAt becomes the match hard cap (round 3's scheduled
+  // end). The Bonus Mission placement above keeps the passed
+  // endsAt's math — its latest legal close still lands before the
+  // cap for every challenge length (1-10 mins).
+  if (format === "1v1" || format === "2v2") {
+    b.rounds657 = { roundNo657: 1, phase: "live", roundEndsAt: 0, breakEndsAt: 0, wins: {}, totals: {}, lastRound: null };
+    for (const s of Object.keys(sidePts)) { b.rounds657.wins[s] = 0; b.rounds657.totals[s] = 0; }
+    for (const pt of parts) pt.totPts657 = 0;
+    b.endsAt = now + ROUND657_MAX * ROUND657_MS + (ROUND657_MAX - 1) * ROUND657_BREAK_MS;
+    battle657StartRound(b, now);
+  }
   battles306.set(id, b);
   for (const pt of parts) {
     battleBySocket306.set(pt.sock, id);
@@ -25860,11 +26048,43 @@ function battle306End(b, reason) {
   b.mutes458 = {}; // [RP-V7.458] mute state clears when the battle ends (the record is deleted below regardless)
   // [RP-V7.336] Winner = the unique top side. A tie at the top is a
   // draw — no winner and no award (the 1v1 rule, extended plainly).
-  let top = -1;
-  for (const s of battle336Sides(b)) top = Math.max(top, b.sidePts[s] || 0);
-  const tops = battle336Sides(b).filter((s) => (b.sidePts[s] || 0) === top);
-  b.winnerSides = tops.length === 1 ? tops : [];
-  b.winnerSide = b.winnerSides[0] || null;
+  // [RP-V7.657] a ROUNDS match is won on rounds, not on the last
+  // round's points: winner = rounds won, then match totals, then
+  // a draw (battle657WinnerSides). The totals then swap INTO
+  // sidePts / pt.pts so the end payloads below (built from
+  // sidePts) present match totals, and this function's
+  // settlement consumers (league streaks, Star Ladder SP,
+  // booster awards) settle the match exactly once, as they
+  // always have. Non-rounds battles take the original points
+  // path untouched.
+  if (b.rounds657) {
+    // If the last round has expired by the clock but the round
+    // tick has not banked it yet (the match hard cap in the
+    // sweep can win that race — the final round ends exactly
+    // at the cap), bank it here so the last round always
+    // counts. A round still in play is never banked.
+    if (b.rounds657.phase === "live" && Date.now() >= b.rounds657.roundEndsAt) {
+      let top657e = -1;
+      for (const s of battle336Sides(b)) top657e = Math.max(top657e, b.sidePts[s] || 0);
+      const tops657e = battle336Sides(b).filter((s) => (b.sidePts[s] || 0) === top657e);
+      const ws657e = tops657e.length === 1 ? tops657e[0] : null;
+      if (ws657e) b.rounds657.wins[ws657e] = (b.rounds657.wins[ws657e] || 0) + 1;
+      const snap657e = { a: 0, b: 0 };
+      for (const s of battle336Sides(b)) snap657e[s] = b.sidePts[s] || 0;
+      b.rounds657.lastRound = { n: b.rounds657.roundNo657, winnerSide: ws657e, aPts: snap657e.a || 0, bPts: snap657e.b || 0, wins: { a: b.rounds657.wins.a || 0, b: b.rounds657.wins.b || 0 } };
+    }
+    b.winnerSides = battle657WinnerSides(b);
+    b.winnerSide = b.winnerSides[0] || null;
+    b.rounds657.phase = "done";
+    for (const s of battle336Sides(b)) b.sidePts[s] = b.rounds657.totals[s] || 0;
+    for (const pt of b.parts) pt.pts = pt.totPts657 || 0;
+  } else {
+    let top = -1;
+    for (const s of battle336Sides(b)) top = Math.max(top, b.sidePts[s] || 0);
+    const tops = battle336Sides(b).filter((s) => (b.sidePts[s] || 0) === top);
+    b.winnerSides = tops.length === 1 ? tops : [];
+    b.winnerSide = b.winnerSides[0] || null;
+  }
   // [RP-LEAGUE] streaks + win LP settle HERE — this function is
   // b.ended-guarded above, so settlement lands exactly once per
   // battle, and it runs BEFORE the end payloads below are built, so
@@ -25914,6 +26134,11 @@ function battle306OnGift(info) {
     if (!b || b.ended) return 0;
     const now = Date.now();
     if (now >= b.endsAt) return 0;
+    // [RP-V7.657] rounds: points land only while a round is LIVE.
+    // A gift settled in the break (or past the round clock) still
+    // pays the host — settlement already happened above this
+    // hook — but scores 0, the freeze/away precedent.
+    if (b.rounds657 && (b.rounds657.phase !== "live" || now >= b.rounds657.roundEndsAt)) return 0;
     const recipientId = info.recipient && info.recipient.id;
     const senderId = info.sender && info.sender.id;
     if (!recipientId || recipientId === senderId) return 0;
@@ -25931,6 +26156,7 @@ function battle306OnGift(info) {
     }
     const e = b.effects[side];
     let pts = 0, mults = [];
+    let x2Scored656 = false; // [RP-V7.656] set when the booster step below doubles this gift inside the gift-triggered window
     if ((e.freezeUntil || 0) > now) {
       pts = 0; mults.push("frozen");
     } else if (rPart.awayUntil519 && rPart.awayUntil519 > now) {
@@ -25966,11 +26192,12 @@ function battle306OnGift(info) {
       // multipliers can never stack — one mission slot per battle,
       // and the rush only ever follows the gifter variant.
       if (b.rush519 && now >= b.rush519.startsAt && now < b.rush519.endsAt) { pts *= 3; mults.push("rush3"); }
-      if ((e.boosterUntil || 0) > now && e.boosterMult) { pts *= e.boosterMult; mults.push("boost" + e.boosterMult); }
+      if ((e.boosterUntil || 0) > now && e.boosterMult) { pts *= e.boosterMult; mults.push("boost" + e.boosterMult); if (e.boostSrc656 === "gift") x2Scored656 = true; } // [RP-V7.656] this gift scored inside the gift-triggered x2 window
       if ((e.glovesUntil || 0) > now && Math.random() < 0.30) { pts *= 5; mults.push("gloves5"); }
     }
     b.sidePts[side] = (b.sidePts[side] || 0) + pts;
     rPart.pts += pts;
+    if (b.rounds657) { b.rounds657.totals[side] = (b.rounds657.totals[side] || 0) + pts; rPart.totPts657 = (rPart.totPts657 || 0) + pts; } // [RP-V7.657] match totals accumulate beside the round scores
     // [RP-V7.517] Podium tracking: settled gifts only, and promo /
     // test-funds + charms-only settles never mint honors (the league
     // and gifter-XP rule) — one map write per gift event, the top 3
@@ -25986,7 +26213,41 @@ function battle306OnGift(info) {
       if (info.sender && info.sender.photo) ge517.photo = info.sender.photo;
       try { ge517.glv = gifterLevelOf338(senderId); } catch (e) { }
     }
-    const ev = { kind: "gift", side, partSock: rPart.sock, pts, base: total, mults, fromName: (info.sender && info.sender.name) || "A fan", giftName: info.giftName || "gift", dropItem, dropSide: dropItem ? side : null,
+    // [RP-V7.656] BATTLE BONUS x2 — the gift trigger (Branden, Dec 6,
+    // 2026, from the TikTok battle recording: a member typed "On x2"
+    // as the jeweled x2 filled the leading host's pane). A settled
+    // GOLD GLOVES gift (450 charms, the catalog's glove-class gift —
+    // TikTok's own boost trigger is its glove) sent to a battler
+    // opens that side's x2 Bonus window for 30s. The window RIDES
+    // the V7.306 booster slot (boosterUntil/boosterMult = 2, tagged
+    // boostSrc656 "gift"), so scoring, the tug bar, tile popups and
+    // settlement all read the one server number — points only, charm
+    // settlement and the 70/30 split are never touched. Rules: ONE
+    // gift-triggered window per side per battle (giftBoostUsed656);
+    // it never overrides or extends a running booster (stock or
+    // gift); it does not open for a frozen or reconnect-grace side
+    // (the window would burn while the side scores 0), nor in the
+    // final 5 seconds (the booster-play guard), nor on promo /
+    // test-funds settles (honor-system gifts never open it). The
+    // trigger gift itself scores at its normal value — the window
+    // opens as it lands and doubles the gifts that follow it. The
+    // ONE-window limit is per side PER ROUND when the battle has
+    // rounds (RP-V7.657), per side per battle otherwise — see
+    // battle656RoundKey. If a round turns over mid-window, the
+    // window's clock simply runs out (or V7.657's round reset
+    // clears the effects with the scores — either way the new
+    // round starts clean and may open a fresh window).
+    let bonusStart656 = false;
+    if (info.giftId === "goldgloves" && !info.promo && !battle656WindowUsed(b, side)
+      && (e.boosterUntil || 0) <= now && (e.freezeUntil || 0) <= now
+      && !(rPart.awayUntil519 && rPart.awayUntil519 > now) && b.endsAt - now > 5000) {
+      e.boosterUntil = now + 30000; e.boosterMult = 2; e.boostSrc656 = "gift";
+      if (!b.giftBoostUsed656) b.giftBoostUsed656 = {};
+      b.giftBoostUsed656[side] = battle656RoundKey(b); // [RP-V7.656] spend this round's window for the side (round key 0 = the whole battle when there are no rounds)
+      bonusStart656 = true;
+      console.log("[battle656] x2 bonus window opened", b.id, side, "by gift from", senderId);
+    }
+    const ev = { kind: "gift", side, partSock: rPart.sock, pts, base: total, mults, fromName: (info.sender && info.sender.name) || "A fan", giftName: info.giftName || "gift", dropItem, dropSide: dropItem ? side : null, bonusStart: bonusStart656, x2: x2Scored656, // [RP-V7.656] bonusStart: this gift opened the window; x2: this gift scored doubled inside it
       // [RP-V7.517] event enrichment for the crowd pack: the settled
       // send's catalog id + batch count (per-pane banners show real
       // art and true combo counts), the sender's photo + gifter
@@ -26018,7 +26279,10 @@ function battle306Play(socketId, battleId, item) {
   if (!acct) return { ok: false, error: "no-account" };
   const now = Date.now();
   if (now >= b.endsAt) return { ok: false, error: "battle-over" };
-  if (item !== "timer" && b.endsAt - now <= 5000) return { ok: false, error: "too-late" };
+  // [RP-V7.657] rounds: no plays land between rounds, and the
+  // too-late guard reads the ROUND clock, not the match cap.
+  if (b.rounds657 && b.rounds657.phase !== "live") return { ok: false, error: "round-break" };
+  if (item !== "timer" && (b.rounds657 ? b.rounds657.roundEndsAt : b.endsAt) - now <= 5000) return { ok: false, error: "too-late" };
   const e = b.effects[side];
   if (item === "mist" && (e.mistUntil || 0) > now) return { ok: false, error: "already-active" };
   if (item === "gloves" && (e.glovesUntil || 0) > now) return { ok: false, error: "already-active" };
@@ -26032,8 +26296,8 @@ function battle306Play(socketId, battleId, item) {
   let ev;
   if (item === "mist") { e.mistUntil = now + 30000; ev = { kind: "mist", side }; }
   else if (item === "gloves") { e.glovesUntil = now + 30000; ev = { kind: "gloves", side }; }
-  else if (item === "boost2" || item === "boost3") { e.boosterUntil = now + 30000; e.boosterMult = item === "boost3" ? 3 : 2; ev = { kind: "booster", side, mult: e.boosterMult }; }
-  else if (item === "timer") { b.endsAt += 30000; b.timerUsed[side] = true; ev = { kind: "timer", side }; }
+  else if (item === "boost2" || item === "boost3") { e.boosterUntil = now + 30000; e.boosterMult = item === "boost3" ? 3 : 2; e.boostSrc656 = "stock"; ev = { kind: "booster", side, mult: e.boosterMult }; } // [RP-V7.656] source tag: stock plays are not the gift window
+  else if (item === "timer") { b.endsAt += 30000; if (b.rounds657) { b.rounds657.roundEndsAt += 30000; b.roundEndsAt = b.rounds657.roundEndsAt; } b.timerUsed[side] = true; ev = { kind: "timer", side }; } // [RP-V7.657] in a rounds match the +30s lands on the CURRENT round (the cap moves with it; the mirror keeps the V7.656 round key fresh)
   else if (item === "hammer") {
     // [RP-V7.336] target: the opposing team, or in FFA the
     // highest-scoring opponent (see battle336HammerTarget).
