@@ -982,6 +982,8 @@
       .mw-layer625 { position: absolute; inset: 0; line-height: normal; }
       .mw-word625 { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; padding: 2px 6px; }
       .mw-word625.sel { outline: 1.5px dashed rgba(255,255,255,.85); outline-offset: 2px; border-radius: 6px; }
+      .mw-stk649 { position: absolute; transform: translate(-50%, -50%); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; line-height: 1; padding: 2px 4px; } /* [RP-V7.649] photo stickers ride the words tool's stage */
+      .mw-stk649.sel { outline: 1.5px dashed rgba(255,255,255,.85); outline-offset: 2px; border-radius: 6px; } /* [RP-V7.649] */
       .mw-ctl625 { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
       .mw-row625 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
       .mw-in625 { flex: 1; min-width: 120px; background: #17171c; border: 1px solid #2a2a33; border-radius: 10px; color: #fff; padding: 9px 11px; font: inherit; font-size: 14px; box-sizing: border-box; }
@@ -10580,6 +10582,7 @@
           '<div class="task-head"><h3>' + ((post && post.kind === "text") ? rpT("postkind_text") : rpT("postkind_photo")) + '</h3></div>' + // [RP-V7.278]
           '<div class="rpmedia-photo-view" style="position:relative;">' + ((post && post.kind === "text" && window.RPText278) ? window.RPText278.cardHtml(post, 24) : '<img src="' + escHtml(src) + '" alt="" style="width:100%; border-radius:12px; display:block; background:#000;">') + // [RP-V7.278] // [RP-V7.542] the photo box carries the viewer's class, so the bounded-rail treatment covers this sheet too
           '<div class="reel-rail">' + rail241 + "</div></div>" +
+          ((window.rpLinkChip649 && ((post && post.link) || it.link)) ? '<p style="margin:10px 0 0;">' + window.rpLinkChip649((post && post.link) || it.link) + "</p>" : "") + // [RP-V7.649] the post's link chip, under the picture
           ((cap && !(post && post.kind === "text")) ? '<p style="margin:10px 0 0;">' + escHtml(cap) + '</p>' : "") + // [RP-V7.278] the card body IS the text — no caption line under it
           (comments.length ? '<div style="margin-top:10px; text-align:left;">' + ch + '</div>' : "")
         );
@@ -10623,7 +10626,9 @@
               musicTrackId: (sndPost648 && sndPost648.musicTrackId) || it.musicTrackId || null,
               origSoundId: (sndPost648 && sndPost648.origSoundId) || it.origSoundId || null,
               musicStart: sndPost648 && sndPost648.musicStart != null ? sndPost648.musicStart : it.musicStart,
-              musicVol: sndPost648 && sndPost648.musicVol != null ? sndPost648.musicVol : it.musicVol
+              musicVol: sndPost648 && sndPost648.musicVol != null ? sndPost648.musicVol : it.musicVol,
+              musicDur: sndPost648 && sndPost648.musicDur != null ? sndPost648.musicDur : it.musicDur, // [RP-V7.649]
+              voiceUrl: (sndPost648 && sndPost648.voiceUrl) || it.voiceUrl || null // [RP-V7.649]
             });
           }
         } catch (e) { }
@@ -28504,7 +28509,7 @@
           likeBase: 0, srvLikes: sp.likes || 0, liked: !!sp.myLiked, srvReposts: sp.reposts || 0, reposted: !!sp.myReposted, /* [RP-V7.89] */ gifts: 0, giftCount: sp.giftCount || 0, /* [RP-V7.262] gifts RECEIVED (units) — not the charms sum in gifts */
           comments: Array.isArray(sp.comments) ? sp.comments : [],
           commentCount: (typeof sp.commentCount === "number" ? sp.commentCount : (Array.isArray(sp.comments) ? sp.comments.length : 0)),
-          musicTrackId: sp.musicTrackId || null, origSoundId: sp.origSoundId || null, soundId: sp.soundId || null, soundName: sp.soundName || null, soundOwnerName: sp.soundOwnerName || null, musicStart: sp.musicStart, musicVol: sp.musicVol, /* [RP-V7.90] */ /* [RP-V7.335] */
+          musicTrackId: sp.musicTrackId || null, origSoundId: sp.origSoundId || null, soundId: sp.soundId || null, soundName: sp.soundName || null, soundOwnerName: sp.soundOwnerName || null, musicStart: sp.musicStart, musicVol: sp.musicVol, musicDur: typeof sp.musicDur === "number" ? sp.musicDur : null, voiceUrl: sp.voiceUrl || null, link: sp.link || "", /* [RP-V7.90] */ /* [RP-V7.335] */ /* [RP-V7.649] window + voice + link ride the grid post */
           eventId: sp.eventId || null, eventChip: sp.eventChip || null, /* [RP-V7.554] the attached LIVE Event chip rides the photo post */
           cmtBase: 0
         };
@@ -28753,7 +28758,7 @@
       function momBuildSetFd123(cap, clientKey, picks, snd) {
         var jobs = picks.map(function (src, i) {
           if (/^data:image\//.test(src)) {
-            return fetch(src).then(function (r) { return r.blob(); }).then(function (blob) { return rpMomWordsBake625(blob, src); }).then(function (blob) { return rpShrinkPhoto591(blob); }).then(function (blob) { return { kind: "f", blob: blob, name: "moment" + (i + 1) + ".jpg" }; }); // [RP-V7.625] words bake in at full pick resolution before the shrink // [RP-V7.591] big photos shrink on the phone before they ride
+            return fetch(src).then(function (r) { return r.blob(); }).then(function (blob) { return rpMomWordsBake625(blob, src); }).then(function (blob) { return rpMomStkBake649(blob, src); }).then(function (blob) { return rpShrinkPhoto591(blob); }) /* [RP-V7.649] stickers bake after the words, before the safety shrink */.then(function (blob) { return { kind: "f", blob: blob, name: "moment" + (i + 1) + ".jpg" }; }); // [RP-V7.625] words bake in at full pick resolution before the shrink // [RP-V7.591] big photos shrink on the phone before they ride
           }
           return Promise.resolve({ kind: "u", url: src });
         });
@@ -28779,6 +28784,8 @@
           if (postMeta156.collabUser) fd.append("collabUser", postMeta156.collabUser); // [RP-V7.453]
         if (postMeta156.eventId) fd.append("eventId", postMeta156.eventId); // [RP-V7.554] attached LIVE Event (server validates host/featured) the optional collaborator invite rides creation
           if (snd) { fd.append(window.rpSndAttachField335 ? window.rpSndAttachField335(snd.trackId) : "musicTrackId", snd.trackId); /* [RP-V7.335] */ fd.append("musicStart", String(snd.start || 0)); fd.append("musicVol", String(snd.musicVol != null ? snd.musicVol : 0.8)); } /* [RP-V7.90] */
+          if (snd && snd.dur > 0) fd.append("musicDur", String(snd.dur)); // [RP-V7.649] the trim window
+          if (momVoice649.serverUrl) fd.append("voiceUrl", momVoice649.serverUrl); // [RP-V7.649] the voice-over, minted by /api/photo/voice at publish
           return fd;
         }).catch(function () { return null; });
       }
@@ -28888,6 +28895,7 @@
         momWordsOpen625 = !momWordsOpen625;
         var p = $("momWordsPanel625");
         if (!momWordsOpen625) { if (p) { p.hidden = true; p.innerHTML = ""; } return; }
+        if (momStkOpen649) { momStkOpen649 = false; var sp649 = $("momStkPanel649"); if (sp649) { sp649.hidden = true; sp649.innerHTML = ""; } } // [RP-V7.649] one editor panel at a time
         if (momWordsIdx625 >= picks.length) momWordsIdx625 = 0;
         rpMomWordsRender625();
       }
@@ -29001,6 +29009,215 @@
         } catch (e) { return Promise.resolve(blob); }
       }
       try { window.rpMomWordsBake625 = rpMomWordsBake625; } catch (e) { }
+      /* [RP-V7.649] STICKERS — the app's own Live sticker glyphs
+         (DECO_GLYPHS490, RP-V7.490) placed on photo posts, mirroring
+         the Aa words tool beside it: per-pick state keyed by the
+         pick's own string, drag + pinch/slider resize through the
+         words tool's own gesture wire (mwWireWord625 — the sticker
+         objects carry the Fat/#fff paint fields its painter expects),
+         and a bake at post time from LOCAL bytes at full resolution,
+         chained after the words bake in momBuildSetFd123. Drafts
+         snapshot placements exactly like words625. */
+      var momStk649 = {};
+      var momStkOpen649 = false;
+      var momStkIdx649 = 0;
+      var momStkSel649 = null;
+      var momStkSeq649 = 0;
+      var MSTK_GLYPHS649 = ["\uD83D\uDD25", "\u2B50", "\u2764\uFE0F", "\uD83C\uDF89", "\uD83D\uDC51", "\uD83C\uDFB5", "\u26A1", "\uD83D\uDCAF", "\uD83C\uDF81", "\uD83D\uDE4C", "\uD83D\uDE02", "\uD83C\uDFA4"]; // DECO_GLYPHS490's set, verbatim — the app's shipped sticker art (closure-scoped in the Live module, so the list rides here; keep the two in sync)
+      var MSTK_DEF649 = 0.16;
+      function stkList649(src) { return (src && momStk649[src]) || []; }
+      function stkAny649() { return Object.keys(momStk649).some(function (k) { return momStk649[k] && momStk649[k].length; }); }
+      function stkPrune649() { var keep = {}; (Moments.pendingPhotos || []).forEach(function (s) { keep[s] = 1; }); Object.keys(momStk649).forEach(function (k) { if (!keep[k]) delete momStk649[k]; }); }
+      function rpMomStkSnapshot649() { var o = {}; (Moments.pendingPhotos || []).forEach(function (s) { if (momStk649[s] && momStk649[s].length) o[s] = JSON.parse(JSON.stringify(momStk649[s])); }); return o; }
+      function stkPaint649(elm, s, stageW) { mwPaintWord625(elm, s, stageW); elm.style.webkitTextStroke = "0px transparent"; elm.style.textShadow = "0 2px 8px rgba(0,0,0,.35)"; }
+      function rpMomStkToggle649() {
+        var picks = Moments.pendingPhotos || [];
+        if (!picks.length) { toast("Pick a photo first \u2014 the stickers go on a photo! \uD83D\uDCF8"); return; }
+        momStkOpen649 = !momStkOpen649;
+        var p = $("momStkPanel649");
+        if (!momStkOpen649) { if (p) { p.hidden = true; p.innerHTML = ""; } return; }
+        if (momWordsOpen625) { momWordsOpen625 = false; var wp = $("momWordsPanel625"); if (wp) { wp.hidden = true; wp.innerHTML = ""; } } // one editor panel at a time
+        if (momStkIdx649 >= picks.length) momStkIdx649 = 0;
+        rpMomStkRender649();
+      }
+      function rpMomStkRender649() {
+        var panel = $("momStkPanel649"); if (!panel) return;
+        var picks = Moments.pendingPhotos || [];
+        stkPrune649();
+        if (!picks.length) { momStkOpen649 = false; panel.hidden = true; panel.innerHTML = ""; return; }
+        if (momStkIdx649 >= picks.length) momStkIdx649 = 0;
+        var src = picks[momStkIdx649];
+        panel.hidden = false;
+        panel.innerHTML = "";
+        var stage = document.createElement("div"); stage.className = "mw-stage625";
+        var img = document.createElement("img"); img.className = "mw-img625"; img.src = src; img.alt = ""; img.draggable = false;
+        stage.appendChild(img);
+        var layer = document.createElement("div"); layer.className = "mw-layer625";
+        stage.appendChild(layer);
+        panel.appendChild(stage);
+        var ctl = document.createElement("div"); ctl.className = "mw-ctl625";
+        ctl.innerHTML =
+          '<div class="mw-row625" id="stkPal649">' + MSTK_GLYPHS649.map(function (g) { return '<button type="button" class="mw-chip625" data-stkg649="' + g + '" style="font-size:22px; line-height:1;">' + g + '</button>'; }).join("") + '</div>' +
+          '<div class="mw-row625"><span style="font-weight:700; font-size:13px;">Size</span><input type="range" class="mw-size625" id="stkSize649" min="40" max="400" step="5" value="160" aria-label="Sticker size"/></div>' +
+          '<div class="mw-row625"><button type="button" class="mw-del625" id="stkDel649" hidden>Delete sticker</button><span style="flex:1"></span><button type="button" class="mw-done625" id="stkDone649">Done</button></div>' +
+          (picks.length > 1 ? '<div class="mw-row625 mw-nav625"><button type="button" class="mw-navb625" id="stkPrev649">\u2039 Photo</button><span>Photo ' + (momStkIdx649 + 1) + " of " + picks.length + '</span><button type="button" class="mw-navb625" id="stkNext649">Photo \u203a</button></div>' : "") +
+          '<p class="mw-hint625">Tap a sticker above to add it \u00b7 drag it to move it \u00b7 pinch it or use the slider to size it. Stickers are saved onto the photo when you post.</p>';
+        panel.appendChild(ctl);
+        function curStk() { var L = stkList649(src); for (var i = 0; i < L.length; i++) if (L[i].id === momStkSel649) return L[i]; return null; }
+        function stkElm(id) { var kids = layer.children; for (var i = 0; i < kids.length; i++) if (kids[i].getAttribute("data-stkid649") === id) return kids[i]; return null; }
+        function markSel() { var kids = layer.children; for (var i = 0; i < kids.length; i++) kids[i].classList.toggle("sel", kids[i].getAttribute("data-stkid649") === momStkSel649); }
+        function repaint(s) { var d = stkElm(s.id); if (d) stkPaint649(d, s, stage.clientWidth || 320); }
+        function syncCtl() {
+          var s = curStk();
+          var sl = ctl.querySelector("#stkSize649"); if (sl && document.activeElement !== sl) sl.value = String(Math.round((s ? s.size : MSTK_DEF649) * 1000));
+          var del = ctl.querySelector("#stkDel649"); if (del) del.hidden = !s;
+        }
+        function paintStks() {
+          layer.innerHTML = "";
+          stkList649(src).forEach(function (s) {
+            var d = document.createElement("div");
+            d.className = "mw-stk649";
+            d.setAttribute("data-stkid649", s.id);
+            d.textContent = s.g;
+            stkPaint649(d, s, stage.clientWidth || 320);
+            mwWireWord625(d, s, stage, { select: function () { momStkSel649 = s.id; markSel(); syncCtl(); }, repaint: function () { repaint(s); }, sync: syncCtl });
+            layer.appendChild(d);
+          });
+          markSel();
+        }
+        img.onload = function () { paintStks(); };
+        paintStks();
+        syncCtl();
+        Array.prototype.forEach.call(ctl.querySelectorAll("[data-stkg649]"), function (b) { b.addEventListener("click", function () {
+          if (!momStk649[src]) momStk649[src] = [];
+          var s = { id: "s" + (++momStkSeq649) + Date.now().toString(36), g: b.getAttribute("data-stkg649"), style: "Fat", color: "#ffffff", size: MSTK_DEF649, x: 0.5, y: 0.42 };
+          momStk649[src].push(s);
+          momStkSel649 = s.id;
+          paintStks(); syncCtl();
+        }); });
+        ctl.querySelector("#stkSize649").addEventListener("input", function (e) { var v = parseInt(e.target.value, 10) / 1000; if (!(v > 0)) return; var s = curStk(); if (s) { s.size = v; repaint(s); } });
+        ctl.querySelector("#stkDel649").addEventListener("click", function () { var s = curStk(); if (!s) return; var L = stkList649(src); var i = L.indexOf(s); if (i >= 0) L.splice(i, 1); momStkSel649 = null; paintStks(); syncCtl(); });
+        ctl.querySelector("#stkDone649").addEventListener("click", function () { momStkOpen649 = false; panel.hidden = true; panel.innerHTML = ""; var bs = $("btnMomStk649"); if (bs) bs.classList.toggle("on", stkAny649()); });
+        var pv = ctl.querySelector("#stkPrev649"); if (pv) pv.addEventListener("click", function () { momStkIdx649 = (momStkIdx649 + picks.length - 1) % picks.length; momStkSel649 = null; rpMomStkRender649(); });
+        var nx = ctl.querySelector("#stkNext649"); if (nx) nx.addEventListener("click", function () { momStkIdx649 = (momStkIdx649 + 1) % picks.length; momStkSel649 = null; rpMomStkRender649(); });
+      }
+      /* [RP-V7.649] The sticker bake: the pick's own bytes plus its
+         stickers, full resolution \u2014 the words bake's twin. Never
+         rejects, never blocks a post. */
+      function rpMomStkBake649(blob, srcKey) {
+        try {
+          var stks = stkList649(srcKey).filter(function (s) { return s && s.g; });
+          if (!blob || !stks.length) return Promise.resolve(blob);
+          return rpDecodeOriented591(blob).then(function (dec) {
+            if (!dec || !dec.w || !dec.h) return blob;
+            return new Promise(function (res) {
+              var done = false;
+              function fin(out) { if (done) return; done = true; try { dec.close(); } catch (e) { } res(out || blob); }
+              try {
+                var cv = document.createElement("canvas");
+                cv.width = dec.w; cv.height = dec.h;
+                var cx = cv.getContext("2d");
+                if (!cx || !cv.toBlob) { fin(blob); return; }
+                cx.drawImage(dec.src, 0, 0, dec.w, dec.h);
+                cx.textAlign = "center"; cx.textBaseline = "middle";
+                stks.forEach(function (s) {
+                  var px = Math.max(10, s.size * dec.w);
+                  cx.font = Math.round(px) + "px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif";
+                  cx.fillText(s.g, s.x * dec.w, s.y * dec.h);
+                });
+                cv.toBlob(function (out) { fin((out && out.size) ? out : blob); }, "image/jpeg", 0.92);
+              } catch (e) { fin(blob); }
+            });
+          }).catch(function () { return blob; });
+        } catch (e) { return Promise.resolve(blob); }
+      }
+      try { window.rpMomStkBake649 = rpMomStkBake649; } catch (e) { }
+      /* [RP-V7.649] VOICE-OVER \u2014 record your voice over the
+         picture (YouTube's editor tool). MediaRecorder on the mic
+         (the camera module's mime-pick discipline, audio edition);
+         60s cap. The take stays on the device until Post: publish
+         uploads it on the app's own voice rail (POST /api/photo/voice
+         \u2014 the RP-V7.276 voice multer) and the post carries the
+         returned /photos URL as voiceUrl; the server accepts only
+         URLs that rail minted. A draft keeps the take as a data URL
+         when it fits the draft budget (a 60s opus take is a few
+         hundred KB); a bigger take simply isn't drafted. */
+      var momVoice649 = { blob: null, objUrl: "", dataUrl: "", serverUrl: "", secs: 0, rec: null, stream: null, chunks: [], startedAt: 0, timer: null, audio: null, uploading: false };
+      function momVoiceFmt649(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+      function momVoiceLb649(txt) { var l = $("momVoiceLb649"); if (l) l.textContent = txt; }
+      function momVoiceReset649() {
+        if (momVoice649.timer) { clearInterval(momVoice649.timer); momVoice649.timer = null; }
+        if (momVoice649.rec) { try { momVoice649.rec.stop(); } catch (e) { } momVoice649.rec = null; }
+        if (momVoice649.stream) { momVoice649.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { } }); momVoice649.stream = null; }
+        if (momVoice649.audio) { try { momVoice649.audio.pause(); } catch (e) { } momVoice649.audio = null; }
+        if (momVoice649.objUrl) { try { URL.revokeObjectURL(momVoice649.objUrl); } catch (e) { } }
+        momVoice649.blob = null; momVoice649.objUrl = ""; momVoice649.dataUrl = ""; momVoice649.serverUrl = ""; momVoice649.secs = 0; momVoice649.chunks = []; momVoice649.uploading = false;
+      }
+      function momVoiceStart649() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") { toast("\uD83C\uDFA9 Voice recording isn't supported in this browser"); return; }
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+          momVoice649.stream = stream;
+          var mimes = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg"];
+          var mime = ""; for (var i = 0; i < mimes.length; i++) { try { if (MediaRecorder.isTypeSupported(mimes[i])) { mime = mimes[i]; break; } } catch (e) { } }
+          try { momVoice649.rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+          catch (e) { try { momVoice649.rec = new MediaRecorder(stream); } catch (e2) { momVoiceReset649(); toast("\uD83C\uDFA9 Voice recording isn't supported in this browser"); return; } }
+          momVoice649.chunks = [];
+          momVoice649.rec.addEventListener("dataavailable", function (ev) { if (ev.data && ev.data.size) momVoice649.chunks.push(ev.data); });
+          momVoice649.rec.addEventListener("stop", momVoiceStopped649);
+          momVoice649.startedAt = Date.now();
+          momVoice649.rec.start(250);
+          momVoiceLb649("\u25CF Recording 0:00 \u2014 tap to stop");
+          momVoice649.timer = setInterval(function () {
+            var s = (Date.now() - momVoice649.startedAt) / 1000;
+            momVoiceLb649("\u25CF Recording " + momVoiceFmt649(s) + " \u2014 tap to stop");
+            if (s >= 60) momVoiceStop649();
+          }, 250);
+        }).catch(function () { toast("\uD83C\uDFA9 Mic permission is off \u2014 allow it to record a voice-over"); });
+      }
+      function momVoiceStop649() {
+        if (momVoice649.timer) { clearInterval(momVoice649.timer); momVoice649.timer = null; }
+        if (momVoice649.rec) { try { momVoice649.rec.stop(); } catch (e) { } }
+      }
+      function momVoiceStopped649() {
+        var rec = momVoice649.rec; momVoice649.rec = null;
+        if (momVoice649.stream) { momVoice649.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { } }); momVoice649.stream = null; }
+        var type = (rec && rec.mimeType) || "audio/webm";
+        var blob = new Blob(momVoice649.chunks, { type: type });
+        momVoice649.chunks = [];
+        if (!blob.size) { toast("\uD83C\uDFA9 That take was empty \u2014 try again"); openMomComposer(); return; }
+        momVoice649.blob = blob;
+        momVoice649.secs = Math.min(60, Math.max(1, Math.round((Date.now() - momVoice649.startedAt) / 1000)));
+        momVoice649.serverUrl = "";
+        if (momVoice649.objUrl) { try { URL.revokeObjectURL(momVoice649.objUrl); } catch (e) { } }
+        momVoice649.objUrl = URL.createObjectURL(blob);
+        try { var fr = new FileReader(); fr.onload = function () { var du = String(fr.result || ""); momVoice649.dataUrl = du.length <= 1200000 ? du : ""; }; fr.readAsDataURL(blob); } catch (e) { }
+        openMomComposer();
+      }
+      function momVoicePreview649() {
+        if (!momVoice649.objUrl) return;
+        if (momVoice649.audio && !momVoice649.audio.paused) { try { momVoice649.audio.pause(); } catch (e) { } momVoiceLb649("Voice-over \u00b7 " + momVoiceFmt649(momVoice649.secs) + " \u2014 tap to play"); return; }
+        if (!momVoice649.audio) { momVoice649.audio = new Audio(momVoice649.objUrl); momVoice649.audio.addEventListener("ended", function () { momVoiceLb649("Voice-over \u00b7 " + momVoiceFmt649(momVoice649.secs) + " \u2014 tap to play"); }); }
+        var p = null; try { p = momVoice649.audio.play(); } catch (e) { }
+        if (p && p.catch) p.catch(function () { });
+        momVoiceLb649("\uD83C\uDFA9 Playing\u2026 tap to pause");
+      }
+      function momVoiceTap649() {
+        if (momVoice649.rec) { momVoiceStop649(); return; }
+        if (momVoice649.blob) { momVoicePreview649(); return; }
+        momVoiceStart649();
+      }
+      function momVoiceUpload649() {
+        if (!momVoice649.blob) return Promise.resolve(false);
+        if (momVoice649.serverUrl) return Promise.resolve(true);
+        var t = momToken(); if (!t) return Promise.resolve(false);
+        var fd = new FormData();
+        var ty = momVoice649.blob.type || "";
+        fd.append("voice", momVoice649.blob, "voiceover." + (ty.indexOf("mp4") >= 0 ? "m4a" : ty.indexOf("ogg") >= 0 ? "ogg" : "webm"));
+        return fetch("/api/photo/voice", { method: "POST", headers: { "Authorization": "Bearer " + t }, body: fd })
+          .then(function (r) { return r.json().catch(function () { return null; }); })
+          .then(function (j) { if (j && j.ok && j.url) { momVoice649.serverUrl = j.url; return true; } return false; })
+          .catch(function () { return false; });
+      }
       var momScreenBusy153 = false;
       function momScreenDone153(cap, picks, badIdx) {
         momScreenBusy153 = false;
@@ -29030,6 +29247,20 @@
         var picks123 = (Moments.pendingPhotos && Moments.pendingPhotos.length) ? Moments.pendingPhotos.slice() : (Moments.pendingPhoto ? [Moments.pendingPhoto] : []); // [RP-V7.123]
         var snd = Moments.pendingSound || null; /* [RP-V7.90] */
         if (!t || !picks123.length) { momPublishLocal(cap); return; }
+        /* [RP-V7.649] a recorded voice-over uploads on its own rail
+           first; the post then carries the returned /photos URL. A
+           failed upload stops the post (nothing half-posts) and the
+           take survives for a retry. */
+        if (momVoice649.blob && !momVoice649.serverUrl) {
+          if (momVoice649.uploading) return;
+          momVoice649.uploading = true;
+          momVoiceUpload649().then(function (ok) {
+            momVoice649.uploading = false;
+            if (ok) momPublishReal153(cap);
+            else toast("\uD83C\uDFA9 Voice-over couldn't upload \u2014 check your connection and tap Post again.");
+          });
+          return;
+        }
         var clientKey = "post" + Date.now().toString(36);
         function onOk(j) {
           if (j && j.shoutout && window.rpShoutoutPosted300) window.rpShoutoutPosted300(j); // [RP-V7.300] settle result: clear the armed link + report (runs before the meta reset below so a settled link never re-arms)
@@ -29039,6 +29270,7 @@
             Moments.pendingPhoto = null;
             Moments.pendingPhotos = []; /* [RP-V7.123] */
             Moments.pendingSound = null; /* [RP-V7.90] */
+            momVoiceReset649(); // [RP-V7.649] the take is spent
             momAfterPublish156(); // [RP-V7.156]
             closeSheet();
             renderMoments();
@@ -29056,7 +29288,7 @@
           fetch("/api/photo/post", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Authorization": "Bearer " + t },
-            body: JSON.stringify(Object.assign({ photoUrl: picks123[0], caption: cap || "", clientKey: clientKey }, snd ? (window.rpSndAttachField335 && window.rpSndAttachField335(snd.trackId) === "origSoundId" ? { origSoundId: snd.trackId, musicStart: snd.start || 0, musicVol: (snd.musicVol != null ? snd.musicVol : 0.8) } : { musicTrackId: snd.trackId, musicStart: snd.start || 0, musicVol: (snd.musicVol != null ? snd.musicVol : 0.8) }) : {} /* [RP-V7.335] */, (postMeta156.location || postMeta156.link || postMeta156.subsOnly || postMeta156.clubOnly || postMeta156.shoutoutId || postMeta156.collabUser || postMeta156.eventId || postMeta156.allowComments === false || postMeta156.aiLabel || (postMeta156.audience && postMeta156.audience !== "everyone")) ? { location: postMeta156.location || undefined, link: postMeta156.link || undefined, audience: postMeta156.audience, subsOnly: postMeta156.subsOnly ? true : undefined, clubOnly: postMeta156.clubOnly ? true : undefined, shoutoutId: postMeta156.shoutoutId || undefined, collabUser: postMeta156.collabUser || undefined, eventId: postMeta156.eventId || undefined, allowComments: postMeta156.allowComments === false ? false : undefined, aiLabel: postMeta156.aiLabel ? true : undefined } : {})) /* [RP-V7.296] subsOnly rides the same meta object */ /* [RP-V7.298] clubOnly too */ /* [RP-V7.300] shoutoutId too */ /* [RP-V7.453] collabUser too */ /* [RP-V7.549] allowComments + aiLabel ride it too */ /* [RP-V7.554] eventId too */
+            body: JSON.stringify(Object.assign({ photoUrl: picks123[0], caption: cap || "", clientKey: clientKey }, snd ? (window.rpSndAttachField335 && window.rpSndAttachField335(snd.trackId) === "origSoundId" ? { origSoundId: snd.trackId, musicStart: snd.start || 0, musicVol: (snd.musicVol != null ? snd.musicVol : 0.8), musicDur: (snd.dur > 0 ? snd.dur : undefined) } /* [RP-V7.649] */ : { musicTrackId: snd.trackId, musicStart: snd.start || 0, musicVol: (snd.musicVol != null ? snd.musicVol : 0.8), musicDur: (snd.dur > 0 ? snd.dur : undefined) } /* [RP-V7.649] */) : {} /* [RP-V7.335] */, (momVoice649.serverUrl ? { voiceUrl: momVoice649.serverUrl } : {}) /* [RP-V7.649] */, (postMeta156.location || postMeta156.link || postMeta156.subsOnly || postMeta156.clubOnly || postMeta156.shoutoutId || postMeta156.collabUser || postMeta156.eventId || postMeta156.allowComments === false || postMeta156.aiLabel || (postMeta156.audience && postMeta156.audience !== "everyone")) ? { location: postMeta156.location || undefined, link: postMeta156.link || undefined, audience: postMeta156.audience, subsOnly: postMeta156.subsOnly ? true : undefined, clubOnly: postMeta156.clubOnly ? true : undefined, shoutoutId: postMeta156.shoutoutId || undefined, collabUser: postMeta156.collabUser || undefined, eventId: postMeta156.eventId || undefined, allowComments: postMeta156.allowComments === false ? false : undefined, aiLabel: postMeta156.aiLabel ? true : undefined } : {})) /* [RP-V7.296] subsOnly rides the same meta object */ /* [RP-V7.298] clubOnly too */ /* [RP-V7.300] shoutoutId too */ /* [RP-V7.453] collabUser too */ /* [RP-V7.549] allowComments + aiLabel ride it too */ /* [RP-V7.554] eventId too */
           }).then(function (r) { return r.json().catch(function () { return null; }); })
             .then(function (j) { if (!onOk(j)) momPublishLocal(cap); })
             .catch(function () { momPublishLocal(cap); });
@@ -29193,7 +29425,7 @@
             if (pim243) pim243.addEventListener("click", function () {
               if (typeof window.rpViewsOpenPhoto === "function") {
                 var urls243 = (p.urls && p.urls.length) ? p.urls : (p.photo ? [p.photo] : []);
-                window.rpViewsOpenPhoto({ kind: "photopost", id: p.id, apprFlag: !!p.apprFlag, /* [RP-V7.505] */ owner: p.authorId || null, ownerName: p.name || "", src: p.photo || "", views: 0, photoCount: urls243.length || 1, caption: p.caption || "", likes: p.srvLikes || 0, myLiked: !!p.liked, comments: p.comments || [], commentCount: (typeof p.commentCount === "number" ? p.commentCount : (p.comments || []).length), reposts: p.srvReposts || 0, myReposted: !!p.reposted, giftCount: p.giftCount || 0 /* [RP-V7.262] */, musicTrackId: p.musicTrackId || null, origSoundId: p.origSoundId || null, soundName: p.soundName || null, musicStart: p.musicStart, musicVol: p.musicVol /* [RP-V7.647] the post's sound rides into the viewer item */ }, null);
+                window.rpViewsOpenPhoto({ kind: "photopost", id: p.id, apprFlag: !!p.apprFlag, /* [RP-V7.505] */ owner: p.authorId || null, ownerName: p.name || "", src: p.photo || "", views: 0, photoCount: urls243.length || 1, caption: p.caption || "", likes: p.srvLikes || 0, myLiked: !!p.liked, comments: p.comments || [], commentCount: (typeof p.commentCount === "number" ? p.commentCount : (p.comments || []).length), reposts: p.srvReposts || 0, myReposted: !!p.reposted, giftCount: p.giftCount || 0 /* [RP-V7.262] */, musicTrackId: p.musicTrackId || null, origSoundId: p.origSoundId || null, soundName: p.soundName || null, musicStart: p.musicStart, musicVol: p.musicVol, musicDur: p.musicDur, voiceUrl: p.voiceUrl || null, link: p.link || "" /* [RP-V7.647] the post's sound rides into the viewer item */ /* [RP-V7.649] + the window, the voice, the link */ }, null);
               }
             });
           }
@@ -29499,6 +29731,19 @@
         if (p.link) h += '<a href="' + escHtml(p.link) + '" target="_blank" rel="noopener" style="color:#7ecbff; font-weight:800;"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.2 13.8a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.54 4.54 0 1 0-6.4-6.4l-1.6 1.6\"/><path d=\"M13.8 10.2a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.54 4.54 0 1 0 6.4 6.4l1.6-1.6\"/></svg> ' + escHtml(String(p.link).replace(/^https?:\/\//, "")) + "</a>";
         return '<p class="rp-metaline156">' + h + "</p>";
       }
+      /* [RP-V7.649] A photo post's link, as a tappable chip: the
+         host + 🔗 (the spec's shape). The field itself is the
+         RP-V7.156 `link` (composer Add-link row, server-validated
+         http/https) — V7.649 adds only this rendering, in the two
+         photo viewers. The composer row already exists (V7.156);
+         no new field was forked for it. */
+      window.rpLinkChip649 = function (url) {
+        var s = String(url || "").trim();
+        if (!/^https?:\/\//i.test(s)) return "";
+        var host = s.replace(/^https?:\/\//i, "").split("/")[0];
+        if (!host) return "";
+        return '<a class="rp-linkchip649" href="' + escHtml(s) + '" target="_blank" rel="noopener">\uD83D\uDD17 ' + escHtml(host) + "</a>";
+      };
       /* ---- photo drafts (local, like reel drafts) ---- */
       var MOM_DRAFT_KEY156 = "rpMomDrafts.v1";
       function momDraftsLoad156() { try { return JSON.parse(localStorage.getItem(MOM_DRAFT_KEY156) || "[]"); } catch (e) { return []; } }
@@ -29509,9 +29754,9 @@
         var picks = (Moments.pendingPhotos || []).slice();
         if (!picks.length && !cap) { toast("Pick a photo or write something first — a draft needs a little something 📝"); return; }
         var list = momDraftsLoad156();
-        list.unshift({ id: "md" + Date.now().toString(36), ts: Date.now(), caption: cap, photos: picks, words625: rpMomWordsSnapshot625(), sound647: Moments.pendingSound ? { trackId: Moments.pendingSound.trackId, start: Moments.pendingSound.start || 0, musicVol: Moments.pendingSound.musicVol } : null, /* [RP-V7.647] the attached sound survives the draft like its words do */ meta: { location: postMeta156.location, link: postMeta156.link, audience: postMeta156.audience, allowComments: postMeta156.allowComments !== false, aiLabel: !!postMeta156.aiLabel } }); // [RP-V7.549] the 549 switches ride the draft too
+        list.unshift({ id: "md" + Date.now().toString(36), ts: Date.now(), caption: cap, photos: picks, words625: rpMomWordsSnapshot625(), stickers649: rpMomStkSnapshot649(), /* [RP-V7.649] */ sound647: Moments.pendingSound ? { trackId: Moments.pendingSound.trackId, start: Moments.pendingSound.start || 0, dur: Moments.pendingSound.dur || null, musicVol: Moments.pendingSound.musicVol } : null, /* [RP-V7.649] the trim window rides the draft too */ voice649: (momVoice649.dataUrl ? { dataUrl: momVoice649.dataUrl, secs: momVoice649.secs || 0 } : null), /* [RP-V7.649] the take, when it fit the draft budget */ /* [RP-V7.647] the attached sound survives the draft like its words do */ meta: { location: postMeta156.location, link: postMeta156.link, audience: postMeta156.audience, allowComments: postMeta156.allowComments !== false, aiLabel: !!postMeta156.aiLabel } }); // [RP-V7.549] the 549 switches ride the draft too
         if (!momDraftsSave156(list.slice(0, 10))) { toast("That draft is too big to store on this device — try fewer photos."); return; }
-        Moments.pendingPhotos = []; momSyncPicks123(); momCapDraft123 = ""; Moments.pendingSound = null; /* [RP-V7.647] the saved draft owns the sound now — cleared here, after the save succeeded (the too-big early return above keeps it) */ postMetaReset156();
+        Moments.pendingPhotos = []; momSyncPicks123(); momCapDraft123 = ""; Moments.pendingSound = null; /* [RP-V7.647] the saved draft owns the sound now — cleared here, after the save succeeded (the too-big early return above keeps it) */ momVoiceReset649(); /* [RP-V7.649] the draft owns the take now, same rule */ postMetaReset156();
         closeSheet(); toast("🗂 Saved to Drafts — find it next time you post a photo.");
       }
       function momDraftsHtml156() {
@@ -29527,7 +29772,10 @@
           Moments.pendingPhotos = (d.photos || []).slice(); momSyncPicks123(); momCapDraft123 = d.caption || "";
           momWords625 = (d.words625 && typeof d.words625 === "object") ? JSON.parse(JSON.stringify(d.words625)) : {}; // [RP-V7.625] the draft's words come back with its photos
           Moments.resumedDraft156 = d.id;
-          Moments.pendingSound = (d.sound647 && d.sound647.trackId) ? { trackId: d.sound647.trackId, start: d.sound647.start || 0, musicVol: d.sound647.musicVol } : null; // [RP-V7.647] the draft's sound comes back with its photos (drafts saved before this build carry no sound647 — they resume silent, as they were saved)
+          Moments.pendingSound = (d.sound647 && d.sound647.trackId) ? { trackId: d.sound647.trackId, start: d.sound647.start || 0, dur: d.sound647.dur || null, musicVol: d.sound647.musicVol } : null; // [RP-V7.647] the draft's sound comes back with its photos // [RP-V7.649] + the trim window
+          momStk649 = (d.stickers649 && typeof d.stickers649 === "object") ? JSON.parse(JSON.stringify(d.stickers649)) : {}; // [RP-V7.649] the draft's stickers come back with its photos
+          momVoiceReset649(); // [RP-V7.649]
+          if (d.voice649 && d.voice649.dataUrl) { var vd649 = d.voice649; fetch(vd649.dataUrl).then(function (r) { return r.blob(); }).then(function (bl) { if (!bl || !bl.size) return; momVoice649.blob = bl; momVoice649.dataUrl = vd649.dataUrl; momVoice649.secs = vd649.secs || 0; momVoice649.objUrl = URL.createObjectURL(bl); openMomComposer(); }).catch(function () { }); } // [RP-V7.649] the take rehydrates from the draft's data URL (drafts saved before this build carry no sound647 — they resume silent, as they were saved)
           postMeta156 = { location: (d.meta && d.meta.location) || "", link: (d.meta && d.meta.link) || "", audience: (d.meta && d.meta.audience) || "everyone", remix: true, downloads: postDlDefault156(), subsOnly: false, clubOnly: false, gaming: false, allowComments: !(d.meta && d.meta.allowComments === false), aiLabel: !!(d.meta && d.meta.aiLabel), tplShare: false }; // [RP-GAMING] // [RP-V7.298] // [RP-V7.316] // [RP-V7.549]
           openMomComposer();
         }); });
@@ -29544,7 +29792,7 @@
       function openMomComposer() {
         // [RP-V7.211] teen gate removed — the Moments section (Photos + Reels) is open to teen accounts
         var ci0 = $("momCapInput"); if (ci0) momCapDraft123 = ci0.value; // [RP-V7.123]
-        if (!Moments.pendingSound && Moments.fromCam156 && window.rpSndAttached501) { var at501 = window.rpSndAttached501(); if (at501) Moments.pendingSound = { trackId: at501.trackId, start: at501.start || 0, musicVol: at501.musicVol }; } // [RP-V7.501] a sound attached on the camera rides into the photo composer — the file-pick path never copied it (only the snap path, capturePhoto, did), so picked photos posted silent
+        if (!Moments.pendingSound && Moments.fromCam156 && window.rpSndAttached501) { var at501 = window.rpSndAttached501(); if (at501) Moments.pendingSound = { trackId: at501.trackId, start: at501.start || 0, dur: at501.dur || null, musicVol: at501.musicVol }; /* [RP-V7.649] */ } // [RP-V7.501] a sound attached on the camera rides into the photo composer — the file-pick path never copied it (only the snap path, capturePhoto, did), so picked photos posted silent
         var picks = Moments.pendingPhotos || [];
         var has = picks.length > 0;
         var strip = "";
@@ -29563,12 +29811,15 @@
           '</div>' +
           (has ? strip : '<p style="text-align:center; color:var(--ink-soft); font-weight:700;">' + rpT("composer_pick_note") + '</p>') +
           '<div class="mw-panel625" id="momWordsPanel625" hidden></div>' +
+          '<div class="mw-panel625" id="momStkPanel649" hidden></div>' + // [RP-V7.649] the sticker editor
           '<div class="btn-row" style="justify-content:center; flex-wrap:wrap;">' +
             '<button class="btn-mini" id="btnMomPick">' + (has ? rpT("composer_add_photos") : rpT("composer_choose_photos")) + '</button>' +
             (Online.myPhotoUrl ? '<button class="btn-mini" id="btnMomUseOnline">' + rpT("composer_use_online") + '</button>' : "") +
             '<button type="button" class="mw-aa625" id="btnMomWords625" aria-label="Add words to this photo">Aa</button>' +
+            '<button type="button" class="mw-aa625" id="btnMomStk649" aria-label="Add stickers to this photo">\uD83C\uDF1F</button>' + // [RP-V7.649] stickers, beside Aa
           '</div>' +
           '<button type="button" class="pd-row" id="momSndRow501"><span class="pd-ic">🎵</span><span class="pd-lb">' + (Moments.pendingSound ? escHtml((window.rpTrackName ? window.rpTrackName(Moments.pendingSound.trackId) : null) || rpT("cam_sound_attached")) : rpT("cam_add_sound")) + '</span>' + (Moments.pendingSound ? '<span class="pd-val" id="momSndX501" role="button" aria-label="' + rpT("cedit_remove") + '">\u2715</span>' : '<span class="pd-chv">\u203A</span>') + '</button>' + // [RP-V7.501] the photo composer never had a sound row at all
+          '<button type="button" class="pd-row" id="momVoiceRow649"><span class="pd-ic">\uD83C\uDFA9</span><span class="pd-lb" id="momVoiceLb649">' + (momVoice649.blob ? "Voice-over \u00b7 " + momVoiceFmt649(momVoice649.secs) + " \u2014 tap to play" : "Voice-over") + '</span>' + (momVoice649.blob ? '<span class="pd-val" id="momVoiceX649" role="button" aria-label="Remove voice-over">\u2715</span>' : '<span class="pd-chv">\u203a</span>') + '</button>' + // [RP-V7.649] record your voice over the picture
           postDetailsHtml156("mom", {}) +
           momDraftsHtml156() +
           '<div class="pd-bar"><button type="button" class="pd-drafts" id="btnMomDraft156">' + rpT("composer_drafts") + '</button><button type="button" class="pd-post" id="btnMomPublish">' + (picks.length > 1 ? rpTf("composer_post_n", { n: picks.length }) : rpT("act_post")) + '</button></div>' +
@@ -29582,7 +29833,7 @@
         Array.prototype.forEach.call($("sheet").querySelectorAll("[data-rmpick]"), function (b) {
           b.addEventListener("click", function () {
             var rmSrc625 = Moments.pendingPhotos.splice(parseInt(b.getAttribute("data-rmpick"), 10), 1)[0]; // [RP-V7.625] a removed pick takes its words with it
-            if (rmSrc625 && momWords625[rmSrc625]) delete momWords625[rmSrc625];
+            if (rmSrc625 && momWords625[rmSrc625]) delete momWords625[rmSrc625]; if (rmSrc625 && momStk649[rmSrc625]) delete momStk649[rmSrc625]; // [RP-V7.649] stickers die with their pick, like words
             if (momWordsIdx625 >= Moments.pendingPhotos.length) momWordsIdx625 = 0;
             momSyncPicks123();
             openMomComposer();
@@ -29601,15 +29852,26 @@
           bw625.addEventListener("click", function () { rpMomWordsToggle625(); });
           if (momWordsOpen625) rpMomWordsRender625();
         }
+        var bs649 = $("btnMomStk649"); // [RP-V7.649] the stickers button, beside Aa
+        if (bs649) {
+          stkPrune649();
+          bs649.classList.toggle("on", stkAny649());
+          bs649.addEventListener("click", function () { rpMomStkToggle649(); });
+          if (momStkOpen649) rpMomStkRender649();
+        }
         postDetailsWire156("mom", "momCapInput", function () { openMomComposer(); }); // [RP-V7.156]
         var msr501 = $("momSndRow501"); // [RP-V7.501]
         if (msr501) msr501.addEventListener("click", function (e) {
           if (e.target && e.target.id === "momSndX501") return;
-          window.rpSndOnUse501 = function (att) { if (att) Moments.pendingSound = { trackId: att.trackId, start: att.start || 0, musicVol: att.musicVol }; openMomComposer(); };
+          window.rpSndOnUse501 = function (att) { if (att) Moments.pendingSound = { trackId: att.trackId, start: att.start || 0, dur: att.dur || null, musicVol: att.musicVol }; openMomComposer(); }; // [RP-V7.649] + the trim window
           if (window.rpSndOpen) window.rpSndOpen();
         });
         var msx501 = $("momSndX501");
         if (msx501) msx501.addEventListener("click", function (e) { e.stopPropagation(); Moments.pendingSound = null; if (window.rpSndClear501) window.rpSndClear501(); openMomComposer(); });
+        var mv649 = $("momVoiceRow649"); // [RP-V7.649] tap = record / stop / play the take; ✕ = remove it
+        if (mv649) mv649.addEventListener("click", function () { momVoiceTap649(); });
+        var mvx649 = $("momVoiceX649");
+        if (mvx649) mvx649.addEventListener("click", function (e) { e.stopPropagation(); momVoiceReset649(); openMomComposer(); });
         momDraftsWire156(); // [RP-V7.156]
         var mdb156 = $("btnMomDraft156"); if (mdb156) mdb156.addEventListener("click", momSaveDraft156); // [RP-V7.156]
       }
@@ -29845,7 +30107,7 @@
           comments: Array.isArray(sp.comments) ? sp.comments.slice() : [],
           commentCount: (typeof sp.commentCount === "number" ? sp.commentCount : (Array.isArray(sp.comments) ? sp.comments.length : 0)),
           music: sp.music || (sp.soundId ? { origId: sp.soundId, name: sp.soundName || "original sound", ownerName: sp.soundOwnerName || "" } : null), // [RP-V7.335] member sound carried into the pager item
-          musicTrackId: sp.musicTrackId || null, origSoundId: sp.origSoundId || null, soundName: sp.soundName || null, musicStart: sp.musicStart, musicVol: sp.musicVol, // [RP-V7.647] the discrete sound fields ride too — the V7.335 line above carried member sounds only, so a catalog-sounded photo reached the viewer silent
+          musicTrackId: sp.musicTrackId || null, origSoundId: sp.origSoundId || null, soundName: sp.soundName || null, musicStart: sp.musicStart, musicVol: sp.musicVol, musicDur: sp.musicDur, voiceUrl: sp.voiceUrl || null, // [RP-V7.647] // [RP-V7.649] the discrete sound fields ride too — the V7.335 line above carried member sounds only, so a catalog-sounded photo reached the viewer silent
           giftCount: sp.giftCount || 0, // [RP-V7.262]
           apprFlag: !!sp.apprFlag, // [RP-V7.505] Hive borderline flag off the photo-post payload
           photoThumb: sp.photoThumb || "", thumbUrls: (Array.isArray(sp.thumbUrls) ? sp.thumbUrls.slice() : []), // [RP-V7.488] the ~720px variants (V7.485) ride for the Home grid tiles — grids paint variants, the viewer keeps the original
@@ -31013,8 +31275,8 @@
           if (meta.eventId) fd.append("eventId", meta.eventId); // [RP-V7.554] attached LIVE Event (server validates host/featured)
           if (meta.link) fd.append("link", meta.link);
           if (meta.audience && meta.audience !== "everyone") fd.append("audience", meta.audience);
-          if (meta.musicTrackId) { fd.append("musicTrackId", meta.musicTrackId); fd.append("musicStart", String(meta.musicStart || 0)); fd.append("musicVol", String(meta.musicVol != null ? meta.musicVol : 0.8)); fd.append("origVol", String(meta.origVol != null ? meta.origVol : 1)); } /* [RP-V7.90] */
-          if (meta.origSoundId) { fd.append("origSoundId", meta.origSoundId); fd.append("musicStart", String(meta.musicStart || 0)); fd.append("musicVol", String(meta.musicVol != null ? meta.musicVol : 0.8)); fd.append("origVol", String(meta.origVol != null ? meta.origVol : 1)); } /* [RP-V7.335] */
+          if (meta.musicTrackId) { fd.append("musicTrackId", meta.musicTrackId); fd.append("musicStart", String(meta.musicStart || 0)); fd.append("musicVol", String(meta.musicVol != null ? meta.musicVol : 0.8)); fd.append("origVol", String(meta.origVol != null ? meta.origVol : 1)); if (meta.musicDur > 0) fd.append("musicDur", String(meta.musicDur)); } /* [RP-V7.90] */ /* [RP-V7.649] */
+          if (meta.origSoundId) { fd.append("origSoundId", meta.origSoundId); fd.append("musicStart", String(meta.musicStart || 0)); fd.append("musicVol", String(meta.musicVol != null ? meta.musicVol : 0.8)); fd.append("origVol", String(meta.origVol != null ? meta.origVol : 1)); if (meta.musicDur > 0) fd.append("musicDur", String(meta.musicDur)); } /* [RP-V7.335] */ /* [RP-V7.649] */
           var headers = {};
           var tok = reelToken(); if (tok) headers["Authorization"] = "Bearer " + tok;
           Reels._up590 = Reels._up590 || {}; Reels._up590[localId] = { at: Date.now(), prog: Date.now() }; // [RP-V7.590] the pump's stall ledger for this attempt
@@ -31121,12 +31383,12 @@
         Reels.server.forEach(function (r) { haveSrv[r.id] = true; });
         reelLoadMeta().forEach(function (m) { if (m.serverId) myServerIds[m.serverId] = true; });
         Reels.server.forEach(function (r) {
-          items.push({ key: "srv:" + r.id, id: r.id, server: true, mine: !!myServerIds[r.id], author: r.author || "Someone", authorId: r.authorId || null, /* [RP-V7.104] real gift target */ caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", stitchStart: r.stitchStart, stitchDur: r.stitchDur, trimStart: r.trimStart, trimEnd: r.trimEnd, /* [RP-V7.169] */ allowRemix: r.allowRemix !== false, allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "", /* [RP-V7.549] */ views: r.views || 0, reactions: r.reactions || {}, myReactions: r.myReactions || [], heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, /* [RP-V7.89] */ musicTrackId: r.musicTrackId || null, origSoundId: r.origSoundId || null, soundId: r.soundId || null, soundName: r.soundName || null, soundOwnerId: r.soundOwnerId || null, soundOwnerName: r.soundOwnerName || null, soundUses: r.soundUses || null, musicStart: r.musicStart, musicVol: r.musicVol, origVol: r.origVol, /* [RP-V7.90] */ /* [RP-V7.335] */ crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), giftCount: r.giftCount || 0, /* [RP-V7.262] */ locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, shoutoutFor: r.shoutoutFor || null, replyTo: r.replyTo || null, /* [RP-V7.604] */ category: r.category || null, why: r.why || null, myInterest: r.myInterest || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, processing: !!r.processing, /* [RP-V7.590] the V7.587 hold (a look/trim post baking server-side) rides to the author's card */ eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.296] */ /* [RP-V7.451] */ /* [RP-V7.298] */ /* [RP-V7.300] */ /* [RP-GAMING] */ /* [RP-V7.453] */ });
+          items.push({ key: "srv:" + r.id, id: r.id, server: true, mine: !!myServerIds[r.id], author: r.author || "Someone", authorId: r.authorId || null, /* [RP-V7.104] real gift target */ caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", stitchStart: r.stitchStart, stitchDur: r.stitchDur, trimStart: r.trimStart, trimEnd: r.trimEnd, /* [RP-V7.169] */ allowRemix: r.allowRemix !== false, allowDownloads: r.allowDownloads !== false, /* [RP-V7.316] */ allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "", /* [RP-V7.549] */ views: r.views || 0, reactions: r.reactions || {}, myReactions: r.myReactions || [], heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, /* [RP-V7.89] */ musicTrackId: r.musicTrackId || null, origSoundId: r.origSoundId || null, soundId: r.soundId || null, soundName: r.soundName || null, soundOwnerId: r.soundOwnerId || null, soundOwnerName: r.soundOwnerName || null, soundUses: r.soundUses || null, musicStart: r.musicStart, musicDur: r.musicDur, musicVol: r.musicVol, origVol: r.origVol, /* [RP-V7.649] */ /* [RP-V7.90] */ /* [RP-V7.335] */ crMuted: r.crMuted || null, /* [RP-V7.286] */ apprFlag: !!r.apprFlag, /* [RP-V7.505] */ comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), giftCount: r.giftCount || 0, /* [RP-V7.262] */ locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, shoutoutFor: r.shoutoutFor || null, replyTo: r.replyTo || null, /* [RP-V7.604] */ category: r.category || null, why: r.why || null, myInterest: r.myInterest || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, processing: !!r.processing, /* [RP-V7.590] the V7.587 hold (a look/trim post baking server-side) rides to the author's card */ eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.296] */ /* [RP-V7.451] */ /* [RP-V7.298] */ /* [RP-V7.300] */ /* [RP-GAMING] */ /* [RP-V7.453] */ });
         });
         reelLoadMeta().forEach(function (m) {
           if (m.draft) return; // drafts live in the composer, not the feed
           if (m.serverId && haveSrv[m.serverId]) return; // server copy wins
-          items.push({ key: "loc:" + m.id, id: m.id, server: false, mine: true, author: m.author || reelMyName(), caption: m.caption || "", location: m.location || "", link: m.link || "", audience: m.audience || "everyone", createdAt: m.createdAt || "", url: "", pending: true, serverId: m.serverId || null, reposts: 0, myReposted: false, /* [RP-V7.198] own posted reel keeps its server link so the rail can repost it */ likes: m.likes || 0, liked: !!m.liked, kind: m.kind || null, sourceId: m.sourceId || null, sourceAuthor: m.sourceAuthor || null, sourceUrl: m.sourceUrl || "", stitchStart: m.stitchStart, stitchDur: m.stitchDur, trimStart: m.trimStart, trimEnd: m.trimEnd, /* [RP-V7.169] */ allowRemix: m.allowRemix !== false, allowDownloads: m.allowDownloads !== false, /* [RP-V7.316] */ allowComments: m.allowComments !== false, aiLabel: !!m.aiLabel, titleText: m.titleText || "", titleStyle: m.titleStyle || "bold", sticker: m.sticker || null, look: m.look || "", /* [RP-V7.549] */ musicTrackId: m.musicTrackId || null, origSoundId: m.origSoundId || null, soundId: null, soundName: null, soundOwnerName: null, musicStart: m.musicStart, musicVol: m.musicVol, origVol: m.origVol, category: m.gaming ? "gaming" : null /* [RP-V7.90] */ /* [RP-V7.335] a local pending item resolves its credit from the server copy after posting */ /* [RP-GAMING] */ });
+          items.push({ key: "loc:" + m.id, id: m.id, server: false, mine: true, author: m.author || reelMyName(), caption: m.caption || "", location: m.location || "", link: m.link || "", audience: m.audience || "everyone", createdAt: m.createdAt || "", url: "", pending: true, serverId: m.serverId || null, reposts: 0, myReposted: false, /* [RP-V7.198] own posted reel keeps its server link so the rail can repost it */ likes: m.likes || 0, liked: !!m.liked, kind: m.kind || null, sourceId: m.sourceId || null, sourceAuthor: m.sourceAuthor || null, sourceUrl: m.sourceUrl || "", stitchStart: m.stitchStart, stitchDur: m.stitchDur, trimStart: m.trimStart, trimEnd: m.trimEnd, /* [RP-V7.169] */ allowRemix: m.allowRemix !== false, allowDownloads: m.allowDownloads !== false, /* [RP-V7.316] */ allowComments: m.allowComments !== false, aiLabel: !!m.aiLabel, titleText: m.titleText || "", titleStyle: m.titleStyle || "bold", sticker: m.sticker || null, look: m.look || "", /* [RP-V7.549] */ musicTrackId: m.musicTrackId || null, origSoundId: m.origSoundId || null, soundId: null, soundName: null, soundOwnerName: null, musicStart: m.musicStart, musicDur: m.musicDur, musicVol: m.musicVol, origVol: m.origVol, /* [RP-V7.649] */ category: m.gaming ? "gaming" : null /* [RP-V7.90] */ /* [RP-V7.335] a local pending item resolves its credit from the server copy after posting */ /* [RP-GAMING] */ });
         });
         if (Reels.ranked) {
           // [RP-V7.40] the server already ordered its reels For You —
@@ -34186,7 +34448,7 @@
          on the same scroll position. */
       function rpHomeGridItem488(it) {
         if (it.photoPost) { // the gridItem243 shape, fed from the pager item + the V7.485 variants
-          return { kind: "photopost", id: it.postId, apprFlag: !!it.apprFlag, /* [RP-V7.505] */ owner: it.authorId || "", ownerName: it.author || "", src: it.url || "", thumb: (it.thumbUrls && it.thumbUrls[0]) || it.photoThumb || it.url || "", textPost: !!it.textPost, text: it.text || "", tstyle: it.tstyle || null, locked: !!it.locked, subsOnly: !!it.subsOnly, clubOnly: !!it.clubOnly, views: 0, photoCount: it.locked ? 1 : ((it.urls && it.urls.length) || 1), caption: it.caption || "", likes: it.likes || 0, giftCount: it.giftCount || 0, myLiked: !!it.myLiked, comments: Array.isArray(it.comments) ? it.comments : [], commentCount: (typeof it.commentCount === "number" ? it.commentCount : 0), reposts: it.reposts || 0, myReposted: !!it.myReposted, mine: !!it.mine, collabId: it.collabId || null, collabName: it.collabName || "", collabUsername: it.collabUsername || "", collabStatus: it.collabStatus || null, musicTrackId: it.musicTrackId || null, origSoundId: it.origSoundId || null, soundName: it.soundName || null, musicStart: it.musicStart, musicVol: it.musicVol, /* [RP-V7.647] */ __rpHome488: true };
+          return { kind: "photopost", id: it.postId, apprFlag: !!it.apprFlag, /* [RP-V7.505] */ owner: it.authorId || "", ownerName: it.author || "", src: it.url || "", thumb: (it.thumbUrls && it.thumbUrls[0]) || it.photoThumb || it.url || "", textPost: !!it.textPost, text: it.text || "", tstyle: it.tstyle || null, locked: !!it.locked, subsOnly: !!it.subsOnly, clubOnly: !!it.clubOnly, views: 0, photoCount: it.locked ? 1 : ((it.urls && it.urls.length) || 1), caption: it.caption || "", likes: it.likes || 0, giftCount: it.giftCount || 0, myLiked: !!it.myLiked, comments: Array.isArray(it.comments) ? it.comments : [], commentCount: (typeof it.commentCount === "number" ? it.commentCount : 0), reposts: it.reposts || 0, myReposted: !!it.myReposted, mine: !!it.mine, collabId: it.collabId || null, collabName: it.collabName || "", collabUsername: it.collabUsername || "", collabStatus: it.collabStatus || null, musicTrackId: it.musicTrackId || null, origSoundId: it.origSoundId || null, soundName: it.soundName || null, musicStart: it.musicStart, musicVol: it.musicVol, musicDur: it.musicDur, voiceUrl: it.voiceUrl || null, link: it.link || "", /* [RP-V7.647] */ /* [RP-V7.649] */ __rpHome488: true };
         }
         var g = rpGridItem481(it); // the Reels grid's own pager->tile mapping, reused whole
         g.__rpHome488 = true;
@@ -35346,7 +35608,7 @@
           Reels.pendingBlob = blob;
           Reels.pendingUrl = URL.createObjectURL(blob);
           Reels.pendingSecs = 0;
-          Reels.pendingSound = m.musicTrackId ? { trackId: m.musicTrackId, start: m.musicStart || 0, musicVol: (m.musicVol != null ? m.musicVol : 0.8), origVol: (m.origVol != null ? m.origVol : 1) } : (m.origSoundId ? { trackId: m.origSoundId, start: m.musicStart || 0, musicVol: (m.musicVol != null ? m.musicVol : 0.8), origVol: (m.origVol != null ? m.origVol : 1) } : null); /* [RP-V7.90] */ /* [RP-V7.335] */
+          Reels.pendingSound = m.musicTrackId ? { trackId: m.musicTrackId, start: m.musicStart || 0, dur: m.musicDur || null, musicVol: (m.musicVol != null ? m.musicVol : 0.8), origVol: (m.origVol != null ? m.origVol : 1) } : (m.origSoundId ? { trackId: m.origSoundId, start: m.musicStart || 0, dur: m.musicDur || null, musicVol: (m.musicVol != null ? m.musicVol : 0.8), origVol: (m.origVol != null ? m.origVol : 1) } : null); /* [RP-V7.90] */ /* [RP-V7.335] */
           Reels.trimStart = (typeof m.trimStart === "number") ? m.trimStart : null; Reels.trimEnd = (typeof m.trimEnd === "number") ? m.trimEnd : null; Reels.trimOpen = Reels.trimStart != null; Reels.mustTrim = false; /* [RP-V7.169] */
           Reels.pendingFitStart = (typeof m.fitStart === "number") ? m.fitStart : null; /* [RP-TRIM] */
           Reels.pendingCaption = m.caption || "";
@@ -82123,6 +82385,8 @@ button.rp72-chip{ cursor:pointer; }
 #sheet .rpmedia-photo-view .reel-rail .reel-act > .gico375 { font-size: 24px; } /* the gift icon is an emoji span, not an svg — it sizes by font-size and must not fall under the label shrink above */
 .rpmedia-wrap:has(.rpmedia-photo-view) > .rpmedia-x { left: 0; right: auto; }
 .rpmedia-photo-count { position: absolute; left: 10px; bottom: 10px; color: #fff; font-size: 14px; font-weight: 800; text-shadow: 0 1px 4px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.65); }
+.rp-linkchip649 { display: inline-flex; align-items: center; gap: 4px; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(10,10,16,.72); border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 5px 10px; color: #7ecbff; font-size: 12.5px; font-weight: 800; text-decoration: none; } /* [RP-V7.649] a photo post's link, as a tappable chip (host + 🔗) */
+.rpmedia-photo-view > .rp-linkchip649 { position: absolute; left: 10px; bottom: 42px; z-index: 3; } /* [RP-V7.649] in the viewers the chip floats above the 👁 count */
 .rpmedia-player { position: relative; }
 /* [RP-V7.505] appropriateness question card — renders ONLY on
    screening-flagged content (the module returns before any DOM write
@@ -82210,6 +82474,7 @@ button.rp72-chip{ cursor:pointer; }
    screen's very bottom edge. Only the full-screen flag is touched. */
 .overlay.rpphoto-full619 .rpmedia-photo-view { box-sizing: border-box; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 .overlay.rpphoto-full619 .rpmedia-photo-count { bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+.overlay.rpphoto-full619 .rpmedia-photo-view > .rp-linkchip649 { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); } /* [RP-V7.649] */
 .overlay.rpphoto-full619 #sheet .rpmedia-photo-view .reel-rail { bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
 .pprof-x { position: absolute; top: -2px; right: 0; z-index: 10; float: none; }
 
@@ -82732,7 +82997,7 @@ button.rp72-chip{ cursor:pointer; }
     window.openSheet(
       '<div class="rpmedia-wrap"><button class="rpmedia-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
       '<div class="rpmedia-photo-view">' + (it.textPost && window.RPText278 ? window.RPText278.cardHtml(it, 24) : '<img src="' + esc(it.src || "") + '" alt=""/>') + // [RP-V7.278]
-      '<span class="rpmedia-photo-count" data-rpvcount>👁 ' + fmtViews(it.views || 0) + "</span>" + rail241.html + "</div></div>"
+      '<span class="rpmedia-photo-count" data-rpvcount>👁 ' + fmtViews(it.views || 0) + "</span>" + (window.rpLinkChip649 ? window.rpLinkChip649(it.link) : "") + rail241.html + "</div></div>"
     );
     wireSheetClose();
     /* [RP-V7.619] A photo opens FULL SCREEN, exactly like a video
@@ -82955,7 +83220,7 @@ button.rp72-chip{ cursor:pointer; }
     window.openSheet(
       '<div class="rpmedia-wrap"><button class="rpmedia-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
       '<div class="rpmedia-photo-view">' + (it.textPost && window.RPText278 ? window.RPText278.cardHtml(it, 24) : '<img src="' + esc(it.src || "") + '" alt=""/>') + // [RP-V7.278]
-      '<span class="rpmedia-photo-count" data-rpvcount>👁 ' + fmtViews(it.views || 0) + "</span>" + rail241.html + "</div></div>"
+      '<span class="rpmedia-photo-count" data-rpvcount>👁 ' + fmtViews(it.views || 0) + "</span>" + (window.rpLinkChip649 ? window.rpLinkChip649(it.link) : "") + rail241.html + "</div></div>"
     );
     wireSheetClose();
     /* [RP-V7.619] A photo opens FULL SCREEN, exactly like a video
@@ -83543,7 +83808,7 @@ button.rp72-chip{ cursor:pointer; }
     var items = itemsFromProfile(j);
     (j.photoPosts || []).forEach(function (pp) { items.push({ kind: "photopost", id: pp.id, apprFlag: !!pp.apprFlag, /* [RP-V7.505] */ owner: j.id, ownerName: pp.author || j.name || "", src: pp.photo, thumb: pp.photoThumb || (pp.thumbUrls && pp.thumbUrls[0]) || "", /* [RP-V7.485] */ locked: !!pp.locked, subsOnly: !!pp.subsOnly, clubOnly: !!pp.clubOnly, /* [RP-V7.296] */ /* [RP-V7.298] */ textPost: pp.kind === "text", text: pp.text || "", tstyle: pp.tstyle || null, /* [RP-V7.278] */ views: 0, photoCount: pp.locked ? 1 : ((pp.urls || []).length || 1) /* [RP-V7.123] */,
       // [RP-V7.241] the full feed-item shape, for the lightbox rail
-      caption: pp.caption || "", likes: pp.likes || 0, giftCount: pp.giftCount || 0, /* [RP-V7.262] */ myLiked: !!pp.myLiked, comments: Array.isArray(pp.comments) ? pp.comments : [], commentCount: pp.commentCount || 0, reposts: pp.reposts || 0, myReposted: !!pp.myReposted, mine: !!pp.mine, musicTrackId: pp.musicTrackId || null, origSoundId: pp.origSoundId || null, soundName: pp.soundName || null, musicStart: pp.musicStart, musicVol: pp.musicVol /* [RP-V7.647] */ }); });
+      caption: pp.caption || "", likes: pp.likes || 0, giftCount: pp.giftCount || 0, /* [RP-V7.262] */ myLiked: !!pp.myLiked, comments: Array.isArray(pp.comments) ? pp.comments : [], commentCount: pp.commentCount || 0, reposts: pp.reposts || 0, myReposted: !!pp.myReposted, mine: !!pp.mine, musicTrackId: pp.musicTrackId || null, origSoundId: pp.origSoundId || null, soundName: pp.soundName || null, musicStart: pp.musicStart, musicVol: pp.musicVol, musicDur: pp.musicDur, voiceUrl: pp.voiceUrl || null, link: pp.link || "" /* [RP-V7.647] */ /* [RP-V7.649] */ }); });
     (j.feedPosts || []).forEach(function (fp) { items.push({ kind: fp.kind === "video" ? "reel" : "photo", id: fp.id, owner: j.id, ownerName: j.name || "", src: fp.src, poster: fp.poster || "", /* [RP-V7.484] feed videos carry their server poster into the tile */ thumb: fp.thumb || "", /* [RP-V7.485] feed photos carry their server variant into the tile */ locked: !!fp.locked, subsOnly: !!fp.subsOnly, clubOnly: !!fp.clubOnly, /* [RP-V7.296] */ /* [RP-V7.298] */ views: fp.views || 0, crMuted: fp.crMuted || null, /* [RP-V7.286] */ allowDownloads: fp.allowDownloads !== false, /* [RP-V7.316] */ caption: fp.text || "", likes: fp.likes || 0, myLiked: !!fp.likedByMe, comments: Array.isArray(fp.comments) ? fp.comments : [], commentCount: fp.commentCount || 0, reposts: fp.reposts || 0, myReposted: !!fp.myReposted, giftCount: fp.giftCount || 0, /* [RP-V7.409] the lightbox/player Feed rail state */ feedPost: true /* [RP-V7.241] */ }); }); // [RP-V7.109] their Feed posts too — all posts they made
     var order = {}; (j.pins || []).forEach(function (pn, ix) { order[pn.kind + ":" + pn.id] = ix; });
     var pinned = [], rest = [];
@@ -90415,6 +90680,8 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     .snd-fav.on { color: #ffd166; }
     #sndTrimBox { position: sticky; bottom: 0; z-index: 3; background: #1b1b26; border: 1px solid rgba(255,255,255,.12); box-shadow: 0 -10px 28px rgba(0,0,0,.5); border-radius: 14px; padding: 12px; margin-top: 6px; } /* [RP-V7.501] sticky footer: the trim + Use bar pins to the panel's bottom edge the moment a track is picked. Before, the box sat after the ENTIRE 1,000-track list in a whole-panel scroller (rig-measured 132,866px of content in a 591px viewport; the attach button rendered 132,916px below the panel top), so a member who previewed a track at the top could never reach it and the sound never attached. */
     #sndTrimBox[hidden] { display: none; }
+    #sndWave649 { width: 100%; height: 54px; display: block; background: #101018; border: 1px solid rgba(255,255,255,.10); border-radius: 8px; margin: 2px 0 8px; touch-action: none; cursor: ew-resize; } /* [RP-V7.649] the trim waveform */
+    #sndTrimDur649 { width: 100%; } /* [RP-V7.649] the window-length slider */
     #sndTrimBox label, .ed-row label { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: rgba(255,255,255,.8); margin-bottom: 6px; }
     .rp-panel input[type="range"] { width: 100%; accent-color: #fe2c2c; }
     #sndUse {
@@ -90638,6 +90905,9 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       <div id="sndTrimBox" hidden>
         <label><span><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.6 8.7 20 19M8.6 15.3 20 5"/></svg> <span data-i18n="snd_trim">Trim — where the sound starts</span></span><span id="sndTrimVal">0:00</span></label>
         <input type="range" id="sndTrim" min="0" max="60" step="1" value="0"/>
+        <canvas id="sndWave649" width="640" height="108" aria-label="Sound waveform — drag to move the part that plays"></canvas> <!-- [RP-V7.649] -->
+        <label><span><span data-i18n="snd_trim_win649">Window — how much of it plays</span></span><span id="sndTrimWin649"></span></label> <!-- [RP-V7.649] -->
+        <input type="range" id="sndTrimDur649" min="0" max="60" step="1" value="0"/> <!-- [RP-V7.649] -->
         <button type="button" id="sndUse" data-i18n="snd_use">✓ Use this sound</button>
       </div>
     </div>
@@ -90700,6 +90970,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
   </div>
 
   <audio id="rpSndEl" preload="auto" loop hidden></audio>
+  <audio id="rpVoiceEl649" preload="auto" hidden></audio> <!-- [RP-V7.649] photo-post voice-over player (the two photo viewers) -->
 
   <div class="rp-ovl" id="earnSheet" aria-hidden="true">
     <div class="rp-panel">
@@ -90774,8 +91045,8 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     var Snd = {
       attached: null,        // { trackId, start, musicVol, origVol }
       favs: {}, recents: [], usage: {}, style: {}, signedIn: false, loaded: false,
-      pickId: null, pickStart: 0, owner: null, photoTid: null, trending: [], trendScores: {}, orig: {}, origList: [], // [RP-V7.335] original (member) sounds, from /api/sounds/state
-      cat647: "all", pview647Tid: null, pview647Id: null, psheet648Tid: null, psheet648Id: null // [RP-V7.647] picker category filter + the full-screen photo view's playback seat // [RP-V7.648] + the profile sheet view's playback seat
+      pickId: null, pickStart: 0, pickDur: 0, wave649: {}, waveCtx649: null, owner: null, photoTid: null, /* [RP-V7.649] pickDur = the trim window (0 = to the end); wave649 = decoded-peak cache */ trending: [], trendScores: {}, orig: {}, origList: [], // [RP-V7.335] original (member) sounds, from /api/sounds/state
+      cat647: "all", pview647Tid: null, pview647Id: null, psheet648Tid: null, psheet648Id: null, voice649Url: null, voice649Owner: null // [RP-V7.649] the voice-over seat, beside the viewer sound seats // [RP-V7.647] picker category filter + the full-screen photo view's playback seat // [RP-V7.648] + the profile sheet view's playback seat
     };
     function sndToken() { try { return typeof reelToken === "function" ? reelToken() : null; } catch (e) { return null; } }
     function sndEl() { return el("rpSndEl"); }
@@ -90788,12 +91059,81 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       return null;
     }
     function sndDurOf335(id) { return SND_DUR[id] || (Snd.orig[id] && Snd.orig[id].dur) || 60; }
+    /* ---------- [RP-V7.649] waveform trim ----------
+       The picker's Trim grows YouTube's window: the selected
+       track's waveform (peaks decoded from the track's own file
+       with WebAudio, cached per track; a deterministic flat strip
+       stands in until — or unless — the decode lands, e.g. a
+       cross-origin file with no CORS), the existing start slider
+       plus a window slider set musicStart + musicDur. Window 0 =
+       "to the end" — the pre-V7.649 behavior, stored as NO
+       musicDur field anywhere. */
+    function sndWaveFallback649(id) {
+      var h = 2166136261, s = String(id || "?"), out = [];
+      for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
+      for (var j = 0; j < 72; j++) { h ^= h << 13; h >>>= 0; h ^= h >> 17; h ^= h << 5; h >>>= 0; out.push(0.25 + (h % 1000) / 1000 * 0.55); }
+      return out;
+    }
+    function sndWavePeaks649(id) {
+      if (!id) return null;
+      var c = Snd.wave649[id];
+      if (c) return c.peaks;
+      Snd.wave649[id] = { peaks: sndWaveFallback649(id), live: false, busy: true };
+      try {
+        var t = sndAnyById(id);
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!t || !t.url || !AC || typeof fetch !== "function") return Snd.wave649[id].peaks;
+        if (!Snd.waveCtx649) Snd.waveCtx649 = new AC();
+        var ctx649 = Snd.waveCtx649;
+        fetch(t.url).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+          return ctx649.decodeAudioData(ab);
+        }).then(function (buf) {
+          var ch = buf.getChannelData(0), n = 72, step = Math.max(1, Math.floor(ch.length / n)), peaks = [];
+          for (var i = 0; i < n; i++) { var mx = 0; for (var k = 0; k < step; k += 7) { var v = Math.abs(ch[i * step + k] || 0); if (v > mx) mx = v; } peaks.push(Math.max(0.04, mx)); }
+          var top = 0; peaks.forEach(function (p) { if (p > top) top = p; });
+          if (top > 0) peaks = peaks.map(function (p) { return p / top; });
+          Snd.wave649[id] = { peaks: peaks, live: true, busy: false };
+          if (Snd.pickId === id) sndWavePaint649();
+        }).catch(function () { var e2 = Snd.wave649[id]; if (e2) e2.busy = false; });
+      } catch (e) { }
+      return Snd.wave649[id].peaks;
+    }
+    function sndWavePaint649() {
+      var cv = el("sndWave649"); if (!cv || !Snd.pickId) return;
+      var ctx = null; try { ctx = cv.getContext("2d"); } catch (e) { }
+      if (!ctx) return;
+      var peaks = sndWavePeaks649(Snd.pickId); if (!peaks) return;
+      var W = cv.width, H = cv.height, dur = sndDurOf335(Snd.pickId);
+      var st = Snd.pickStart || 0, en = Snd.pickDur > 0 ? Math.min(dur, st + Snd.pickDur) : dur;
+      ctx.clearRect(0, 0, W, H);
+      var bw = W / peaks.length;
+      for (var i = 0; i < peaks.length; i++) {
+        var sec = (i + 0.5) / peaks.length * dur;
+        var inWin = sec >= st && sec <= en;
+        ctx.fillStyle = inWin ? "#fe2c2c" : "rgba(255,255,255,.26)";
+        var bh = Math.max(3, peaks[i] * (H - 10));
+        ctx.fillRect(i * bw + 0.5, (H - bh) / 2, Math.max(1, bw - 1.5), bh);
+      }
+      ctx.fillStyle = "rgba(255,255,255,.92)";
+      ctx.fillRect(Math.max(0, st / dur * W - 1), 0, 2, H);
+      ctx.fillRect(Math.min(W - 2, en / dur * W - 1), 0, 2, H);
+    }
+    function sndTrimUi649() {
+      if (!Snd.pickId) return;
+      var dur = sndDurOf335(Snd.pickId);
+      var dl = el("sndTrimDur649");
+      if (dl) { dl.max = Math.max(0, dur - (Snd.pickStart || 0)); dl.value = Snd.pickDur || 0; }
+      var ro = el("sndTrimWin649");
+      if (ro) { var st = Snd.pickStart || 0; ro.textContent = fmtDur(st) + " \u2013 " + fmtDur(Snd.pickDur > 0 ? Math.min(dur, st + Snd.pickDur) : dur) + (Snd.pickDur > 0 ? " (" + fmtDur(Snd.pickDur) + ")" : " \u00b7 full"); }
+      sndWavePaint649();
+    }
     // [RP-V7.335] composer flows carry ONE trackId; the post routes split
     // it into the catalog field or the member-sound field by its shape.
     window.rpSndAttachField335 = function (trackId) { return /^os_[a-z0-9]+$/.test(String(trackId || "")) ? "origSoundId" : "musicTrackId"; };
     window.rpSndMeta335 = function (ps) {
       if (!ps || !ps.trackId) return {};
       var m = { musicStart: ps.start || 0, musicVol: ps.musicVol, origVol: ps.origVol };
+      if (ps.dur > 0) m.musicDur = ps.dur; // [RP-V7.649] the trim window rides the attach (absent = plays to the track's end, exactly as before)
       if (window.rpSndAttachField335(ps.trackId) === "origSoundId") m.origSoundId = ps.trackId; else m.musicTrackId = ps.trackId;
       return m;
     };
@@ -90806,6 +91146,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       var a = sndEl(); if (!a) return;
       if (owner && Snd.owner !== owner) return;
       try { a.pause(); } catch (e) { }
+      if (a._durGuard649) { try { a.removeEventListener("timeupdate", a._durGuard649); } catch (e) { } a._durGuard649 = null; } // [RP-V7.649] any stop retires the trim-window guard
       Snd.owner = null; Snd.photoTid = null;
       document.querySelectorAll(".mom-snd[data-playing]").forEach(function (b) { b.removeAttribute("data-playing"); });
     }
@@ -91014,6 +91355,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         tb.hidden = false;
         var sl = el("sndTrim"); sl.max = Math.max(1, sndDurOf335(Snd.pickId) - 1); sl.value = Snd.pickStart; // [RP-V7.335]
         el("sndTrimVal").textContent = fmtDur(Snd.pickStart);
+        sndTrimUi649(); // [RP-V7.649] the window slider, the readout and the waveform follow the pick
       } else tb.hidden = true;
     }
     function sndPreview(id) {
@@ -91021,7 +91363,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         sndStop("pick"); try { AudioFX.releaseMusic("sndpick"); } catch (e) { }
         renderPicker(); return;
       }
-      Snd.pickId = id; Snd.pickStart = 0;
+      Snd.pickId = id; Snd.pickStart = 0; Snd.pickDur = 0; // [RP-V7.649] a fresh pick starts with the full window
       Snd.owner = "pick"; sndSetTrack(id);
       var a = sndEl(); a.loop = true; a.volume = 0.9;
       try { a.currentTime = 0; } catch (e) { }
@@ -91458,7 +91800,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         Moments.pendingPhoto = url;
         Moments.pendingPhotos = [url]; /* [RP-V7.123] a snapped photo starts a fresh pick list */
         Moments.fromCam156 = true; // [RP-V7.156] the composer's back arrow returns to the camera
-        Moments.pendingSound = Snd.attached ? { trackId: Snd.attached.trackId, start: Snd.attached.start || 0, musicVol: Snd.attached.musicVol } : null;
+        Moments.pendingSound = Snd.attached ? { trackId: Snd.attached.trackId, start: Snd.attached.start || 0, dur: Snd.attached.dur || null, musicVol: Snd.attached.musicVol } : null; // [RP-V7.649]
         closeCamera();
         openMomComposer();
       });
@@ -91499,7 +91841,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       if (Snd.attached) {
         Snd.attached.musicVol = num(el("camEditMusicVol").value, 80) / 100;
         Snd.attached.origVol = num(el("camEditOrigVol").value, 100) / 100;
-        Reels.pendingSound = { trackId: Snd.attached.trackId, start: Snd.attached.start || 0, musicVol: Snd.attached.musicVol, origVol: Snd.attached.origVol };
+        Reels.pendingSound = { trackId: Snd.attached.trackId, start: Snd.attached.start || 0, dur: Snd.attached.dur || null, musicVol: Snd.attached.musicVol, origVol: Snd.attached.origVol }; // [RP-V7.649]
       } else Reels.pendingSound = null;
       closeEditor();
       camLookToEditor550(); // [RP-V7.586] a lone Enhance look lands in the editor meta (templates removed) — after reelClearPending's reset in finishRecord, before the Editor paints
@@ -91522,10 +91864,10 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     }
 
     /* ---------- posted-reel / photo sound playback ---------- */
-    function syncPair(video, start) {
+    function syncPair(video, start, win649) {
       var a = sndEl(); if (!a || !video) return;
       var dur = a.duration, want;
-      if (dur && isFinite(dur) && dur > 0) { var span = Math.max(1, dur - (start || 0)); want = (start || 0) + ((video.currentTime || 0) % span); }
+      if (dur && isFinite(dur) && dur > 0) { var span = Math.max(1, dur - (start || 0)); if (win649 > 0) span = Math.min(span, win649); want = (start || 0) + ((video.currentTime || 0) % span); } // [RP-V7.649] a trim window narrows the sync span — the track wraps inside [start, start+dur]
       else want = (start || 0) + (video.currentTime || 0);
       if (Math.abs((a.currentTime || 0) - want) > 1.4) { try { a.currentTime = want; } catch (e) { } }
     }
@@ -91535,13 +91877,13 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       var camBusy = Cam.open || el("camEditSheet").classList.contains("open") || el("sndSheet").classList.contains("open") || el("sndPage335").classList.contains("open"); // [RP-V7.335]
       if (Snd.owner === "edit") {
         var ev = el("camEditVideo");
-        if (ev && Snd.attached) { syncPair(ev, Snd.attached.start || 0); if (ev.paused && !a.paused) a.pause(); else if (!ev.paused && a.paused) sndPlay(); }
+        if (ev && Snd.attached) { syncPair(ev, Snd.attached.start || 0, Snd.attached.dur || 0); /* [RP-V7.649] */ if (ev.paused && !a.paused) a.pause(); else if (!ev.paused && a.paused) sndPlay(); }
         return;
       }
       if (camBusy || Snd.owner === "pick" || Snd.owner === "record") return;
       if (Snd.owner === "pview647" || Snd.owner === "psheet648") { // [RP-V7.647] the photo viewer's sound, babysat ahead of the reel branch so a pager reel can neither hijack it nor be hijacked by it — it lives exactly as long as the photo view does (the lightbox's own observers stop it on close/replace; this is the backstop) // [RP-V7.648] the profile sheet's seat is babysat the same way — its photo box carries the same .rpmedia-photo-view class in the same #sheet
         var pv647 = document.querySelector("#sheet .rpmedia-photo-view");
-        if (!pv647 || (typeof AudioFX !== "undefined" && !AudioFX.musicOn())) rpPhotoSnd647Stop();
+        if (!pv647 || (typeof AudioFX !== "undefined" && !AudioFX.musicOn() && !Snd.voice649Url)) rpPhotoSnd647Stop(); // [RP-V7.649] the music preference stops the SONG (the play hook gates it); a voice-over is the post's own audio, so it is not killed here
         return;
       }
       var av = (typeof Reels !== "undefined") ? Reels.activeView : null;
@@ -91553,7 +91895,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         sndSetTrack(itemSnd335);
         a.loop = true; a.volume = num(item.musicVol, 0.8);
         try { if (item.crMuted) { av.video.muted = true; av.video.volume = 0; } else { av.video.volume = num(item.origVol, 1); if (num(item.origVol, 1) === 0) av.video.muted = true; } } catch (e) { } // [RP-V7.286] copyright-muted: own audio silent, the catalog track keeps playing
-        syncPair(av.video, item.musicStart || 0);
+        syncPair(av.video, item.musicStart || 0, item.musicDur || 0); // [RP-V7.649] reels honor the trim window
         if (!av.video.paused && av.video.readyState > 1) { if (a.paused) sndPlay(); }
         else if (!a.paused) a.pause();
         return;
@@ -91579,6 +91921,8 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       sndSetTrack(id);
       var a = sndEl(); a.loop = true; a.volume = vol;
       try { a.currentTime = start; } catch (e) { }
+      var pdur649 = post ? num(post.musicDur, 0) : 0; // [RP-V7.649] the feed chip loops the same trim window the viewers do
+      if (pdur649 > 0) { a._durGuard649 = function () { if (Snd.owner !== "photo") return; if (a.currentTime >= start + pdur649 - 0.08) { try { a.currentTime = start; } catch (e) { } } }; try { a.addEventListener("timeupdate", a._durGuard649); } catch (e) { } }
       document.querySelectorAll(".mom-snd[data-playing]").forEach(function (b) { b.removeAttribute("data-playing"); });
       btn.setAttribute("data-playing", "1");
       sndPlay();
@@ -91605,7 +91949,53 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
        the tick backstop, the hook's own no-track / gate paths) —
        releases whichever viewer seat is active, so the sheet's
        sound dies on sheet close / replace with no new stop wiring. */
+    /* ---------- [RP-V7.649] voice-over + trim window, same seats ----------
+       (1) musicDur: when a post carries a trim window, a timeupdate
+       guard on the shared element loops [musicStart, musicStart +
+       musicDur] (the start-anchored ended handler below still
+       covers windowless posts). Any sndStop retires the guard.
+       (2) voiceUrl: a post's voice-over plays on its OWN element
+       (#rpVoiceEl649) from this same hook — it must overlap the
+       song, so it cannot share #rpSndEl. The rule (YouTube's): the
+       voice-over takes precedence — the song PAUSES under it and
+       resumes when the voice ends, if the same viewer seat is still
+       showing the post. The voice is the post's own audio (like a
+       reel's original sound), so the member's MUSIC preference does
+       not gate it: with music off, the song stays silent and the
+       voice still plays. Stops ride rpPhotoSnd647Stop — every
+       existing stop path (both observers, the tick backstop, the
+       hook's own gates) kills the voice with the seat. */
+    function rpVoiceEl649() { return el("rpVoiceEl649"); }
+    function rpVoiceStop649() {
+      var v = rpVoiceEl649();
+      if (v) {
+        if (v._vend649) { try { v.removeEventListener("ended", v._vend649); v.removeEventListener("error", v._vend649); } catch (e) { } v._vend649 = null; }
+        try { v.pause(); } catch (e) { }
+      }
+      Snd.voice649Url = null; Snd.voice649Owner = null;
+      var a = sndEl(); if (a) a._voiceDuck649 = false;
+    }
+    function rpVoiceEnded649(owner648) {
+      if (Snd.voice649Owner !== owner648) return;
+      var a = sndEl();
+      var ducked = !!(a && a._voiceDuck649);
+      rpVoiceStop649();
+      if (ducked && Snd.owner === owner648) sndPlay(); // the song resumes under the still-open picture
+    }
+    function rpVoiceStart649(url, owner648, duckSong) {
+      var v = rpVoiceEl649(); if (!v) return;
+      rpVoiceStop649();
+      Snd.voice649Url = url; Snd.voice649Owner = owner648;
+      var a = sndEl();
+      if (duckSong && a && !a.paused) { try { a.pause(); } catch (e) { } a._voiceDuck649 = true; }
+      try { if (v.getAttribute("src") !== url) v.src = url; v.currentTime = 0; } catch (e) { }
+      v._vend649 = function () { rpVoiceEnded649(owner648); };
+      try { v.addEventListener("ended", v._vend649); v.addEventListener("error", v._vend649); } catch (e) { }
+      var p = null; try { p = v.play(); } catch (e) { }
+      if (p && p.catch) p.catch(function () { rpVoiceEnded649(owner648); });
+    }
     function rpPhotoSnd647Stop() {
+      rpVoiceStop649(); // [RP-V7.649] the voice-over dies with the viewer's seat, whichever stop path fired
       if (Snd.owner !== "pview647" && Snd.owner !== "psheet648") return;
       var own648 = Snd.owner;
       var a = sndEl();
@@ -91618,24 +92008,33 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     window.rpPhotoSnd647Stop = rpPhotoSnd647Stop;
     function rpPhotoSndPlay648(it, owner648, hold648) {
       var tid = (it && !it.textPost) ? (it.musicTrackId || it.origSoundId || null) : null;
-      if (!tid) { rpPhotoSnd647Stop(); return; }
-      if (typeof AudioFX !== "undefined" && !AudioFX.musicOn()) { rpPhotoSnd647Stop(); return; }
-      if (Snd.owner === owner648 && Snd[owner648 + "Tid"] === tid && Snd[owner648 + "Id"] === (it.id || null)) return; // already playing this post's sound
+      var vurl649 = (it && !it.textPost && it.voiceUrl) ? String(it.voiceUrl) : null; // [RP-V7.649]
+      var songOk649 = !!tid && (typeof AudioFX === "undefined" || AudioFX.musicOn()); // [RP-V7.649] the music preference gates the SONG only — a voice-over is the post's own audio
+      if (!songOk649 && !vurl649) { rpPhotoSnd647Stop(); return; }
+      if (Snd.owner === owner648 && Snd[owner648 + "Tid"] === (songOk649 ? tid : null) && Snd[owner648 + "Id"] === (it.id || null) && Snd.voice649Url === vurl649) return; // already playing this post's sound
       if (Snd.owner === "reel") { sndStop("reel"); try { AudioFX.releaseMusic("reelsnd"); } catch (e) { } }
       else if (Snd.owner === "photo") sndStop("photo");
       else if (Snd.owner === "pview647" || Snd.owner === "psheet648") rpPhotoSnd647Stop();
       if (Snd.owner) return; // the camera / picker / editor owns the element — never fight it
       var a = sndEl(); if (!a) return;
-      Snd.owner = owner648; Snd[owner648 + "Tid"] = tid; Snd[owner648 + "Id"] = it.id || null;
+      Snd.owner = owner648; Snd[owner648 + "Tid"] = songOk649 ? tid : null; Snd[owner648 + "Id"] = it.id || null;
       try { AudioFX.holdMusic(hold648); } catch (e) { }
-      sndSetTrack(tid);
-      var start647 = num(it.musicStart, 0);
-      a.loop = false; // the loop is start-anchored (the ended handler below), not the element's whole-file loop
-      a.volume = num(it.musicVol, 0.8);
-      try { a.currentTime = start647; } catch (e) { }
-      a._pviewEnd647 = function () { if (Snd.owner !== owner648) return; try { a.currentTime = start647; } catch (e) { } sndPlay(); };
-      try { a.addEventListener("ended", a._pviewEnd647); } catch (e) { }
-      sndPlay();
+      if (songOk649) {
+        sndSetTrack(tid);
+        var start647 = num(it.musicStart, 0);
+        a.loop = false; // the loop is start-anchored (the ended handler below), not the element's whole-file loop
+        a.volume = num(it.musicVol, 0.8);
+        try { a.currentTime = start647; } catch (e) { }
+        a._pviewEnd647 = function () { if (Snd.owner !== owner648) return; try { a.currentTime = start647; } catch (e) { } sndPlay(); };
+        try { a.addEventListener("ended", a._pviewEnd647); } catch (e) { }
+        var dur649 = num(it.musicDur, 0); // [RP-V7.649] the trim window loops [start, start+dur] while the picture is open
+        if (dur649 > 0) {
+          a._durGuard649 = function () { if (Snd.owner !== owner648) return; if (a.currentTime >= start647 + dur649 - 0.08) { try { a.currentTime = start647; } catch (e) { } } };
+          try { a.addEventListener("timeupdate", a._durGuard649); } catch (e) { }
+        }
+        sndPlay();
+      }
+      if (vurl649) rpVoiceStart649(vurl649, owner648, songOk649); // [RP-V7.649] the voice-over rides on top; the song pauses under it
     }
     window.rpPhotoSnd647 = function (it) { rpPhotoSndPlay648(it, "pview647", "photoview647"); };
     window.rpPhotoSnd648 = function (it) { rpPhotoSndPlay648(it, "psheet648", "photosheet648"); };
@@ -91897,11 +92296,35 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         Snd.pickStart = Number(el("sndTrim").value) || 0;
         el("sndTrimVal").textContent = fmtDur(Snd.pickStart);
         if (Snd.owner === "pick") { try { sndEl().currentTime = Snd.pickStart; } catch (e) { } }
+        if (Snd.pickId) { var td649 = sndDurOf335(Snd.pickId); if (Snd.pickDur > 0 && Snd.pickStart + Snd.pickDur > td649) Snd.pickDur = Math.max(0, td649 - Snd.pickStart); sndTrimUi649(); } // [RP-V7.649] the window never runs past the track's end
       });
+      el("sndTrimDur649").addEventListener("input", function () { // [RP-V7.649] the window-length slider (0 = to the end)
+        Snd.pickDur = Number(el("sndTrimDur649").value) || 0;
+        sndTrimUi649();
+      });
+      (function () { // [RP-V7.649] dragging on the waveform moves the window's start
+        var cv = el("sndWave649"); if (!cv) return;
+        var drag = false;
+        function pos649(e) {
+          var r = cv.getBoundingClientRect(); if (!r.width || !Snd.pickId) return;
+          var f = Math.min(1, Math.max(0, ((e.clientX || 0) - r.left) / r.width));
+          var dur = sndDurOf335(Snd.pickId);
+          Snd.pickStart = Math.max(0, Math.min(Math.max(0, dur - 1), Math.round(f * dur)));
+          var sl = el("sndTrim"); if (sl) sl.value = Snd.pickStart;
+          el("sndTrimVal").textContent = fmtDur(Snd.pickStart);
+          if (Snd.pickDur > 0 && Snd.pickStart + Snd.pickDur > dur) Snd.pickDur = Math.max(0, dur - Snd.pickStart);
+          if (Snd.owner === "pick") { try { sndEl().currentTime = Snd.pickStart; } catch (er) { } }
+          sndTrimUi649();
+        }
+        cv.addEventListener("pointerdown", function (e) { if (!Snd.pickId) return; drag = true; try { cv.setPointerCapture(e.pointerId); } catch (er) { } pos649(e); });
+        cv.addEventListener("pointermove", function (e) { if (drag) pos649(e); });
+        cv.addEventListener("pointerup", function () { drag = false; });
+        cv.addEventListener("pointercancel", function () { drag = false; });
+      })();
       el("sndUse").addEventListener("click", function () {
         if (!Snd.pickId) return;
         var hook501 = window.rpSndOnUse501 || null; window.rpSndOnUse501 = null; // [RP-V7.501] capture before closePicker clears it
-        Snd.attached = { trackId: Snd.pickId, start: Snd.pickStart || 0, musicVol: 0.8, origVol: 1 };
+        Snd.attached = { trackId: Snd.pickId, start: Snd.pickStart || 0, dur: Snd.pickDur > 0 ? Snd.pickDur : null, musicVol: 0.8, origVol: 1 }; // [RP-V7.649] the trim window rides the attach (null = to the end)
         if (!Snd.signedIn) {
           Snd.recents = [Snd.pickId].concat(Snd.recents.filter(function (x) { return x !== Snd.pickId; })).slice(0, 12);
           try { localStorage.setItem("rpSndRecents.v1", JSON.stringify(Snd.recents)); } catch (e) { }
@@ -94783,7 +95206,7 @@ html, body { overflow-x: clip; }
     /* ---------------- the photo-post flow -------------------------- */
     function gridItem243(pp) {
       var urls = (Array.isArray(pp.urls) && pp.urls.length) ? pp.urls : (pp.photo ? [pp.photo] : []);
-      return { kind: "photopost", id: pp.id, apprFlag: !!pp.apprFlag, /* [RP-V7.505] */ owner: pp.authorId || null, ownerName: pp.author || "", src: pp.photo || "", textPost: pp.kind === "text", text: pp.text || "", tstyle: pp.tstyle || null, /* [RP-V7.278] */ views: 0, photoCount: urls.length || 1, caption: pp.caption || "", likes: pp.likes || 0, giftCount: pp.giftCount || 0, /* [RP-V7.262] */ myLiked: !!pp.myLiked, comments: Array.isArray(pp.comments) ? pp.comments : [], commentCount: (typeof pp.commentCount === "number" ? pp.commentCount : (Array.isArray(pp.comments) ? pp.comments.length : 0)), reposts: pp.reposts || 0, myReposted: !!pp.myReposted, musicTrackId: pp.musicTrackId || null, origSoundId: pp.origSoundId || null, soundName: pp.soundName || null, musicStart: pp.musicStart, musicVol: pp.musicVol /* [RP-V7.647] */ };
+      return { kind: "photopost", id: pp.id, apprFlag: !!pp.apprFlag, /* [RP-V7.505] */ owner: pp.authorId || null, ownerName: pp.author || "", src: pp.photo || "", textPost: pp.kind === "text", text: pp.text || "", tstyle: pp.tstyle || null, /* [RP-V7.278] */ views: 0, photoCount: urls.length || 1, caption: pp.caption || "", likes: pp.likes || 0, giftCount: pp.giftCount || 0, /* [RP-V7.262] */ myLiked: !!pp.myLiked, comments: Array.isArray(pp.comments) ? pp.comments : [], commentCount: (typeof pp.commentCount === "number" ? pp.commentCount : (Array.isArray(pp.comments) ? pp.comments.length : 0)), reposts: pp.reposts || 0, myReposted: !!pp.myReposted, musicTrackId: pp.musicTrackId || null, origSoundId: pp.origSoundId || null, soundName: pp.soundName || null, musicStart: pp.musicStart, musicVol: pp.musicVol, musicDur: pp.musicDur, voiceUrl: pp.voiceUrl || null, link: pp.link || "" /* [RP-V7.647] */ /* [RP-V7.649] */ };
     }
     function share243(pp) {
       var url = (window.rpShareUrl269 && window.rpShareUrl269("post", pp.id)) || (location.origin + "/#photo-" + pp.id); // [RP-V7.269] Home-stream photo posts are server posts: share the share page
@@ -95407,10 +95830,10 @@ html, body { overflow-x: clip; }
        (the server branch and the on-device branch), so reelCard and
        every rail handler read exactly what they read on Reels. */
     function gameServerItem(r, myServerIds) {
-      return { key: "srv:" + r.id, id: r.id, server: true, mine: !!myServerIds[r.id], author: r.author || "Someone", authorId: r.authorId || null, caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", stitchStart: r.stitchStart, stitchDur: r.stitchDur, trimStart: r.trimStart, trimEnd: r.trimEnd, allowRemix: r.allowRemix !== false, allowDownloads: r.allowDownloads !== false, allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "", /* [RP-V7.549] */ views: r.views || 0, reactions: r.reactions || {}, myReactions: r.myReactions || [], heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, musicTrackId: r.musicTrackId || null, origSoundId: r.origSoundId || null, soundId: r.soundId || null, soundName: r.soundName || null, soundOwnerId: r.soundOwnerId || null, soundOwnerName: r.soundOwnerName || null, soundUses: r.soundUses || null, musicStart: r.musicStart, musicVol: r.musicVol, origVol: r.origVol, crMuted: r.crMuted || null, apprFlag: !!r.apprFlag, /* [RP-V7.505] */ comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), giftCount: r.giftCount || 0, locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, shoutoutFor: r.shoutoutFor || null, replyTo: r.replyTo || null, /* [RP-V7.604] */ category: r.category || null, why: r.why || null, myInterest: r.myInterest || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, processing: !!r.processing, /* [RP-V7.590] */ eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.453] */ }; /* [RP-V7.451] */
+      return { key: "srv:" + r.id, id: r.id, server: true, mine: !!myServerIds[r.id], author: r.author || "Someone", authorId: r.authorId || null, caption: r.caption || "", location: r.location || "", link: r.link || "", audience: r.audience || "everyone", createdAt: r.createdAt || "", url: r.url || "", poster: r.poster || "", kind: r.kind || null, sourceId: r.sourceId || null, sourceAuthor: r.sourceAuthor || null, sourceUrl: r.sourceUrl || "", stitchStart: r.stitchStart, stitchDur: r.stitchDur, trimStart: r.trimStart, trimEnd: r.trimEnd, allowRemix: r.allowRemix !== false, allowDownloads: r.allowDownloads !== false, allowComments: r.allowComments !== false, aiLabel: !!r.aiLabel, titleText: r.titleText || "", titleStyle: r.titleStyle || "bold", sticker: r.sticker || null, look: r.look || "", /* [RP-V7.549] */ views: r.views || 0, reactions: r.reactions || {}, myReactions: r.myReactions || [], heartLikes: r.heartLikes || 0, myHeart: !!r.myHeart, reposts: r.reposts || 0, myReposted: !!r.myReposted, musicTrackId: r.musicTrackId || null, origSoundId: r.origSoundId || null, soundId: r.soundId || null, soundName: r.soundName || null, soundOwnerId: r.soundOwnerId || null, soundOwnerName: r.soundOwnerName || null, soundUses: r.soundUses || null, musicStart: r.musicStart, musicDur: r.musicDur, musicVol: r.musicVol, origVol: r.origVol, /* [RP-V7.649] */ crMuted: r.crMuted || null, apprFlag: !!r.apprFlag, /* [RP-V7.505] */ comments: Array.isArray(r.comments) ? r.comments : [], commentCount: (typeof r.commentCount === "number" ? r.commentCount : (Array.isArray(r.comments) ? r.comments.length : 0)), giftCount: r.giftCount || 0, locked: !!r.locked, subsOnly: !!r.subsOnly, clubOnly: !!r.clubOnly, shoutoutFor: r.shoutoutFor || null, replyTo: r.replyTo || null, /* [RP-V7.604] */ category: r.category || null, why: r.why || null, myInterest: r.myInterest || null, collabId: r.collabId || null, collabName: r.collabName || "", collabUsername: r.collabUsername || "", collabStatus: r.collabStatus || null, processing: !!r.processing, /* [RP-V7.590] */ eventId: r.eventId || null, eventChip: r.eventChip || null /* [RP-V7.554] */ /* [RP-V7.453] */ }; /* [RP-V7.451] */
     }
     function gameLocalItem(m) {
-      return { key: "loc:" + m.id, id: m.id, server: false, mine: true, author: m.author || (typeof reelMyName === "function" ? reelMyName() : "You"), caption: m.caption || "", location: m.location || "", link: m.link || "", audience: m.audience || "everyone", createdAt: m.createdAt || "", url: "", pending: true, serverId: m.serverId || null, reposts: 0, myReposted: false, likes: m.likes || 0, liked: !!m.liked, kind: m.kind || null, sourceId: m.sourceId || null, sourceAuthor: m.sourceAuthor || null, sourceUrl: m.sourceUrl || "", stitchStart: m.stitchStart, stitchDur: m.stitchDur, trimStart: m.trimStart, trimEnd: m.trimEnd, allowRemix: m.allowRemix !== false, allowDownloads: m.allowDownloads !== false, musicTrackId: m.musicTrackId || null, origSoundId: m.origSoundId || null, soundId: null, soundName: null, soundOwnerName: null, musicStart: m.musicStart, musicVol: m.musicVol, origVol: m.origVol, category: m.gaming ? "gaming" : null };
+      return { key: "loc:" + m.id, id: m.id, server: false, mine: true, author: m.author || (typeof reelMyName === "function" ? reelMyName() : "You"), caption: m.caption || "", location: m.location || "", link: m.link || "", audience: m.audience || "everyone", createdAt: m.createdAt || "", url: "", pending: true, serverId: m.serverId || null, reposts: 0, myReposted: false, likes: m.likes || 0, liked: !!m.liked, kind: m.kind || null, sourceId: m.sourceId || null, sourceAuthor: m.sourceAuthor || null, sourceUrl: m.sourceUrl || "", stitchStart: m.stitchStart, stitchDur: m.stitchDur, trimStart: m.trimStart, trimEnd: m.trimEnd, allowRemix: m.allowRemix !== false, allowDownloads: m.allowDownloads !== false, musicTrackId: m.musicTrackId || null, origSoundId: m.origSoundId || null, soundId: null, soundName: null, soundOwnerName: null, musicStart: m.musicStart, musicDur: m.musicDur, musicVol: m.musicVol, origVol: m.origVol, /* [RP-V7.649] */ category: m.gaming ? "gaming" : null };
     }
     function gameItems() {
       var items = [], haveSrv = {}, myServerIds = {};
