@@ -26583,7 +26583,7 @@ const MONEY_GIFT_TABLE = {
   swagmouse: 45, showdog: 115, monkeycrew: 260, scarecrowpirate: 550, shuriken: 900,
   meteorrun: 2400, royalcrest: 3300, theruler: 4400,
   // [RP-V7.446] +6 gifts (Nov 19, 2026) — batch 1 of the Boosie-video slate; ids + prices mirror the client's GIFT_SHOP exactly; catalog now 101 gifts.
-  loveyousomuch: 35, poppal: 125, dolphinleap: 140, heartpuff: 150, redglovepunch: 160, welcomemarquee: 170,
+  loveyousomuch: 35, poppal: 125, dolphinleap: 140, heartpuff: 150, redglovepunch: 160, welcomemarquee: 170, biggbell: 180, // [RP-V7.662] +Bigg Bell (Branden approved Dec 6, 2026) — id + price mirror the client GIFT_SHOP exactly; catalog now 130 gifts
   // [RP-V7.447] +6 gifts (Nov 19, 2026) — batch 2 of the Boosie-video slate; ids + prices mirror the client's GIFT_SHOP exactly; catalog now 107 gifts.
   peeklemur: 190, handheart: 250, hanginglights: 280, bigbow: 320, lovepainting: 380, bubblegum: 420,
   // [RP-V7.448] +6 gifts (Nov 19, 2026) — batch 3 of the Boosie-video slate; ids + prices mirror the client's GIFT_SHOP exactly; catalog now 113 gifts.
@@ -26679,6 +26679,7 @@ const MONEY_GIFT_INFO = {
   heartpuff: { name: "Heart Puff", tier: "medium" },
   redglovepunch: { name: "Red Glove Punch", tier: "medium" },
   welcomemarquee: { name: "Welcome Marquee", tier: "medium" },
+  biggbell: { name: "Bigg Bell", tier: "medium" }, // [RP-V7.662] +Bigg Bell Dec 6, 2026
   peeklemur: { name: "Peek Lemur", tier: "medium" }, // [RP-V7.447] +6 gifts Nov 19, 2026
   handheart: { name: "Hand Heart", tier: "medium" },
   hanginglights: { name: "Hanging Lights", tier: "medium" },
