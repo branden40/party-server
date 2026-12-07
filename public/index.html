@@ -12546,6 +12546,7 @@
         myPendingReq: false,   // I asked to join and am waiting on the host
         myStream: null, camOn: true, micOn: true,
         filterId: "none", fx: null,   // live camera filter: chosen look + the canvas pipeline state
+        avMode680: "camera", avModel680: "", avStage680: "neon", av680: null, // [RP-V7.680] Virtual Live: go-live mode ("camera"|"avatar"), chosen 3D model id, virtual stage, engine pipeline state
         title: "", topic: "Chatting",           // the host's live title + topic (from the setup screen)
         setupFacing: "user", setupTopic: "Chatting", setupTitle: "", previewStream: null,
         pcs: {},               // id -> { pc, pendingIce, hasMyTracks, mine }
@@ -18427,6 +18428,8 @@
       /* The stream the room actually receives from me: the filtered canvas
          stream while a look is on, the raw camera stream otherwise. */
       function liveOutStream() {
+        var av = Live.av680; // [RP-V7.680] a running 3D avatar IS the broadcast — the camera track never leaves the device
+        if (av && av.mode === "live" && av.src === Live.myStream && av.stream) return av.stream;
         var fx = Live.fx;
         if (fx && fx.mode === "live" && fx.src === Live.myStream && fx.stream) return fx.stream;
         return Live.myStream;
@@ -18490,6 +18493,451 @@
           if (typeof syncAucVideo === "function") syncAucVideo();
         }
       }
+      /* ================= [RP-V7.680] VIRTUAL LIVE — REAL 3D AVATAR MODE =================
+         A host can go live AS a 3D avatar (BIGO Virtual Live style). The
+         camera runs LOCALLY ONLY: the engine (three + three-vrm + MediaPipe
+         Face Landmarker, lazy-loaded from /avatar680/) reads the camera to
+         drive the avatar's head, blink and mouth, and the ONLY video track
+         that ever leaves the device is the rendered canvas stream (the mic
+         audio rides along, exactly like the fx pipeline). While the engine
+         loads, the outgoing video is a black placeholder canvas — NEVER the
+         camera. If the engine can't run on the device, the live falls back
+         to camera with a clear message — never a frozen live. */
+      var AV680_BASE = "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/avatar680/"; // [RP-V7.680 ship] free assets (manifest, engine, wasm, thumbs, free models) serve from Cloudflare R2; the one Premium model (Rizz the Tiger) never sits on a public URL — it loads via the server token flow (/api/avatar680/model-url)
+      var AV680_STAGES = [
+        { id: "neon", name: "🔴 Neon Stage" },
+        { id: "cozy", name: "🛋️ Cozy Room" },
+        { id: "cosmic", name: "🌌 Cosmic" }
+      ];
+      var AV680_MODELS = null;       // manifest entries { id, name, file, thumb }
+      var AV680_MANIFEST_P = null;
+      var AV680_SCRIPT_P = null;
+      function avSeed680() {
+        if (Live._avSeeded680) return;
+        Live._avSeeded680 = true;
+        try {
+          if (typeof me !== "undefined" && me) {
+            if (me.avMode680 === "avatar" || me.avMode680 === "camera") Live.avMode680 = me.avMode680;
+            if (me.avModel680) Live.avModel680 = String(me.avModel680);
+            if (me.avStage680) Live.avStage680 = String(me.avStage680);
+          }
+        } catch (e) { }
+      }
+      function avSave680() {
+        try { me.avMode680 = Live.avMode680; me.avModel680 = Live.avModel680; me.avStage680 = Live.avStage680; saveProfile(); } catch (e) { }
+      }
+      function avManifest680(cb) {
+        if (AV680_MODELS) { cb(AV680_MODELS); return; }
+        if (!AV680_MANIFEST_P) {
+          AV680_MANIFEST_P = fetch(AV680_BASE + "manifest.json").then(function (r) { return r.json(); }).then(function (j) {
+            AV680_MODELS = (j && j.models) || [];
+            return AV680_MODELS;
+          }).catch(function () { AV680_MODELS = []; return AV680_MODELS; });
+        }
+        AV680_MANIFEST_P.then(cb);
+      }
+      function avModelById680(id) {
+        if (!AV680_MODELS || !AV680_MODELS.length) return null;
+        for (var i = 0; i < AV680_MODELS.length; i++) if (AV680_MODELS[i].id === id) return AV680_MODELS[i];
+        return AV680_MODELS[0];
+      }
+      function avEnsureEngine680(cb) {
+        if (window.RPAvatar680) { cb(true); return; }
+        if (!AV680_SCRIPT_P) {
+          AV680_SCRIPT_P = new Promise(function (resolve) {
+            var s = document.createElement("script");
+            s.src = AV680_BASE + "rp-avatar680.js";
+            s.onload = function () { resolve(!!window.RPAvatar680); };
+            s.onerror = function () { resolve(false); };
+            document.head.appendChild(s);
+          });
+        }
+        AV680_SCRIPT_P.then(cb);
+      }
+      function avStopPipeline680() {
+        var av = Live.av680; if (!av) return;
+        Live.av680 = null;
+        if (typeof avPowerUIStop680 === "function") avPowerUIStop680(); // [RP-V7.680 expansion] power buttons/countdown belong to the live, not the account
+        if (av.phTimer) clearInterval(av.phTimer);
+        if (av.engine) { try { av.engine.dispose(); } catch (e) { } }
+        if (av.stream) av.stream.getVideoTracks().forEach(function (t) { try { t.stop(); } catch (e) { } });
+      }
+      function avFail680(av, why) {
+        if (Live.av680 !== av) return;
+        var mode = av.mode;
+        avStopPipeline680();
+        Live.avMode680 = "camera";
+        avSave680();
+        toast(why === "slow"
+          ? "🎭 3D Avatar is too heavy for this device — you're on camera instead."
+          : why === "premium"
+            ? "🔒 That avatar is a Premium perk — you're on camera instead. Join Premium to go live as them."
+            : "🎭 3D Avatar couldn't start on this device — you're on camera instead.");
+        if (mode === "live") { fxSwapSenderTracks(); if (typeof renderLiveTiles === "function") renderLiveTiles(); }
+        else if (typeof fxPreviewSync === "function") fxPreviewSync();
+        var sh = $("sheet"); if (sh) avPaintSetup680(sh);
+      }
+      function avStartPipeline680(srcStream, mode) {
+        avStopPipeline680();
+        if (!srcStream || !srcStream.getVideoTracks().length) return null;
+        avSeed680();
+        var st = Live.av680 = { mode: mode, src: srcStream, engine: null, stream: null, modelId: Live.avModel680, stageId: Live.avStage680, phTimer: 0 };
+        /* Privacy first: until the avatar is rendering, the outgoing video
+           is a black placeholder canvas (mic audio still rides) — the real
+           camera image is never the fallback. */
+        var ph = document.createElement("canvas"); ph.width = 720; ph.height = 1280;
+        var pctx = ph.getContext("2d");
+        function phPaint() { if (pctx) { pctx.fillStyle = "#050505"; pctx.fillRect(0, 0, 720, 1280); pctx.fillStyle = "#ff2d55"; pctx.font = "900 92px system-ui, sans-serif"; pctx.textAlign = "center"; pctx.fillText("🎭", 360, 660); } }
+        phPaint();
+        st.phTimer = setInterval(phPaint, 600);
+        if (ph.captureStream) {
+          st.stream = ph.captureStream(30);
+          var at0 = srcStream.getAudioTracks()[0];
+          if (at0 && mode === "live") st.stream.addTrack(at0);
+        }
+        avManifest680(function () {
+          avEnsureEngine680(function (ok) {
+            if (!ok) { avFail680(st, "load"); return; }
+            if (Live.av680 !== st) return;
+            var model = avModelById680(Live.avModel680);
+            if (!model) { avFail680(st, "model"); return; }
+            st.modelId = model.id; Live.avModel680 = model.id;
+            window.RPAvatar680.createEngine({
+              assetBase: AV680_BASE, stageId: Live.avStage680,
+              onStatus: function () { },
+              onPerfFail: function () { avFail680(st, "slow"); }
+            }).then(function (eng) {
+              if (Live.av680 !== st) { try { eng.dispose(); } catch (e) { } return; }
+              st.engine = eng;
+              var camTrack = srcStream.getVideoTracks()[0];
+              var audTrack = srcStream.getAudioTracks()[0] || null;
+              avModelURL680(model, function (murl) {
+                if (!murl) { avFail680(st, "premium"); return; }
+                eng.start(camTrack, mode === "live" ? audTrack : null, murl, model.id).then(function (res) {
+                  if (Live.av680 !== st) return;
+                  if (st.phTimer) { clearInterval(st.phTimer); st.phTimer = 0; }
+                  var old = st.stream;
+                  st.stream = res.stream;
+                  if (old && old !== res.stream) old.getVideoTracks().forEach(function (t) { try { t.stop(); } catch (e) { } });
+                  if (mode === "live") { fxSwapSenderTracks(); if (typeof renderLiveTiles === "function") renderLiveTiles(); if (typeof avPowerRecover680 === "function") avPowerRecover680(); }
+                  else avPreviewSync680();
+                }).catch(function () { avFail680(st, "start"); });
+              });
+              return;
+            }).catch(function () { avFail680(st, "start"); });
+          });
+        });
+        return st;
+      }
+      /* Bring the broadcast in line with the chosen mode (host path; mirrors
+         fxLiveSync). Model/stage changes on a running engine swap in place —
+         the canvas stream (and the live) never restarts. */
+      function avLiveSync680(swap) {
+        if (!Live.myStream) return;
+        avSeed680();
+        var want = Live.avMode680 === "avatar";
+        var av = Live.av680;
+        var running = !!(av && av.mode === "live" && av.src === Live.myStream);
+        if (want && !running) { avStartPipeline680(Live.myStream, "live"); return; }
+        if (!want && running) { avStopPipeline680(); if (swap) fxSwapSenderTracks(); return; }
+        if (want && running && av && av.engine) {
+          if (av.stageId !== Live.avStage680) { try { av.engine.setStage(Live.avStage680); } catch (e) { } av.stageId = Live.avStage680; }
+          if (av.modelId !== Live.avModel680) {
+            var m = avModelById680(Live.avModel680);
+            if (m) {
+              av.modelId = Live.avModel680;
+              if (typeof avPowerOnModelChange680 === "function") avPowerOnModelChange680(m.id);
+              avModelURL680(m, function (murl) {
+                if (!murl) { toast("🔒 That avatar is a Premium perk — join Premium to go live as them."); return; }
+                if (Live.av680 === av && av.engine) av.engine.loadModel(murl, m.id).then(function () { if (typeof avPowerRecover680 === "function") avPowerRecover680(); }).catch(function () { avFail680(av, "model"); });
+              });
+            }
+          }
+        }
+      }
+      function avPreviewSync680() {
+        var vid = $("lvPrevVideo"); if (!vid) return;
+        avSeed680();
+        var av = Live.av680;
+        var running = !!(av && av.mode === "preview" && av.src === Live.previewStream);
+        if (Live.avMode680 === "avatar") {
+          if (!running && Live.previewStream) { avStartPipeline680(Live.previewStream, "preview"); av = Live.av680; }
+          if (av && av.stream) {
+            vid.classList.remove("mirror");
+            if (vid.srcObject !== av.stream) { vid.srcObject = av.stream; var pr = vid.play && vid.play(); if (pr && pr.catch) pr.catch(function () { }); }
+            var ph = $("lvPrevPh"); if (ph) ph.style.display = "none";
+          } else {
+            vid.srcObject = null;
+            var ph2 = $("lvPrevPh"); if (ph2) ph2.style.display = "";
+          }
+        } else if (running) {
+          avStopPipeline680();
+          if (typeof fxPreviewSync === "function") fxPreviewSync();
+        }
+      }
+      function avRackHTML680() {
+        if (!AV680_MODELS) return '<p class="age-note" style="grid-column:1/-1; margin:4px 0;">Loading avatars…</p>';
+        if (!AV680_MODELS.length) return '<p class="age-note" style="grid-column:1/-1; margin:4px 0;">Avatars are unavailable right now — camera mode still works.</p>';
+        var cur = Live.avModel680 || AV680_MODELS[0].id;
+        var premiumKnown = !!(typeof AV680_ACCESS !== "undefined" && AV680_ACCESS && AV680_ACCESS.premium);
+        return AV680_MODELS.filter(function (m) { return m.group !== "Boost"; }).map(function (m) {
+          var sel = m.id === cur;
+          var locked = !!m.premium && !premiumKnown; // [RP-V7.680 expansion] Premium avatars (this ship: Rizz the Tiger) lock for everyone else
+          return '<button type="button" data-avmodel="' + escHtml(m.id) + '" style="position:relative; background:#141414; border:2px solid ' + (sel ? "#ff2d55" : "#2c2c2c") + '; border-radius:12px; padding:4px; color:#fff; cursor:pointer;">' +
+            '<img src="' + AV680_BASE + "thumbs/" + escHtml(m.thumb) + '" alt="" loading="lazy" style="width:100%; aspect-ratio:4/5; object-fit:cover; border-radius:8px; display:block; background:#1d1d1d;' + (locked ? " opacity:.55;" : "") + '" />' +
+            (locked ? '<span style="position:absolute; top:8px; left:8px; background:#f5b921; color:#171106; font-size:9px; font-weight:900; padding:2px 6px; border-radius:99px; letter-spacing:.4px;">🔒 PREMIUM</span>' : "") +
+            '<span style="display:block; font-size:11px; font-weight:700; margin-top:4px; line-height:1.15;">' + escHtml(m.name) + (m.power ? ' <span style="color:#f5b921;">⚡</span>' : "") + "</span></button>";
+        }).join("");
+      }
+      function avSetupHTML680() {
+        avSeed680();
+        var avatar = Live.avMode680 === "avatar";
+        return '<div class="field" id="av680Field"><label>How you appear</label>' +
+          '<div class="lv-topics" id="av680Modes">' +
+          '<button type="button" class="lv-topic' + (avatar ? "" : " sel") + '" data-avmode="camera">📷 Camera</button>' +
+          '<button type="button" class="lv-topic' + (avatar ? " sel" : "") + '" data-avmode="avatar">🎭 3D Avatar</button>' +
+          "</div>" +
+          '<div id="av680Pick" style="display:' + (avatar ? "" : "none") + ';">' +
+          '<p class="age-note" style="margin:8px 0 6px;">Your camera stays <b>on this device only</b> — it moves your avatar and is <b>never</b> broadcast. Viewers see the 3D you, with your real voice.</p>' +
+          '<div id="av680Rack" style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; max-height:264px; overflow-y:auto; padding:2px;">' + avRackHTML680() + "</div>" +
+          '<label style="margin-top:10px; display:block;">Virtual stage</label>' +
+          '<div class="lv-topics" id="av680Stages">' +
+          AV680_STAGES.map(function (s) { return '<button type="button" class="lv-topic' + (Live.avStage680 === s.id ? " sel" : "") + '" data-avstage="' + s.id + '">' + s.name + "</button>"; }).join("") +
+          "</div>" +
+          '<p class="age-note" style="margin:8px 0 0;">Avatar credits: Microsoft Rocketbox (MIT) · Polygonal Mind (CC0) · Seed-san by VirtualCast, Inc. · VRoid Project samples · pixiv (VRM Public License 1.0)</p></div></div>';
+      }
+      function avPaintSetup680(sheet) {
+        if (!sheet) return;
+        var avatar = Live.avMode680 === "avatar";
+        sheet.querySelectorAll("[data-avmode]").forEach(function (b) { b.classList.toggle("sel", (b.getAttribute("data-avmode") === "avatar") === avatar); });
+        var pick = sheet.querySelector("#av680Pick"); if (pick) pick.style.display = avatar ? "" : "none";
+        var rack = sheet.querySelector("#av680Rack"); if (rack) rack.innerHTML = avRackHTML680();
+        sheet.querySelectorAll("[data-avstage]").forEach(function (b) { b.classList.toggle("sel", b.getAttribute("data-avstage") === Live.avStage680); });
+        var fxb = sheet.querySelector(".fxb-wrap551"); if (fxb) fxb.style.display = avatar ? "none" : "";
+      }
+      function avApplyLive680() {
+        if (Live.active && typeof iAmHost === "function" && iAmHost()) avLiveSync680(true);
+        else if (Live.previewStream) avPreviewSync680();
+      }
+      function avWireSetup680(sheet) {
+        if (!sheet) return;
+        var field = sheet.querySelector("#av680Field"); if (!field) return;
+        avManifest680(function () { avPaintSetup680(sheet); });
+        avAccess680(function () { avPaintSetup680(sheet); }); // [RP-V7.680 expansion] unlock Premium tiles for subscribers
+        avPaintSetup680(sheet);
+        field.addEventListener("click", function (ev) {
+          var t = ev.target; if (!t || !t.closest) return;
+          var modeBtn = t.closest("[data-avmode]");
+          if (modeBtn) {
+            Live.avMode680 = modeBtn.getAttribute("data-avmode") === "avatar" ? "avatar" : "camera";
+            if (Live.avMode680 === "avatar" && Live.filterId && Live.filterId !== "none") setLiveFilter("none");
+            avSave680(); avPaintSetup680(sheet); avApplyLive680();
+            return;
+          }
+          var modelBtn = t.closest("[data-avmodel]");
+          if (modelBtn) {
+            var mid680 = modelBtn.getAttribute("data-avmodel");
+            var mm680 = avModelById680(mid680);
+            if (mm680 && mm680.premium && !(typeof AV680_ACCESS !== "undefined" && AV680_ACCESS && AV680_ACCESS.premium)) {
+              /* [RP-V7.680 expansion] Locked Premium avatar: route to the
+                 Premium sign-up, naming the perk. Access is re-checked
+                 server-side at model-load time regardless. */
+              toast("🔒 " + mm680.name + " is a Premium avatar — go live as " + mm680.name + " with Premium.");
+              if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+              else if (typeof openPremiumSheet === "function") openPremiumSheet();
+              avAccess680(function () { avPaintSetup680(sheet); });
+              return;
+            }
+            Live.avModel680 = mid680; avSave680(); avPaintSetup680(sheet); avApplyLive680(); return;
+          }
+          var stageBtn = t.closest("[data-avstage]");
+          if (stageBtn) { Live.avStage680 = stageBtn.getAttribute("data-avstage"); avSave680(); avPaintSetup680(sheet); avApplyLive680(); }
+        });
+      }
+      /* ================= [RP-V7.680 expansion] PREMIUM AVATARS + POWER STATES =================
+         Premium gate (this ship): Rizz the Tiger is the Premium perk.
+         The client only ever ASKS; the server decides (the tiger's model
+         file is 403 on the static path and loads through short-lived
+         token URLs). Power states: one shared paid mechanic — 50 main
+         charms per ~5 minutes, server-stamped expiry riding the room
+         state. The rival power states and MUSCLE MODE ride this same
+         code, but neither ships in this build: the rivals failed their
+         likeness check and are being rebuilt, and the brute model does
+         not exist yet — so no manifest entry carries a power flag or a
+         "Boost" group, and no power button ever renders. */
+      var AV680_ACCESS = null;        // { premium, powerupPrice, powerupSeconds }
+      var AV680_ACCESS_P = null;
+      var AV680_SIGNED = {};          // modelId -> { url, exp }
+      var AV680_POWER = null;         // { kind, model, until } — server-stamped mirror
+      var AV680_MUSCLE_BASE = null;   // avatar id to swap back to when MUSCLE MODE lapses
+      var AV680_POWER_TIMER = 0;
+      function avTok680() {
+        try { if (typeof rpAcctToken === "function") { var t = rpAcctToken(); if (t) return t; } } catch (e) { }
+        try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return a && a.token ? a.token : null; } catch (e) { return null; }
+      }
+      function avApi680(path, opts) {
+        opts = opts || {};
+        var tok = avTok680();
+        var headers = { "Content-Type": "application/json" };
+        if (tok) headers["Authorization"] = "Bearer " + tok;
+        return fetch(path, { method: opts.method || "GET", headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
+          .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); });
+      }
+      function avAccess680(cb) {
+        if (AV680_ACCESS) { if (cb) cb(AV680_ACCESS); return; }
+        if (!AV680_ACCESS_P) {
+          AV680_ACCESS_P = avApi680("/api/avatar680/access").then(function (r) {
+            AV680_ACCESS = (r.body && r.body.ok) ? r.body : { premium: false, powerupPrice: 50, powerupSeconds: 300 };
+            return AV680_ACCESS;
+          }).catch(function () { AV680_ACCESS = { premium: false, powerupPrice: 50, powerupSeconds: 300 }; return AV680_ACCESS; });
+        }
+        AV680_ACCESS_P.then(function (a) { if (cb) cb(a); });
+      }
+      function avModelURL680(model, cb) {
+        if (!model || !model.premium) { cb(AV680_BASE + "models/" + (model ? model.file : "")); return; }
+        var hit = AV680_SIGNED[model.id];
+        if (hit && hit.exp > Date.now() + 30000) { cb(hit.url); return; }
+        avApi680("/api/avatar680/model-url?id=" + encodeURIComponent(model.id)).then(function (r) {
+          if (r.body && r.body.ok && r.body.url) {
+            AV680_SIGNED[model.id] = { url: r.body.url, exp: Date.now() + 8 * 60 * 1000 };
+            cb(r.body.url);
+          } else cb(null);
+        }).catch(function () { cb(null); });
+      }
+      function avMuscleEntry680() {
+        if (!AV680_MODELS) return null;
+        for (var i = 0; i < AV680_MODELS.length; i++) if (AV680_MODELS[i].id === "rp680-muscle") return AV680_MODELS[i];
+        return null;
+      }
+      function avPowerApply680(st) {
+        /* Apply a server-stamped power state to the running engine. */
+        var av = Live.av680; if (!av || !av.engine) return;
+        AV680_POWER = st && st.active ? { kind: st.kind, model: st.model, until: st.until } : null;
+        if (!AV680_POWER) {
+          try { av.engine.setPowered(false); } catch (e) { }
+          if (AV680_MUSCLE_BASE) { var back = avModelById680(AV680_MUSCLE_BASE); var baseId = AV680_MUSCLE_BASE; AV680_MUSCLE_BASE = null; if (back) { av.modelId = baseId; avModelURL680(back, function (u) { if (u && Live.av680 === av && av.engine) av.engine.loadModel(u, back.id).catch(function () { }); }); } }
+        } else if (AV680_POWER.kind === "power") {
+          if (av.modelId === AV680_POWER.model) { try { av.engine.setPowered(true); } catch (e) { } }
+        } else if (AV680_POWER.kind === "muscle") {
+          var mm = avMuscleEntry680();
+          if (mm && av.modelId !== mm.id) {
+            if (!AV680_MUSCLE_BASE) AV680_MUSCLE_BASE = av.modelId;
+            av.modelId = mm.id;
+            av.engine.loadModel(AV680_BASE + "models/" + mm.file, mm.id).catch(function () { });
+          }
+        }
+        avPowerPaint680();
+      }
+      function avPowerRecover680() {
+        avApi680("/api/avatar680/power-state").then(function (r) {
+          if (r.body && r.body.ok && r.body.active) avPowerApply680(r.body);
+          avPowerPaint680();
+        }).catch(function () { avPowerPaint680(); });
+      }
+      function avPowerOnModelChange680(newId) {
+        /* Swapping avatars ends any active power state (server stamp too). */
+        if (AV680_POWER) {
+          if (AV680_POWER.kind === "muscle") AV680_MUSCLE_BASE = null;
+          AV680_POWER = null;
+          var av = Live.av680; if (av && av.engine) { try { av.engine.setPowered(false); } catch (e) { } }
+          avApi680("/api/avatar680/powerdown", { method: "POST", body: {} }).catch(function () { });
+        }
+        avPowerPaint680();
+      }
+      function avPowerBuy680(kind, modelId) {
+        avAccess680(function () { });
+        avApi680("/api/avatar680/powerup", { method: "POST", body: { kind: kind, model: modelId } }).then(function (r) {
+          if (r.body && r.body.ok) {
+            toast(kind === "muscle" ? "💪 MUSCLE MODE! 5 minutes on the clock." : "⚡ Powered up! 5 minutes on the clock.");
+            avPowerApply680({ active: true, kind: kind, model: modelId, until: r.body.until });
+          } else if (r.status === 402) {
+            toast("Not enough main charms — top up to power up.");
+            if (typeof window.openCharmShop === "function") window.openCharmShop();
+          } else if (r.status === 403) {
+            toast("🔒 Power states ride on Premium avatars — join Premium first.");
+            if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+            else if (typeof openPremiumSheet === "function") openPremiumSheet();
+          } else if (r.status === 409) {
+            toast("Power-ups fire while you're live as an avatar.");
+          } else {
+            toast("Power-up didn't go through — try again.");
+          }
+        }).catch(function () { toast("Power-up didn't go through — try again."); });
+      }
+      function avPowerDown680() {
+        avApi680("/api/avatar680/powerdown", { method: "POST", body: {} }).catch(function () { });
+        avPowerApply680(null);
+      }
+      function avPowerFmt680(ms) {
+        var s = Math.max(0, Math.ceil(ms / 1000));
+        return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+      }
+      function avPowerBtn680(id, label, bg, cb) {
+        var b = document.getElementById(id);
+        if (!b) {
+          b = document.createElement("button");
+          b.id = id; b.type = "button";
+          b.style.cssText = "position:fixed; right:10px; z-index:9990; border:none; border-radius:99px; padding:10px 14px; font-size:13px; font-weight:900; color:#fff; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.5); letter-spacing:.3px;";
+          b.addEventListener("click", cb);
+          document.body.appendChild(b);
+        }
+        b.textContent = label;
+        b.style.background = bg;
+        b.style.display = "";
+        return b;
+      }
+      function avPowerPaint680() {
+        var av = Live.av680;
+        var hostLive = !!(Live.active && typeof iAmHost === "function" && iAmHost() && av && av.mode === "live" && av.engine);
+        var pBtn = document.getElementById("av680PowerBtn");
+        var mBtn = document.getElementById("av680MuscleBtn");
+        if (!hostLive) { if (pBtn) pBtn.style.display = "none"; if (mBtn) mBtn.style.display = "none"; return; }
+        var cur = avModelById680(av.modelId || Live.avModel680);
+        var now = Date.now();
+        var active = AV680_POWER && AV680_POWER.until > now;
+        var price = (AV680_ACCESS && AV680_ACCESS.powerupPrice) || 50;
+        /* rival power button */
+        if (active && AV680_POWER.kind === "power" && cur && cur.id === AV680_POWER.model) {
+          avPowerBtn680("av680PowerBtn", "⚡ " + avPowerFmt680(AV680_POWER.until - now) + " · tap to power down", "#b8860b", avPowerDown680).style.bottom = "168px";
+        } else if (cur && cur.power) {
+          avPowerBtn680("av680PowerBtn", "⚡ " + String(cur.power).toUpperCase() + " · " + price, "#e0103a", function () { avPowerBuy680("power", cur.id); }).style.bottom = "168px";
+        } else if (pBtn) pBtn.style.display = "none";
+        /* MUSCLE MODE button (lights up when the brute model ships) */
+        var mm = avMuscleEntry680();
+        if (active && AV680_POWER.kind === "muscle") {
+          avPowerBtn680("av680MuscleBtn", "💪 " + avPowerFmt680(AV680_POWER.until - now) + " · tap to shrink back", "#1d7a1d", avPowerDown680).style.bottom = "218px";
+        } else if (mm && !(active && AV680_POWER.kind === "power" && cur && cur.id === AV680_POWER.model)) {
+          avPowerBtn680("av680MuscleBtn", "💪 MUSCLE MODE · " + price, "#1d7a1d", function () { avPowerBuy680("muscle", "rp680-muscle"); }).style.bottom = "218px";
+        } else if (mBtn) mBtn.style.display = "none";
+      }
+      function avPowerUIStop680() {
+        if (AV680_POWER_TIMER) { clearInterval(AV680_POWER_TIMER); AV680_POWER_TIMER = 0; }
+        var pBtn = document.getElementById("av680PowerBtn"); if (pBtn) pBtn.remove();
+        var mBtn = document.getElementById("av680MuscleBtn"); if (mBtn) mBtn.remove();
+        AV680_POWER = null; AV680_MUSCLE_BASE = null;
+      }
+      /* Countdown ticker + room-state listener: the stamp is server truth;
+         the local timer only mirrors it for the host's countdown, and a
+         lapse powers down here even if the socket emit is missed. */
+      setInterval(function () {
+        var av = Live.av680;
+        if (!av || av.mode !== "live") return;
+        if (AV680_POWER && AV680_POWER.until <= Date.now()) { avPowerApply680(null); return; }
+        avPowerPaint680();
+      }, 1000);
+      try {
+        if (typeof socket !== "undefined" && socket && socket.on) {
+          socket.on("avatar-power680", function (st) {
+            var av = Live.av680;
+            if (!av || av.mode !== "live") return;
+            if (st && st.active) avPowerApply680(st); else avPowerApply680(null);
+          });
+        }
+      } catch (e) { }
+      /* ================= [/RP-V7.680 expansion] ================= */
+
+      /* ================= [/RP-V7.680] ================= */
+
       /* ---------- filter picker thumbnails ----------
          Each picker's swatch renders the effect's REAL artwork once into
          a 96px canvas (over a simple drawn head, so dark effects like the
@@ -18978,6 +19426,7 @@
       var LIVE_TOPICS = ["Chatting", "Music", "Dating", "Faith", "Comedy"];
       function stopLivePreview() {
         if (Live.fx && Live.fx.mode === "preview") fxStopPipeline();
+        if (Live.av680 && Live.av680.mode === "preview") avStopPipeline680(); // [RP-V7.680]
         if (Live.previewStream) { Live.previewStream.getTracks().forEach(function (t) { t.stop(); }); Live.previewStream = null; }
       }
       function startLivePreview() {
@@ -18988,6 +19437,7 @@
           if (!$("lvPrevVideo")) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
           Live.previewStream = stream;
           fxPreviewSync(); // points the preview at the raw camera or the filtered canvas, per the chosen look
+          avPreviewSync680(); // [RP-V7.680] in avatar mode the preview shows the 3D avatar instead
           var ph = $("lvPrevPh"); if (ph) ph.style.display = "none";
         }, function () { /* camera denied: the avatar placeholder stays; Go LIVE surfaces the camera help sheet */ });
       }
@@ -19001,6 +19451,7 @@
           '<div class="game-box"><h3 style="text-align:center;">' + rpT("setup_title") + '</h3>' +
           '<div class="lv-preview"><video id="lvPrevVideo" autoplay playsinline muted></video><div class="lv-preview-ph" id="lvPrevPh">' + myFace() + '<span data-i18n="setup_cam_preview">Camera preview</span></div><button class="btn-mini lv-flip" id="lvFlip" type="button">' + rpT("setup_flip") + '</button></div>' +
           fxBrowserHTML551() +
+          avSetupHTML680() + // [RP-V7.680] Camera / 3D Avatar mode choice + rack + stage
           '<div class="field"><label for="lvTitle">' + rpT("setup_title_label") + '</label><input autocomplete="off" type="text" id="lvTitle" maxlength="60" placeholder="What\u2019s your live about?" data-i18n-ph="setup_title_ph" value="' + escHtml(Live.setupTitle || "") + '" /></div>' +
           '<div class="field"><label>' + rpT("setup_topic_label") + '</label><div class="lv-topics" id="lvTopics">' +
             LIVE_TOPICS.map(function (t) { return '<button type="button" class="lv-topic' + (t === Live.setupTopic ? " sel" : "") + '" data-topic="' + t + '">' + rpT("topic_" + t.toLowerCase()) + '</button>'; }).join("") +
@@ -19030,6 +19481,7 @@
         );
         wireLiveSheetClose();
         wireFxBrowser551($("sheet"), null);
+        avWireSetup680($("sheet")); // [RP-V7.680]
         var sheet = $("sheet");
         sheet.querySelectorAll("[data-act=close],[data-act=close2]").forEach(function (b) {
           b.addEventListener("click", function () { stopLivePreview(); });
@@ -19111,6 +19563,7 @@
             // title/topic — never restart a running broadcast.
             try { liveRegistrySyncHost(); } catch (e) { }
             try { liveSendState(); } catch (e) { }
+            try { avLiveSync680(true); } catch (e) { } // [RP-V7.680] a mode/avatar/stage edit applies to the running live in place
             toast("✏️ Live title & topic updated.");
             return;
           }
@@ -19146,6 +19599,7 @@
           }
           Live.myStream = stream; Live.camOn = true; Live.micOn = true;
           fxLiveSync(false); // a chosen filter rides the broadcast from the first frame
+          avLiveSync680(false); // [RP-V7.680] a chosen 3D avatar rides the broadcast instead of the camera (black placeholder until it renders — the camera is never the fallback)
           Live.active = true; Live.broadcastKnown = true; Live.hostWasMe = true; // [RP-V7.24]
           AudioFX.holdMusic("live"); // on air: music stops completely until the live ends
           Live.hostId = Online.myId; Live.hostName = Online.name || me.name || "You";
@@ -19311,6 +19765,7 @@
       function liveExitStage(msg) {
         AudioFX.releaseMusic("live"); // off stage: music may resume
         fxStopPipeline();
+        avStopPipeline680(); // [RP-V7.680]
         if (Live.myStream) { Live.myStream.getTracks().forEach(function (t) { t.stop(); }); Live.myStream = null; }
         Live.stage = Live.stage.filter(function (s) { return s !== Online.myId; });
         Live.myPendingReq = false;
@@ -23534,6 +23989,7 @@
         clearTimeout(Live.hostGraceTimer); Live.hostGraceTimer = null; // [RP-V7.24]
         AudioFX.releaseMusic("live"); // off air: music may resume
         fxStopPipeline();
+        avStopPipeline680(); // [RP-V7.680]
         if (Live.myStream) { Live.myStream.getTracks().forEach(function (t) { t.stop(); }); Live.myStream = null; }
         Object.keys(Live.pcs).forEach(closeLivePeer);
         Live.pcs = {}; Live.streams = {};
