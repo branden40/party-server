@@ -109998,11 +109998,25 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   var HELI_LIFT650 = 128;
   var BASE_H624 = 156; // CSS px — the parked mascot's actor height
 
-  /* Floor rows: (scale, floor lift px above the near ground line). */
+  /* Floor rows: (scale, floor lift px above the near ground line).
+     [RP-V7.665] FULL-SCREEN ROAM (Branden, Dec 6, 2026: "Rizz and the
+     rivals only at the bottom of the screen they can appear anywhere"):
+     three LEDGE rows join the floor rows. A ledge row carries a frac
+     instead of a fixed lift — its lift is that fraction of the travel
+     the box can make on THIS screen (ground line up to a top margin
+     with the whole box still in frame; see rowLift624), so a ledge
+     lands at the same relative height on any phone. The contact
+     shadow rides inside the box at his feet, so a high placement
+     still reads as standing on a level, never hovering. Weights: the
+     floor rows stay his home turf (0.56 combined), the ledges share
+     0.44 — the full screen genuinely gets used. */
   var ROWS624 = [
-    { name: "near", scale: 1.0, lift: 0, w: 0.45 },
-    { name: "mid", scale: 0.8, lift: 26, w: 0.30 },
-    { name: "far", scale: 0.62, lift: 52, w: 0.25 }
+    { name: "near", scale: 1.0, lift: 0, w: 0.26 },
+    { name: "mid", scale: 0.8, lift: 26, w: 0.17 },
+    { name: "far", scale: 0.62, lift: 52, w: 0.13 },
+    { name: "ledge1", scale: 0.68, frac: 0.35, w: 0.17 },
+    { name: "ledge2", scale: 0.60, frac: 0.68, w: 0.15 },
+    { name: "ledge3", scale: 0.55, frac: 1.0, w: 0.12 }
   ];
 
   /* Foot-sync constants, measured on the walk source (see build report):
@@ -110014,6 +110028,19 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
   var AWAY_FEET624 = [[0, 0.0], [6, 0.034], [8, 0.154], [9.8, 0.335]];
   var GND_BASE624 = 72; // px — the near ground line (before the safe-area inset)
   function gnd624(lift) { return "calc(" + (GND_BASE624 + (lift || 0)) + "px + env(safe-area-inset-bottom))"; }
+  /* [RP-V7.665] The box's CSS height (the #rpRoam624 rule): a ledge
+     row's lift is its frac of the room between the ground line and a
+     top margin, less the box's own rendered height at the row scale —
+     so the whole box is always inside the viewport, on any screen.
+     Floor rows keep their fixed lift. */
+  var BOX_H624 = 177;
+  function rowLift624(idx) {
+    var r = ROWS624[idx];
+    if (!r) return 0;
+    if (!r.frac) return r.lift;
+    var maxLift = Math.max(0, window.innerHeight - GND_BASE624 - Math.round(BOX_H624 * r.scale) - 8);
+    return Math.round(r.frac * maxLift);
+  }
 
   /* His brain: what he did last, which rows he settled on, and how the
      last visit ended. Kept in a module variable and mirrored to
@@ -110141,11 +110168,15 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
      row he settled on for the last two visits is excluded — never the
      same row three visits running. */
   function pickRow624() {
-    var w = [ROWS624[0].w, ROWS624[1].w, ROWS624[2].w];
+    /* [RP-V7.665] Generalized to all six rows (floor + ledges); the
+       brain's rule is unchanged — a row he settled on for the last two
+       visits is excluded, so he never parks on one level. */
+    var w = [], sum = 0, i;
+    for (i = 0; i < ROWS624.length; i++) { w.push(ROWS624[i].w); sum += ROWS624[i].w; }
     var h = brain624.rowHist;
-    if (h.length >= 2 && h[0] === h[1]) w[h[0]] = 0;
-    var sum = w[0] + w[1] + w[2], r = Math.random() * sum, i;
-    for (i = 0; i < 3; i++) { r -= w[i]; if (r <= 0) return i; }
+    if (h.length >= 2 && h[0] === h[1] && w[h[0]]) { sum -= w[h[0]]; w[h[0]] = 0; }
+    var r = Math.random() * sum;
+    for (i = 0; i < ROWS624.length; i++) { r -= w[i]; if (r <= 0) return i; }
     return 0;
   }
 
@@ -110160,7 +110191,7 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     visit624.row = idx;
     rowScale624 = ROWS624[idx].scale;
     depthScale624 = 1;
-    curLift624 = ROWS624[idx].lift;
+    curLift624 = rowLift624(idx); // [RP-V7.665] ledge rows compute their lift per screen
     applyScale624();
   }
 
@@ -110588,9 +110619,13 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
     setClip624("away", false);
     var visit = visit624;
     var s0 = rowScale624, l0 = curLift624;
+    /* [RP-V7.665] He walks away toward ANY level now (a mid row, the
+       far row, a ledge), not always the far row. */
+    var tRow665 = 1 + Math.floor(Math.random() * (ROWS624.length - 1));
+    var tScale665 = ROWS624[tRow665].scale, tLift665 = rowLift624(tRow665);
     depthAnim624(visit, 9800, function (p) {
-      rowScale624 = s0 + (ROWS624[2].scale - s0) * p;
-      curLift624 = l0 + (ROWS624[2].lift - l0) * p;
+      rowScale624 = s0 + (tScale665 - s0) * p;
+      curLift624 = l0 + (tLift665 - l0) * p;
       applyScale624();
       var rise = feetRise624(p * 9.8);
       shad624.style.bottom = (rise * 100).toFixed(1) + "%";
@@ -110678,18 +110713,23 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
       visit624.phase = "approach";
       visit624.row = 0; // he settles on the near row
       var spotA = Math.round(rnd624(vw * 0.16, Math.max(vw * 0.2, vw - W - vw * 0.16)));
-      rowScale624 = ROWS624[2].scale;
+      /* [RP-V7.665] He approaches from ANY level now — a ledge as
+         readily as the far row — and descends to the near row as
+         before (the far-row start is the special case p starts on). */
+      var startRow665 = 1 + Math.floor(Math.random() * (ROWS624.length - 1));
+      var sScale665 = ROWS624[startRow665].scale, sLift665 = rowLift624(startRow665);
+      rowScale624 = sScale665;
       depthScale624 = 0.8;
-      curLift624 = ROWS624[2].lift;
+      curLift624 = sLift665;
       place624(spotA, false, 0);
       applyScale624();
       void box624.offsetWidth;
       setClip624("approach", false);
       var myVisitA = visit624;
       depthAnim624(myVisitA, 9800, function (p) {
-        rowScale624 = ROWS624[2].scale + (1 - ROWS624[2].scale) * p;
+        rowScale624 = sScale665 + (1 - sScale665) * p;
         depthScale624 = 0.8 + 0.2 * p;
-        curLift624 = ROWS624[2].lift * (1 - p);
+        curLift624 = sLift665 * (1 - p);
         applyScale624();
       });
       var arrived = function () {
@@ -110764,7 +110804,13 @@ Everything else carries over from V7.623 unchanged: the brain's visit gaps (firs
          the far edge over the rest of the clip. A full-length glide
          from t=0 would fight the footage's own landing path. */
       setRow624(pickRow624());
-      curLift624 += HELI_LIFT650; applyScale624(); // [RP-V7.650] raised stage — the whole bit plays over the post
+      curLift624 += HELI_LIFT650;
+      /* [RP-V7.665] On a high ledge the +128 lift could push the frame
+         off the top of the screen — clamp it so the whole bit stays in
+         view (the clamp only ever bites on the highest rows). */
+      var heliMax665 = Math.max(0, window.innerHeight - GND_BASE624 - Math.round(BOX_H624 * totalScale624()) - 8);
+      if (curLift624 > heliMax665) curLift624 = heliMax665;
+      applyScale624(); // [RP-V7.650] raised stage — the whole bit plays over the post
       var spotH = Math.round(rnd624(vw * 0.04, Math.max(vw * 0.06, vw - W - vw * 0.04)));
       place624(spotH, false, 0);
       void box624.offsetWidth;
@@ -111109,13 +111155,30 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
      unchanged. */
   var HEXX_W631 = 120, HEXX_H631 = 240, HEXX_BW631 = 240, HEXX_BH631 = 480;
 
-  /* Air lanes: (floor lift px above the ground line, scale). The
-     rivals fly, so their lanes ride higher than Rizz's floor rows. */
+  /* Flight levels: (frac of the box's possible travel on THIS
+     screen, scale, weight). [RP-V7.665] FULL-SCREEN ROAM (Branden,
+     Dec 6, 2026: the rivals "only at the bottom of the screen they
+     can appear anywhere"): the old three fixed air lanes (lifts
+     14/116/218) kept every rival in the screen's lower half. The
+     levels now span the whole screen — each lift is computed per
+     visit from the viewport height (laneLift665), less the box's own
+     rendered height, so the whole box is always in frame whether a
+     rival crosses at the very top or down by the floor. */
   var LANES629 = [
-    { lift: 14, scale: 1.0, w: 0.4 },
-    { lift: 116, scale: 0.9, w: 0.35 },
-    { lift: 218, scale: 0.8, w: 0.25 }
+    { frac: 0.02, scale: 1.0, w: 0.24 },
+    { frac: 0.30, scale: 0.94, w: 0.22 },
+    { frac: 0.52, scale: 0.88, w: 0.22 },
+    { frac: 0.76, scale: 0.83, w: 0.17 },
+    { frac: 1.00, scale: 0.78, w: 0.15 }
   ];
+  var lastLane665 = -1; // [RP-V7.665] never the same flight level twice running
+  function laneBoxH665() { return (visit629 && visit629.who === "hexx") ? HEXX_H631 : SOLO_H629; }
+  function laneLift665(idx) {
+    var lv = LANES629[idx];
+    if (!lv) return 14;
+    var maxLift = Math.max(0, window.innerHeight - GND629 - Math.round(laneBoxH665() * lv.scale) - 8);
+    return Math.round(lv.frac * maxLift);
+  }
   var GND629 = 72; // px — the ground line (before the safe-area inset)
   function gnd629(lift) { return "calc(" + (GND629 + (lift || 0)) + "px + env(safe-area-inset-bottom))"; }
 
@@ -111321,19 +111384,52 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     box629.style.left = Math.round(x) + "px";
   }
   function pickLane629() {
-    var sum = LANES629[0].w + LANES629[1].w + LANES629[2].w, r = Math.random() * sum, i;
-    for (i = 0; i < 3; i++) { r -= LANES629[i].w; if (r <= 0) return i; }
+    /* [RP-V7.665] All five flight levels, weighted; the level the last
+       hunt/power-up used is excluded, so consecutive visits never
+       repeat a height. */
+    var sum = 0, r, i;
+    for (i = 0; i < LANES629.length; i++) sum += (i === lastLane665) ? 0 : LANES629[i].w;
+    if (sum <= 0) sum = 1;
+    r = Math.random() * sum;
+    for (i = 0; i < LANES629.length; i++) { if (i === lastLane665) continue; r -= LANES629[i].w; if (r <= 0) return i; }
     return 0;
   }
   function applyLane629(idx) {
     visit629.lane = idx;
-    box629.style.bottom = gnd629(LANES629[idx].lift);
+    lastLane665 = idx;
+    visit629.laneLift = laneLift665(idx); // [RP-V7.665]
+    box629.style.bottom = gnd629(visit629.laneLift);
     box629.style.transform = "scale(" + LANES629[idx].scale + ")";
+  }
+
+  /* [RP-V7.665] Edge entries for flyers: a hunt on the TOP flight
+     level can DROP IN from the top edge, and one on the LOWEST level
+     can RISE from the bottom edge. The box's bottom is tweened in px
+     from off-screen to the level's floor line over the entry glide,
+     then the calc() lane bottom is restored. The interval lives on
+     the visit and endVisit629 clears it, so a Rizz-priority yield
+     mid-entry can never strand it. */
+  function entryTween665(durMs, fromPx, toPx, targetCalc) {
+    if (!visit629) return;
+    var v = visit629, t0 = Date.now();
+    if (v.dropIv) { clearInterval(v.dropIv); v.dropIv = 0; }
+    box629.style.bottom = Math.round(fromPx) + "px";
+    v.dropIv = setInterval(function () {
+      if (visit629 !== v) { clearInterval(v.dropIv); v.dropIv = 0; return; }
+      var p = Math.min(1, (Date.now() - t0) / durMs);
+      box629.style.bottom = Math.round(fromPx + (toPx - fromPx) * p) + "px";
+      if (p >= 1) {
+        clearInterval(v.dropIv); v.dropIv = 0;
+        box629.style.bottom = targetCalc; // restore the lane's calc() bottom
+        v.entry665 = null;
+      }
+    }, 50);
   }
 
   function endVisit629(outcome) {
     if (!visit629) return;
     var timers = visit629.timers, kind = visit629.kind, who = visit629.who;
+    if (visit629.dropIv) { clearInterval(visit629.dropIv); visit629.dropIv = 0; } // [RP-V7.665]
     visit629 = null;
     for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     if (watch629) { clearInterval(watch629); watch629 = 0; }
@@ -111394,6 +111490,18 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     void box629.offsetWidth;
     setClip629(who);
     visit629.phase = "cross";
+    /* [RP-V7.665] Edge entries: on the TOP flight level he often drops
+       in from the top edge; on the LOWEST he sometimes rises from the
+       bottom edge. The horizontal entry glide (below) runs as always —
+       the tween only carries the vertical leg, over the same 4200 ms,
+       and the lane's calc() bottom is the tween's target/restore. */
+    if (visit629.lane === LANES629.length - 1 && Math.random() < 0.55) {
+      visit629.entry665 = "drop";
+      entryTween665(4200, window.innerHeight + 24, parseFloat(window.getComputedStyle(box629).bottom) || (GND629 + visit629.laneLift), gnd629(visit629.laneLift));
+    } else if (visit629.lane === 0 && Math.random() < 0.3) {
+      visit629.entry665 = "rise";
+      entryTween665(4200, -(box629.offsetHeight + 24), parseFloat(window.getComputedStyle(box629).bottom) || (GND629 + visit629.laneLift), gnd629(visit629.laneLift));
+    }
     /* Tell the story early: as he crosses in, the bubble names the
        hunt for a few seconds, then fades before he leaves. */
     after629(1200, function () {
@@ -111419,7 +111527,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   function startPower629() {
     beginVisit629("power", "blaze");
     var W = setSize629(false);
-    applyLane629(0); // the detonation happens on the low lane, big and close
+    applyLane629(Math.random() < 0.5 ? 0 : 1); // the detonation happens low, big and close — [RP-V7.665] one of the two lowest flight levels (was: always the lowest)
     var vw = vw629();
     var fromLeft = Math.random() < 0.5;
     var spot = Math.round(rnd629(vw * 0.2, Math.max(vw * 0.24, vw - W - vw * 0.2)));
@@ -111583,6 +111691,8 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       who: visit629 ? visit629.who : null,
       phase: visit629 ? visit629.phase : null,
       lane: visit629 && typeof visit629.lane === "number" ? visit629.lane : null,
+      laneLift: visit629 && typeof visit629.laneLift === "number" ? visit629.laneLift : null, /* [RP-V7.665] */
+      entry: visit629 ? (visit629.entry665 || null) : null, /* [RP-V7.665] */
       blocked: blocked629(),
       potShown: !!(pot629 && pot629.classList && pot629.classList.contains("rpv-on")),
       bubbleShown: !!(bubble629 && bubble629.classList && bubble629.classList.contains("rpv-bub-on")),
