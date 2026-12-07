@@ -40378,19 +40378,24 @@ function stageStreakBump(key, add) {
       var list = $("rpBatList");
       if (!list) return;
       if (!m.list || !m.list.length) { list.innerHTML = '<p class="age-note">' + esc(rpT("bat_no_hosts")) + '</p>'; return; }
-      list.innerHTML = m.list.map(function (h) { return '<button class="btn-mini" data-opp="' + esc(h.id) + '" data-nm="' + esc(h.name || rpT("live_host_cap")) + '" style="display:block;width:100%;margin:6px 0;padding:12px;text-align:left">' + esc(rpT("bat_battle_prefix")) + '<b>' + esc(h.name || rpT("live_host_cap")) + "</b></button>"; }).join("");
+      list.innerHTML = m.list.map(function (h) { return '<button class="btn-mini" data-opp="' + esc(h.id) + '" data-nm="' + esc(h.name || rpT("live_host_cap")) + '" data-photo="' + esc(h.photo || "") + '" data-glv="' + (parseInt(h.glv, 10) || 0) + '" style="display:block;width:100%;margin:6px 0;padding:12px;text-align:left">' /* [RP-V7.669] the setup sheet's face-to-face reads photo + level off the row */ + esc(rpT("bat_battle_prefix")) + '<b>' + esc(h.name || rpT("live_host_cap")) + "</b></button>"; }).join("");
       list.querySelectorAll("[data-opp]").forEach(function (b) {
         b.addEventListener("click", function () {
-          var s = sock(); if (s) s.emit("battle", { t: "invite", to: b.getAttribute("data-opp"), mins: 5 });
+          // [RP-V7.669] the pick opens the Battle Setup sheet — the invite is sent from
+          // there with the match terms attached. If the 669 layer failed to load, the
+          // old instant-invite fires exactly as before.
+          var opp669 = { id: b.getAttribute("data-opp"), name: b.getAttribute("data-nm"), photo: b.getAttribute("data-photo") || null, glv: parseInt(b.getAttribute("data-glv"), 10) || 0 };
+          if (window.__rp669Setup) { window.__rp669Setup(opp669); return; }
+          var s = sock(); if (s) s.emit("battle", { t: "invite", to: opp669.id, mins: 5 });
           try { window.closeSheet && window.closeSheet(); } catch (e) { }
-          toast2(rpTf("toast_bat_invite", { name: b.getAttribute("data-nm") }), 2800);
+          toast2(rpTf("toast_bat_invite", { name: opp669.name }), 2800);
         });
       });
     } else if (m.t === "invite") {
       if (Bat.active) { var s2 = sock(); if (s2) s2.emit("battle", { t: "decline", to: m.from }); return; }
       Bat.pending = m;
       try {
-        window.openSheet('<h3 style="margin:4px 0">' + esc(rpT("bat_challenge_title")) + '</h3><p>' + rpTf("bat_challenge_body", { name: esc(m.fromName || rpT("bat_a_host")), mins: m.mins || 5 }) + '</p><button class="btn-primary" id="rpBatAccept" style="width:100%;padding:13px">' + esc(rpT("bat_accept")) + '</button><button class="btn-mini" id="rpBatDecline" style="width:100%;padding:11px;margin-top:8px">' + esc(rpT("gen_not_now")) + '</button>');
+        window.openSheet('<h3 style="margin:4px 0">' + esc(rpT("bat_challenge_title")) + '</h3><p>' + rpTf("bat_challenge_body", { name: esc(m.fromName || rpT("bat_a_host")), mins: m.mins || 5 }) + '</p>' + /* [RP-V7.669] the terms line — nobody accepts blind */ '<p style="margin:0 0 10px;color:#ffb3b3;font-weight:800">\u2694\uFE0F ' + (m.mode669 === "single" ? "Single Battle" : "Best of Three") + " \u00B7 " + (m.mins || 3) + " min rounds</p>" + '<button class="btn-primary" id="rpBatAccept" style="width:100%;padding:13px">' + esc(rpT("bat_accept")) + '</button><button class="btn-mini" id="rpBatDecline" style="width:100%;padding:11px;margin-top:8px">' + esc(rpT("gen_not_now")) + '</button>');
         $("rpBatAccept").addEventListener("click", function () { try { window.closeSheet && window.closeSheet(); } catch (e) { } var s3 = sock(); if (s3 && Bat.pending) { s3.emit("battle", { t: "accept", to: Bat.pending.from, mins: Bat.pending.mins || 5 }); Bat.pending = null; } }); // [RP-V7.525] the pending challenge is consumed by the tap — it can never be replayed
         $("rpBatDecline").addEventListener("click", function () { try { window.closeSheet && window.closeSheet(); } catch (e) { } var s4 = sock(); if (s4 && Bat.pending) { s4.emit("battle", { t: "decline", to: Bat.pending.from }); Bat.pending = null; } }); // [RP-V7.525] a decline clears the pending challenge on this client too
       } catch (e) { }
@@ -114406,6 +114411,8 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     return '<span class="r657-pip ' + side + '">' + out + "</span>";
   }
   function stripHTML(v) {
+    // [RP-V7.669] a Single Battle has no rounds race to pip — the tag says so
+    if (v.max <= 1) return esc("SINGLE BATTLE" + (v.phase === "break" ? " · DONE" : "") + (v.terms669 ? " · " + v.terms669.mins + " MIN" : ""));
     var tag = "ROUND " + v.n + (v.phase === "break" ? " · DONE" : "");
     return esc(tag) + " &nbsp;" + pips("a", v.wins) + " — " + pips("b", v.wins);
   }
@@ -115102,6 +115109,138 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     if (window.rpGate314 && window.rpGate314.add) window.rpGate314.add(tick661, 400, function (sid) { return !!A.id || sid === "screen-online" || sid === "screen-room"; });
     else setInterval(tick661, 400);
   } catch (e) { try { setInterval(tick661, 400); } catch (e2) { } }
+})();
+</script>
+<script>
+/* ================= RP-V7.669: BATTLE SETUP SHEET (client) =================
+   Branden, Dec 6, 2026 — "We need these" (his BIGO recordings): before
+   a PK starts, the host gets a setup sheet — the two players face to
+   face, a MODE pick and a TIME pick — and the invite carries those
+   terms. The Plaza version (our black/red, our words):
+
+   - Opened from the 1v1 battle sheet's opponent pick (the [data-opp]
+     handler in rpBatMsg hands the opponent {id, name, photo, glv}
+     here). Both players render face to face: photo (the app's
+     personFace rule — real photo, else an initial tile), name, and
+     the V7.338 gifter badge where a level exists.
+   - MODE: "Single Battle" (one round decides it) or "Best of Three"
+     (first to win 2 rounds — the V7.659 behavior). Default: Best of
+     Three, today's settled behavior.
+   - TIME (the round length): 3 / 5 / 10 / 15 / 20 minutes. Default
+     preselected: 3 mins (nearest to the old fixed 2:30 round).
+   - "Start Battle" sends the invite WITH the terms attached
+     (setup669 + mode669 + mins). The server records the terms with
+     the challenge and stamps them on the battle at accept — the
+     rounds engine reads them server-side (see server [RP-V7.669]),
+     so no client can reshape the match after the fact. The received
+     invite shows the terms before Accept (the rpBatMsg edit).
+   - Team-lobby battles (2v2 / FFA) never touch this layer — their
+     flow is unchanged, and FFA has no rounds at all.
+   Every render is state-guarded (V7.226 law): the sheet re-renders
+   only when a pick actually changes. */
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function sock() { try { return window.rpSocket ? window.rpSocket() : null; } catch (e) { return null; } }
+
+  /* --- css (injected once) --- */
+  var cssDone = false;
+  function ensureCss() {
+    if (cssDone) return; cssDone = true;
+    var st = document.createElement("style");
+    st.id = "rp669Css";
+    st.textContent =
+      ".rp669-vs{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#101016;border:1px solid #26262e;border-radius:16px;padding:14px 10px;margin:2px 0 4px}" +
+      ".rp669-p{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}" +
+      ".rp669-face{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid #fe2c2c;background:#1c1c24}" +
+      ".rp669-init{display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;color:#fff}" +
+      ".rp669-nm{font-weight:800;font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+      ".rp669-vsx{font-weight:900;font-style:italic;color:#fe2c2c;font-size:18px;letter-spacing:.06em}" +
+      ".rp669-lab{margin:14px 0 6px;font-size:12px;font-weight:900;letter-spacing:.14em;color:#ffb3b3}" +
+      ".rp669-modes{display:flex;gap:8px}" +
+      ".rp669-opt{flex:1;text-align:left;background:#101016;border:1.5px solid #26262e;border-radius:14px;padding:11px 12px;color:#fff;cursor:pointer}" +
+      ".rp669-opt.on{border-color:#fe2c2c;box-shadow:0 0 0 1px #fe2c2c,0 0 18px rgba(254,44,44,.35)}" +
+      ".rp669-opt-t{display:block;font-weight:900;font-size:15px}" +
+      ".rp669-opt-s{display:block;margin-top:2px;font-size:12px;color:#c9c9d6;font-weight:700}" +
+      ".rp669-times{display:flex;gap:6px;flex-wrap:wrap}" +
+      ".rp669-chip{flex:1;min-width:56px;background:#101016;border:1.5px solid #26262e;border-radius:999px;padding:9px 4px;color:#fff;font-weight:800;font-size:13px;cursor:pointer}" +
+      ".rp669-chip.on{border-color:#fe2c2c;background:rgba(254,44,44,.14);box-shadow:0 0 14px rgba(254,44,44,.3)}";
+    document.head.appendChild(st);
+  }
+
+  /* --- faces + badges (personFace rule: real photo, else initial tile) --- */
+  function face669(photo, name) {
+    if (photo) return '<img class="rp669-face" src="' + esc(photo) + '" alt="">';
+    var init = (String(name || "?").trim().charAt(0) || "?").toUpperCase();
+    return '<span class="rp669-face rp669-init">' + esc(init) + "</span>";
+  }
+  function badge669(level) {
+    try { return typeof rpGifterBadge338 === "function" ? rpGifterBadge338(level) : ""; } catch (e) { return ""; }
+  }
+  function myLevel669() { try { return window.RpGifter338 && RpGifter338.myLevel ? RpGifter338.myLevel() : 0; } catch (e) { return 0; } }
+  function myName669() {
+    try { var P = JSON.parse(localStorage.getItem("datingGameProfile.v1") || "{}"); if (P && P.name) return P.name; } catch (e) { }
+    try { if (window.Online && Online.name) return Online.name; } catch (e) { }
+    return "You";
+  }
+  function myPhoto669() {
+    try { if (typeof acctPhotoUrl !== "undefined" && acctPhotoUrl) return acctPhotoUrl; } catch (e) { }
+    try { if (window.Online && Online.myPhotoUrl) return Online.myPhotoUrl; } catch (e) { }
+    try { if (window.S && S.me && S.me.photo) return S.me.photo; } catch (e) { }
+    return null;
+  }
+
+  var TIMES669 = [3, 5, 10, 15, 20];
+
+  window.__rp669Setup = function (opp) {
+    if (!opp || !opp.id) return;
+    ensureCss();
+    var mode = "bo3";  // default: Best of Three — today's settled behavior
+    var mins = 3;      // default: 3-minute rounds — nearest to the old fixed 2:30
+    function termsText() { return (mode === "single" ? "Single Battle" : "Best of Three") + " · " + mins + " min rounds"; }
+    function render() {
+      var modeBtn = function (val, title, sub) {
+        return '<button type="button" class="rp669-opt' + (mode === val ? " on" : "") + '" data-mode669="' + val + '"><span class="rp669-opt-t">' + title + '</span><span class="rp669-opt-s">' + sub + "</span></button>";
+      };
+      var timeBtns = TIMES669.map(function (t) {
+        return '<button type="button" class="rp669-chip' + (mins === t ? " on" : "") + '" data-mins669="' + t + '">' + t + " min</button>";
+      }).join("");
+      var myNm = myName669();
+      var html =
+        '<h3 style="margin:4px 0 10px">⚔️ Battle Setup</h3>' +
+        '<div class="rp669-vs">' +
+          '<div class="rp669-p">' + face669(myPhoto669(), myNm) + '<div class="rp669-nm">' + esc(myNm) + '</div><div>' + badge669(myLevel669()) + "</div></div>" +
+          '<div class="rp669-vsx">VS</div>' +
+          '<div class="rp669-p">' + face669(opp.photo, opp.name) + '<div class="rp669-nm">' + esc(opp.name || "Host") + '</div><div>' + badge669(opp.glv || 0) + "</div></div>" +
+        "</div>" +
+        '<div class="rp669-lab">MODE</div><div class="rp669-modes">' +
+          modeBtn("bo3", "Best of Three", "First to win 2 rounds") +
+          modeBtn("single", "Single Battle", "One round decides it") +
+        "</div>" +
+        '<div class="rp669-lab">ROUND LENGTH</div><div class="rp669-times">' + timeBtns + "</div>" +
+        '<button class="btn-primary" id="rp669Start" style="width:100%;padding:13px;margin-top:16px">⚔️ Start Battle</button>' +
+        '<p class="age-note" style="text-align:center;margin:8px 0 2px">' + esc(termsText()) + " — " + esc(opp.name || "Your opponent") + " sees these terms before accepting.</p>" +
+        '<button class="btn-mini" id="rp669Back" style="width:100%;padding:10px;margin-top:6px">← Back to hosts</button>';
+      if (typeof window.openSheet === "function") window.openSheet(html);
+      Array.prototype.forEach.call(document.querySelectorAll("[data-mode669]"), function (b) {
+        b.addEventListener("click", function () { var v = b.getAttribute("data-mode669"); if (v && v !== mode) { mode = v; render(); } });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-mins669]"), function (b) {
+        b.addEventListener("click", function () { var v = parseInt(b.getAttribute("data-mins669"), 10) || 3; if (v !== mins) { mins = v; render(); } });
+      });
+      var st = $("rp669Start");
+      if (st) st.addEventListener("click", function () {
+        var s = sock();
+        if (s) s.emit("battle", { t: "invite", to: opp.id, mins: mins, mode669: mode, setup669: 1 });
+        try { window.closeSheet && window.closeSheet(); } catch (e) { }
+        try { toast2("⚔️ Battle invite sent to " + (opp.name || "host") + " — " + termsText(), 2800); } catch (e) { }
+      });
+      var bk = $("rp669Back");
+      if (bk) bk.addEventListener("click", function () { try { if (typeof window.rpBattleOpen === "function") window.rpBattleOpen(); } catch (e) { } });
+    }
+    render();
+  };
 })();
 </script>
 
