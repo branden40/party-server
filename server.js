@@ -42671,6 +42671,56 @@ const VAULT_ITEMS643 = {
   "perk-second-chance": { kind: "perk", name: "Second Chance", price: 3000, blurb: "One extra guess in Guess My Number or one forgiven flip in Charm Flip." },
   "perk-lucky-paw": { kind: "perk", name: "Lucky Paw", price: 20000, blurb: "Doubles your next game win." },
 };
+// [RP-V7.667] SPECTACLE ENTRANCES — the Play Vault's film entrances.
+// All 26 join the shelf at their settled play-charm prices under the
+// collision-audited names (rizz-v7660-celebration/COLLISION-AUDIT.md —
+// Branden's standing law: no entrance reuses an existing gift). They
+// are ordinary kind:"effect" Vault items, so the buy / equip /
+// entrance rails above handle them unchanged, owned entrances persist
+// in the member's vault record, and the PLAY seal is untouched (play
+// charms only, the arcade store only — never cash, never converts).
+// RE-BASE SHIP (all 26 films registered): every spectacle entrance
+// below now carries its delivered film plate ("entrance-<slug>.mp4",
+// served from public/entrance667/) — every one is buyable, none is a
+// Coming Soon card. The soon machinery stays as the standing guard
+// for any FUTURE entrance: an item whose film is null renders as a
+// Coming Soon card and the buy rail refuses it (never sell what does
+// not exist). The client composites the entering member's own profile
+// photo into the plate's blank gold medallion at play time. (Batch
+// 4's airship plate was retired — ent-airship registers batch 5's
+// locked-off v2 re-take.)
+const ENTRANCE_SPEC667 = {
+  "ent-red-carpet": { name: "Red Carpet Premiere", price: 100000, blurb: "A red carpet rolls out under the paparazzi flashes — your photo in the gold medallion at its end.", film: "entrance-red-carpet.mp4" },
+  "ent-hot-rod": { name: "Hot Rod Hop", price: 110000, blurb: "A hot rod hops at the line and carries your photo in, bouncing on gold.", film: "entrance-hot-rod-hop.mp4" },
+  "ent-paraglider": { name: "Paraglider Arrival", price: 120000, blurb: "You glide in under a bright paraglider, your photo flying in the medallion.", film: "entrance-paraglider-arrival.mp4" },
+  "ent-limo": { name: "Limo & Paparazzi", price: 130000, blurb: "A limo pulls up, the flashes pop, and the medallion steps out.", film: "entrance-limo-paparazzi.mp4" },
+  "ent-monster-truck": { name: "Monster Truck Arrival", price: 150000, blurb: "A monster truck roars in over the crush ramp with your photo riding high.", film: "entrance-monster-truck-arrival.mp4" },
+  "ent-dragster": { name: "Dragster Arrival", price: 160000, blurb: "A dragster screams in and stops by parachute — the medallion rides the cockpit.", film: "entrance-dragster-arrival.mp4" },
+  "ent-royal-carriage": { name: "Royal Carriage", price: 180000, blurb: "A royal carriage rolls down a lantern-lit street, your photo haloed in gold sparks.", film: "entrance-royal-carriage.mp4" },
+  "ent-frozen-palace": { name: "Frozen Palace", price: 195000, blurb: "An ice palace rises around you and the medallion glows at its heart.", film: "entrance-frozen-palace.mp4" },
+  "ent-gondola": { name: "Gondola Arrival", price: 200000, blurb: "A Venetian gondola glides in with you standing proud in the medallion.", film: "entrance-gondola-arrival.mp4" },
+  "ent-wave-rider": { name: "Wave Rider", price: 210000, blurb: "You ride in on a golden wave, your photo shining in the spray.", film: "entrance-wave-rider.mp4" },
+  "ent-monsoon": { name: "Monsoon Arrival", price: 220000, blurb: "A monsoon curtain parts and you step through in the medallion's glow.", film: "entrance-monsoon-arrival.mp4" },
+  "ent-pirate-ship": { name: "Pirate Ship", price: 230000, blurb: "A pirate ship sails in and your photo flies from its mast.", film: "entrance-pirate-ship.mp4" },
+  "ent-midnight-sun": { name: "Midnight Sun Arrival", price: 240000, blurb: "The low midnight sun gilds the sky as your photo rises in gold.", film: "entrance-midnight-sun-arrival.mp4" },
+  "ent-airship": { name: "Airship Arrival", price: 250000, blurb: "A grand airship glides in and lowers the gold medallion to the room.", film: "entrance-airship-arrival.mp4" },
+  "ent-sandstorm": { name: "Sandstorm Arrival", price: 260000, blurb: "A sandstorm swirls you in, the medallion burning through the dust.", film: "entrance-sandstorm-arrival.mp4" },
+  "ent-portal-rift": { name: "Portal Rift", price: 275000, blurb: "A fiery portal tears open and your photo emerges in its gold ring.", film: "entrance-portal-rift.mp4" },
+  "ent-starlight": { name: "Starlight Descent", price: 290000, blurb: "A beam of pure starlight lowers you into the room, photo first.", film: "entrance-starlight-descent.mp4" },
+  "ent-lunar": { name: "Lunar Touchdown", price: 300000, blurb: "Your capsule touches down on a moon pad and the medallion steps out.", film: "entrance-lunar-touchdown.mp4" },
+  "ent-thunderbird": { name: "Thunderbird Arrival", price: 325000, blurb: "The thunderbird descends through storm light, carrying your photo.", film: "entrance-thunderbird-arrival.mp4" },
+  "ent-asteroid": { name: "Asteroid Arrival", price: 350000, blurb: "An asteroid streaks in and lands glowing — you step out of the light.", film: "entrance-asteroid-arrival.mp4" },
+  "ent-avalanche": { name: "Avalanche Arrival", price: 380000, blurb: "A snow-slide rush carries you into the room in a burst of white and gold.", film: "entrance-avalanche-arrival.mp4" },
+  "ent-solar-eclipse": { name: "Solar Eclipse", price: 400000, blurb: "The sky goes dark, the corona burns, and your photo hangs in the great gold ring.", film: "entrance-solar-eclipse.mp4" },
+  "ent-rainbows-end": { name: "Rainbow's End", price: 425000, blurb: "The rainbow arc lands in a shower of gold sparkle — no pot, just you.", film: "entrance-rainbows-end.mp4" },
+  "ent-griffin": { name: "Griffin Descent", price: 450000, blurb: "A golden griffin swoops in and lowers its wing for your photo.", film: "entrance-griffin-descent.mp4" },
+  "ent-golden-vault": { name: "The Golden Vault", price: 475000, blurb: "The great vault door swings open on a sea of gold — your photo rises at its heart.", film: "entrance-golden-vault.mp4" },
+  "ent-arrive-rizz": { name: "Arrive with Rizz", price: 500000, blurb: "Rizz himself presents your gold medallion in a red-smoke spotlight. The flagship.", film: "entrance-arrive-with-rizz.mp4" },
+};
+for (const specId667 of Object.keys(ENTRANCE_SPEC667)) {
+  const specDef667 = ENTRANCE_SPEC667[specId667];
+  VAULT_ITEMS643[specId667] = { kind: "effect", name: specDef667.name, price: specDef667.price, blurb: specDef667.blurb, spec667: true, soon: !specDef667.film };
+}
 const arcadeSessions643 = new Map(); // sessionId -> session (in-memory; 10 min TTL)
 function arcadeSweep643() {
   const now = Date.now();
@@ -42897,6 +42947,7 @@ app.post("/api/arcade/vault/buy", lockedHandler("arcade-vault-buy", (req, res) =
   const item = String((req.body || {}).item || "");
   const def = VAULT_ITEMS643[item];
   if (!def) return res.status(400).json({ ok: false, error: "unknown-vault-item" });
+  if (def.soon) return res.status(400).json({ ok: false, error: "entrance-coming-soon" }); // [RP-V7.667] a Coming Soon entrance is never sold — its film plate has not landed
   const db = readArcade643();
   const v = vaultRec643(db, ctx.user.id);
   if (def.kind === "effect" && v.effects.indexOf(item) >= 0)
