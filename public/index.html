@@ -1834,6 +1834,19 @@
       .pf-add { border: 2px dashed rgba(232,67,67,.55); background: transparent; color: var(--pink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 800; cursor: pointer; width: 100%; font-family: inherit; }
       .pf-add-plus { font-size: 26px; line-height: 1; }
       .pf-add-n { font-size: 11px; opacity: .75; }
+      /* [RP-V7.670] The profile-photo file input must stay RENDERED (never
+         display:none / hidden): WebKit silently refuses to open the photo
+         picker when script clicks a display:none file input — that is why
+         "+ Add photos" did nothing on iPhone while every label-wrapped
+         picker in the app worked. Visually hidden, still laid out. */
+      #pfSecAddMedia { position: relative; }
+      .rp-vh670 { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; overflow: hidden !important; pointer-events: none !important; }
+      .pf-add-thumb670 { position: relative; width: 54px; height: 54px; flex: 0 0 auto; }
+      .pf-add-thumb670 img { width: 54px; height: 54px; object-fit: cover; border-radius: 10px; background: #101018; display: block; }
+      .pf-add-thumb670 .pf-main-badge { top: 3px; left: 3px; font-size: 8px; padding: 1px 5px; }
+      .pf-add-thumb670 button { position: absolute; width: 20px; height: 20px; border-radius: 50%; border: none; padding: 0; font-size: 11px; font-weight: 800; line-height: 20px; text-align: center; cursor: pointer; background: rgba(20,16,30,.82); color: #fff; }
+      .pf-add-thumb670 .pf-th-main670 { left: 3px; bottom: 3px; color: var(--gold); }
+      .pf-add-thumb670 .pf-th-rm670 { right: 3px; bottom: 3px; }
       /* [RP-V7.88] Face choice — photo OR avatar, all three avatar routes */
       .face-now { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; }
       .face-now img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; background: var(--panel-2); border: 2px solid var(--line); }
@@ -4240,6 +4253,16 @@
             <div class="btn-row" style="margin-top:14px;">
               <button type="button" class="btn-mini" id="pfSettingsBtn" style="padding:11px 20px;" data-i18n="settings_btn">⚙️ Settings</button>
             </div>
+            <!-- [RP-V7.670] Restored: the profile photo grid. renderPfMedia()
+                 has rendered tiles (remove / move / add) into #pfPhotoGrid all
+                 along, but the element itself was lost when the setup-form
+                 sections were deleted — the whole grid silently never showed,
+                 and its add tile pointed at the deleted #photoInput. -->
+            <div class="field" id="pfSecPhotos" style="margin-top:18px;">
+              <label>Your photos</label>
+              <p class="age-note" id="pfPhotoCount" style="margin:2px 0 0;"></p>
+              <div class="pf-grid" id="pfPhotoGrid"></div>
+            </div>
                         <div class="field" id="pfSecBasics" style="margin-top:18px;">
               <label for="nameInput" data-i18n="prof_your_name">Your name</label>
               <input type="text" id="nameInput" maxlength="16" placeholder="e.g. Alex" data-i18n-ph="prof_name_ph" autocomplete="off" />
@@ -4259,7 +4282,7 @@
                 <span class="age-note" id="pfAddMediaNote" style="align-self:center;" data-i18n="prof_nothing_added">Nothing added yet</span>
               </div>
               <div id="pfAddMediaThumbs" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;"></div>
-              <input type="file" id="pfAddMediaInput" accept="image/*" multiple hidden />
+              <input type="file" id="pfAddMediaInput" class="rp-vh670" accept="image/*" multiple /> <!-- [RP-V7.670] no hidden/display:none — WebKit will not open the picker for a display:none input (see .rp-vh670) -->
             </div>
                                                 <!-- [RP-V7.238] Four sections deleted from this setup
                  form on Branden's orders (Nov 4, circled screenshots):
@@ -8314,12 +8337,13 @@
             var add = document.createElement("button");
             add.className = "pf-tile pf-add";
             add.innerHTML = '<span class="pf-add-plus">＋</span><span>' + rpT("prof_add_photo") + '</span><span class="pf-add-n">' + rpTf("prof_photos_count", { n: me.photos.length }) + '</span>';
-            add.addEventListener("click", function () { $("photoInput").click(); });
+            add.addEventListener("click", function () { var mi670 = $("pfAddMediaInput"); if (mi670) mi670.click(); }); // [RP-V7.670] #photoInput was deleted in V7.238; the one live photo door is #pfAddMediaInput
             grid.appendChild(add);
           }
           var cnt = $("pfPhotoCount");
           if (cnt) cnt.textContent = rpTf("prof_photos_count", { n: me.photos.length }) + (me.photos.length ? rpT("prof_first_main") : rpT("prof_add_first"));
         }
+        try { if (window.rpRenderAddMedia670) window.rpRenderAddMedia670(); } catch (e) { } // [RP-V7.670] the Edit Profile photo manager mirrors the same set
       }
       /* [RP-V7.62] ---- account gallery sync (signed-in members) ----
          The gallery lives on the ACCOUNT: an add uploads the photo
@@ -8585,23 +8609,60 @@
          first photo is the main photo and the set saves with the
          profile. (No videos here — reels live on the reels side:
          the Reels tab, + Reel and the reel composer, untouched.) */
-      (function () {
+      (function () { // [RP-V7.670] the V7.238 light adder, upgraded into the section's photo-set manager — same upload pipeline, now with the existing set rendered on open plus remove / make-main controls
         var addBtn = $("pfAddMediaBtn"), addInp = $("pfAddMediaInput");
         if (!addBtn || !addInp) return;
         var addNote = $("pfAddMediaNote"), addThumbs = $("pfAddMediaThumbs");
-        var nPhotos = 0;
+        function photoSet670() { return (typeof me !== "undefined" && me && Array.isArray(me.photos)) ? me.photos : []; }
         function refreshAddNote() {
           if (!addNote) return;
-          addNote.textContent = nPhotos ? nPhotos + (nPhotos === 1 ? " photo" : " photos") + " added" : "Nothing added yet";
+          var n = photoSet670().length;
+          addNote.textContent = n ? n + (n === 1 ? " photo" : " photos") + " in your set — the first is your main photo" : "Nothing added yet";
         }
-        function addThumb(src) {
-          if (!addThumbs || !src) return;
-          var el = document.createElement("img");
-          el.decoding = "async";
-          el.src = src;
-          el.style.cssText = "width:54px; height:54px; object-fit:cover; border-radius:10px; background:#101018;";
-          addThumbs.appendChild(el);
+        function syncAfterPhotoChange670() {
+          syncMainPhoto(); renderProfile(); updateHUD();
+          try { rpSyncAccountGallery(); } catch (e) { } // [RP-V7.62] the ordered set saves onto the account
+          try { saveProfile(); } catch (e) { }
+          renderAddThumbs();
         }
+        function renderAddThumbs() {
+          refreshAddNote();
+          if (!addThumbs) return;
+          addThumbs.innerHTML = "";
+          photoSet670().forEach(function (src, i) {
+            var wrap = document.createElement("div");
+            wrap.className = "pf-add-thumb670";
+            var img = document.createElement("img");
+            img.decoding = "async"; img.src = src; img.alt = "";
+            wrap.appendChild(img);
+            if (i === 0) {
+              var bd = document.createElement("span");
+              bd.className = "pf-main-badge"; bd.textContent = rpT("prof_main_badge");
+              wrap.appendChild(bd);
+            } else {
+              var mk = document.createElement("button");
+              mk.type = "button"; mk.className = "pf-th-main670"; mk.textContent = "\u2605"; mk.title = "Make main photo"; mk.setAttribute("aria-label", "Make main photo");
+              mk.addEventListener("click", function () {
+                var t = me.photos[i]; me.photos.splice(i, 1); me.photos.unshift(t);
+                syncAfterPhotoChange670();
+                toast("New main photo set — it's now beside your name and in the HUD.");
+              });
+              wrap.appendChild(mk);
+            }
+            var rm = document.createElement("button");
+            rm.type = "button"; rm.className = "pf-th-rm670"; rm.textContent = "\u2715"; rm.title = rpT("prof_rm_photo"); rm.setAttribute("aria-label", rpT("prof_rm_photo"));
+            rm.addEventListener("click", function () {
+              var wasMain = i === 0;
+              me.photos.splice(i, 1);
+              syncAfterPhotoChange670();
+              toast(wasMain && me.photos.length ? "Main photo removed — your next photo is now the main one." : "Photo removed.");
+            });
+            wrap.appendChild(rm);
+            addThumbs.appendChild(wrap);
+          });
+        }
+        window.rpRenderAddMedia670 = renderAddThumbs;
+        try { renderAddThumbs(); } catch (e) { }
         addBtn.addEventListener("click", function () { addInp.click(); });
         addInp.addEventListener("change", function () {
           var files = Array.prototype.slice.call(addInp.files || []);
@@ -8618,8 +8679,7 @@
               (function next() {
                 if (!queue.length) {
                   if (added) {
-                    syncMainPhoto(); renderProfile(); updateHUD();
-                    nPhotos += added; refreshAddNote();
+                    syncAfterPhotoChange670();
                     toast(added === 1 ? rpT("photo_added_one") : rpTf("photos_added_n", { n: added }));
                   }
                   if (failed && !added) toast(lastErr || rpT("photos_save_failed"));
@@ -8638,14 +8698,14 @@
                       cv.toBlob(function (blob) {
                         if (!blob) { failed++; next(); return; }
                         rpUploadAccountGallery(blob, function (url, err) {
-                          if (url) { me.photos.push(url); addThumb(url); added++; }
+                          if (url) { me.photos.push(url); added++; }
                           else { failed++; if (err) lastErr = err; }
                           next();
                         });
                       }, "image/jpeg", 0.85);
                     } else {
                       var du = cv.toDataURL("image/jpeg", 0.85);
-                      me.photos.push(du); addThumb(du); added++;
+                      me.photos.push(du); added++;
                       next();
                     }
                   };
