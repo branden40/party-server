@@ -27525,6 +27525,10 @@ function readMoney() {
     d.processed = {};
   if (!d.giftIdem || typeof d.giftIdem !== "object" || Array.isArray(d.giftIdem))
     d.giftIdem = {};
+  if (!d.grantIdem675 || typeof d.grantIdem675 !== "object" || Array.isArray(d.grantIdem675))
+    d.grantIdem675 = {}; // [RP-V7.675] owner-grant idempotency records (requestId -> original response; same pattern as giftIdem)
+  if (!d.grantAuto675 || typeof d.grantAuto675 !== "object" || Array.isArray(d.grantAuto675))
+    d.grantAuto675 = {}; // [RP-V7.675] owner-grant duplicate guard for requests WITHOUT a requestId (identical payload inside 60s)
   if (!d.tipIdem || typeof d.tipIdem !== "object" || Array.isArray(d.tipIdem))
     d.tipIdem = {}; // [RP-V7.294] profile-tip idempotency records (same pattern as giftIdem)
   if (!d.fanSubs || typeof d.fanSubs !== "object" || Array.isArray(d.fanSubs))
@@ -38283,6 +38287,29 @@ app.post("/api/owner/store-sales", lockedHandler("owner-store-sales", (req, res)
 // is credited in the main charm balance. Every grant is written
 // to the money ledger (type "owner-grant") and logged.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// [RP-V7.675] OWNER CHARM GRANT — COMPLETION (Branden, Dec 7, 2026:
+// "Add 1 billion charms to all of my accounts" — RP, @Jesusisking,
+// @A1Thrills). The [RP-V7.209] endpoint (its comment above, the
+// handler below) already was the safe
+// owner-only credit path (owner session OR OWNER_PUSH_SECRET; 404
+// for everyone else — the house rule for every /api/owner/* route,
+// kept here), and the owner board already carried its grant panel;
+// what it lacked, and what this build adds INSIDE the same handler:
+//   * note — an optional free-text note, recorded on the ledger row
+//     (moneyTx type "owner-grant" gains note / requestId / by).
+//   * idempotency — the [RP-V7.52] giftIdem pattern: a client-stamped
+//     requestId records its response in grantIdem675 in the SAME
+//     write as the credit; a retry replays it with deduped:true and
+//     never re-credits. Without a requestId, the identical
+//     (actor, target, amount, note) inside 60 seconds replays the
+//     same way (grantAuto675). The owner-board panel always sends a
+//     requestId — one per grant intent, retired on any field edit.
+//   * a sane per-grant cap of 1e12 charms (the order is 1e9).
+// Adult targets credit the MAIN balance; the teen gift-balance lane
+// is the [RP-V7.209] semantics, untouched. Play charms live in their
+// own store (arcade.json) and are never touched here.
+// ---------------------------------------------------------------------------
 app.post("/api/owner/grant-charms", lockedHandler("owner-grant-charms", (req, res) => {
   const body = req.body || {};
   const adb = readAccounts();
@@ -38300,8 +38327,28 @@ app.post("/api/owner/grant-charms", lockedHandler("owner-grant-charms", (req, re
   if (!target) return res.status(404).json({ ok: false, error: "no-such-user" });
   const amount = Number(body.amount);
   if (!Number.isSafeInteger(amount) || amount <= 0) return res.status(400).json({ ok: false, error: "bad-amount" });
+  if (amount > 1000000000000) return res.status(400).json({ ok: false, error: "amount-too-large" }); // [RP-V7.675] sane per-grant cap (1e12; the Dec 7 order is 1e9)
+  const note675 = String(body.note || "").trim().slice(0, 140); // [RP-V7.675] optional note, recorded on the ledger row
+  const requestId675 = String(body.requestId || "").trim(); // [RP-V7.675] optional idempotency key (see the [RP-V7.675] block above)
+  if (requestId675 && !/^[A-Za-z0-9_-]{8,64}$/.test(requestId675)) return res.status(400).json({ ok: false, error: "bad-request-id" });
+  const actor675 = viaSession ? sessionUser.id : "push-secret"; // [RP-V7.675] who granted (ledger + idempotency scope)
   const ageClass = accountAgeClass(target);
   const mdb = readMoney();
+  // [RP-V7.675] Idempotency replay: a requestId already on record (or
+  // the identical payload inside the 60s no-requestId window) returns
+  // the ORIGINAL response with deduped:true — no credit, no ledger
+  // row, no write. The check runs under lockedHandler's money lock,
+  // so it can never race the credit it guards.
+  const idemKey675 = requestId675 ? actor675 + ":" + requestId675 : null;
+  const autoKey675 = !requestId675 ? actor675 + "|" + target.id + "|" + amount + "|" + note675 : null;
+  if (idemKey675) {
+    const seen675 = mdb.grantIdem675[idemKey675];
+    if (seen675 && seen675.response) return res.json(Object.assign({}, seen675.response, { deduped: true }));
+  } else if (autoKey675) {
+    const seenAuto675 = mdb.grantAuto675[autoKey675];
+    if (seenAuto675 && seenAuto675.response && Date.now() - Date.parse(seenAuto675.at || 0) < 60000)
+      return res.json(Object.assign({}, seenAuto675.response, { deduped: true }));
+  }
   let credited, before, after;
   if (ageClass === "teen") {
     if (!mdb.giftBals || typeof mdb.giftBals !== "object" || Array.isArray(mdb.giftBals)) mdb.giftBals = {};
@@ -38315,13 +38362,31 @@ app.post("/api/owner/grant-charms", lockedHandler("owner-grant-charms", (req, re
     mdb.balances[target.id] = after;
     credited = "balance";
   }
+  const resp675 = { ok: true, username: target.username, ageClass, credited, amount, before, after, note: note675, requestId: requestId675 || null, deduped: false }; // [RP-V7.675] one response object — it is also what a retry replays
   moneyTx(mdb, {
     type: "owner-grant", from: null, to: target.id,
     charms: amount, cents: 0, cut: 0, ref: credited,
+    note: note675 || undefined, requestId: requestId675 || undefined, by: actor675, // [RP-V7.675] the ledger row carries the note, the idempotency key and the granting actor
   });
+  // [RP-V7.675] The idempotency records land in the SAME write as the
+  // credit itself, so a retry can never slip between the two (the
+  // [RP-V7.52] rule). grantIdem675 prunes to the newest 400 records,
+  // exactly like giftIdem; grantAuto675 entries age out at 10 minutes.
+  const nowIso675 = new Date().toISOString();
+  if (idemKey675) {
+    mdb.grantIdem675[idemKey675] = { at: nowIso675, response: resp675 };
+    const keys675 = Object.keys(mdb.grantIdem675);
+    if (keys675.length > 400) {
+      keys675.sort((a, b2) => String(mdb.grantIdem675[a].at).localeCompare(String(mdb.grantIdem675[b2].at)));
+      for (let i = 0; i < keys675.length - 400; i++) delete mdb.grantIdem675[keys675[i]];
+    }
+  }
+  if (autoKey675) mdb.grantAuto675[autoKey675] = { at: nowIso675, response: resp675 };
+  for (const k675 of Object.keys(mdb.grantAuto675))
+    if (Date.now() - Date.parse(mdb.grantAuto675[k675].at || 0) > 600000) delete mdb.grantAuto675[k675];
   writeMoney(mdb);
   console.log("[owner] grant-charms", target.username, ageClass, credited, before, "->", after, "via", viaSession ? "session" : "secret");
-  res.json({ ok: true, username: target.username, ageClass, credited, amount, before, after });
+  res.json(resp675);
 }));
 // ---------------------------------------------------------------------------
 // [RP-V7.279] OWNER BROADCAST + ONE-TIME PLAY TESTER INVITE (Branden,
