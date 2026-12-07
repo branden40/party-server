@@ -25814,11 +25814,39 @@ const ROUND657_MS = Math.max(1000, parseInt(process.env.RP657_ROUND_MS || "15000
 const ROUND657_BREAK_MS = Math.max(500, parseInt(process.env.RP657_BREAK_MS || "4000", 10) || 4000);
 const ROUND657_TARGET = 2; // rounds to win the match
 const ROUND657_MAX = 3;    // hard cap on rounds
+// [RP-V7.669] BATTLE SETUP terms (Branden, Dec 6, 2026 — "We need
+// these", from his BIGO recordings): before a 1v1 starts, the host
+// picks the match terms on a setup sheet — MODE (Single Battle =
+// one round decides it / Best of Three = first to win 2, the
+// V7.659 behavior) and the ROUND LENGTH (3/5/10/15/20 minutes,
+// replacing the fixed 2:30 for THIS match's rounds). The terms are
+// recorded server-side with the V7.525 challenge and stamped onto
+// the battle record at creation (b.terms669); the rounds engine
+// reads them ONLY through the helpers below, so a tampered client
+// cannot reshape a match mid-flight. Battles without terms (team
+// lobby battles, legacy challenges) read the V7.657 constants
+// exactly as before. RP669_ROUND_MS is a rig-only cap on the
+// effective round length for flow proofs; the nominal terms the
+// clients display are never scaled.
+const BATTLE669_ROUND_MINS = [3, 5, 10, 15, 20];
+function battle669Terms(mode, mins) {
+  const m = BATTLE669_ROUND_MINS.indexOf(mins) >= 0 ? mins : 3;
+  return { mode: mode === "single" ? "single" : "bo3", mins: m };
+}
+function battle669RoundMs(b) {
+  const t = b && b.terms669;
+  let ms = t ? t.mins * 60000 : ROUND657_MS;
+  const cap669 = parseInt(process.env.RP669_ROUND_MS || "0", 10) || 0;
+  if (cap669 > 0 && ms > cap669) ms = cap669;
+  return ms;
+}
+function battle669Target(b) { const t = b && b.terms669; return t && t.mode === "single" ? 1 : ROUND657_TARGET; }
+function battle669Max(b) { const t = b && b.terms669; return t && t.mode === "single" ? 1 : ROUND657_MAX; }
 function battle657View(b) {
   const r = b && b.rounds657;
   if (!r) return null;
   return {
-    n: r.roundNo657, max: ROUND657_MAX, target: ROUND657_TARGET,
+    n: r.roundNo657, max: battle669Max(b), target: battle669Target(b), terms669: b.terms669 ? { mode: b.terms669.mode, mins: b.terms669.mins } : null, // [RP-V7.669] the setup terms ride the view — the bars/result read max/target from here, never from constants
     phase: r.phase, roundEndsAt: r.roundEndsAt, breakEndsAt: r.breakEndsAt || 0,
     wins: { a: r.wins.a || 0, b: r.wins.b || 0 },
     totals: { a: r.totals.a || 0, b: r.totals.b || 0 },
@@ -25843,7 +25871,7 @@ function battle657WinnerSides(b) {
 function battle657StartRound(b, now) {
   const r = b.rounds657;
   r.phase = "live";
-  r.roundEndsAt = now + ROUND657_MS;
+  r.roundEndsAt = now + battle669RoundMs(b); // [RP-V7.669] this match's chosen round length (the V7.657 constant without terms)
   r.breakEndsAt = 0;
   b.roundNo657 = r.roundNo657; // [RP-V7.656 seam] the x2 window's per-round key reads this field first
   b.roundEndsAt = r.roundEndsAt;
@@ -25857,8 +25885,8 @@ function battle657StartRound(b, now) {
   // latency under load can no longer let the fixed cap cut
   // the final round short — the cap stays a safety net for
   // a stuck record, never a participant in the match.
-  const left657 = ROUND657_MAX - r.roundNo657 + 1;
-  b.endsAt = now + left657 * ROUND657_MS + (left657 - 1) * ROUND657_BREAK_MS + 5000;
+  const left657 = battle669Max(b) - r.roundNo657 + 1; // [RP-V7.669] rounds remaining under this match's terms
+  b.endsAt = now + left657 * battle669RoundMs(b) + (left657 - 1) * ROUND657_BREAK_MS + 5000;
 }
 // The round clock. A round that expires banks its pip, then either
 // ends the match (target reached, or the final round is done)
@@ -25882,7 +25910,7 @@ function battle657Tick() {
         const snap = { a: 0, b: 0 };
         for (const s of battle336Sides(b)) snap[s] = b.sidePts[s] || 0;
         r.lastRound = { n: r.roundNo657, winnerSide: winSide, aPts: snap.a || 0, bPts: snap.b || 0, wins: { a: r.wins.a || 0, b: r.wins.b || 0 } };
-        const decided = (winSide && (r.wins[winSide] || 0) >= ROUND657_TARGET) || r.roundNo657 >= ROUND657_MAX;
+        const decided = (winSide && (r.wins[winSide] || 0) >= battle669Target(b)) || r.roundNo657 >= battle669Max(b); // [RP-V7.669] Single Battle decides at round 1; Best of Three at first-to-2
         console.log("[battle657] round end", b.id, "round", r.roundNo657, JSON.stringify(snap), "winner", winSide || "draw", "pips", JSON.stringify(r.wins), decided ? "MATCH DECIDED" : "");
         if (decided) { r.phase = "done"; battle306End(b, "time"); continue; }
         r.phase = "break";
@@ -26457,7 +26485,7 @@ function battle306Award(acctId, why) {
 }
 // [RP-V7.336] Shared battle constructor for every format. The Bonus
 // Mission placement math is the V7.306 math, unchanged.
-function battleBuild336(format, parts, endsAt) {
+function battleBuild336(format, parts, endsAt, terms669) { // [RP-V7.669] terms669: the 1v1 setup terms (null for every other format/flow)
   const id = "bat" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const now = Date.now();
   const dur = Math.max(30000, endsAt - now);
@@ -26501,11 +26529,12 @@ function battleBuild336(format, parts, endsAt) {
   // end). The Bonus Mission placement above keeps the passed
   // endsAt's math — its latest legal close still lands before the
   // cap for every challenge length (1-10 mins).
+  b.terms669 = (format === "1v1" && terms669) ? battle669Terms(terms669.mode, terms669.mins) : null; // [RP-V7.669] re-normalized here — only a 1v1 created from a recorded challenge can carry terms
   if (format === "1v1" || format === "2v2") {
     b.rounds657 = { roundNo657: 1, phase: "live", roundEndsAt: 0, breakEndsAt: 0, wins: {}, totals: {}, lastRound: null };
     for (const s of Object.keys(sidePts)) { b.rounds657.wins[s] = 0; b.rounds657.totals[s] = 0; }
     for (const pt of parts) pt.totPts657 = 0;
-    b.endsAt = now + ROUND657_MAX * ROUND657_MS + (ROUND657_MAX - 1) * ROUND657_BREAK_MS;
+    b.endsAt = now + battle669Max(b) * battle669RoundMs(b) + (battle669Max(b) - 1) * ROUND657_BREAK_MS; // [RP-V7.669] the match hard cap under this match's terms (constants without terms)
     battle657StartRound(b, now);
   }
   battles306.set(id, b);
@@ -26516,11 +26545,11 @@ function battleBuild336(format, parts, endsAt) {
   }
   return b;
 }
-function battle306Create306(aSock, aPlayer, bSock, bPlayer, endsAt) {
+function battle306Create306(aSock, aPlayer, bSock, bPlayer, endsAt, terms669) { // [RP-V7.669]
   return battleBuild336("1v1", [
     { sock: aSock, acct: (aPlayer && (aPlayer.acctId || null)) || null, name: (aPlayer && aPlayer.name) || "Host", room: (aPlayer && aPlayer.room) || "", side: "a" },
     { sock: bSock, acct: (bPlayer && (bPlayer.acctId || null)) || null, name: (bPlayer && bPlayer.name) || "Host", room: (bPlayer && bPlayer.room) || "", side: "b" },
-  ], endsAt);
+  ], endsAt, terms669); // [RP-V7.669]
 }
 function battle306End(b, reason) {
   if (!b || b.ended) return;
@@ -40873,7 +40902,7 @@ io.on("connection", (socket) => {
     if ((t === "invite" || t === "accept" || t === "tcreate" || t === "tinvite" || t === "taccept" || t === "tstart") && ticketCfgForRoom299(p.room)) return; // [RP-V7.299] no battles on ticketed lives
     if (t === "who") {
       const list = [];
-      players.forEach((pl) => { if (pl.live && pl.id !== socket.id) list.push({ id: pl.id, name: pl.live.name }); });
+      players.forEach((pl) => { if (pl.live && pl.id !== socket.id) list.push({ id: pl.id, name: pl.live.name, photo: pl.photoUrl || null, glv: pl.acctId ? gifterLevelOf338(pl.acctId) : 0 }); }); // [RP-V7.669] photo + server-stamped gifter level ride the host list — the setup sheet's face-to-face reads them
       socket.emit("battle", { t: "who-list", list });
       return;
     }
@@ -41024,8 +41053,13 @@ io.on("connection", (socket) => {
     if (!other) { socket.emit("battle", { t: "gone" }); return; }
     const mins = Math.min(10, Math.max(1, parseInt(data.mins, 10) || 5));
     if (t === "invite") {
-      batChal525.set(socket.id + ">" + other.id, { from: socket.id, to: other.id, mins, exp: Date.now() + 30000 }); // [RP-V7.525] the server records the challenge
-      io.to(other.id).emit("battle", { t: "invite", from: socket.id, fromName: p.name, mins });
+      // [RP-V7.669] the setup sheet's terms ride the RECORDED challenge: a sheet invite (setup669)
+      // carries its mode + round length; a legacy invite (rematch buttons, stale clients) records
+      // the defaults — Best of Three, 3-minute rounds. The accept below reads the terms from this
+      // record only, never from the accepting client.
+      const terms669 = data.setup669 ? battle669Terms(data.mode669, parseInt(data.mins, 10)) : battle669Terms("bo3", 3);
+      batChal525.set(socket.id + ">" + other.id, { from: socket.id, to: other.id, mins: terms669.mins, terms669, exp: Date.now() + 30000 }); // [RP-V7.525] the server records the challenge
+      io.to(other.id).emit("battle", { t: "invite", from: socket.id, fromName: p.name, mins: terms669.mins, mode669: terms669.mode, fromPhoto: p.photoUrl || null, fromGlv: p.acctId ? gifterLevelOf338(p.acctId) : 0 }); // [RP-V7.669] the opponent sees the terms (and the challenger's face/level) BEFORE accepting — nobody accepts blind
     }
     else if (t === "decline") {
       batChal525.delete(other.id + ">" + socket.id); // [RP-V7.525] a decline deletes the challenge for good — nothing can resurrect it
@@ -41065,7 +41099,7 @@ io.on("connection", (socket) => {
       // the acceptor (this socket), side "b" the challenger — the
       // client's rpBatBegin convention.
       battle336LobbyEvict(socket.id); battle336LobbyEvict(other.id); // [RP-V7.336] a 1v1 start clears both hosts' lobby footprints
-      const b306 = battle306Create306(socket.id, p, other.id, other, endsAt);
+      const b306 = battle306Create306(socket.id, p, other.id, other, endsAt, chal525.terms669); // [RP-V7.669] the recorded challenge's terms stamp the battle — the accept's own fields are never trusted for this
       io.to(other.id).emit("battle", { t: "accept", from: socket.id, fromName: p.name, endsAt, battleId: b306.id });
       socket.emit("battle", { t: "start", from: other.id, fromName: other.name, endsAt, battleId: b306.id });
       battle306Emit(b306, { kind: "start" });
