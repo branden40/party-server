@@ -24631,7 +24631,7 @@ app.post("/api/match/like", (req, res) => {
   // Swiping starts from a set-up profile — the deck's own rule,
   // enforced here too so a profile-less account can never like.
   if (scope === "dating" && !match666Ready(ctx.user))
-    return res.status(403).json({ ok: false, error: "Set up your dating profile in the room first" });
+    return res.status(403).json({ ok: false, error: "Set up your dating profile first — tap the ❤️ in the tab bar" });
   if (scope === "faith" && !match666FaithReady(ctx.user))
     return res.status(403).json({ ok: false, error: "Set up your Faith Match profile first" });
   let matched = false;
@@ -24676,7 +24676,7 @@ app.post("/api/match/pass", (req, res) => {
   if (!target || target.deletionAt || accountLockedOut(target))
     return res.status(404).json({ ok: false, error: "Account not found" });
   if (scope === "dating" && !match666Ready(ctx.user))
-    return res.status(403).json({ ok: false, error: "Set up your dating profile in the room first" });
+    return res.status(403).json({ ok: false, error: "Set up your dating profile first — tap the ❤️ in the tab bar" });
   if (scope === "faith" && !match666FaithReady(ctx.user))
     return res.status(403).json({ ok: false, error: "Set up your Faith Match profile first" });
   // A pass must never silently dissolve a live match — unmatch is
@@ -24825,6 +24825,387 @@ app.post("/api/match/report", (req, res) => {
   });
   res.json({ ok: true, filed: out.filed, deduped: !!out.deduped });
 });
+
+
+// ===========================================================================
+// [RP-V7.677] ONE ❤️ — BIGO-STYLE LIVE MATCHMAKING (Branden, Dec 7, 2026:
+// "Make the matching like BIGO" → "And when live do the match making" →
+// "Do exactly like BIGO"; same day: the dating ROOMS ARE GONE — Love
+// Lounge and Serious Singles retired as rooms, matching now hangs off a
+// single ❤️ tab-bar entry, Faith Match is a toggle inside the match
+// screen, and a member who is LIVE can enter from their live.)
+//
+// The flow, BIGO's steps in Plaza skin: tap ❤️ → dating profile first if
+// there is none (the V7.237 builder) → full-screen match screen, own
+// camera live, searching → the server pairs two REAL members who are in
+// the queue right now (live members first — the priority pool) → split-
+// screen face-to-face with an intro countdown, chat line, gifts, Follow,
+// ♥ Like and ✕ Next → Next re-queues instantly; a mutual like is a MATCH
+// on the existing 666 backbone (match record, DM consent unlock, owner-
+// board reports) and lifts the intro timer. Report/Block end the pairing
+// at once and the pair never re-meets. NO FAKE PEOPLE: an empty pool is
+// an honest "no one else is looking right now" plus the 666 deck as the
+// browse fallback — never a bot, never a recording.
+//
+// Transport (audit): WebRTC 1v1 rides the EXISTING "voice-signal"
+// socket relay — the same path the Fellowship vc-* video chat uses —
+// under new mm677-* signal types. The relay edit beside this block puts
+// mm677-* under the same both-ends-adult gate as vc-* and lets a signal
+// through only while the server-side pair state says these two accounts
+// are paired. Pair events ride a dedicated "match677" socket channel,
+// pushed through acctSockets (the acct-presence registry). Queue, pair
+// and intro-timer state are in-memory, like battles and lobbies.
+// ===========================================================================
+const MM677_INTRO_MS = 60000; // the face-to-face intro window
+const mm677Queues = { dating: new Map(), faith: new Map() }; // acctId -> { acctId, scope, sockId, at }
+const mm677Flow = new Set(); // acctIds currently inside the match flow
+const mm677Pairs = new Map(); // pairId -> { id, a, b, scope, offerer, sockA, sockB, startedAt, introEndsAt, matched, timer }
+const mm677PairOf = new Map(); // acctId -> pairId
+const mm677Excl = new Map(); // pairKey -> untilTs (Infinity = never again this server run)
+let mm677PairSeq = 0;
+
+function mm677User(acctId) {
+  const db = readAccounts();
+  return db.users.find((u) => u.id === acctId) || null;
+}
+function mm677SockId(acctId) {
+  const set = acctSockets.get(acctId);
+  if (!set) return null;
+  let pick = null;
+  for (const sid of set) {
+    if (!io.sockets.sockets.has(sid)) continue;
+    pick = sid;
+    if (players.has(sid)) break; // prefer a seated socket
+  }
+  return pick;
+}
+function mm677Emit(acctId, payload) {
+  const sid = mm677SockId(acctId);
+  if (sid) { try { io.to(sid).emit("match677", payload); } catch (e) { } }
+  return !!sid;
+}
+function mm677IsLive(acctId) {
+  for (const p of players.values()) if (p && p.acctId === acctId && p.live) return true;
+  return false;
+}
+function mm677ReadyFor(user, scope) {
+  return scope === "faith" ? match666FaithReady(user) : match666Ready(user);
+}
+function mm677PairBetween(aId, bId) {
+  if (!aId || !bId || aId === bId) return false;
+  const pid = mm677PairOf.get(aId);
+  if (!pid) return false;
+  const pair = mm677Pairs.get(pid);
+  return !!(pair && (pair.a === bId || pair.b === bId));
+}
+function mm677Excluded(aId, bId) {
+  const until = mm677Excl.get(match666Pair(aId, bId));
+  return until != null && until > Date.now();
+}
+function mm677Eligible(aId, bId, scope) {
+  if (aId === bId) return false;
+  const a = mm677User(aId), b = mm677User(bId);
+  if (!a || !b || a.deletionAt || b.deletionAt || accountLockedOut(a) || accountLockedOut(b)) return false;
+  if (match666Age(a) == null || match666Age(b) == null) return false; // adults with a DOB on file only
+  if (!mm677ReadyFor(a, scope) || !mm677ReadyFor(b, scope)) return false;
+  if (dmEitherBlocked(readDms(), aId, bId)) return false;
+  const unm = readMatch666().unmatched[match666Pair(aId, bId)];
+  if (unm && unm.scope === scope) return false;
+  if (mm677Excluded(aId, bId)) return false;
+  return true;
+}
+function mm677PairView(pair, forId) {
+  const otherId = pair.a === forId ? pair.b : pair.a;
+  const other = mm677User(otherId);
+  return {
+    pairId: pair.id, scope: pair.scope,
+    startedAt: pair.startedAt, introEndsAt: pair.introEndsAt,
+    matched: pair.matched, youOffer: pair.offerer === forId,
+    partner: other ? match666MatchPayload(other, pair.scope) : null,
+    partnerSock: mm677SockId(otherId),
+  };
+}
+function mm677StartPair(aId, bId, scope, offererId) {
+  const qa = mm677Queues[scope].get(aId), qb = mm677Queues[scope].get(bId);
+  mm677Queues[scope].delete(aId);
+  mm677Queues[scope].delete(bId);
+  const id = "mm677-" + (++mm677PairSeq) + "-" + Date.now().toString(36);
+  const now = Date.now();
+  const pair = {
+    id, a: aId, b: bId, scope,
+    offerer: offererId === aId || offererId === bId ? offererId : bId,
+    sockA: qa ? qa.sockId : mm677SockId(aId),
+    sockB: qb ? qb.sockId : mm677SockId(bId),
+    startedAt: now, introEndsAt: now + MM677_INTRO_MS,
+    matched: match666Consent(aId, bId), // an existing match skips the intro clock
+    timer: null,
+  };
+  pair.timer = setTimeout(() => mm677IntroExpire(id), MM677_INTRO_MS);
+  mm677Pairs.set(id, pair);
+  mm677PairOf.set(aId, id);
+  mm677PairOf.set(bId, id);
+  for (const meId of [aId, bId]) {
+    mm677Emit(meId, Object.assign({ t: "paired" }, mm677PairView(pair, meId)));
+  }
+  console.log("[RP-V7.677] paired", aId, "<->", bId, "scope", scope);
+  return pair;
+}
+function mm677TryPair(scope, offererId) {
+  const q = mm677Queues[scope];
+  for (const [acctId, e] of [...q]) {
+    if (!e || !mm677SockId(acctId) || !mm677User(acctId)) q.delete(acctId);
+  }
+  // The member who just tapped Next (or just joined the queue) is
+  // paired FIRST when a partner is waiting — BIGO's loop: Next means
+  // "the next person for ME", never a reshuffle that pairs two other
+  // waiting members and leaves the tapper standing.
+  if (offererId && q.has(offererId)) {
+    const others = [...q.values()]
+      .filter((e) => e.acctId !== offererId)
+      .sort((x, y) => {
+        const lx = mm677IsLive(x.acctId) ? 0 : 1, ly = mm677IsLive(y.acctId) ? 0 : 1;
+        return lx - ly || x.at - y.at;
+      });
+    for (const o of others) {
+      if (mm677Eligible(offererId, o.acctId, scope)) {
+        mm677StartPair(offererId, o.acctId, scope, offererId);
+        break;
+      }
+    }
+  }
+  let guard = 0;
+  while (guard++ < 8) {
+    // Live members are the priority pool; inside a tier, longest waiting first.
+    const entries = [...q.values()].sort((x, y) => {
+      const lx = mm677IsLive(x.acctId) ? 0 : 1, ly = mm677IsLive(y.acctId) ? 0 : 1;
+      return lx - ly || x.at - y.at;
+    });
+    if (entries.length < 2) return;
+    let pairedAny = false;
+    outer: for (let i = 0; i < entries.length; i++) {
+      for (let j = i + 1; j < entries.length; j++) {
+        if (mm677Eligible(entries[i].acctId, entries[j].acctId, scope)) {
+          mm677StartPair(entries[i].acctId, entries[j].acctId, scope, offererId);
+          pairedAny = true;
+          break outer;
+        }
+      }
+    }
+    if (!pairedAny) return;
+  }
+}
+function mm677Requeue(acctId, scope) {
+  if (!mm677Flow.has(acctId)) return false;
+  const sid = mm677SockId(acctId);
+  if (!sid) { mm677Flow.delete(acctId); return false; }
+  mm677Queues[scope].set(acctId, { acctId, scope, sockId: sid, at: Date.now() });
+  return true;
+}
+function mm677SearchingEmit(acctId, scope) {
+  mm677Emit(acctId, { t: "searching", scope, poolEmpty: mm677Queues[scope].size <= 1 });
+}
+function mm677EndPair(pairId, opts) {
+  opts = opts || {};
+  const pair = mm677Pairs.get(pairId);
+  if (!pair) return;
+  if (pair.timer) clearTimeout(pair.timer);
+  mm677Pairs.delete(pairId);
+  mm677PairOf.delete(pair.a);
+  mm677PairOf.delete(pair.b);
+  if (opts.excludeMs) mm677Excl.set(match666Pair(pair.a, pair.b), opts.excludeMs === Infinity ? Infinity : Date.now() + opts.excludeMs);
+  const sides = [
+    { id: pair.a, requeue: opts.requeueA !== false, note: opts.noteForA },
+    { id: pair.b, requeue: opts.requeueB !== false, note: opts.noteForB },
+  ];
+  for (const s of sides) if (s.note) mm677Emit(s.id, s.note);
+  for (const s of sides) if (s.requeue && mm677Requeue(s.id, pair.scope)) mm677SearchingEmit(s.id, pair.scope);
+  mm677TryPair(pair.scope, opts.offererId);
+}
+function mm677IntroExpire(pairId) {
+  const pair = mm677Pairs.get(pairId);
+  if (!pair || pair.matched) return; // matched pairs keep talking — no clock
+  mm677EndPair(pairId, {
+    excludeMs: 15000,
+    noteForA: { t: "intro-expired" }, noteForB: { t: "intro-expired" },
+  });
+}
+function mm677MyState(acctId) {
+  const pid = mm677PairOf.get(acctId);
+  if (pid && mm677Pairs.has(pid)) return { state: "paired", pair: mm677PairView(mm677Pairs.get(pid), acctId) };
+  for (const scope of ["dating", "faith"]) {
+    if (mm677Queues[scope].has(acctId))
+      return { state: "queued", scope, poolEmpty: mm677Queues[scope].size <= 1 };
+  }
+  return { state: "idle" };
+}
+app.post("/api/match677/queue", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const scope = (req.body || {}).scope === "faith" ? "faith" : "dating";
+  const me = ctx.user;
+  if (match666Age(me) == null)
+    return res.status(403).json({ ok: false, error: "❤️ Matchmaking is 18+ — adults with a date of birth on file only" });
+  if (!mm677ReadyFor(me, scope))
+    return res.status(403).json({ ok: false, error: scope === "faith" ? "Set up your Faith Match profile first" : "Set up your dating profile first — tap the ❤️ in the tab bar" });
+  const sid = mm677SockId(me.id);
+  if (!sid)
+    return res.status(409).json({ ok: false, error: "We can't reach your live connection yet — give it a second and try again" });
+  mm677Flow.add(me.id);
+  const cur = mm677MyState(me.id);
+  if (cur.state === "paired") return res.json({ ok: true, state: "paired", pair: cur.pair });
+  const otherScope = scope === "faith" ? "dating" : "faith";
+  mm677Queues[otherScope].delete(me.id); // one queue at a time — the toggle moves you
+  if (!mm677Queues[scope].has(me.id))
+    mm677Queues[scope].set(me.id, { acctId: me.id, scope, sockId: sid, at: Date.now() });
+  mm677TryPair(scope, me.id);
+  const now = mm677MyState(me.id);
+  res.json({ ok: true, state: now.state, scope, poolEmpty: now.state === "queued" ? !!now.poolEmpty : false, pair: now.pair || null });
+});
+app.post("/api/match677/leave", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const meId = ctx.user.id;
+  mm677Flow.delete(meId);
+  for (const scope of ["dating", "faith"]) mm677Queues[scope].delete(meId);
+  const pid = mm677PairOf.get(meId);
+  if (pid) {
+    const pair = mm677Pairs.get(pid);
+    if (pair) {
+      const iAmA = pair.a === meId;
+      mm677EndPair(pid, {
+        requeueA: !iAmA, requeueB: iAmA,
+        noteForA: iAmA ? undefined : { t: "partner-left" },
+        noteForB: iAmA ? { t: "partner-left" } : undefined,
+      });
+    }
+  }
+  res.json({ ok: true, state: "idle" });
+});
+app.post("/api/match677/next", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const meId = ctx.user.id;
+  const pid = mm677PairOf.get(meId);
+  const pair = pid ? mm677Pairs.get(pid) : null;
+  if (!pair) return res.status(409).json({ ok: false, error: "You're not paired right now" });
+  const iAmA = pair.a === meId;
+  mm677EndPair(pid, {
+    excludeMs: 30000, offererId: meId,
+    noteForA: iAmA ? undefined : { t: "partner-next" },
+    noteForB: iAmA ? { t: "partner-next" } : undefined,
+  });
+  const now = mm677MyState(meId);
+  res.json({ ok: true, state: now.state, pair: now.pair || null });
+});
+app.post("/api/match677/report", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const meId = ctx.user.id;
+  const pid = mm677PairOf.get(meId);
+  const pair = pid ? mm677Pairs.get(pid) : null;
+  if (!pair) return res.status(409).json({ ok: false, error: "You're not paired right now" });
+  const targetId = pair.a === meId ? pair.b : pair.a;
+  const target = mm677User(targetId);
+  if (!target) return res.status(404).json({ ok: false, error: "Account not found" });
+  const reason = MATCH666_REASONS.includes(String((req.body || {}).reason || "")) ? String(req.body.reason) : "Something else";
+  let filed = false, deduped = false;
+  if (reason === "Under 18") {
+    const out = fileAgeReport263({
+      reporterId: meId, reporterName: ctx.user.name,
+      reportedId: target.id, reportedName: target.name,
+      surface: "livematch-" + pair.scope,
+    });
+    filed = out.filed; deduped = !!out.deduped;
+  } else {
+    const out = fileMatchReport666({
+      reason, reporterId: meId, reporterName: ctx.user.name,
+      reported: target, surface: "livematch-" + pair.scope,
+    });
+    filed = out.filed; deduped = !!out.deduped;
+  }
+  const iAmA = pair.a === meId;
+  mm677EndPair(pid, {
+    excludeMs: Infinity, offererId: meId,
+    noteForA: iAmA ? undefined : { t: "partner-left" },
+    noteForB: iAmA ? { t: "partner-left" } : undefined,
+  });
+  res.json({ ok: true, filed, deduped });
+});
+app.get("/api/match677/state", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const st = mm677MyState(ctx.user.id);
+  res.json({ ok: true, state: st.state, scope: st.scope || null, poolEmpty: !!st.poolEmpty, pair: st.pair || null });
+});
+// The match channel: matched confirmations (verified against the 666
+// record before anything is pushed), the in-call chat line and gift
+// notes — all of it only ever between the two members of a live pair.
+io.on("connection", (socket677) => {
+  socket677.on("match677", (data = {}) => {
+    const acctId = socket677.data && socket677.data.accountId;
+    if (!acctId) return;
+    const pid = mm677PairOf.get(acctId);
+    const pair = pid ? mm677Pairs.get(pid) : null;
+    if (!pair) return;
+    const otherId = pair.a === acctId ? pair.b : pair.a;
+    const t = String(data.t || "");
+    if (t === "matched") {
+      if (pair.matched) return;
+      if (!match666IsMatched(acctId, otherId)) return; // the 666 record is the only proof
+      pair.matched = true;
+      if (pair.timer) { clearTimeout(pair.timer); pair.timer = null; }
+      const meUser = mm677User(acctId);
+      mm677Emit(otherId, { t: "matched", match: meUser ? match666MatchPayload(meUser, pair.scope) : null });
+      mm677Emit(acctId, { t: "matched-ok" });
+      return;
+    }
+    if (t === "chat") {
+      const text = String(data.text || "").replace(/\s+/g, " ").trim().slice(0, 300);
+      if (!text) return;
+      const me = mm677User(acctId);
+      mm677Emit(otherId, { t: "chat", text, fromName: me ? me.name : "Someone" });
+    } else if (t === "gift") {
+      const me = mm677User(acctId);
+      mm677Emit(otherId, { t: "gift", giftId: String(data.giftId || "").slice(0, 40), fromName: me ? me.name : "Someone" });
+    }
+  });
+  socket677.on("disconnect", () => {
+    // Clean up by SOCKET id (the pair/queue records carry the socket
+    // they were made on): a dead socket leaves the queue, and a paired
+    // member whose call socket dies ends the pairing — the partner
+    // goes back to searching, never left hanging.
+    for (const scope of ["dating", "faith"]) {
+      const q = mm677Queues[scope];
+      for (const [acctId, e] of [...q]) {
+        if (e && e.sockId === socket677.id) { q.delete(acctId); mm677Flow.delete(acctId); }
+      }
+    }
+    for (const pair of [...mm677Pairs.values()]) {
+      const deadA = pair.sockA === socket677.id, deadB = pair.sockB === socket677.id;
+      if (!deadA && !deadB) continue;
+      const deadId = deadA ? pair.a : pair.b;
+      mm677Flow.delete(deadId);
+      mm677EndPair(pair.id, {
+        requeueA: !deadA, requeueB: !deadB,
+        noteForA: deadA ? undefined : { t: "partner-left" },
+        noteForB: deadB ? undefined : { t: "partner-left" },
+      });
+    }
+  });
+});
+// The searching pool never holds ghosts: stale entries (15 minutes) and
+// members whose accounts vanished are pruned, and waiting members get a
+// fresh pairing attempt — two members who queued a breath apart still meet.
+setInterval(() => {
+  const now = Date.now();
+  for (const scope of ["dating", "faith"]) {
+    const q = mm677Queues[scope];
+    for (const [acctId, e] of [...q]) {
+      if (!e || now - e.at > 15 * 60000 || !mm677User(acctId)) { q.delete(acctId); mm677Flow.delete(acctId); }
+    }
+    mm677TryPair(scope);
+  }
+}, 10000);
 
 // ---------------------------------------------------------------------------
 // Social sign-in (Google / Apple). Inert until the owner sets env keys on the
@@ -41995,11 +42376,24 @@ io.on("connection", (socket) => {
       if (!socketIsAdult(socket) || !targetSocket || !socketIsAdult(targetSocket))
         return;
     }
+    // [RP-V7.677] ❤️ match-call signaling (mm677-*) rides this same
+    // relay under the same both-ends-adult gate as vc-*, and only
+    // between members the matchmaker has actually paired — the pair
+    // state is server-side (mm677PairBetween), never client-claimed.
+    const mm677Type = String(data.type || "").indexOf("mm677-") === 0;
+    let mm677Paired = false;
+    if (mm677Type) {
+      const tSock677 = io.sockets.sockets.get(String(data.to || ""));
+      const tPlayer677 = players.get(String(data.to || ""));
+      if (!tSock677 || !socketIsAdult(socket) || !socketIsAdult(tSock677)) return;
+      mm677Paired = mm677PairBetween(socket.data && socket.data.accountId, tPlayer677 && tPlayer677.acctId);
+      if (!mm677Paired) return;
+    }
     const target = players.get(String(data.to || ""));
     const me = players.get(socket.id);
     if (!target || !me) return;
     const sameRoom = target.room === me.room;
-    const matched = matches.has(dmKey(socket.id, target.id));
+    const matched = matches.has(dmKey(socket.id, target.id)) || mm677Paired;
     if (!sameRoom && !matched) return;
     // [RP-V7.642] Guest seats are receive-only at the relay too: a
     // guest seat may only ANSWER a live handshake (live-answer /
