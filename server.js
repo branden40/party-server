@@ -351,7 +351,7 @@ function livesPayloadFor(socket, snap, pre) {
   if (!acctId) return { lives: brainGuestLiveOrder(shot) };
   const user = ((pre && pre.accounts) || readAccounts()).users.find((u) => u.id === acctId);
   if (!user || user.deletionAt) return { lives: brainGuestLiveOrder(shot) };
-  return { lives: fyRankLives(user, shot, pre), ranked: true };
+  return { lives: adsLiveLift673(user, fyRankLives(user, shot, pre)), ranked: true }; // [RP-V7.673] profile boosts lift Live Now — never a Fellowship live
 }
 function broadcastLives() {
   // [RP-V7.642] A registry change may have ENDED a live (every
@@ -6474,6 +6474,21 @@ app.get("/api/reels", (req, res) => {
     }
   } catch (e) { /* the hold must never break reels */ }
 
+  var adsReelMap673 = new Map(); // [RP-V7.673] running reel boosts aimed at this member (declared before the partition below)
+  try {
+    if (fyUser) {
+      adsReelMap673 = adsDeliveryMap673(fyUser, "reel");
+      if (adsReelMap673.size) {
+        // [RP-V7.673] The Promote placement rule: a stable partition —
+        // boosted reels first in their own brain order, the rest
+        // untouched behind them. The 100-cap below then applies.
+        const bst673 = [], rest673 = [];
+        for (const r673 of all) (r673 && adsReelMap673.has(r673.id) ? bst673 : rest673).push(r673);
+        if (bst673.length) all = bst673.concat(rest673);
+      }
+    }
+  } catch (e) { /* [RP-V7.673] boost delivery must never break reels */ }
+
   const vdb64 = readViews(); // [RP-V7.64] public tile counts ride along
   const mdb262r = readMoney(); const pg262 = mdb262r.postGifts || {}; // [RP-V7.262] one money read per request feeds every reel's gift count
   const reg335r = readOrigSounds335(); // [RP-V7.335] one registry read per request feeds every reel's sound credit
@@ -6632,6 +6647,7 @@ app.get("/api/reels", (req, res) => {
         : {}),
     };
   });
+  for (const r673o of list) if (r673o && adsReelMap673.has(r673o.id)) r673o.boosted = true; // [RP-V7.673] the Boosted flag rides the payload
   res.json({ ok: true, reels: list, ranked: true }); // [RP-BRAIN] every caller gets a brain-ordered list now; ranked:true tells clients to keep the server order
 });
 
@@ -15000,6 +15016,9 @@ app.get("/api/photo/posts", (req, res) => {
     });
   } catch (e) { /* audience filtering must never break photo posts */ }
   const pg262 = readMoney().postGifts || {}; // [RP-V7.262] one money read per request feeds every post's gift count
+  const adsViewer673pp = uid && adb313pp ? (adb313pp.users || []).find((u) => u && u.id === uid) : null; // [RP-V7.673]
+  const adsPhotoMap673 = adsViewer673pp ? adsDeliveryMap673(adsViewer673pp, "photo") : new Map(); // [RP-V7.673] running photo boosts aimed at this member
+  const adsPhotoOwn673 = uid ? adsOwnActiveTargets673(uid, "photo") : new Set(); // [RP-V7.673]
   // [RP-V7.276] GAP-1 — photos join the shared For You profile. Home's  // photo stream and Moments Photos both ride this one payload; for a
   // signed-in caller it is now ranked by the SAME capped affinity +
   // style timestamp lift the Feed ranker (GET /api/feed) has always
@@ -15045,7 +15064,7 @@ app.get("/api/photo/posts", (req, res) => {
               if (liftC276 > liftH) liftH = liftC276;
             }
           }
-          return { p, i276, _t: t276 + liftH * 3600000 };
+          return { p, i276, _t: t276 + liftH * 3600000 + (adsPhotoMap673.has(p.id) ? ADS_LIFT_MS673 : 0) }; // [RP-V7.673] a running boost lifts above the 24h organic cap
         })
         .sort((a, b) => b._t - a._t || a.i276 - b.i276)
         .map((x) => x.p);
@@ -15058,6 +15077,7 @@ app.get("/api/photo/posts", (req, res) => {
   const posts = rawPosts99
     .slice(0, PHOTO_POSTS_RETURN)
     .map((p) => photoPublicPost(p, uid, likesDb, commentsDb, repostsDb, pg262, fanAccess296pp, clubAccess298pp, nameResolver313(adb313pp), avatarResolver497(adb313pp))); // [RP-V7.313] // [RP-V7.497]
+  for (const pp673 of posts) if (pp673 && (adsPhotoMap673.has(pp673.id) || adsPhotoOwn673.has(pp673.id))) pp673.boosted = true; // [RP-V7.673] the Boosted label rides the payload
   res.json({ ok: true, posts, ...(ranked276 ? { ranked: true } : {}) });
 });
 // [RP-V7.85] Batch social state for posts that have no server post
@@ -15415,6 +15435,13 @@ app.post("/api/media/view", (req, res) => {
   const db = readViews();
   const out = recordMediaView(db, itemKey, viewerKey, viewDayKey());
   if (out.counted) writeViews(db);
+  if (out.counted && viewer) { // [RP-V7.673] a counted view feeds the boost's real stats
+    try {
+      const kp673 = String(itemKey || "").split(":");
+      if (kp673[0] === "reel") adsNoteItemView673("reel", kp673.slice(1).join(":"), viewer);
+      else if (kp673[0] === "photopost") adsNoteItemView673("photo", kp673.slice(1).join(":"), viewer);
+    } catch (e) { }
+  }
   res.json({ ok: true, views: out.views, counted: out.counted });
 });
 
@@ -20442,6 +20469,7 @@ app.post("/api/profile-views/view", (req, res) => {
   );
   db.views.push({ v: ctx.user.id, p: targetId, at: now });
   writeProfileViews422(db);
+  try { adsNoteProfileVisit673(targetId, ctx.user); } catch (e) { } // [RP-V7.673] a recorded profile visit feeds the boost's real stats
   res.json({ ok: true, recorded: true });
 });
 
@@ -21800,12 +21828,16 @@ app.get("/api/feed", (req, res) => {
   const urec = fyUserRec(sig, ctx.user.id, false);
   const aff = (urec && urec.authorAff) || {};
   const now = Date.now();
+  const adsFeedMap673 = adsDeliveryMap673(ctx.user, "post"); // [RP-V7.673] running boosts aimed at this member
+  const adsFeedOwn673 = adsOwnActiveTargets673(ctx.user.id, "post"); // [RP-V7.673] my own boosted posts (label only)
   const scored = [];
   for (const p of Object.values(db.posts)) {
     if (!p || !p.authorId) continue;
     if (hidden99.has(p.authorId)) continue; // [RP-V7.99]
     const pub = feedPublic(ctx, p, following, fanAccess296f, clubAccess298f); // [RP-V7.298]
     if (!pub) continue;
+    const bst673 = adsFeedMap673.get(p.id) || null; // [RP-V7.673]
+    if (bst673 || adsFeedOwn673.has(p.id)) pub.boosted = true; // [RP-V7.673] the Boosted label rides the payload
     // [RP-V7.89] the lift is now author affinity + STYLE affinity (from
     // the post's caption text), still capped at 24h total.
     const styleLift = urec ? 2.5 * fyStyleWeight(urec, styleKeysForCaption(p.text), now) : 0;
@@ -21815,7 +21847,7 @@ app.get("/api/feed", (req, res) => {
     const engLift = brainFeedEngLift(p, mdb298f.postGifts || {});
     const liftH = Math.max(0, Math.min(24,
       2.5 * fyDecayed(aff[p.authorId], now) + (following.has(p.authorId) ? 6 : 0) + styleLift + engLift));
-    scored.push({ pub, _t: Date.parse(p.createdAt) + liftH * 3600000 });
+    scored.push({ pub, _t: Date.parse(p.createdAt) + liftH * 3600000 + (bst673 ? ADS_LIFT_MS673 : 0) }); // [RP-V7.673] a running boost lifts above the 24h organic cap
   }
   // [RP-V7.89] Reposts surface to the reposter's FOLLOWERS in the Feed,
   // in reverse-chronological position by repost time (no ranking change),
@@ -21973,6 +22005,7 @@ app.post("/api/feed/view", (req, res) => {
     if (p.viewSeen[k] !== today) delete p.viewSeen[k];
   p.views += 1;
   writeFeed(db);
+  try { adsNoteItemView673("post", postId, ctx.user); } catch (e) { } // [RP-V7.673] a counted view feeds the boost's real stats
   res.json({ ok: true, views: p.views, counted: true });
 });
 app.post("/api/feed/share", (req, res) => {
@@ -22623,6 +22656,7 @@ app.post("/api/dm/send", (req, res) => {
       .status(400)
       .json({ ok: false, error: "You can't message yourself" });
   const db = readDms();
+  const adsNewThread673 = !db.threads[dmThreadKey(ctx.user.id, other.id)]; // [RP-V7.673] a first-ever thread = a started conversation
   if (dmEitherBlocked(db, ctx.user.id, other.id))
     return res.status(403).json({
       ok: false,
@@ -22665,6 +22699,7 @@ app.post("/api/dm/send", (req, res) => {
       };
   }
   dmDeliver(ctx, other, msg);
+  if (adsNewThread673) { try { adsNoteMessageStart673(other.id, ctx.user); } catch (e) { } } // [RP-V7.673]
   res.json({ ok: true, message: msg });
 });
 // [RP-V7.68] Send a photo or video in a DM. Auth runs BEFORE multer
@@ -23088,6 +23123,8 @@ app.get("/api/members", (req, res) => {
       online: presenceIsOnline471(u), // [RP-V7.471] brain lift input (sort below)
     });
   }
+  const adsProfMap673 = adsDeliveryMap673(ctx.user, "profile"); // [RP-V7.673] running profile boosts aimed at this member
+  const adsOwnProf673 = adsOwnActiveTargets673(ctx.user.id, "profile"); // [RP-V7.673]
   rows.sort(
     (a, b) =>
       a.score - b.score ||
@@ -23095,6 +23132,24 @@ app.get("/api/members", (req, res) => {
       (b.online ? 1 : 0) - (a.online ? 1 : 0) || // [RP-V7.471] online members lift above equally-ranked offline ones (relevance + followers still rule)
       String(a.u.name).localeCompare(String(b.u.name))
   );
+  // [RP-V7.673] Score-group-stable partition: a running profile boost
+  // lifts its owner ahead of the OTHER members in the same relevance
+  // group — never across groups, so relevance still rules.
+  if (adsProfMap673.size) {
+    const grouped673 = new Map();
+    for (const r673 of rows) {
+      const k673 = r673.score;
+      if (!grouped673.has(k673)) grouped673.set(k673, []);
+      grouped673.get(k673).push(r673);
+    }
+    const lifted673 = [];
+    for (const g673 of grouped673.values()) {
+      const bst673 = g673.filter((r673) => adsProfMap673.has(r673.u.id));
+      const rest673 = g673.filter((r673) => !adsProfMap673.has(r673.u.id));
+      lifted673.push(...bst673, ...rest673);
+    }
+    rows.length = 0; rows.push(...lifted673); // rows is a const array — lift in place
+  }
   const members = rows.slice(0, limit).map(({ u, followers, via }) => {
     const k = String(u.name || "").toLowerCase();
     return {
@@ -23113,6 +23168,7 @@ app.get("/api/members", (req, res) => {
       iFollow: myFollowing.includes(u.id),
       isSelf: u.id === ctx.user.id,
       presence: presenceOf471(u, ctx.user.id), // [RP-V7.471]
+      boosted: adsProfMap673.has(u.id) || adsOwnProf673.has(u.id), // [RP-V7.673] the Boosted flag rides the payload
     };
   });
   res.json({ ok: true, members });
@@ -28256,6 +28312,548 @@ function areaOf663(u) { return mktLocation636(u && u.area); }
 function mktDeliveryOf636(l) { return mktDelivery636(l && l.delivery); }
 function mktLocationOf636(l) { return mktLocation636(l && l.location); }
 function mktPickupCapable636(l) { const d = mktDeliveryOf636(l); return d === "pickup" || d === "both"; }
+// ---------------------------------------------------------------------------
+// [RP-V7.673] RIZZ ADS — BOOST (Branden, Dec 6, 2026 — from his screen
+// recording of Instagram's boost flow: "We need to add all of this to
+// rizz unless we already have it").
+//
+// AUDIT — what already existed and is REUSED, not rebuilt:
+//   * Marketplace Promote (V7.640): the whole paid-boost pattern —
+//     Stripe Checkout taken once up front, a pending record keyed by
+//     the Stripe session id, activation ONLY in the webhook settle
+//     (never on the client's say-so), read-time status derivation
+//     (no cron), the honest "payments-not-configured" answer, and a
+//     fee stream on the owner board. Promote is LISTINGS ONLY with
+//     fixed tiers ($2–$10/day × exactly 4 days); it stays untouched.
+//   * The money rails: stripeApi / stripeConfigured /
+//     stripeNotConfigured, handleStripeEvent's metadata.kind
+//     dispatch, moneyTx, rpSalesStreams + /api/owner/sales.
+//   * The view counters: POST /api/feed/view (once per member per
+//     day), POST /api/media/view (once per member EVER), POST
+//     /api/profile-views/view (recorded profile visits), the DM
+//     store (a first-ever thread = a started conversation).
+//   * The honest-location system: user.area {city, state} via
+//     mktLocation636 / areaOf663 (Marketplace Local + Nearby Lives).
+//   * The ranking systems: the feed/photo capped-lift rankers, the
+//     reels brain order, /api/members search scores, fyRankLives.
+//
+// WHAT IS NEW: Rizz Ads generalises Promote from listings to the
+// whole app. A member boosts their OWN feed post / photo post /
+// reel / profile through the IG-shaped flow — goal (Get views /
+// Grow profile / Get messages) → audience (a name; saved areas or
+// Everywhere; 18+ shown as the platform fact it is; optional
+// interest families from STYLE_FAMILIES) → budget ($3–$20/day ×
+// 1–7 days, the total shown before paying) → Stripe → In review
+// (30 s auto-review; flagged content stays In review) → Running →
+// Done. Delivery is a REAL ranking lift for audience-matched
+// members: +18h above the feed/photo 24h organic cap, a stable
+// partition (the Promote placement rule) on reels, members search
+// and Live Now. Stats in My Ads count real events only, through
+// the counters above. NO estimated reach, no impression promises,
+// anywhere — pre-purchase shows price and days only (the Promote
+// rule). An "Everywhere + no interests" audience is labelled
+// plainly as reaching everyone; there is no Advantage+ magic.
+//
+// CHURCH LAW: boosts never deliver INTO a church surface — the
+// Live Now lift skips Fellowship lives (gwChurchLive389), and no
+// boost surface exists inside the Fellowship room. DATING LAW:
+// targets are main-profile content only; dating profiles are never
+// a target, never a stat, never leaked.
+//
+// REMOVAL RULE (documented on the sheet before paying): if a
+// boosted item is removed — or its owner is suspended — the boost
+// stops and the unused WHOLE days are refunded through Stripe; an
+// "ads-boost-refund" ledger row nets the owner-board stream. A
+// member ending their OWN boost early follows the Promote rule:
+// it stops on the spot, no refund for the days not run.
+// ---------------------------------------------------------------------------
+const ADS_FILE673 = process.env.ADS_FILE || path.join(path.dirname(PHOTO_DIR), "ads.json");
+const ADS_DAILY_MIN673 = 3, ADS_DAILY_MAX673 = 20; // dollars per day — the slider's ends
+const ADS_DAYS_MIN673 = 1, ADS_DAYS_MAX673 = 7; // days — the duration's ends
+const ADS_REVIEW_MS673 = 30 * 1000; // paid boosts sit "In review" this long, then run on their own (flagged content stays In review)
+const ADS_LIFT_MS673 = 18 * 3600 * 1000; // feed/photo ranking lift for a running boost, above the 24h organic cap
+const ADS_GOALS673 = ["views", "profile", "messages"];
+const ADS_KINDS673 = ["post", "reel", "photo", "profile"];
+function adsRead673() {
+  const d = storeReadJson(ADS_FILE673, (x) => !!(x && Array.isArray(x.boosts)), { boosts: [] }, "ads673");
+  if (!Array.isArray(d.boosts)) d.boosts = [];
+  return d;
+}
+function adsWrite673(db) { storeWriteJson(ADS_FILE673, db); }
+console.log("[RP-V7.673] ads store:", ADS_FILE673);
+function adsGate673(req, res) {
+  // The storeAdultGate240 pattern: signed-in, 18+, not pending deletion.
+  const ctx = requireAccount(req, res);
+  if (!ctx) return null;
+  if (ageFromDob(ctx.user.dob) < 18) {
+    res.status(403).json({ ok: false, error: "Rizz Ads is 18+" });
+    return null;
+  }
+  if (isPendingDeletion(ctx.user)) {
+    res.status(403).json({ ok: false, error: "This account is scheduled for deletion" });
+    return null;
+  }
+  return ctx;
+}
+// Target resolution against the target's OWN store (never the boost
+// record): existence, true owner, moderation flag, a plain label.
+function adsTargetChecker673() {
+  let feedDb = null, photoDb = null, reelList = null, acctDb = null;
+  const accounts = () => (acctDb = acctDb || readAccounts());
+  return function (boost) {
+    const gone = { exists: false, ownerId: null, flagged: false, label: "" };
+    try {
+      if (!boost || !boost.targetKind) return gone;
+      if (boost.targetKind === "profile") {
+        const u = (accounts().users || []).find((x) => x && x.id === boost.targetId);
+        if (!u || u.deletionAt || accountLockedOut(u)) return gone;
+        return { exists: true, ownerId: u.id, flagged: false, label: u.name || "Profile" };
+      }
+      if (boost.targetKind === "post") {
+        feedDb = feedDb || readFeed();
+        const p = (feedDb.posts || {})[boost.targetId];
+        if (!p) return gone;
+        return { exists: true, ownerId: p.authorId || null, flagged: !!p.apprFlag505, label: String(p.text || "").trim().slice(0, 60) || (p.kind === "video" ? "Video post" : p.kind === "photo" ? "Photo post" : "Post") };
+      }
+      if (boost.targetKind === "photo") {
+        photoDb = photoDb || readPhotoPosts();
+        const p = (photoDb.posts || []).find((x) => x && x.id === boost.targetId);
+        if (!p) return gone;
+        return { exists: true, ownerId: p.owner || null, flagged: !!p.apprFlag505, label: String(p.caption || "").trim().slice(0, 60) || "Photo post" };
+      }
+      if (boost.targetKind === "reel") {
+        reelList = reelList || listReels();
+        const r = reelList.find((x) => x && x.id === boost.targetId);
+        if (!r) return gone;
+        let ownerId = null;
+        try { ownerId = reelAuthorKeyFor(accounts(), r); } catch (e) { }
+        return { exists: true, ownerId: ownerId || r.authorId || null, flagged: !!(r.apprFlag505 || r.apprFlag), label: String(r.caption || "").trim().slice(0, 60) || "Reel" };
+      }
+    } catch (e) { }
+    return gone;
+  };
+}
+function adsTargetState673(boost) { return adsTargetChecker673()(boost); }
+// The live status of a paid boost is DERIVED at read time (the
+// Promote discipline — no cron): review window first, flagged
+// content held In review, expiry reads Done, a vanished target
+// reads Stopped (the sweep in /api/ads/mine persists that one).
+function adsEffStatus673(boost, now, ts) {
+  if (!boost) return "pending";
+  if (boost.status === "pending") return "pending";
+  if (boost.status === "stopped") return "stopped";
+  if (boost.status === "done") return "done";
+  if (ts && !ts.exists) return "stopped";
+  const ends = Date.parse(boost.endsAt || "") || 0;
+  if (ends && now >= ends) return "done";
+  if (ts && ts.flagged) return "review";
+  const paid = Date.parse(boost.paidAt || "") || 0;
+  if (paid && now < paid + ADS_REVIEW_MS673) return "review";
+  return "running";
+}
+// Audience match — honest data only. Areas: the viewer's SAVED area
+// (the Local/Nearby fact) must be one of the boost's picked areas; a
+// member with no saved area is only reached by Everywhere boosts.
+// Interests: the viewer's own learned style record must actually
+// carry the family (they watch that stuff) — no record, no match.
+function adsAudienceMatch673(boost, viewer) {
+  if (!boost || !viewer || !viewer.id) return false;
+  if (viewer.id === boost.ownerId) return false; // a boost never delivers to its owner
+  if (Array.isArray(boost.areas) && boost.areas.length) {
+    const va = areaOf663(viewer);
+    if (!va) return false;
+    const vk = String(va.city || "").toLowerCase() + "|" + String(va.state || "").toLowerCase();
+    const hit = boost.areas.some((a) => a && (String(a.city || "").toLowerCase() + "|" + String(a.state || "").toLowerCase()) === vk);
+    if (!hit) return false;
+  }
+  if (Array.isArray(boost.interests) && boost.interests.length) {
+    let urec = null;
+    try { urec = fyUserRec(readReelSignals(), viewer.id, false); } catch (e) { }
+    const sa = (urec && urec.styleAff) || {};
+    if (!boost.interests.some((f) => Number(sa[f] || 0) > 0)) return false;
+  }
+  return true;
+}
+// The delivery map for one surface: targetId -> boost for every
+// RUNNING boost of that kind whose audience matches this viewer.
+// A suspended / pending-deletion owner's boosts never deliver.
+function adsDeliveryMap673(viewer, kind) {
+  const out = new Map();
+  if (!viewer || !viewer.id) return out;
+  let db = null;
+  try { db = adsRead673(); } catch (e) { return out; }
+  const now = Date.now();
+  const adb = readAccounts();
+  const check = adsTargetChecker673();
+  for (const b of db.boosts) {
+    if (!b || b.targetKind !== kind || b.status !== "paid") continue;
+    const owner = (adb.users || []).find((u) => u && u.id === b.ownerId);
+    if (!owner || owner.deletionAt || accountLockedOut(owner)) continue;
+    if (adsEffStatus673(b, now, check(b)) !== "running") continue;
+    if (!adsAudienceMatch673(b, viewer)) continue;
+    if (!out.has(b.targetId)) out.set(b.targetId, b);
+  }
+  return out;
+}
+// The owner's own active targets (for the owner's own "Boosted"
+// labels — delivery to self never happens, but the owner sees the
+// state of their own content where it renders).
+function adsOwnActiveTargets673(ownerId, kind) {
+  const out = new Set();
+  if (!ownerId) return out;
+  let db = null;
+  try { db = adsRead673(); } catch (e) { return out; }
+  const now = Date.now();
+  const check = adsTargetChecker673();
+  for (const b of db.boosts) {
+    if (!b || b.ownerId !== ownerId || b.targetKind !== kind || b.status !== "paid") continue;
+    const st = adsEffStatus673(b, now, check(b));
+    if (st === "running" || st === "review") out.add(b.targetId);
+  }
+  return out;
+}
+// Live Now lift for profile boosts: the host's live moves ahead of
+// unboosted lives for audience-matched members and carries the
+// boosted flag — EXCEPT a Fellowship live, which is never boosted
+// (church is commerce-free; gwChurchLive389 is the server's own
+// conservative read of that rule).
+function adsLiveLift673(user, lives) {
+  try {
+    if (!user || !Array.isArray(lives) || !lives.length) return lives;
+    const map = adsDeliveryMap673(user, "profile");
+    if (!map.size) return lives;
+    const bst = [], rest = [];
+    for (const e of lives) {
+      const hit = !!(e && e.hostAccountId && map.has(e.hostAccountId) && !gwChurchLive389(e));
+      if (hit) bst.push(Object.assign({}, e, { boosted: true }));
+      else rest.push(e);
+    }
+    return bst.length ? bst.concat(rest) : lives;
+  } catch (e) { return lives; }
+}
+// Real-event stats. Each hook fires ONLY from the app's own counted
+// event (a view the view-store actually banked, a profile view the
+// profile-views route actually recorded, a first-ever DM thread),
+// for a RUNNING boost whose audience matches the actor, and never
+// for the boost's owner (adsAudienceMatch673 refuses self).
+function adsBumpStat673(matchFn, field) {
+  try {
+    const db = adsRead673();
+    const now = Date.now();
+    const check = adsTargetChecker673();
+    let changed = false;
+    for (const b of db.boosts) {
+      if (!b || b.status !== "paid") continue;
+      if (!matchFn(b)) continue;
+      if (adsEffStatus673(b, now, check(b)) !== "running") continue;
+      if (!b.stats || typeof b.stats !== "object") b.stats = { views: 0, profileVisits: 0, messages: 0 };
+      b.stats[field] = (Number(b.stats[field]) || 0) + 1;
+      changed = true;
+    }
+    if (changed) adsWrite673(db);
+  } catch (e) { }
+}
+function adsNoteItemView673(kind, targetId, viewer) {
+  if (!viewer || !viewer.id || !targetId) return;
+  adsBumpStat673((b) => b.targetKind === kind && b.targetId === targetId && b.goal === "views" && adsAudienceMatch673(b, viewer), "views");
+}
+function adsNoteProfileVisit673(profileId, viewer) {
+  if (!viewer || !viewer.id || !profileId) return;
+  adsBumpStat673((b) => b.ownerId === profileId && b.goal === "profile" && adsAudienceMatch673(b, viewer), "profileVisits");
+}
+function adsNoteMessageStart673(profileId, viewer) {
+  if (!viewer || !viewer.id || !profileId) return;
+  adsBumpStat673((b) => b.ownerId === profileId && b.goal === "messages" && adsAudienceMatch673(b, viewer), "messages");
+}
+function adsPublic673(boost, ts) {
+  return {
+    id: boost.id,
+    targetKind: boost.targetKind,
+    targetId: boost.targetId,
+    targetLabel: ts ? ts.label : "",
+    goal: boost.goal,
+    audienceName: boost.audienceName || "My audience",
+    areas: Array.isArray(boost.areas) ? boost.areas : null,
+    interests: Array.isArray(boost.interests) ? boost.interests : [],
+    dailyCents: boost.dailyCents || 0,
+    days: boost.days || 0,
+    totalCents: boost.totalCents || 0,
+    status: adsEffStatus673(boost, Date.now(), ts),
+    createdAt: boost.createdAt || null,
+    paidAt: boost.paidAt || null,
+    endsAt: boost.endsAt || null,
+    stopReason: boost.stopReason || null,
+    refundCents: boost.refundCents || 0,
+    refundStatus: boost.refundStatus || null,
+    stats: {
+      views: (boost.stats && Number(boost.stats.views)) || 0,
+      profileVisits: (boost.stats && Number(boost.stats.profileVisits)) || 0,
+      messages: (boost.stats && Number(boost.stats.messages)) || 0,
+    },
+  };
+}
+// The removal sweep: a paid boost whose target is gone (or whose
+// owner is suspended / pending deletion) stops for good, and the
+// unused WHOLE days are refunded through Stripe — recorded as due
+// first, so a Stripe outage never silently drops the money. Runs
+// from /api/ads/mine + checkout (a boost's own surfaces), the same
+// lazy discipline as the read-time status derivation.
+async function adsSweep673() {
+  const db = adsRead673();
+  const now = Date.now();
+  const check = adsTargetChecker673();
+  const adb = readAccounts();
+  let changed = false;
+  for (const b of db.boosts) {
+    if (!b || b.status !== "paid") continue;
+    const ts = check(b);
+    const owner = (adb.users || []).find((u) => u && u.id === b.ownerId);
+    const ownerGone = !owner || !!owner.deletionAt || accountLockedOut(owner);
+    if (ts.exists && !ownerGone) continue;
+    b.status = "stopped";
+    b.stoppedAt = new Date(now).toISOString();
+    b.stopReason = "removed";
+    const ends = Date.parse(b.endsAt || "") || now;
+    const fullDays = Math.max(0, Math.floor((ends - now) / (24 * 3600 * 1000)));
+    b.refundCents = Math.min(b.totalCents || 0, fullDays * (b.dailyCents || 0));
+    b.refundStatus = b.refundCents > 0 ? "due" : "none";
+    changed = true;
+    console.log("[ads] boost stopped (target removed)", b.id, "refund due", b.refundCents);
+  }
+  if (changed) adsWrite673(db);
+  const fresh = adsRead673();
+  for (const b of fresh.boosts || []) {
+    if (!b || b.status !== "stopped" || b.refundStatus !== "due" || !(b.refundCents > 0)) continue;
+    if (!b.pi || !stripeConfigured()) continue; // stays "due" on the record — visible in My Ads, never invented as paid
+    try {
+      await stripeApi("POST", "/refunds", { payment_intent: b.pi, amount: b.refundCents });
+      const mdb = readMoney();
+      moneyTx(mdb, { type: "ads-boost-refund", from: null, to: b.ownerId, charms: 0, cents: b.refundCents, cut: 0, ref: b.id, pi: b.pi });
+      writeMoney(mdb);
+      const db2 = adsRead673();
+      const rec = (db2.boosts || []).find((x) => x && x.id === b.id);
+      if (rec) { rec.refundStatus = "refunded"; adsWrite673(db2); }
+      console.log("[ads] boost refund sent", b.id, b.refundCents);
+    } catch (e) { console.log("[ads] boost refund failed for", b.id, e.message); }
+  }
+}
+// Webhook settle (handleStripeEvent kind "ads-boost"): find the
+// pending boost BY SESSION ID (event metadata is never trusted for
+// amounts), stamp the run window, and log the fee as Plaza revenue.
+function settleAdsBoost673(mdb, sessionObj) {
+  const db = adsRead673();
+  const rec = (db.boosts || []).find((x) => x && x.sessionId === sessionObj.id && x.status === "pending");
+  if (!rec) {
+    console.log("[ads] boost webhook for unknown or already-settled session", sessionObj.id);
+    return;
+  }
+  const now = Date.now();
+  rec.status = "paid";
+  rec.paidAt = new Date(now).toISOString();
+  rec.endsAt = new Date(now + rec.days * 24 * 3600 * 1000).toISOString();
+  rec.pi = sessionObj.payment_intent || null;
+  moneyTx(mdb, {
+    type: "ads-boost", from: rec.ownerId, to: null,
+    charms: 0, cents: rec.totalCents, cut: rec.totalCents, ref: rec.id,
+    pi: rec.pi,
+  });
+  adsWrite673(db);
+  console.log("[ads] boost settled", rec.id, rec.targetKind, rec.targetId, "total", rec.totalCents);
+}
+// What can I boost? My profile + my own recent posts / photo posts /
+// reels, read from their own stores — nothing anyone else owns.
+app.get("/api/ads/targets", (req, res) => {
+  const ctx = adsGate673(req, res);
+  if (!ctx) return;
+  const me = ctx.user.id;
+  const out = [{ kind: "profile", id: me, label: ctx.user.name || "Your profile", sub: "Your profile" }];
+  try {
+    const fdb = readFeed();
+    const mine = Object.values(fdb.posts || {}).filter((p) => p && p.authorId === me)
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0, 20);
+    for (const p of mine) out.push({ kind: "post", id: p.id, label: String(p.text || "").trim().slice(0, 60) || (p.kind === "video" ? "Video post" : p.kind === "photo" ? "Photo post" : "Post"), createdAt: p.createdAt || null });
+  } catch (e) { }
+  try {
+    const pdb = readPhotoPosts();
+    const mine = (pdb.posts || []).filter((p) => p && p.owner === me)
+      .sort((a, b) => String(b.ts || b.createdAt || "").localeCompare(String(a.ts || a.createdAt || ""))).slice(0, 20);
+    for (const p of mine) out.push({ kind: "photo", id: p.id, label: String(p.caption || "").trim().slice(0, 60) || "Photo post", thumb: (Array.isArray(p.urls) && p.urls[0]) || p.photo || null, createdAt: p.ts || p.createdAt || null });
+  } catch (e) { }
+  try {
+    const adb = readAccounts();
+    const mine = listReels().filter((r) => { try { return !!r && reelAuthorKeyFor(adb, r) === me; } catch (e) { return false; } })
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0, 20);
+    for (const r of mine) out.push({ kind: "reel", id: r.id, label: String(r.caption || "").trim().slice(0, 60) || "Reel", createdAt: r.createdAt || null });
+  } catch (e) { }
+  res.json({ ok: true, targets: out });
+});
+// The audience area picker: the distinct SAVED areas of real
+// members (city/state only — the Local/Nearby fact set), plus mine.
+app.get("/api/ads/areas", (req, res) => {
+  const ctx = adsGate673(req, res);
+  if (!ctx) return;
+  const seen = new Map();
+  for (const u of ctx.db.users || []) {
+    const a = areaOf663(u);
+    if (a) seen.set(a.city.toLowerCase() + "|" + a.state.toLowerCase(), a);
+  }
+  const areas = [...seen.values()].sort((x, y) => (x.state + " " + x.city).localeCompare(y.state + " " + y.city)).slice(0, 100);
+  res.json({ ok: true, areas, mine: areaOf663(ctx.user) });
+});
+// Interest suggestions: the app's real style families — the same
+// buckets the ranking brain learns from what members watch.
+app.get("/api/ads/interests", (req, res) => {
+  const ctx = adsGate673(req, res);
+  if (!ctx) return;
+  const labels673 = { faith: "Faith", sports: "Sports", music: "Music", comedy: "Comedy", fitness: "Fitness", food: "Food", fashion: "Fashion & beauty", gaming: "Gaming", cars: "Cars", dance: "Dance", pets: "Pets" };
+  res.json({ ok: true, interests: Object.keys(STYLE_FAMILIES).map((k) => ({ key: k, label: labels673[k] || k })) });
+});
+// Boost checkout: the member pays the whole run up front through
+// the same Stripe Checkout rail as everything else on the Plaza;
+// the pending boost is recorded against the Stripe session id and
+// activation happens in the webhook (settleAdsBoost673), never on
+// the client's say-so. One live boost per target.
+app.post("/api/ads/checkout", async (req, res) => {
+  const ctx = adsGate673(req, res);
+  if (!ctx) return;
+  const b = req.body || {};
+  const kind = String(b.targetKind || "");
+  if (ADS_KINDS673.indexOf(kind) < 0)
+    return res.status(400).json({ ok: false, error: "Pick what to boost" });
+  const goal = String(b.goal || "");
+  if (ADS_GOALS673.indexOf(goal) < 0)
+    return res.status(400).json({ ok: false, error: "Pick a goal: views, profile visits or messages" });
+  if (kind === "profile" && goal === "views")
+    return res.status(400).json({ ok: false, error: "A profile boost grows profile visits or messages — pick one of those goals" });
+  const daily = Math.round(Number(b.daily));
+  if (!isFinite(daily) || daily < ADS_DAILY_MIN673 || daily > ADS_DAILY_MAX673)
+    return res.status(400).json({ ok: false, error: "Daily budget is $3–$20" });
+  const days = Math.round(Number(b.days));
+  if (!isFinite(days) || days < ADS_DAYS_MIN673 || days > ADS_DAYS_MAX673)
+    return res.status(400).json({ ok: false, error: "Run it for 1–7 days" });
+  let areas = null; // null = Everywhere
+  if (Array.isArray(b.areas) && b.areas.length) {
+    areas = [];
+    for (const a of b.areas.slice(0, 20)) {
+      const s = mktLocation636(a);
+      if (!s) return res.status(400).json({ ok: false, error: "Each area needs a city and a state" });
+      areas.push(s);
+    }
+  }
+  const interests = [];
+  if (Array.isArray(b.interests)) {
+    for (const f of b.interests) {
+      const k = String(f || "");
+      if (STYLE_FAMILIES[k] && interests.indexOf(k) < 0) interests.push(k);
+    }
+  }
+  const audienceName = String(b.audienceName || "").trim().slice(0, 40) || "My audience";
+  const targetId = kind === "profile" ? ctx.user.id : String(b.targetId || "");
+  if (!targetId)
+    return res.status(400).json({ ok: false, error: "Pick what to boost" });
+  const ts = adsTargetState673({ targetKind: kind, targetId });
+  if (!ts.exists)
+    return res.status(404).json({ ok: false, error: "That isn't available to boost" });
+  if (ts.ownerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "You can only boost your own posts and your own profile" });
+  try { await adsSweep673(); } catch (e) { }
+  const dbNow = adsRead673();
+  const nowMs = Date.now();
+  const check = adsTargetChecker673();
+  for (const x of dbNow.boosts) {
+    if (!x || x.ownerId !== ctx.user.id || x.targetKind !== kind || x.targetId !== targetId) continue;
+    const st = adsEffStatus673(x, nowMs, check(x));
+    if (st === "pending" || st === "review" || st === "running")
+      return res.status(400).json({ ok: false, error: "already-boosted — this one already has a boost; end it or let it finish before boosting again" });
+  }
+  if (!stripeConfigured()) return stripeNotConfigured(res);
+  try {
+    const origin = siteOrigin(req);
+    const totalCents = daily * days * 100;
+    const session = await stripeApi("POST", "/checkout/sessions", {
+      mode: "payment",
+      success_url: origin + "/?ads=paid",
+      cancel_url: origin + "/?ads=cancel",
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: totalCents,
+            product_data: { name: "Rizz Ads — Boost ($" + daily + "/day x " + days + (days === 1 ? " day" : " days") + ")" },
+          },
+        },
+      ],
+      metadata: { kind: "ads-boost", acctId: ctx.user.id },
+    });
+    const sdb = adsRead673();
+    const rec = {
+      id: "adb" + crypto.randomBytes(8).toString("hex"),
+      sessionId: session.id,
+      pi: null,
+      ownerId: ctx.user.id,
+      targetKind: kind,
+      targetId,
+      goal,
+      audienceName,
+      areas,
+      interests,
+      dailyCents: daily * 100,
+      days,
+      totalCents,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+      paidAt: null,
+      endsAt: null,
+      stoppedAt: null,
+      stopReason: null,
+      refundCents: 0,
+      refundStatus: null,
+      stats: { views: 0, profileVisits: 0, messages: 0 },
+    };
+    sdb.boosts.push(rec);
+    adsWrite673(sdb);
+    res.json({ ok: true, url: session.url, boostId: rec.id, totalCents });
+  } catch (e) {
+    console.error("[ads] boost checkout failed", e.message);
+    res.status(502).json({ ok: false, error: "stripe-error" });
+  }
+});
+// My Ads: my boosts with derived status and REAL stats. Reading it
+// runs the removal sweep first, so a removed post's boost shows
+// Stopped (with its refund state) the moment its owner looks.
+app.get("/api/ads/mine", async (req, res) => {
+  const ctx = adsGate673(req, res);
+  if (!ctx) return;
+  try { await adsSweep673(); } catch (e) { }
+  const db = adsRead673();
+  const check = adsTargetChecker673();
+  const boosts = (db.boosts || [])
+    .filter((b) => b && b.ownerId === ctx.user.id)
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+    .map((b) => adsPublic673(b, check(b)));
+  res.json({ ok: true, boosts });
+});
+// End a boost early — the owner's own switch, on their own boost
+// only. The Promote rule: it stops on the spot; there is no refund
+// for the days not run (the boost sheet says so before paying).
+app.post("/api/ads/end", lockedHandler("ads-end673", (req, res) => {
+  const ctx = adsGate673(req, res);
+  if (!ctx) return;
+  const db = adsRead673();
+  const rec = (db.boosts || []).find((x) => x && x.id === String((req.body || {}).boostId || ""));
+  if (!rec) return res.status(404).json({ ok: false, error: "Boost not found" });
+  if (rec.ownerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "That's not your boost" });
+  if (rec.status === "paid" || rec.status === "pending") {
+    rec.status = "stopped";
+    rec.stoppedAt = new Date().toISOString();
+    rec.stopReason = "ended";
+    adsWrite673(db);
+  }
+  res.json({ ok: true, boost: adsPublic673(rec, adsTargetState673(rec)) });
+}));
+
 // [RP-V7.640] PROMOTE (Branden, Dec 5, 2026 — the Marketplace gains a
 // paid boost, in the shape of the flow he sent over: the seller picks
 // a DAILY BUDGET, the listing runs promoted for exactly 4 DAYS, and
@@ -29643,6 +30241,11 @@ function handleStripeEvent(event) {
       // settleStorePromote640) and log the fee as Plaza revenue on
       // the same webhook write.
       settleStorePromote640(db, obj);
+    } else if (md.kind === "ads-boost") {
+      // [RP-V7.673] Rizz Ads boost: the pending boost is keyed by
+      // this session id; settleAdsBoost673 stamps the run window
+      // and logs the fee inside the same webhook write.
+      settleAdsBoost673(db, obj);
     } else {
       return; // unknown kind — do not mark processed
     }
@@ -36330,7 +36933,8 @@ function rpOwnerUserId(adb) {
 }
 function rpSalesStreams(mdb) {
   let charmPacksCents = 0, premiumSubsCents = 0, giftsVolumeCents = 0, auctionsVolumeCents = 0, bizadsCents = 0, plazaStoreSalesCents = 0, plazaStoreCutCents = 0; // [RP-V7.240] plazaStore* = the member Plaza Store ("store-sale" tx: cents = gross sale, cut = the Plaza's 10%)
-  let plazaStorePromoteCents = 0; // [RP-V7.640] Marketplace Promote fees ("store-promote" tx: cents = the whole fee — 100% Plaza revenue, no seller split)
+  let plazaStorePromoteCents = 0;
+  let plazaAdsBoostCents = 0; // [RP-V7.673] Rizz Ads boost fees, net of removal refunds // [RP-V7.640] Marketplace Promote fees ("store-promote" tx: cents = the whole fee — 100% Plaza revenue, no seller split)
   // [RP-V7.294] Profile tips: volume + charm count ride the
   // "tip-sent" rows (cents = the tip's dollar value, 0 for a
   // charms-only tip exactly like gift-sent); the creator 70% and
@@ -36367,6 +36971,8 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "bizads" || tx.type === "bizads-renew") bizadsCents += c; // [RP-V7.224]
     else if (tx.type === "store-sale") { plazaStoreSalesCents += c; plazaStoreCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.240]
     else if (tx.type === "store-promote") { plazaStorePromoteCents += c; } // [RP-V7.640]
+    else if (tx.type === "ads-boost") { plazaAdsBoostCents += c; } // [RP-V7.673]
+    else if (tx.type === "ads-boost-refund") { plazaAdsBoostCents -= c; } // [RP-V7.673] removal refunds net the stream
     else if (tx.type === "tip-sent") { profileTipsVolumeCents += c; profileTipsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.294]
     else if (tx.type === "profile-tip") { profileTipsCreatorCents += c; profileTipsCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.294]
     else if (tx.type === "fansub-sent") { fanSubsVolumeCents += c; fanSubsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.296]
@@ -36377,7 +36983,7 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "live-ticket") { ticketsCreatorCents += c; ticketsCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.299]
     else if (tx.type === "shoutout") { shoutoutsCreatorCents += c; shoutoutsCutCents += Math.round(Number(tx.cut) || 0); shoutoutsVolumeCents += c + Math.round(Number(tx.cut) || 0); shoutoutsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.300] settled shoutouts only — escrow never reaches this row type
   }
-  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents }; // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
+  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents }; // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
 }
 // [RP-V7.224] How many Business Ads subscriptions are active right now
 // (state-checked, so a lapsed sub never counts).
@@ -37027,7 +37633,7 @@ app.get("/api/owner/sales", (req, res) => {
   const s = rpSalesStreams(mdb);
   const storeCents = mdb.ownerStore && isFinite(Number(mdb.ownerStore.storeCents)) ? Math.round(Number(mdb.ownerStore.storeCents)) : null;
   const storeAsOf = storeCents === null ? null : (mdb.ownerStore.at || null);
-  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + (storeCents || 0); // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
+  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + s.plazaAdsBoostCents + (storeCents || 0); // [RP-V7.673] Rizz Ads fees count in the Plaza total // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
   // [RP-V7.300] Shoutout escrow state: fulfilled count + what is
   // held in escrow right now (records still "requested") — read off
   // the request records, never the ledger, so an unsettled hold can
@@ -37085,6 +37691,7 @@ app.get("/api/owner/sales", (req, res) => {
       plazaStoreSalesCents: s.plazaStoreSalesCents, // [RP-V7.240]
       plazaStoreCutCents: s.plazaStoreCutCents, // [RP-V7.240]
       plazaStorePromoteCents: s.plazaStorePromoteCents, // [RP-V7.640] Marketplace Promote fees, all time
+      plazaAdsBoostCents: s.plazaAdsBoostCents, // [RP-V7.673] Rizz Ads boost fees, all time (net of removal refunds)
       plazaStoreListings: rpStoreActiveListings240(), // [RP-V7.240]
       plazaStoreReports: rpStoreReportsCount240(), // [RP-V7.240]
       storeCents,
