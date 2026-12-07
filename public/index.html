@@ -12646,7 +12646,7 @@
             e.seen = now; e.reg = true; e.regKey = lv.key || e.regKey || "";
             if (foundId !== key && lv.hostId) { Live.directory[key] = e; delete Live.directory[foundId]; }
           } else {
-            Live.directory[key] = { room: lv.room, name: lv.name || "Host", title: lv.title || "", topic: lv.topic || "Chatting", photo: lv.photo || null, n: 1, seen: now, reg: true, regKey: lv.key || "", hostAccountId: lv.hostAccountId || null, hostArea: lv.hostArea || null /* [RP-V7.663] */, priv: !!lv.priv, gaming: !!lv.gaming /* [RP-GAMING] */, pot: lv.pot || null, poll: lv.poll || null, watchers: (typeof lv.watchers === "number" ? lv.watchers : 1), startedAt: lv.startedAt || 0, ticketPrice: lv.ticketPrice || 0, ticketSold: lv.ticketSold || 0, boost: lv.boost || 0, league: lv.league || null, clv531: lv.clv531 || null, battle: lv.battle || null /* [RP-V7.518] */ }; // [RP-LEAGUE] league badge rides the directory entry // [RP-V7.299] ticket badge + price ride the directory entry // [RP-V7.394] + boost pool // [RP-V7.41] pot rides along // [RP-V7.63] + watchers/startedAt for the signup invite // [RP-V7.138] + priv badge // [RP-V7.531] + the Star Ladder tier view
+            Live.directory[key] = { room: lv.room, name: lv.name || "Host", title: lv.title || "", topic: lv.topic || "Chatting", photo: lv.photo || null, n: 1, seen: now, reg: true, regKey: lv.key || "", hostAccountId: lv.hostAccountId || null, hostArea: lv.hostArea || null /* [RP-V7.663] */, priv: !!lv.priv, gaming: !!lv.gaming /* [RP-GAMING] */, pot: lv.pot || null, poll: lv.poll || null, watchers: (typeof lv.watchers === "number" ? lv.watchers : 1), startedAt: lv.startedAt || 0, ticketPrice: lv.ticketPrice || 0, ticketSold: lv.ticketSold || 0, boost: lv.boost || 0, boosted: !!lv.boosted, /* [RP-V7.673] */ league: lv.league || null, clv531: lv.clv531 || null, battle: lv.battle || null /* [RP-V7.518] */ }; // [RP-LEAGUE] league badge rides the directory entry // [RP-V7.299] ticket badge + price ride the directory entry // [RP-V7.394] + boost pool // [RP-V7.41] pot rides along // [RP-V7.63] + watchers/startedAt for the signup invite // [RP-V7.138] + priv badge // [RP-V7.531] + the Star Ladder tier view
           }
         });
         Live.regRooms = rooms;
@@ -12878,6 +12878,7 @@
       function liveRowHTML(e) {
         var av = '<span class="lnr-av">' + (e.photo ? '<img src="' + escHtml(e.photo) + '" alt=""/>' : personFace({ name: e.name })) + '</span>';
         var folBadge = (!e.mine && isFollowingName(e.name)) ? ' <span class="lnr-follow">' + escHtml(rpT("dir_badge_following")) + '</span>' : "";
+        var adsBadge673 = e.boosted ? ' <span class="lnr-follow">🚀 Boosted</span>' : ""; // [RP-V7.673] a profile boost rides the Live Now row
         var privBadge = e.priv ? ' <span class="lnr-follow"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"5\" y=\"10.5\" width=\"14\" height=\"9.5\" rx=\"2.5\"/><path d=\"M8 10.5V8a4 4 0 0 1 8 0v2.5\"/><circle cx=\"12\" cy=\"15.2\" r=\"1.3\" fill=\"currentColor\" stroke=\"none\"/></svg>' + rpT("dir_badge_private") + '</span>' : ""; // [RP-V7.138]
         var fyBadge = (!e.mine && e.forYou) ? ' <span class="lnr-fy">' + escHtml(rpT("dir_badge_foryou")) + '</span>' : "";
         var riseBadge = (!e.mine && e.rising) ? ' <span class="lnr-rising">' + escHtml(rpT("dir_badge_rising")) + '</span>' : "";
@@ -12898,7 +12899,7 @@
             ((e.pot.burstAt && (e.pot.total || 0) >= Math.ceil(e.pot.burstAt * 0.75)) ? " 💥" : "") + "</span>"
           : "";
         return '<button class="live-now-row" data-lnroom="' + escHtml(e.room) + '">' + av +
-          '<span class="lnr-meta"><b>' + escHtml(e.name) + (e.mine ? " · You" : "") + folBadge + privBadge + fyBadge + riseBadge + pushBadge + ' <span class="live-badge-sm">● LIVE</span></b><i>' + escHtml(e.title || e.topic || rpT("dir_live_fallback")) + '</i>' + ticketLine + potLine + boostLine394 + leagueLine + '</span>' +
+          '<span class="lnr-meta"><b>' + escHtml(e.name) + (e.mine ? " · You" : "") + folBadge + adsBadge673 + privBadge + fyBadge + riseBadge + pushBadge + ' <span class="live-badge-sm">● LIVE</span></b><i>' + escHtml(e.title || e.topic || rpT("dir_live_fallback")) + '</i>' + ticketLine + potLine + boostLine394 + leagueLine + '</span>' +
           '<span class="lnr-n">👁 ' + escHtml(rpTf("dir_watching", { n: e.n || 1 })) + "</span></button>";
       }
       /* Tap a 🔴 Live Now / lobby entry: join that host's live room. */
@@ -95902,7 +95903,7 @@ html, body { overflow-x: clip; }
       card.className = "mom-card";
       card.setAttribute("data-mid", pp.id);
       card.innerHTML =
-        '<div class="mom-top"><span class="who-av">' + face + '</span><div><b>' + esc243(pp.author || rpT("name_someone")) + '</b><span>' + esc243(when243(pp.createdAt)) + " · " + (pp.kind === "text" ? rpT("feed_kind_text") : rpT("feed_kind_photos")) + "</span></div>" + '<span class="mom-gifted" hidden></span></div>' +
+        '<div class="mom-top"><span class="who-av">' + face + '</span><div><b>' + esc243(pp.author || rpT("name_someone")) + '</b><span>' + esc243(when243(pp.createdAt)) + " · " + (pp.kind === "text" ? rpT("feed_kind_text") : rpT("feed_kind_photos")) + "</span></div>" + '<span class="mom-gifted" hidden></span></div>' + (pp.boosted ? '<span class="ads673-badge">🚀 Boosted</span>' : "") + /* [RP-V7.673] */
         '<div class="mom-photo">' + photoHtml + "</div>" +
         (pp.kind === "text" ? "" : '<p class="mom-cap"><b>' + esc243(pp.author || rpT("name_someone")) + "</b>" + (pp.caption ? " " + (window.rpLinkifyRaw259 ? window.rpLinkifyRaw259(pp.caption, "photos") : (window.rpLinkify258 ? window.rpLinkify258(esc243(pp.caption), "photos") : esc243(pp.caption))) : "") + "</p>") + // [RP-V7.278] a text post's body is its card — no caption line under it // [RP-V7.259] Home stream captions linkify on the RAW caption via the raw bridge (photos context — this stream is photo posts); the V7.258 escaped path remains only as a fallback if the bridge is somehow absent
         (pp.shoutoutFor && pp.shoutoutFor.name ? '<p class="rp-metaline156"><span class="rp-shout300">📣 Shoutout for @' + esc243(pp.shoutoutFor.name) + '</span></p>' : "") + // [RP-V7.300] the fulfilled-shoutout marker — from the server record, never caption text
@@ -95914,6 +95915,7 @@ html, body { overflow-x: clip; }
           '<button class="mom-act share" type="button" aria-label="Share" title="Share" data-i18n-al="act_share" data-i18n-ti="act_share">' + (ico.share || "") + "</button>" + /* [SHARE-ICON] RP-V7.381 icon-only share pill (Branden) */
           '<button class="mom-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + esc243(pp.id) + '">' + (ico.bookmark || "") + ' <span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' + /* [RP-V7.409] Save joins the Home-stream card */
           ((fi.mine || rpIsOwner435()) ? '<button class="mom-act pp-del243" type="button" aria-label="Delete" data-i18n-al="act_delete">🗑 <span class="del-lbl412" data-i18n="act_delete">Delete</span></button>' : "") + /* [RP-V7.409] your own post — delete it right here */
+          (fi.mine ? '<button class="mom-act rp-boost673" type="button" data-boost673-kind="photo" data-boost673-id="' + esc243(pp.id) + '" data-boost673-label="' + esc243(pp.caption || "Photo post") + '">🚀 <span>Boost</span></button>' : "") + /* [RP-V7.673] boost your own photo post */
         "</div>";
       var lk = card.querySelector(".like"); if (lk && acts.photoLike) lk.addEventListener("click", function () { acts.photoLike(fi, lk); });
       var cm = card.querySelector(".cmt"); if (cm && acts.photoComments) cm.addEventListener("click", function () { acts.photoComments(fi); });
@@ -115385,6 +115387,325 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   } catch (e) { try { setInterval(render663, 4000); } catch (e2) { } }
   render663();
   syncArea663();
+})();
+</script>
+
+<style>
+/* [RP-V7.673] Rizz Ads — Boost sheet + Boosted badges */
+.ads673-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#d90429;color:#fff;font-size:10px;font-weight:700;letter-spacing:.02em;vertical-align:middle}
+#adsOv673{position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.72);display:none;align-items:flex-end;justify-content:center}
+#adsOv673.open{display:flex}
+#adsCard673{background:#0b0b0d;color:#fff;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;border-top:2px solid #d90429;padding:16px 16px 26px;font-family:inherit}
+#adsCard673 h3{margin:2px 0 4px;font-size:19px}
+#adsCard673 .ads673-sub{color:#b9b9c0;font-size:13px;margin:0 0 12px;line-height:1.45}
+#adsCard673 .ads673-steps{color:#8a8a93;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px}
+.ads673-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#17171b;border:1px solid #26262c;color:#fff;border-radius:12px;padding:12px;margin:0 0 8px;cursor:pointer;font-size:15px}
+.ads673-row small{display:block;color:#a7a7b0;font-size:12px;margin-top:2px}
+.ads673-row.sel{border-color:#fe2c2c;box-shadow:0 0 0 1px #fe2c2c inset}
+.ads673-chip{display:inline-block;background:#17171b;border:1px solid #2c2c33;color:#fff;border-radius:999px;padding:7px 12px;margin:0 6px 8px 0;cursor:pointer;font-size:13px}
+.ads673-chip.sel{background:#d90429;border-color:#fe2c2c}
+.ads673-inp{width:100%;box-sizing:border-box;background:#17171b;border:1px solid #2c2c33;color:#fff;border-radius:10px;padding:11px;font-size:15px;margin:0 0 10px}
+.ads673-nav{display:flex;gap:8px;margin-top:14px}
+.ads673-btn{flex:1;background:#d90429;color:#fff;border:0;border-radius:12px;padding:13px;font-size:15px;font-weight:700;cursor:pointer}
+.ads673-btn.ghost{background:#1c1c21;color:#fff;border:1px solid #2c2c33;font-weight:600}
+.ads673-btn:disabled{opacity:.45}
+.ads673-stepper{display:flex;align-items:center;justify-content:space-between;background:#17171b;border:1px solid #26262c;border-radius:12px;padding:10px 12px;margin:0 0 10px}
+.ads673-stepper b{font-size:17px}
+.ads673-stepper button{width:40px;height:40px;border-radius:50%;border:1px solid #3a3a42;background:#222228;color:#fff;font-size:20px;cursor:pointer}
+.ads673-total{font-size:17px;font-weight:700;margin:12px 0 4px}
+.ads673-note{color:#a7a7b0;font-size:12.5px;line-height:1.5;margin:6px 0}
+.ads673-err{color:#ff6b6b;font-size:13.5px;margin:8px 0}
+.ads673-mine{border:1px solid #26262c;border-radius:12px;padding:12px;margin:0 0 10px;background:#121215}
+.ads673-mine .st{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#2a2a31;color:#fff}
+.ads673-mine .st.running{background:#0f7a3d}.ads673-mine .st.review{background:#8a6d1a}.ads673-mine .st.done,.ads673-mine .st.stopped{background:#3a3a42}
+.ads673-stats{display:flex;gap:14px;margin-top:8px;color:#cfcfd6;font-size:13px}
+.ads673-x{float:right;background:none;border:0;color:#fff;font-size:22px;cursor:pointer;line-height:1}
+</style>
+<script>
+/* [RP-V7.673] RIZZ ADS — BOOST (Branden, Dec 6, 2026)
+   The IG-shaped boost flow, on the Plaza's honest rules: goal →
+   audience (saved areas / Everywhere; 18+ is the platform fact;
+   optional real interest families) → budget ($3–$20/day × 1–7
+   days, total up front) → Stripe → In review → Running → Done.
+   No estimated reach anywhere — price and days only, like Promote.
+   My Ads counts real events only (views, profile visits, messages
+   started), straight from the server's own counters. */
+(function () {
+  "use strict";
+  function acct() { try { return JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); } catch (e) { return null; } }
+  function tok() { var a = acct(); return a && a.token ? a.token : ""; }
+  function myId() { var a = acct(); return a && (a.id || a.accountId || ""); }
+  function api(path, opts) {
+    opts = opts || {};
+    var h = { "Authorization": "Bearer " + tok() };
+    if (opts.body) h["Content-Type"] = "application/json";
+    return fetch(path, { method: opts.method || "GET", headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Bad response" }; }); });
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function money(c) { return "$" + (Number(c || 0) / 100).toFixed(2).replace(/\.00$/, ""); }
+
+  var ov = null, card = null;
+  var S = null;
+  function freshState() {
+    return { step: "target", target: null, goal: "", audienceName: "", areasMode: "everywhere", areas: {}, interests: {}, daily: 3, days: 2, targets: null, areaList: null, interestList: null, err: "" };
+  }
+  function ensureOv() {
+    if (ov) return;
+    ov = document.createElement("div"); ov.id = "adsOv673";
+    ov.innerHTML = '<div id="adsCard673"></div>';
+    document.body.appendChild(ov);
+    card = ov.firstChild;
+    ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+  }
+  function open() { ensureOv(); ov.classList.add("open"); }
+  function close() { if (ov) ov.classList.remove("open"); }
+  function head(title, sub, stepLabel) {
+    return '<button class="ads673-x" data-ads673="close" aria-label="Close">×</button>' +
+      '<div class="ads673-steps">' + esc(stepLabel || "") + '</div>' +
+      "<h3>" + esc(title) + "</h3>" + (sub ? '<p class="ads673-sub">' + sub + "</p>" : "");
+  }
+  function errHtml() { return S && S.err ? '<div class="ads673-err">' + esc(S.err) + "</div>" : ""; }
+
+  function render() {
+    if (!card || !S) return;
+    if (S.step === "target") return renderTarget();
+    if (S.step === "goal") return renderGoal();
+    if (S.step === "audience") return renderAudience();
+    if (S.step === "budget") return renderBudget();
+    if (S.step === "review") return renderReview();
+  }
+  function renderTarget() {
+    var h = head("🚀 Boost", "Pick one of YOUR posts, reels or your profile to put in front of more members. You only ever boost your own content.", "Step 1 of 4 — What to boost");
+    if (!S.targets) { card.innerHTML = h + '<p class="ads673-sub">Loading your content…</p>'; return; }
+    if (!S.targets.length) { card.innerHTML = h + '<p class="ads673-sub">Nothing to boost yet — post something first.</p>'; return; }
+    h += S.targets.map(function (t, i) {
+      var kindLabel = { profile: "👤 Profile", post: "📝 Post", photo: "📷 Photo post", reel: "🎬 Reel" }[t.kind] || t.kind;
+      return '<button class="ads673-row" data-ads673="target" data-i="' + i + '"><span><b>' + kindLabel + "</b> — " + esc(t.label || "") + (t.sub ? "<small>" + esc(t.sub) + "</small>" : "") + "</span></button>";
+    }).join("");
+    card.innerHTML = h + errHtml();
+  }
+  function renderGoal() {
+    var h = head("What's the goal?", "The goal decides where your boost shows up and what My Ads counts for you.", "Step 2 of 4 — Goal");
+    var goals = [];
+    if (S.target.kind !== "profile") goals.push(["views", "👁 Get views", "Your post climbs the Home feed and photo stream for your audience."]);
+    goals.push(["profile", "👤 Grow profile", "Your profile and your live room climb in member search and Live Now."]);
+    goals.push(["messages", "💬 Get messages", "Same climb as Grow profile — and My Ads counts the new conversations it starts."]);
+    h += goals.map(function (g) {
+      return '<button class="ads673-row' + (S.goal === g[0] ? " sel" : "") + '" data-ads673="goal" data-v="' + g[0] + '"><span><b>' + g[1] + "</b><small>" + g[2] + "</small></span></button>";
+    }).join("");
+    h += '<div class="ads673-nav"><button class="ads673-btn ghost" data-ads673="back" data-to="target">Back</button>' +
+      '<button class="ads673-btn" data-ads673="next" data-to="audience"' + (S.goal ? "" : " disabled") + ">Continue</button></div>";
+    card.innerHTML = h + errHtml();
+  }
+  function renderAudience() {
+    var h = head("Build your audience", "", "Step 3 of 4 — Audience");
+    h += '<label class="ads673-sub" style="display:block;margin-bottom:4px">Audience name (just your own label)</label>' +
+      '<input class="ads673-inp" id="ads673Name" maxlength="40" placeholder="My audience" value="' + esc(S.audienceName) + '">';
+    h += '<p class="ads673-sub" style="margin-bottom:6px"><b style="color:#fff">Where</b> — areas are members\' saved areas, the same honest locations behind Local and Nearby.</p>';
+    h += '<button class="ads673-chip' + (S.areasMode === "everywhere" ? " sel" : "") + '" data-ads673="areamode" data-v="everywhere">🌍 Everywhere</button>' +
+      '<button class="ads673-chip' + (S.areasMode === "pick" ? " sel" : "") + '" data-ads673="areamode" data-v="pick">📍 Pick areas</button>';
+    if (S.areasMode === "pick") {
+      if (!S.areaList) h += '<p class="ads673-sub">Loading areas…</p>';
+      else if (!S.areaList.length) h += '<p class="ads673-sub">No saved areas yet — Everywhere is the honest pick for now.</p>';
+      else h += "<div>" + S.areaList.map(function (a) {
+        var k = a.city + "|" + a.state;
+        return '<button class="ads673-chip' + (S.areas[k] ? " sel" : "") + '" data-ads673="area" data-v="' + esc(k) + '">' + esc(a.city + ", " + a.state) + "</button>";
+      }).join("") + "</div>";
+    }
+    h += '<p class="ads673-note">🔞 <b>Age: 18+</b> — everyone on Rizz Plaza is an adult. That\'s fixed, not a setting.</p>';
+    h += '<p class="ads673-sub" style="margin:10px 0 6px"><b style="color:#fff">Interests</b> (optional) — members who actually watch these. Leave empty for everyone in your areas.</p>';
+    if (!S.interestList) h += '<p class="ads673-sub">Loading interests…</p>';
+    else h += "<div>" + S.interestList.map(function (f) {
+      return '<button class="ads673-chip' + (S.interests[f.key] ? " sel" : "") + '" data-ads673="interest" data-v="' + esc(f.key) + '">' + esc(f.label) + "</button>";
+    }).join("") + "</div>";
+    h += '<p class="ads673-note">No magic targeting: "Everywhere + no interests" means exactly that — your boost can reach every member. We don\'t show estimated audience sizes, because we won\'t make numbers up.</p>';
+    h += '<div class="ads673-nav"><button class="ads673-btn ghost" data-ads673="back" data-to="goal">Back</button>' +
+      '<button class="ads673-btn" data-ads673="next" data-to="budget">Continue</button></div>';
+    card.innerHTML = h + errHtml();
+    var nm = document.getElementById("ads673Name");
+    if (nm) nm.addEventListener("input", function () { S.audienceName = nm.value; });
+  }
+  function stepper(label, key, val, min, max, fmt) {
+    return '<div class="ads673-stepper"><span>' + label + '</span><span><button data-ads673="step" data-k="' + key + '" data-d="-1" aria-label="Less">−</button> <b>' + fmt(val) + '</b> <button data-ads673="step" data-k="' + key + '" data-d="1" aria-label="More">+</button></span></div>' +
+      '<input type="hidden" data-min="' + min + '" data-max="' + max + '">';
+  }
+  function renderBudget() {
+    var h = head("Budget & duration", "", "Step 4 of 4 — Budget");
+    h += stepper("Daily budget", "daily", S.daily, 3, 20, function (v) { return "$" + v + "/day"; });
+    h += stepper("Run for", "days", S.days, 1, 7, function (v) { return v + (v === 1 ? " day" : " days"); });
+    h += '<div class="ads673-total">$' + S.daily + "/day × " + S.days + (S.days === 1 ? " day" : " days") + " = $" + (S.daily * S.days) + " total</div>";
+    h += '<p class="ads673-note">Charged once, now, through Stripe. The total above is the whole price — nothing else is added.</p>' +
+      '<p class="ads673-note">A boost is a ranking lift, not a promise of numbers. My Ads counts only real views, profile visits and messages. Your boost ends on its own when the days run out. End it early any time in My Ads — days not run aren\'t refunded. If your post is removed, the boost stops and the unused whole days are refunded.</p>';
+    h += '<div class="ads673-nav"><button class="ads673-btn ghost" data-ads673="back" data-to="audience">Back</button>' +
+      '<button class="ads673-btn" data-ads673="next" data-to="review">Review boost</button></div>';
+    card.innerHTML = h + errHtml();
+  }
+  function renderReview() {
+    var t = S.target || {};
+    var kindLabel = { profile: "Your profile", post: "Post", photo: "Photo post", reel: "Reel" }[t.kind] || t.kind;
+    var goalLabel = { views: "👁 Get views", profile: "👤 Grow profile", messages: "💬 Get messages" }[S.goal] || S.goal;
+    var areas = S.areasMode === "everywhere" ? "🌍 Everywhere" : Object.keys(S.areas).map(function (k) { return k.replace("|", ", "); }).join(" · ") || "🌍 Everywhere";
+    var ints = Object.keys(S.interests);
+    var intLabels = ints.length ? ints.map(function (k) { var f = (S.interestList || []).find(function (x) { return x.key === k; }); return f ? f.label : k; }).join(", ") : "Everyone";
+    var h = head("Review your boost", "", "Review");
+    h += '<div class="ads673-mine"><div><b>' + esc(kindLabel) + "</b> — " + esc(t.label || "") + "</div>" +
+      '<div class="ads673-note">Goal: ' + goalLabel + "<br>Audience: " + esc(S.audienceName || "My audience") + "<br>Where: " + esc(areas) + "<br>Interests: " + esc(intLabels) + "<br>Age: 18+ (everyone on the Plaza)</div>" +
+      '<div class="ads673-total">$' + S.daily + "/day × " + S.days + (S.days === 1 ? " day" : " days") + " = $" + (S.daily * S.days) + " total</div></div>";
+    h += '<p class="ads673-note">After you pay, your boost sits <b>In review</b> briefly, then runs on its own. Track it any time in 📣 My Ads.</p>';
+    h += '<div class="ads673-nav"><button class="ads673-btn ghost" data-ads673="back" data-to="budget">Back</button>' +
+      '<button class="ads673-btn" id="ads673Pay" data-ads673="pay">Pay $' + (S.daily * S.days) + "</button></div>";
+    card.innerHTML = h + errHtml();
+  }
+  function loadTargets() {
+    api("/api/ads/targets").then(function (j) {
+      if (!S) return;
+      if (j && j.ok) { S.targets = j.targets || []; }
+      else { S.targets = []; S.err = (j && j.error) || "Couldn't load your content"; }
+      if (S.step === "target") render();
+    });
+  }
+  function loadAudienceBits() {
+    api("/api/ads/areas").then(function (j) { if (S && j && j.ok) { S.areaList = j.areas || []; if (S.step === "audience") render(); } });
+    api("/api/ads/interests").then(function (j) { if (S && j && j.ok) { S.interestList = j.interests || []; if (S.step === "audience") render(); } });
+  }
+  function pay() {
+    var btn = document.getElementById("ads673Pay");
+    if (btn) { btn.disabled = true; btn.textContent = "Opening secure checkout…"; }
+    var areas = null;
+    if (S.areasMode === "pick") {
+      areas = Object.keys(S.areas).map(function (k) { var p = k.split("|"); return { city: p[0], state: p[1] }; });
+      if (!areas.length) areas = null;
+    }
+    api("/api/ads/checkout", { method: "POST", body: {
+      targetKind: S.target.kind, targetId: S.target.id, goal: S.goal,
+      audienceName: S.audienceName || "My audience", areas: areas,
+      interests: Object.keys(S.interests), daily: S.daily, days: S.days
+    } }).then(function (j) {
+      if (j && j.ok && j.url) { location.href = j.url; return; }
+      if (btn) { btn.disabled = false; btn.textContent = "Pay $" + (S.daily * S.days); }
+      if (j && j.error === "payments-not-configured") {
+        S.err = "Boost payments aren't switched on yet — nothing was charged.";
+      } else if (j && j.error && j.error.indexOf("already-boosted") === 0) {
+        S.err = "This one already has a boost running. Opening My Ads…";
+        render();
+        setTimeout(openMine, 900);
+        return;
+      } else {
+        S.err = (j && j.error) || "Checkout didn't open — try again.";
+      }
+      render();
+    }).catch(function () {
+      if (btn) { btn.disabled = false; }
+      S.err = "Checkout didn't open — try again."; render();
+    });
+  }
+
+  /* ---------- My Ads ---------- */
+  var STATUS673 = { pending: ["Awaiting payment", "pending"], review: ["In review", "review"], running: ["Running", "running"], done: ["Finished", "done"], stopped: ["Stopped", "stopped"] };
+  function openMine(note) {
+    S = null;
+    open();
+    card.innerHTML = head("📣 My Ads", note ? esc(note) : "Your boosts, with real numbers only — counted from actual views, profile visits and messages on the Plaza.", "") +
+      '<p class="ads673-sub">Loading…</p>';
+    api("/api/ads/mine").then(function (j) {
+      var h = head("📣 My Ads", note || "Your boosts, with real numbers only — counted from actual views, profile visits and messages on the Plaza.", "");
+      if (!j || !j.ok) { card.innerHTML = h + '<p class="ads673-err">' + esc((j && j.error) || "Couldn't load your boosts") + "</p>"; return; }
+      if (!j.boosts.length) h += '<p class="ads673-sub">No boosts yet. Boost a post or your profile and it will live here.</p>';
+      h += j.boosts.map(function (b) {
+        var st = STATUS673[b.status] || [b.status, ""];
+        var kindLabel = { profile: "👤 Profile", post: "📝 Post", photo: "📷 Photo post", reel: "🎬 Reel" }[b.targetKind] || b.targetKind;
+        var goalLabel = { views: "Get views", profile: "Grow profile", messages: "Get messages" }[b.goal] || b.goal;
+        var when = b.paidAt ? "Runs " + String(b.paidAt).slice(0, 10) + " → " + String(b.endsAt || "").slice(0, 10) : "Created " + String(b.createdAt || "").slice(0, 10);
+        var extra = "";
+        if (b.status === "stopped" && b.stopReason === "removed") extra = '<div class="ads673-note">Stopped: the post was removed.' + (b.refundCents > 0 ? (b.refundStatus === "refunded" ? " " + money(b.refundCents) + " was refunded for the unused days." : " A " + money(b.refundCents) + " refund for the unused days is on its way.") : "") + "</div>";
+        if (b.status === "stopped" && b.stopReason === "ended") extra = '<div class="ads673-note">You ended this boost early.</div>';
+        var stats = '<div class="ads673-stats"><span>👁 ' + b.stats.views + " views</span><span>👤 " + b.stats.profileVisits + " profile visits</span><span>💬 " + b.stats.messages + " messages</span></div>";
+        var endBtn = (b.status === "running" || b.status === "review") ? '<div class="ads673-nav"><button class="ads673-btn ghost" data-ads673="end" data-id="' + esc(b.id) + '">End boost</button></div>' : "";
+        return '<div class="ads673-mine"><span class="st ' + st[1] + '">' + st[0] + '</span> <b>' + kindLabel + "</b> — " + esc(b.targetLabel || "") +
+          '<div class="ads673-note">' + esc(goalLabel) + " · " + esc(b.audienceName || "") + "<br>" + money(b.dailyCents) + "/day × " + b.days + (b.days === 1 ? " day" : " days") + " = " + money(b.totalCents) + " · " + esc(when) + "</div>" + stats + extra + endBtn + "</div>";
+      }).join("");
+      h += '<div class="ads673-nav"><button class="ads673-btn" data-ads673="newboost">🚀 New boost</button></div>';
+      card.innerHTML = h;
+    });
+  }
+
+  /* ---------- entry points ---------- */
+  function openBoost(kind, id, label) {
+    if (!tok()) { if (window.toast) toast("Sign in to boost"); return; }
+    S = freshState();
+    S.target = { kind: kind, id: id, label: label || "" };
+    S.step = "goal";
+    open(); render();
+  }
+  function openPicker() {
+    if (!tok()) { if (window.toast) toast("Sign in to boost"); return; }
+    S = freshState();
+    open(); render(); loadTargets();
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target && e.target.closest ? e.target.closest("[data-boost673-kind], [data-ads673]") : null;
+    if (!t) return;
+    if (t.hasAttribute("data-boost673-kind")) {
+      e.preventDefault();
+      openBoost(t.getAttribute("data-boost673-kind"), t.getAttribute("data-boost673-id"), t.getAttribute("data-boost673-label") || "");
+      return;
+    }
+    var act = t.getAttribute("data-ads673");
+    if (act === "close") close();
+    else if (act === "target") { var tg = S.targets[Number(t.getAttribute("data-i"))]; if (tg) { S.target = tg; S.step = "goal"; S.err = ""; render(); } }
+    else if (act === "goal") { S.goal = t.getAttribute("data-v"); S.err = ""; render(); }
+    else if (act === "areamode") { S.areasMode = t.getAttribute("data-v"); render(); }
+    else if (act === "area") { var k = t.getAttribute("data-v"); if (S.areas[k]) delete S.areas[k]; else S.areas[k] = 1; render(); }
+    else if (act === "interest") { var k2 = t.getAttribute("data-v"); if (S.interests[k2]) delete S.interests[k2]; else S.interests[k2] = 1; render(); }
+    else if (act === "step") {
+      var key = t.getAttribute("data-k"), d = Number(t.getAttribute("data-d"));
+      if (key === "daily") S.daily = Math.min(20, Math.max(3, S.daily + d));
+      if (key === "days") S.days = Math.min(7, Math.max(1, S.days + d));
+      render();
+    }
+    else if (act === "back") { S.step = t.getAttribute("data-to"); S.err = ""; render(); }
+    else if (act === "next") { S.step = t.getAttribute("data-to"); S.err = ""; if (S.step === "audience") loadAudienceBits(); render(); }
+    else if (act === "pay") pay();
+    else if (act === "newboost") { S = freshState(); render(); loadTargets(); }
+    else if (act === "end") {
+      var id = t.getAttribute("data-id");
+      t.disabled = true; t.textContent = "Ending…";
+      api("/api/ads/end", { method: "POST", body: { boostId: id } }).then(function () { openMine(); });
+    }
+    else if (act === "mine") openMine();
+    else if (act === "picker") openPicker();
+  });
+
+  /* Profile entry: a Boost / My Ads row under the profile's own
+     Settings row (own profile screen only — #screen-profile is the
+     signed-in member's own editor). Polled gently, inserted once. */
+  setInterval(function () {
+    try {
+      var scr = document.getElementById("screen-profile");
+      if (!scr || !scr.classList.contains("active")) return;
+      if (document.getElementById("adsProfRow673")) return;
+      var anchor = document.getElementById("pfSettingsBtn");
+      if (!anchor || !tok()) return;
+      var row = anchor.closest ? anchor.closest(".btn-row") : null;
+      if (!row || !row.parentNode) return;
+      var div = document.createElement("div");
+      div.className = "btn-row"; div.id = "adsProfRow673";
+      div.innerHTML = '<button class="btn ghost" type="button" data-ads673="picker">🚀 Boost</button>' +
+        '<button class="btn ghost" type="button" data-ads673="mine">📣 My Ads</button>';
+      row.parentNode.insertBefore(div, row.nextSibling);
+    } catch (e) { }
+  }, 1500);
+
+  /* Back from Stripe: ?ads=paid lands on My Ads with the review note. */
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get("ads") === "paid" && tok()) {
+      setTimeout(function () { openMine("Paid ✓ — your boost is in review. It starts running on its own in under a minute."); }, 1200);
+    }
+  } catch (e) { }
+
+  window.RPAds673 = { openBoost: openBoost, openPicker: openPicker, openMine: openMine };
 })();
 </script>
 
