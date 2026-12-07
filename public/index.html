@@ -3995,6 +3995,15 @@
             <div class="lv-label490" id="lvLabelOpp490" hidden></div> <!-- [RP-V7.490] battle opponent's live label banner -->
             <div class="lv-stickers490" id="lvStickers490" hidden><div class="lv-stk-half490 mine" id="lvStkMine490"></div><div class="lv-stk-half490 opp" id="lvStkOpp490" hidden></div></div> <!-- [RP-V7.490] live sticker layer (glyphs + Instagram-style cards) -->
             <div class="lv-bottombar" id="liveBottomBar">
+              <!-- [RP-V7.679] Quick replies: one tap sends the line as a normal live comment (same send path as typing) -->
+              <div class="lv-quickrow679" id="lvQuickRow679" hidden role="group" aria-label="Quick replies">
+                <button type="button" class="lv-qr-chip679" data-qr679="Hey! 👋">Hey! 👋</button>
+                <button type="button" class="lv-qr-chip679" data-qr679="❤️❤️❤️">❤️❤️❤️</button>
+                <button type="button" class="lv-qr-chip679" data-qr679="Great vibes ✨">Great vibes ✨</button>
+                <button type="button" class="lv-qr-chip679" data-qr679="Big love! 🙌">Big love! 🙌</button>
+                <button type="button" class="lv-qr-chip679" data-qr679="Let's gooo 🚀">Let's gooo 🚀</button>
+                <button type="button" class="lv-qr-x679" id="lvQuickX679" aria-label="Hide quick replies">✕</button>
+              </div>
               <div class="lv-commentbar" id="liveCommentBar" hidden>
                 <button type="button" id="lvEmojiBtn516" class="lv-emoji516" aria-label="Add an emoji">😊</button>
                 <input id="liveCommentInput" type="text" maxlength="200" data-i18n-ph="live_say_nice" placeholder="Say something nice…" autocomplete="off" />
@@ -116660,6 +116669,207 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 .rpmm677-reason { border: 1px solid rgba(255,255,255,.18); background: #1d1d28; color: #fff; font-family: inherit; font-weight: 700; font-size: 13.5px; border-radius: 12px; padding: 11px; cursor: pointer; text-align: left; }
 .rpmm677-livedoor { cursor: pointer; }
 </style>
+
+<style>
+/* ================= [RP-V7.679] QUICK REPLIES — live chat chips =================
+   A quiet pill row seated in the bottom bar directly above the comment
+   bar (its own full-width flex line, exactly like the comment bar's own
+   row in the full-screen layout). Plaza chrome law: near-black glass,
+   white text, true-red accent only on the press. */
+.lv-quickrow679 { order: 0; flex: 1 1 100%; min-width: 0; display: flex; gap: 6px; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.lv-quickrow679::-webkit-scrollbar { display: none; }
+.lv-quickrow679[hidden] { display: none !important; }
+#liveBottomBar.qr679-wrap { flex-wrap: wrap; }
+.lv-qr-chip679 { flex: none; white-space: nowrap; background: rgba(10,10,18,.55); border: 1px solid rgba(255,255,255,.22); color: #fff; font-family: inherit; font-size: 13px; font-weight: 700; border-radius: 999px; padding: 7px 12px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); line-height: 1.15; }
+.lv-qr-chip679:active { transform: scale(.94); border-color: #fe2c2c; }
+.lv-qr-chip679:disabled { opacity: .45; cursor: default; }
+.lv-qr-x679 { position: sticky; right: 0; flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); background: rgba(10,10,18,.72); color: rgba(255,255,255,.78); font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+</style>
+<script>
+/* ================= [RP-V7.679] QUICK REPLIES — live chat chips =================
+   One tap on a chip sends the line as a normal live comment: the chip
+   loads the text into #liveCommentInput and clicks #btnLiveCommentSend,
+   so it rides sendLiveComment() -> sendOnlineChat() -> the room socket —
+   the exact path typed chat takes, with the same server validation,
+   rate limits and mute / comments-off behaviour (a disabled input or
+   Send button makes a chip tap a no-op, exactly like typing). The row
+   shows only while the comment bar itself is up; it yields to the tools
+   tray, a live poll, the auction pin and the battle boost tray, it
+   collapses while the member is typing, and it can be dismissed for
+   the rest of that live. While it is up, the bottom chrome stack lifts
+   by cascade (see computeLifts) so nothing overlaps — the RP-V7.671
+   zero-overlap law. */
+(function () {
+  "use strict";
+  var row = document.getElementById("lvQuickRow679");
+  var bar = document.getElementById("liveCommentBar");
+  var inp = document.getElementById("liveCommentInput");
+  var snd = document.getElementById("btnLiveCommentSend");
+  var bottomBar = document.getElementById("liveBottomBar");
+  var comments = document.getElementById("liveComments");
+  var gwRow = document.querySelector(".lk-gwrow389");
+  var tray = document.getElementById("lvToolsTray");
+  var poll = document.getElementById("livePollCard");
+  var pin = document.getElementById("liveAucPin");
+  var btray = document.getElementById("rpBoostTray306");
+  if (!row || !bar || !inp || !snd) return;
+  var dismissedFor = null;  /* live key the ✕ was tapped on — a new live brings the row back */
+  var liftedBy = 0;         /* 1 while cascade lifts are applied */
+  var commentsLift = 0;     /* px the comment column is lifted */
+  var elLift = new Map();   /* chain element -> its cascade lift in px */
+  var roleMax = { tag: 0, gw: 0, goal: 0, watch: 0, note: 0, match: 0 };
+  /* (lift state lives in elLift / roleMax / commentsLift below) */
+  function liveKey() {
+    try { var L = window.rpLive && window.rpLive(); return L ? String(L.hostId || L.roomId || "live") : "live"; } catch (e) { return "live"; }
+  }
+  function vis(el) { return !!el && !el.hidden && el.getClientRects().length > 0; }
+  /* the battle boost tray is shown/hidden by inline style, not the
+     hidden attribute — judge it by its rendered box instead */
+  function visLoose(el) { return !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== "none"; }
+  function stamp(el, t) { if (el && el.style.transform !== t) el.style.transform = t; }
+  function xOverlap(a, b) { return a.left < b.right && a.right > b.left; }
+  /* The bottom chrome is a tuned stack (the RP-V7.671/672 merges set
+     every gap in it), so the chips row cannot simply shove it up by
+     its own height: the stack LIFTS BY CASCADE. Processing the
+     standing elements lowest-first (tile name tags, giveaway/boost
+     row, goal wrap, watch bar, host note), each lifts only by what
+     the cleared space below it actually requires — its floor is the
+     row's top edge, or the lifted top of any lower element whose
+     x-range it overlaps — so every gap stays at least 2px and
+     nothing is pushed needlessly toward the battle HUD band. The
+     comment column is not a chain element: it lifts by its own
+     measured overlap with the row, but never less than the lift of
+     any chain element it x-overlaps, so the chain can never move
+     into it (nor it into the chain). Lifts are computed from natural
+     untransformed geometry when the row opens, plus one delayed
+     second pass as tiles and chips settle; elements that appear
+     later (a giveaway chip mid-live) were already reserved as seats
+     in the cascade, and re-created nodes are re-stamped every sync
+     with their role's lift. */
+  function chainEls() {
+    var els = [];
+    document.querySelectorAll(".lt-name").forEach(function (el) { els.push({ el: el, role: "tag" }); });
+    var gwNow = document.querySelector(".lk-gwrow389"); if (gwNow) els.push({ el: gwNow, role: "gw" });
+    var g = document.getElementById("rpLive519"); if (g) els.push({ el: g, role: "goal" });
+    var mb = document.getElementById("rpMatchLiveBtn677"); if (mb) els.push({ el: mb, role: "match" }); /* [RP-V7.677] ❤️ Match live door shares the bottom bar's first line with the row */
+    var w = document.getElementById("lkWatch389"); if (w) els.push({ el: w, role: "watch" });
+    var n = document.getElementById("lkNote389"); if (n) els.push({ el: n, role: "note" });
+    return els;
+  }
+  function applyLifts() {
+    chainEls().forEach(function (x) {
+      var px = elLift.has(x.el) ? elLift.get(x.el) : roleMax[x.role];
+      stamp(x.el, px ? "translateY(-" + px + "px)" : "");
+    });
+    if (comments) stamp(comments, commentsLift ? "translateY(-" + commentsLift + "px)" : "");
+  }
+  function computeLifts() {
+    var rowR = row.getBoundingClientRect();
+    var comR = comments ? comments.getBoundingClientRect() : null;
+    var items = chainEls().map(function (x) { return { el: x.el, role: x.role, r: x.el.getBoundingClientRect() }; })
+      .filter(function (x) { return x.r.height > 0 || x.r.bottom > 0; })
+      .sort(function (a, b) { return b.r.bottom - a.r.bottom; });
+    elLift.clear();
+    Object.keys(roleMax).forEach(function (k) { roleMax[k] = 0; });
+    var cleared = [];   /* {left, right, top} of space already cleared, lowest first */
+    var maxChainVsComments = 0;
+    items.forEach(function (x) {
+      var floor = rowR.top - 5;
+      cleared.forEach(function (c) { if (xOverlap(x.r, c)) floor = Math.min(floor, c.top - 5); });
+      var lift = 0;
+      if (x.r.bottom > floor) lift = Math.ceil(x.r.bottom - floor);
+      elLift.set(x.el, lift);
+      if (lift > roleMax[x.role]) roleMax[x.role] = lift;
+      cleared.push({ left: x.r.left, right: x.r.right, top: x.r.top - lift });
+      if (comR && lift > maxChainVsComments && xOverlap(x.r, comR)) maxChainVsComments = lift;
+    });
+    var own = comR ? Math.max(0, Math.ceil(comR.bottom - rowR.top) + 5) : 0;
+    commentsLift = Math.max(own, maxChainVsComments);
+    liftedBy = 1;
+    applyLifts();
+  }
+  function unloadLifts() {
+    liftedBy = 0; commentsLift = 0;
+    elLift.clear();
+    Object.keys(roleMax).forEach(function (k) { roleMax[k] = 0; });
+    chainEls().forEach(function (x) { stamp(x.el, ""); });
+    if (comments) stamp(comments, "");
+  }
+  /* Staleness check, run every sync while the row is up: recompute
+     the cascade REQUIREMENT from the stack's natural geometry
+     (current rects with the applied lifts added back) and compare
+     with what is actually applied. If any element needs a lift more
+     than 1px different from its applied one — the live layout
+     settled late, a tile re-rendered at another seat, a chip row
+     appeared — the cascade is recomputed from scratch. Wobble that
+     changes no requirement changes nothing. */
+  function requiredLifts() {
+    var rowR = row.getBoundingClientRect();
+    var comEl = comments ? comments.getBoundingClientRect() : null;
+    var items = chainEls().map(function (x) {
+      var r = x.el.getBoundingClientRect();
+      var applied = elLift.has(x.el) ? elLift.get(x.el) : roleMax[x.role];
+      return { el: x.el, applied: applied, nat: { left: r.left, right: r.right, top: r.top + applied, bottom: r.bottom + applied, height: r.height } };
+    }).filter(function (x) { return x.nat.height > 0 || x.nat.bottom > 0; })
+      .sort(function (a, b) { return b.nat.bottom - a.nat.bottom; });
+    var cleared = [], list = [], maxVsCom = 0;
+    items.forEach(function (x) {
+      var floor = rowR.top - 2;
+      cleared.forEach(function (c) { if (xOverlap(x.nat, c)) floor = Math.min(floor, c.top - 5); });
+      var lift = x.nat.bottom > floor ? Math.ceil(x.nat.bottom - floor) : 0;
+      list.push({ el: x.el, lift: lift, applied: x.applied });
+      cleared.push({ left: x.nat.left, right: x.nat.right, top: x.nat.top - lift });
+      if (comEl && lift > maxVsCom && xOverlap(x.nat, comEl)) maxVsCom = lift;
+    });
+    var own = comEl ? Math.max(0, Math.ceil(comEl.bottom + commentsLift - rowR.top) + 5) : 0;
+    return { list: list, commentsReq: Math.max(own, maxVsCom) };
+  }
+  function liftsStale() {
+    var need = requiredLifts();
+    if (need.commentsReq !== commentsLift) return true;
+    for (var i = 0; i < need.list.length; i++) {
+      if (need.list[i].lift !== need.list[i].applied) return true;
+    }
+    return false;
+  }
+  function sync() {
+    var key = liveKey();
+    if (dismissedFor && dismissedFor !== key) dismissedFor = null;
+    var typing = (inp.value || "").trim().length > 0;
+    var show = vis(bar) && !vis(tray) && !vis(poll) && !vis(pin) && !visLoose(btray) && !typing && dismissedFor !== key;
+    var off = inp.disabled || snd.disabled;   /* host paused comments (RP-V7.71) — chips mirror the input */
+    row.querySelectorAll(".lv-qr-chip679").forEach(function (c) { c.disabled = off; });
+    if (show) {
+      if (row.hidden) {
+        row.hidden = false;
+        if (bottomBar) bottomBar.classList.add("qr679-wrap");
+        computeLifts();
+      } else if (liftsStale()) {
+        unloadLifts();
+        computeLifts();
+      } else {
+        applyLifts();
+      }
+    } else {
+      if (!row.hidden) { row.hidden = true; if (bottomBar) bottomBar.classList.remove("qr679-wrap"); }
+      unloadLifts();
+    }
+  }
+  row.addEventListener("click", function (e) {
+    var chip = e.target && e.target.closest ? e.target.closest(".lv-qr-chip679") : null;
+    if (!chip || chip.disabled) return;
+    if (inp.disabled || snd.disabled) return;  /* comments off / blocked — same treatment as typing */
+    inp.value = chip.getAttribute("data-qr679") || "";
+    snd.click();                               /* sendLiveComment(): trims, clears, sendOnlineChat() */
+  });
+  var x = document.getElementById("lvQuickX679");
+  if (x) x.addEventListener("click", function () { dismissedFor = liveKey(); sync(); });
+  inp.addEventListener("input", sync);
+  setInterval(sync, 250);
+  sync();
+  window.rp679 = { sync: sync, row: row, state: function () { return { liftedBy: liftedBy, commentsLift: commentsLift, roleMax: Object.assign({}, roleMax), elCount: elLift.size }; } };
+})();
+</script>
 
 </body>
 </html>
