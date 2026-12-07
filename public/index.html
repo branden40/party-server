@@ -10136,14 +10136,14 @@
         var goBtn = $("btnRoomGoLive");
         if (goBtn) goBtn.hidden = !(eligible && (rpAdultOk())); // [RP-V7.75] a signed-in teen sees Go LIVE too — their live runs charms-only
       }
-      function addChatLine(name, text, mine, mid, fromId, glv338, fx392, rcb393, sub521) { // [RP-V7.521] sub521 = fan-club SUB badge (server-stamped) // [RP-V7.338] glv338 = sender's gifter level (0/absent = no badge) // [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
+      function addChatLine(name, text, mine, mid, fromId, glv338, fx392, rcb393, sub521, gn681) { // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge (server-stamped) // [RP-V7.338] glv338 = sender's gifter level (0/absent = no badge) // [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
         // [RP-V7.24] chat also lives in the LIVE overlay stream (and
         // the Teen Hangout's bubble stream) — feed those FIRST.
         // [RP-V7.47] the meet rooms' floating stream is fed the same
         // way, through the room stage module's hook (it renders only
         // while its room layout is up). Sender id rides along so a
         // report/mute can purge the sender's bubbles on screen.
-        try { if (typeof Live !== "undefined" && Live.active && typeof inLiveRoom === "function" && inLiveRoom()) pushLiveComment(name, text, "", glv338, fx392, rcb393, sub521); } catch (e) { } // [RP-V7.338] the badge rides into the live stream too // [RP-V7.392] the chat effect rides too // [RP-V7.393] the club badge rides too
+        try { if (typeof Live !== "undefined" && Live.active && typeof inLiveRoom === "function" && inLiveRoom()) pushLiveComment(name, text, "", glv338, fx392, rcb393, sub521, gn681); } catch (e) { } // [RP-V7.338] the badge rides into the live stream too // [RP-V7.392] the chat effect rides too // [RP-V7.393] the club badge rides too // [RP-V7.681] the gold name rides too
         try { if (window.rpRoomBubble) window.rpRoomBubble(name, text, false, fromId || (mid ? String(mid).split(":")[0] : "")); } catch (e) { }
         var log = $("onlineChatLog"); if (!log) return;
         var isQ = chatIsQuestion(text);
@@ -10152,7 +10152,7 @@
         if (isQ) row.title = "Question — highlighted so hosts and mods spot it fast";
         if (mid) row.setAttribute("data-mid", mid);
         var who = document.createElement("span");
-        who.className = "who" + (fx392 && fx392.n === "gold" ? " fx392-gold" : fx392 && fx392.n === "rainbow" ? " fx392-rainbow" : ""); // [RP-V7.392]
+        who.className = "who" + (fx392 && fx392.n === "gold" ? " fx392-gold" : fx392 && fx392.n === "rainbow" ? " fx392-rainbow" : "") + (gn681 ? " gn681-gold" : ""); // [RP-V7.392] // [RP-V7.681] Golden Name
         who.textContent = name;
         row.appendChild(who);
         if (glv338 > 0) { var gb338 = document.createElement("span"); gb338.innerHTML = rpGifterBadge338(glv338); if (gb338.firstChild) row.appendChild(gb338.firstChild); } // [RP-V7.338] gifter badge beside the name
@@ -10210,7 +10210,7 @@
         if (fromId) statBump("chat", fromId, name);
         // 🔥 a real comment in a live room counts toward that live's engagement score
         try { if (fromId && typeof Live !== "undefined" && Live.active && Live.hostId && typeof inLiveRoom === "function" && inLiveRoom()) engRecord(Live.hostId, fromId, "comment", 1); } catch (e) { }
-        addChatLine(name, text, fromId === Online.myId, mid, fromId, (d && d.glv) || 0, (d && d.fx392) || null, (d && d.rcb393) || null, (d && d.sub521) ? 1 : 0); // [RP-V7.521] the server's SUB stamp // [RP-V7.338] [RP-V7.392] fx392 = points-shop chat effect // [RP-V7.393] rcb393 = rewards-club tier badge with this live's host
+        addChatLine(name, text, fromId === Online.myId, mid, fromId, (d && d.glv) || 0, (d && d.fx392) || null, (d && d.rcb393) || null, (d && d.sub521) ? 1 : 0, (d && d.gn681) ? 1 : 0); // [RP-V7.681] the server's Golden Name stamp // [RP-V7.521] the server's SUB stamp // [RP-V7.338] [RP-V7.392] fx392 = points-shop chat effect // [RP-V7.393] rcb393 = rewards-club tier badge with this live's host
       }
       function onChatBlocked(d) {
         // If the spam cap caught a live-room signal (not a typed message),
@@ -12601,7 +12601,7 @@
         });
         var list = Object.keys(Live.directory).map(function (id) {
           var e = Live.directory[id];
-          var o = { hostId: id, room: e.room, name: e.name || rpT("name_host"), title: e.title || "", topic: e.topic || "Chatting", photo: e.photo || null, n: e.n || 1, seen: e.seen || 0, mine: id === Online.myId, city: e.city || "", state: e.state || "", ints: Array.isArray(e.ints) ? e.ints : [], er: (typeof e.er === "number" ? e.er : 0), erAt: e.erAt || 0, regKey: e.regKey || "", hostAccountId: e.hostAccountId || null, hostArea: e.hostArea || null /* [RP-V7.663] the host's saved profile area {city, state} or null */, priv: !!e.priv, gaming: !!e.gaming /* [RP-GAMING] */, pot: e.pot || null, poll: e.poll || null, startedAt: e.startedAt || 0, ticketPrice: e.ticketPrice || 0, ticketSold: e.ticketSold || 0, boost: e.boost || 0, league: e.league || null, clv531: e.clv531 || null }; // [RP-LEAGUE] league badge rides the render object // [RP-V7.299] registry fields ride the render object // [RP-V7.394] + the boost pool — the ticket badge/door (and the priv/pot lines liveRowHTML already draws) read them from here // [RP-V7.531] + the Star Ladder tier view
+          var o = { hostId: id, room: e.room, name: e.name || rpT("name_host"), title: e.title || "", topic: e.topic || "Chatting", photo: e.photo || null, n: e.n || 1, seen: e.seen || 0, mine: id === Online.myId, city: e.city || "", state: e.state || "", ints: Array.isArray(e.ints) ? e.ints : [], er: (typeof e.er === "number" ? e.er : 0), erAt: e.erAt || 0, regKey: e.regKey || "", hostAccountId: e.hostAccountId || null, hostArea: e.hostArea || null /* [RP-V7.663] the host's saved profile area {city, state} or null */, priv: !!e.priv, gaming: !!e.gaming /* [RP-GAMING] */, pot: e.pot || null, poll: e.poll || null, startedAt: e.startedAt || 0, ticketPrice: e.ticketPrice || 0, ticketSold: e.ticketSold || 0, boost: e.boost || 0, spot681: !!e.spot681, spotExp681: e.spotExp681 || 0, party681: e.party681 || 0, league: e.league || null, clv531: e.clv531 || null }; // [RP-V7.681] Spotlight + Party marks ride the render object // [RP-LEAGUE] league badge rides the render object // [RP-V7.299] registry fields ride the render object // [RP-V7.394] + the boost pool — the ticket badge/door (and the priv/pot lines liveRowHTML already draws) read them from here // [RP-V7.531] + the Star Ladder tier view
           // the host's own announced home + interests win over any
           // fallback location guessed from the room they announced in
           var hm = Live.hostMeta[id];
@@ -12635,6 +12635,17 @@
         // lists (the server filters my content lists both ways;
         // lives resolve by name here, like the follow system does).
         if (window.rpBlockNameHidden) list = list.filter(function (e) { return e.mine || !window.rpBlockNameHidden(e.name); });
+        // [RP-V7.681] Spotlight: a paid placement sits at the TOP of
+        // the feed on every client (the server's payload order leads
+        // with them too; this stable partition keeps the promise on
+        // the on-device order paths) — my own live still leads, and
+        // everyone else's relative order is untouched.
+        if (list.some(function (e) { return e.spot681 && !e.mine; })) {
+          var mine681 = list.filter(function (e) { return e.mine; });
+          var spot681 = list.filter(function (e) { return !e.mine && e.spot681; });
+          var rest681 = list.filter(function (e) { return !e.mine && !e.spot681; });
+          list = mine681.concat(spot681, rest681);
+        }
         Live.broadcastKnown = list.length > 0;
         return list;
       }
@@ -12698,13 +12709,15 @@
             if (typeof lv.ticketPrice === "number") e.ticketPrice = lv.ticketPrice; // [RP-V7.299] door price refreshes on existing entries too
             if (typeof lv.ticketSold === "number") e.ticketSold = lv.ticketSold; // [RP-V7.299]
             if (typeof lv.boost === "number") e.boost = lv.boost; // [RP-V7.394] boost pool refreshes on existing entries too
+            if (lv.spot681 != null) { e.spot681 = !!lv.spot681; e.spotExp681 = lv.spotExp681 || 0; } // [RP-V7.681] Spotlight paid placement refreshes on existing entries too
+            if (lv.party681 != null) e.party681 = lv.party681 || 0; // [RP-V7.681] Room Party Mode expiry for this live (0 = no party)
             if (lv.league !== undefined) e.league = lv.league || null; // [RP-LEAGUE] the host's league badge refreshes with the snapshot
             if (lv.clv531 !== undefined) e.clv531 = lv.clv531 || null; // [RP-V7.531] the host's Star Ladder tier view refreshes with the snapshot
             e.battle = lv.battle || null; // [RP-V7.518] the room's live battle (server directory view) rides the entry; null clears it when the battle ends
             e.seen = now; e.reg = true; e.regKey = lv.key || e.regKey || "";
             if (foundId !== key && lv.hostId) { Live.directory[key] = e; delete Live.directory[foundId]; }
           } else {
-            Live.directory[key] = { room: lv.room, name: lv.name || "Host", title: lv.title || "", topic: lv.topic || "Chatting", photo: lv.photo || null, n: 1, seen: now, reg: true, regKey: lv.key || "", hostAccountId: lv.hostAccountId || null, hostArea: lv.hostArea || null /* [RP-V7.663] */, priv: !!lv.priv, gaming: !!lv.gaming /* [RP-GAMING] */, pot: lv.pot || null, poll: lv.poll || null, watchers: (typeof lv.watchers === "number" ? lv.watchers : 1), startedAt: lv.startedAt || 0, ticketPrice: lv.ticketPrice || 0, ticketSold: lv.ticketSold || 0, boost: lv.boost || 0, boosted: !!lv.boosted, /* [RP-V7.673] */ league: lv.league || null, clv531: lv.clv531 || null, battle: lv.battle || null /* [RP-V7.518] */ }; // [RP-LEAGUE] league badge rides the directory entry // [RP-V7.299] ticket badge + price ride the directory entry // [RP-V7.394] + boost pool // [RP-V7.41] pot rides along // [RP-V7.63] + watchers/startedAt for the signup invite // [RP-V7.138] + priv badge // [RP-V7.531] + the Star Ladder tier view
+            Live.directory[key] = { room: lv.room, name: lv.name || "Host", title: lv.title || "", topic: lv.topic || "Chatting", photo: lv.photo || null, n: 1, seen: now, reg: true, regKey: lv.key || "", hostAccountId: lv.hostAccountId || null, hostArea: lv.hostArea || null /* [RP-V7.663] */, priv: !!lv.priv, gaming: !!lv.gaming /* [RP-GAMING] */, pot: lv.pot || null, poll: lv.poll || null, watchers: (typeof lv.watchers === "number" ? lv.watchers : 1), startedAt: lv.startedAt || 0, ticketPrice: lv.ticketPrice || 0, ticketSold: lv.ticketSold || 0, boost: lv.boost || 0, boosted: !!lv.boosted, /* [RP-V7.673] */ spot681: !!lv.spot681, spotExp681: lv.spotExp681 || 0, party681: lv.party681 || 0, /* [RP-V7.681] */ league: lv.league || null, clv531: lv.clv531 || null, battle: lv.battle || null /* [RP-V7.518] */ }; // [RP-LEAGUE] league badge rides the directory entry // [RP-V7.299] ticket badge + price ride the directory entry // [RP-V7.394] + boost pool // [RP-V7.41] pot rides along // [RP-V7.63] + watchers/startedAt for the signup invite // [RP-V7.138] + priv badge // [RP-V7.531] + the Star Ladder tier view
           }
         });
         Live.regRooms = rooms;
@@ -12937,6 +12950,7 @@
         var av = '<span class="lnr-av">' + (e.photo ? '<img src="' + escHtml(e.photo) + '" alt=""/>' : personFace({ name: e.name })) + '</span>';
         var folBadge = (!e.mine && isFollowingName(e.name)) ? ' <span class="lnr-follow">' + escHtml(rpT("dir_badge_following")) + '</span>' : "";
         var adsBadge673 = e.boosted ? ' <span class="lnr-follow">🚀 Boosted</span>' : ""; // [RP-V7.673] a profile boost rides the Live Now row
+        var spotBadge681 = e.spot681 ? ' <span class="lnr-follow spot681-tag">✦ Spotlight</span>' : ""; // [RP-V7.681] the paid placement is tagged as what it is
         var privBadge = e.priv ? ' <span class="lnr-follow"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"5\" y=\"10.5\" width=\"14\" height=\"9.5\" rx=\"2.5\"/><path d=\"M8 10.5V8a4 4 0 0 1 8 0v2.5\"/><circle cx=\"12\" cy=\"15.2\" r=\"1.3\" fill=\"currentColor\" stroke=\"none\"/></svg>' + rpT("dir_badge_private") + '</span>' : ""; // [RP-V7.138]
         var fyBadge = (!e.mine && e.forYou) ? ' <span class="lnr-fy">' + escHtml(rpT("dir_badge_foryou")) + '</span>' : "";
         var riseBadge = (!e.mine && e.rising) ? ' <span class="lnr-rising">' + escHtml(rpT("dir_badge_rising")) + '</span>' : "";
@@ -12956,8 +12970,8 @@
           ? '<span class="lnr-pot">' + escHtml(rpTf("dir_pot", { n: Number(e.pot.total || 0).toLocaleString("en-US") })) +
             ((e.pot.burstAt && (e.pot.total || 0) >= Math.ceil(e.pot.burstAt * 0.75)) ? " 💥" : "") + "</span>"
           : "";
-        return '<button class="live-now-row" data-lnroom="' + escHtml(e.room) + '">' + av +
-          '<span class="lnr-meta"><b>' + escHtml(e.name) + (e.mine ? " · You" : "") + folBadge + adsBadge673 + privBadge + fyBadge + riseBadge + pushBadge + ' <span class="live-badge-sm">● LIVE</span></b><i>' + escHtml(e.title || e.topic || rpT("dir_live_fallback")) + '</i>' + ticketLine + potLine + boostLine394 + leagueLine + '</span>' +
+        return '<button class="live-now-row' + (e.spot681 ? " spot681" : "") + '" data-lnroom="' + escHtml(e.room) + '">' + av +
+          '<span class="lnr-meta"><b>' + escHtml(e.name) + (e.mine ? " · You" : "") + folBadge + adsBadge673 + spotBadge681 + privBadge + fyBadge + riseBadge + pushBadge + ' <span class="live-badge-sm">● LIVE</span></b><i>' + escHtml(e.title || e.topic || rpT("dir_live_fallback")) + '</i>' + ticketLine + potLine + boostLine394 + leagueLine + '</span>' +
           '<span class="lnr-n">👁 ' + escHtml(rpTf("dir_watching", { n: e.n || 1 })) + "</span></button>";
       }
       /* Tap a 🔴 Live Now / lobby entry: join that host's live room. */
@@ -19730,7 +19744,7 @@
         if (Online.room !== LIVE_ROOM_ID) switchOnlineRoom(LIVE_ROOM_ID);
       }
       /* ---------- TikTok-style live overlay: host chip, viewer row, comments, rail, host tools ---------- */
-      function pushLiveComment(name, text, kind, glv338, fx392, rcb393, sub521) { // [RP-V7.521] sub521 = fan-club SUB badge // [RP-V7.338] [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
+      function pushLiveComment(name, text, kind, glv338, fx392, rcb393, sub521, gn681) { // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge // [RP-V7.338] [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
         var box = $("liveComments"); if (!box || !Live.active) return;
         var row = document.createElement("div");
         row.className = "lv-comment" + (kind ? " " + kind : "");
@@ -19740,7 +19754,7 @@
           var cp2 = (typeof playerForName === "function") ? playerForName(name) : null;
           var cav = cp2 ? faceHTML(cp2, false) : personFace({ name: name || rpT("name_guest") });
           row.classList.add("chat");
-          row.innerHTML = '<span class="lv-cav">' + cav + '</span><span class="lv-cbody"><b' + (fx392 && fx392.n === "gold" ? ' class="fx392-gold"' : fx392 && fx392.n === "rainbow" ? ' class="fx392-rainbow"' : "") + '>' + escHtml(name) + "</b>" + (glv338 ? rpGifterBadge338(glv338) : "") + (rcb393 ? ' <span class="rp393-badge">' + rcb393 + "</span>" : "") + (sub521 ? ' <span class="rp-sub521">SUB</span>' : "") + " " + escHtml(text) + "</span>"; // [RP-V7.392] // [RP-V7.393] club badge beside the name
+          row.innerHTML = '<span class="lv-cav">' + cav + '</span><span class="lv-cbody"><b' + (fx392 && fx392.n === "gold" ? ' class="fx392-gold"' : fx392 && fx392.n === "rainbow" ? ' class="fx392-rainbow"' : gn681 ? ' class="gn681-gold"' : "") + '>' + escHtml(name) + "</b>" + (glv338 ? rpGifterBadge338(glv338) : "") + (rcb393 ? ' <span class="rp393-badge">' + rcb393 + "</span>" : "") + (sub521 ? ' <span class="rp-sub521">SUB</span>' : "") + " " + escHtml(text) + "</span>"; // [RP-V7.392] // [RP-V7.393] club badge beside the name // [RP-V7.681] Golden Name paints the live comment name gold
           if (fx392 && fx392.hl) row.classList.add("fx392-hl"); // [RP-V7.392]
           if (cp2) row.addEventListener("click", function () { openOnlinePlayerCard(cp2); });
         }
@@ -26426,7 +26440,7 @@
         // batches land their full count; pill taps add one each).
         if (sent) { try { rpComboBump(targetId, targetName, g, cnt219); } catch (e) { } }
       }
-      function giftObserved(o, fromId, fromName, glv338) { // [RP-V7.338]
+      function giftObserved(o, fromId, fromName, glv338, gt681, gn681) { // [RP-V7.681] gt681/gn681 = the sender's server-stamped boost states // [RP-V7.338]
         // [RP-V7.219] a batch rides ONE proto (v = unit value, c =
         // count). Value counters downstream (No.1 gifter totals,
         // guest tile counters, battle score) credit the batch TOTAL,
@@ -26478,9 +26492,9 @@
         // [RP-V7.217] a consumed echo (my own broadcast coming back) renders nothing twice.
         if (typeof inLiveRoom === "function" && inLiveRoom() && fromId !== Online.myId && !rpGiftEchoConsume(o, fromName)) {
           var gg0 = giftByName(o.g || "") || { id: "gift", name: o.g || rpT("name_gift_cap"), icon: o.ic || "🎁", cents: o.v, tier: o.v >= 2000 ? "big" : (o.v >= 200 ? "medium" : "small"), fx: o.v >= 2000 ? "burst" : "float" };
-          var gg = (o.co || o.pl || cnt219 > 1) ? Object.assign({}, gg0, o.co ? { __co: 1 } : null, o.pl ? { __play: 1 } : null, cnt219 > 1 ? { __cnt: cnt219 } : null) : gg0; // [RP-V7.643] play copies keep their currency mark // [RP-V7.217] the charms-only marker rides a copy — the shared catalog entry is never mutated — [RP-V7.219] the batch count (__cnt) rides the same copy into the show layer
+          var gg = (o.co || o.pl || cnt219 > 1 || gt681) ? Object.assign({}, gg0, o.co ? { __co: 1 } : null, o.pl ? { __play: 1 } : null, cnt219 > 1 ? { __cnt: cnt219 } : null, gt681 ? { __gt681: 1, tier: "big", fx: "burst" } : null) : gg0; // [RP-V7.681] Golden Touch: the sender's stamp promotes the show copy to the big lane (the catalog entry itself is never mutated) // [RP-V7.643] play copies keep their currency mark // [RP-V7.217] the charms-only marker rides a copy — the shared catalog entry is never mutated — [RP-V7.219] the batch count (__cnt) rides the same copy into the show layer
           var toNm = o.to === Online.myId ? (Online.name || "You") : (o.tn || liveName(o.to));
-          liveGiftFeedShow(fromName, toNm, gg, o.v * cnt219, glv338); // [RP-V7.338]
+          liveGiftFeedShow(fromName, toNm, gg, o.v * cnt219, glv338, gn681); // [RP-V7.681] the sender's gold name rides into the feed line // [RP-V7.338]
           if (o.to === Live.hostId || o.to === Online.myId) playGiftFx(gg, fromName, toNm);
         }
       }
@@ -26729,7 +26743,7 @@
         else if (o.k === "matched") {
           if (o.to === Online.myId && fromId && fromId !== Online.myId) declareMatch(fromId, fromName);
         }
-        else if (o.k === "gift") giftObserved(o, fromId, fromName, (d && d.glv) || 0); // [RP-V7.338] sender's gifter level rides the chat envelope
+        else if (o.k === "gift") giftObserved(o, fromId, fromName, (d && d.glv) || 0, (d && d.gt681) || 0, (d && d.gn681) || 0); // [RP-V7.681] sender's Golden Touch + Golden Name stamps ride the chat envelope // [RP-V7.338] sender's gifter level rides the chat envelope
         else if (o.k === "giftc262") { try { if (window.rpGiftCount262) window.rpGiftCount262.bumpFromProto(o, fromId); } catch (e) { } } // [RP-V7.262] post gift counts update in place
         else if (o.k === "bat-view") liveProto(o, fromId, fromName); // [RP-V7.533] was unreachable dead code: the router dispatched only bat/bat-end/live-*/auc-*/shop-*, so "bat-view" never reached liveProto's case, Live.batOpp was never set, and the V7.174 viewer split could never engage from its own signal (rig-proven)
         else if (o.k === "bat" || o.k === "bat-end") { try { if (window.rpBatProto) window.rpBatProto(o); } catch (e) { } }
@@ -28206,7 +28220,7 @@
       }
       /* ---------- live gift feed & session totals ---------- */
       var LiveGifts = { total: 0, count: 0, bySender: {} };
-      function liveGiftFeedShow(fromName, toName, g, v, glv338) { // [RP-V7.338]
+      function liveGiftFeedShow(fromName, toName, g, v, glv338, gn681) { // [RP-V7.681] gn681 = sender's Golden Name (server-stamped) // [RP-V7.338]
         // [RP-V7.643] two lines, never summed: play gifts accrue to
         // their own counter and NEVER touch LiveGifts.total (the
         // money figure the host sees) or the top-sender board.
@@ -28220,7 +28234,7 @@
           var row = document.createElement("div");
           row.className = "lgf-row";
           var gv217 = (g && g.__play) ? (window.rpFrostLabel643 ? window.rpFrostLabel643(v) : (v || 0).toLocaleString("en-US") + " play charms · PLAY") : (g && g.__co) ? (v || 0).toLocaleString("en-US") + " charms · charms-only" : giftPriceLabel(v); // [RP-V7.643] frost line for play gifts // [RP-V7.217] the feed line reads charms for a charms-only gift
-          row.innerHTML = '<span class="gi">' + (g.icon || "🎁") + '</span><span><b>' + escHtml(fromName || "Someone") + '</b>' + (glv338 ? rpGifterBadge338(glv338) : "") + ' sent <b>' + escHtml(toName || "the host") + '</b> a ' + escHtml(g.name || "gift") + '</span><span class="gv">' + gv217 + '</span>'; // [RP-V7.338] gifter badge beside the sender
+          row.innerHTML = '<span class="gi">' + (g.icon || "🎁") + '</span><span><b' + (gn681 ? ' class="gn681-gold"' : "") + '>' + escHtml(fromName || "Someone") + '</b>' + (glv338 ? rpGifterBadge338(glv338) : "") + ' sent <b>' + escHtml(toName || "the host") + '</b> a ' + escHtml(g.name || "gift") + '</span><span class="gv">' + gv217 + '</span>'; // [RP-V7.338] gifter badge beside the sender // [RP-V7.681] Golden Name paints the sender gold on the gift line
           feed.insertBefore(row, feed.firstChild);
           while (feed.children.length > 30) feed.removeChild(feed.lastChild);
           try { pushLiveComment("", "🎁 " + (fromName || "Someone") + " sent " + (toName || "the host") + " a " + (g.icon || "🎁") + " " + (g.name || "gift") + " · " + gv217, "gift"); } catch (e) { }
@@ -33213,7 +33227,7 @@
         var h = '<div class="cmt497-row' + (sub ? " sub" : "") + '">' +
           '<span class="cmt497-ava"' + (st.cfg.ctx604 && cid ? ' data-cmt604-ava="' + escHtml(cid) + '"' : '') + '>' + personFace({ name: c.name || rpT("name_someone"), photo: c.avatar || null }, "cmt497-face") + '</span>' +
           '<div class="cmt497-main">' +
-          '<div class="cmt497-name">' + escHtml(c.name || rpT("name_someone")) + (c.glv ? rpGifterBadge338(c.glv) : "") + (c.byAuthor ? '<span class="cmt497-creator">' + rpT("cmt_creator") + '</span>' : "") + '</div>' +
+          '<div class="cmt497-name' + (c.gn681 ? " gn681-gold" : "") + '">' + escHtml(c.name || rpT("name_someone")) + (c.glv ? rpGifterBadge338(c.glv) : "") + (c.byAuthor ? '<span class="cmt497-creator">' + rpT("cmt_creator") + '</span>' : "") + '</div>' + // [RP-V7.681] Golden Name paints the commenter's name gold
           (c.text ? '<p class="cmt497-text">' + rpLinkifyRaw259(c.text, st.cfg.linkMode || "reels") + '</p>' : "") +
           (c.photo ? '<img class="cmt497-photo" src="' + escHtml(c.photo) + '" alt="" loading="lazy" data-cmt497-img="' + escHtml(c.photo) + '"/>' : "") +
           '<div class="cmt497-meta"><span class="cmt497-when">' + escHtml(reelWhen(c.ts)) + '</span>' +
@@ -80462,7 +80476,7 @@ button.rp72-chip{ cursor:pointer; }
         : rpTf("dm_say_hi", { name: t.user.name });
       var row = '<button type="button" class="rpdm-row' + (t.unread ? " unread" : "") + '" data-dmopen="' + esc(t.user.id) + '" data-dmname="' + esc(t.user.name) + '">' +
         '<div class="rpdm-avawrap249">' + avaHtml(t.user.name, t.user.deleted) + (liveMap249[String(t.user.name || "").trim().toLowerCase()] ? '<span class="rpdm-livebadge249">' + RP249_BARS + "</span>" : "") + (window.RP471 ? window.RP471.dot(t.user.presence) : "") + "</div>" + // [RP-V7.471] online dot on the row avatar // [RP-V7.249] LIVE badge on the avatar (informational here — the row tap still opens the thread)
-        '<span class="rpdm-main"><span class="rpdm-name">' + esc(t.user.name) + '</span>' +
+        '<span class="rpdm-main"><span class="rpdm-name' + (t.gn681 ? " gn681-gold" : "") + '">' + esc(t.user.name) + '</span>' + // [RP-V7.681] Golden Name paints the name gold in the inbox list
         '<span class="rpdm-prev">' + esc(prev111) + "</span></span>";
       if (inboxTab === "requests") {
         row += '<span class="rpdm-reqbtns">' +
@@ -117201,6 +117215,380 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   setInterval(sync, 250);
   sync();
   window.rp679 = { sync: sync, row: row, state: function () { return { liftedBy: liftedBy, commentsLift: commentsLift, roleMax: Object.assign({}, roleMax), elCount: elLift.size }; } };
+})();
+</script>
+<style>
+/* ================= [RP-V7.681] TIMED BOOSTS =================
+   Gold name paint (the fx392-gold recipe, the boost's own class),
+   the Spotlight feed row (gold glow frame + honest tag), the Boosts
+   sheet, the Room Party Mode overlay and the Victory Lap overlay.
+   Plaza chrome law: near-black glass, white text, true-red accent;
+   a button glows only while its boost is actually running. */
+.gn681-gold { color: #ffd75e !important; text-shadow: 0 0 6px rgba(255,180,0,.55); }
+.live-now-row.spot681 { border: 1px solid rgba(255,183,0,.85) !important; box-shadow: 0 0 14px rgba(255,170,0,.45), inset 0 0 8px rgba(255,170,0,.18); }
+.lnr-follow.spot681-tag { background: rgba(255,183,0,.16); color: #ffd75e; border: 1px solid rgba(255,183,0,.6); }
+.bst681-open { font-family: inherit; cursor: pointer; }
+.bst681-open.on { border-color: #fe2c2c !important; box-shadow: 0 0 12px rgba(254,44,44,.55); color: #ffb3b3 !important; }
+#lvTrayBoost681 { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; padding: 11px; border-radius: 12px; font-size: 15px; font-weight: 800; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.25); color: #fff; }
+#lvTrayBoostStatus681 { font-size: 12px; font-weight: 700; color: #ffd75e; text-align: center; min-height: 0; }
+#bst681Sheet { position: fixed; inset: 0; z-index: 400; display: none; }
+#bst681Sheet.open { display: block; }
+#bst681Sheet .bst681-back { position: absolute; inset: 0; background: rgba(0,0,0,.62); }
+#bst681Sheet .bst681-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(430px, 94vw); max-height: 88dvh; overflow-y: auto; background: rgba(10,10,18,.97); border: 1px solid rgba(255,255,255,.2); border-radius: 18px; padding: 16px; color: #fff; box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+#bst681Sheet h3 { margin: 0 0 2px; font-size: 19px; }
+#bst681Sheet .bst681-sub { color: #b9b9c9; font-size: 12.5px; margin: 0 0 6px; }
+#bst681Sheet .bst681-bal { font-size: 13px; font-weight: 800; color: #ffd75e; margin: 0 0 10px; }
+.bst681-row { border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 11px 12px; margin-top: 9px; background: rgba(255,255,255,.04); }
+.bst681-row .bst681-t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.bst681-row .bst681-t b { font-size: 15px; }
+.bst681-row .bst681-price { font-size: 12.5px; font-weight: 800; color: #ffd75e; white-space: nowrap; }
+.bst681-row p { margin: 5px 0 9px; font-size: 12.5px; color: #c9c9d4; line-height: 1.45; }
+.bst681-buy { width: 100%; padding: 10px; border-radius: 11px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.08); color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.bst681-buy:active { transform: scale(.98); }
+.bst681-buy:disabled { opacity: .45; cursor: default; }
+.bst681-buy.active { background: rgba(254,44,44,.2); border-color: #fe2c2c; box-shadow: 0 0 12px rgba(254,44,44,.5); color: #ffb3b3; }
+.bst681-x { position: absolute; top: 10px; right: 12px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.07); color: #fff; font-size: 13px; cursor: pointer; }
+#party681 { position: fixed; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; display: none; }
+#party681.on { display: block; }
+#party681 .p681-beam { position: absolute; top: -12%; width: 34vw; height: 75%; background: linear-gradient(180deg, rgba(255,215,94,.34), rgba(255,215,94,0)); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); transform-origin: top center; animation: p681Sweep 3.4s ease-in-out infinite alternate; }
+#party681 .p681-beam.b2 { animation-delay: -1.7s; background: linear-gradient(180deg, rgba(254,44,44,.3), rgba(254,44,44,0)); }
+@keyframes p681Sweep { from { transform: rotate(-13deg); } to { transform: rotate(13deg); } }
+#party681 .p681-conf { position: absolute; top: -4%; border-radius: 2px; animation: p681Fall linear infinite; }
+@keyframes p681Fall { to { transform: translateY(112dvh) rotate(660deg); } }
+#party681 .p681-rain { position: absolute; top: -6%; width: 2px; height: 9%; background: linear-gradient(180deg, rgba(255,215,94,0), #ffd75e); border-radius: 2px; animation: p681Rain linear infinite; }
+@keyframes p681Rain { to { transform: translateY(114dvh); } }
+#party681 .p681-tag { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); background: rgba(8,8,14,.85); border: 1px solid rgba(255,183,0,.7); color: #ffd75e; font-size: 12px; font-weight: 900; letter-spacing: .04em; padding: 4px 12px; border-radius: 999px; }
+#vlap681 { position: fixed; inset: 0; z-index: 300; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+#vlap681.on { display: flex; }
+#vlap681 .vlap681-card { text-align: center; color: #fff; padding: 20px; max-width: 92vw; }
+#vlap681 .vlap681-medal { width: 168px; height: 168px; margin: 0 auto 14px; border-radius: 50%; border: 5px solid #ffd75e; box-shadow: 0 0 42px rgba(255,180,0,.65), inset 0 0 24px rgba(255,180,0,.35); overflow: hidden; background: #17171f; display: flex; align-items: center; justify-content: center; animation: vlap681Pop .5s ease; }
+#vlap681 .vlap681-medal img { width: 100%; height: 100%; object-fit: cover; }
+#vlap681 .vlap681-medal .vlap681-init { font-size: 64px; font-weight: 900; color: #ffd75e; }
+@keyframes vlap681Pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+#vlap681 h3 { margin: 0 0 4px; font-size: 26px; letter-spacing: .03em; color: #ffd75e; text-shadow: 0 0 18px rgba(255,180,0,.6); }
+#vlap681 p { margin: 0; font-size: 14px; color: #eee; font-weight: 700; }
+#vlap681 .vlap681-cd { margin-top: 10px; font-size: 12px; color: #b9b9c9; font-weight: 800; }
+#vlap681 .vlap681-conf { position: absolute; top: -4%; border-radius: 2px; animation: p681Fall linear infinite; pointer-events: none; }
+#vlap681 .vlap681-x { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(8,8,14,.8); color: #fff; font-size: 14px; cursor: pointer; }
+</style>
+<div id="bst681Sheet" aria-hidden="true">
+  <div class="bst681-back" data-bst681-close></div>
+  <div class="bst681-panel" role="dialog" aria-label="Timed boosts">
+    <button type="button" class="bst681-x" data-bst681-close aria-label="Close">✕</button>
+    <h3>⚡ Boosts</h3>
+    <p class="bst681-sub">One tap buys with charms. Every boost is for show — nothing here buys battle points or wins.</p>
+    <p class="bst681-bal" id="bst681Bal"></p>
+    <div id="bst681Rows"></div>
+  </div>
+</div>
+<div id="party681" aria-hidden="true"><div class="p681-beam" style="left:6%"></div><div class="p681-beam b2" style="right:6%"></div><div class="p681-tag">🎉 PARTY MODE</div></div>
+<div id="vlap681" aria-hidden="true">
+  <button type="button" class="vlap681-x" data-vlap681-close aria-label="Close">✕</button>
+  <div class="vlap681-card">
+    <div class="vlap681-medal" id="vlap681Medal"></div>
+    <h3>🏆 VICTORY LAP</h3>
+    <p id="vlap681Line">You won the battle!</p>
+    <div class="vlap681-cd" id="vlap681Cd"></div>
+  </div>
+</div>
+<script>
+/* ================= [RP-V7.681] TIMED BOOSTS (client) =================
+   The member side of the five timed boosts (server: /api/boosts681 —
+   prices, debit, expiry and the owner-board stream all live there;
+   this layer renders state and never invents it).
+   - The Boosts sheet (live tools tray + the Earn hub button): every
+     boost shows price + duration BEFORE the tap; an active boost
+     shows its countdown; an insufficient balance routes to the charm
+     shop, exactly like a gift send.
+   - Spotlight renders through the directory seams above (spot681 on
+     the snapshot entry -> top of the list, gold frame, ✦ Spotlight
+     tag).
+   - Golden Touch: other members' gifts arrive already promoted by
+     the server's gt681 stamp (see giftObserved); MY OWN sends are
+     promoted here through the rpGiftFx chain — only when the show's
+     sender name is mine and my server state says the Touch is on.
+   - Party Mode: the overlay (confetti + stage lights + gold rain,
+     pointer-events none) follows the room's party state — the
+     boost681-party socket event for the instant it starts, the
+     lives-update snapshot's party681 for everyone already in (and
+     late joiners).
+   - Victory Lap: the winner's own battle end payload carries
+     vlap681 (host copies only, server-settled at battle306End);
+     this layer plays the ~60 s medallion celebration once per
+     battle — my OWN profile photo in the medallion, never a
+     generated face — tap or ✕ ends it early. */
+(function () {
+  "use strict";
+  var DEFS = {
+    spotlight: { icon: "✦", name: "Live Spotlight", price: 100, dur: "5 minutes", blurb: "Your live jumps to the top of the feed with a glowing frame and a Spotlight tag, so everyone sees it first. It's a paid spot and it's labelled as one." },
+    goldentouch: { icon: "✨", name: "Golden Touch", price: 75, dur: "10 minutes", blurb: "Every gift you send plays the BIG full-screen show, whatever the gift's own size. Small gift, headline moment." },
+    party: { icon: "🎉", name: "Room Party Mode", price: 100, dur: "5 minutes", blurb: "Confetti, stage lights and gold rain over your whole room — everyone watching gets the party. Hosts only, on your own live." },
+    goldenname: { icon: "👑", name: "Golden Name", price: 50, dur: "24 hours", blurb: "Your name in gold everywhere it shows: live chat, comments, gift lines and message lists." },
+    victorylap: { icon: "🏆", name: "Victory Lap", price: 25, dur: "per win", blurb: "Bank a celebration now: the next battle you WIN, your photo takes a 60-second victory lap over the results screen. Banked laps never expire." }
+  };
+  var ORDER = ["spotlight", "goldentouch", "party", "goldenname", "victorylap"];
+  var S = { me: null, buying: false, myPhoto: null, photoTried: false, playedBattles: {}, partyExp: 0, partyByRoom: {} };
+  function $(id) { return document.getElementById(id); }
+  function tok() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return a && a.token ? a.token : null; } catch (e) { return null; } }
+  function toast681(msg, ms) { try { if (typeof toast === "function") { toast(msg, ms || 3200); return; } } catch (e) { } try { if (window.toast) window.toast(msg, ms || 3200); } catch (e) { } }
+  function api681(path, method, body) {
+    var t = tok(); if (!t) return Promise.resolve(null);
+    return fetch(path, { method: method, headers: { "Content-Type": "application/json", "Authorization": "Bearer " + t }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return null; }); }).catch(function () { return null; });
+  }
+  function fmtLeft(exp) {
+    var s = Math.max(0, Math.round((exp - Date.now()) / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    if (h > 0) return h + ":" + String(m).padStart(2, "0") + ":" + String(ss).padStart(2, "0");
+    return String(m).padStart(2, "0") + ":" + String(ss).padStart(2, "0");
+  }
+  function liveInfo() { try { return window.rpLive ? window.rpLive() : null; } catch (e) { return null; } }
+  function hosting() { var L = liveInfo(); return !!(L && L.active && L.mine); }
+  function anyActive() {
+    if (!S.me || !S.me.state) return false;
+    var st = S.me.state, now = Date.now();
+    return (st.spotlight && st.spotlight > now) || (st.goldentouch && st.goldentouch > now) || (st.goldenname && st.goldenname > now) || (st.party && st.party.exp > now) || (st.victoryBanked || 0) > 0;
+  }
+  function refresh() {
+    if (!tok()) return;
+    api681("/api/boosts681/me", "GET").then(function (j) { if (j && j.ok) { S.me = j; renderSheet(); syncChrome(); } });
+  }
+  /* ---------- the sheet ---------- */
+  var sheet = $("bst681Sheet"), rowsEl = $("bst681Rows"), balEl = $("bst681Bal");
+  function rowHtml(kind) {
+    var d = DEFS[kind], st = S.me ? S.me.state : null, now = Date.now();
+    var btn = "", note = "";
+    if (kind === "victorylap") {
+      var banked = st ? (st.victoryBanked || 0) : 0;
+      btn = '<button type="button" class="bst681-buy" data-bst681-buy="victorylap">Bank a Victory Lap · ' + d.price + ' charms</button>';
+      note = banked > 0 ? "You have " + banked + " lap" + (banked === 1 ? "" : "s") + " banked — the next battle you win plays it." : "None banked yet.";
+    } else if (kind === "party") {
+      var pexp = st && st.party ? st.party.exp : 0;
+      if (pexp > now) btn = '<button type="button" class="bst681-buy active" data-bst681-buy="party">🎉 Party running · ' + fmtLeft(pexp) + ' left — tap to add 5 more minutes</button>';
+      else btn = '<button type="button" class="bst681-buy" data-bst681-buy="party">Start the party · ' + d.price + ' charms</button>';
+    } else {
+      var exp = st ? st[kind] : null;
+      if (exp && exp > now) btn = '<button type="button" class="bst681-buy active" data-bst681-buy="' + kind + '">On · ' + fmtLeft(exp) + ' left — tap to add ' + d.dur + ' more</button>';
+      else if (kind === "spotlight" && !hosting()) { btn = '<button type="button" class="bst681-buy" disabled>Go live first — Spotlight works on your live</button>'; }
+      else btn = '<button type="button" class="bst681-buy" data-bst681-buy="' + kind + '">Buy · ' + d.price + ' charms · ' + d.dur + '</button>';
+    }
+    return '<div class="bst681-row"><div class="bst681-t"><b>' + d.icon + " " + d.name + '</b><span class="bst681-price">' + d.price + " charms · " + d.dur + '</span></div><p>' + d.blurb + (note ? " " + note : "") + "</p>" + btn + "</div>";
+  }
+  function renderSheet() {
+    if (!rowsEl) return;
+    var L = liveInfo();
+    var showParty = hosting() && !(L && L.church); // church lives are commerce-free: the control does not exist there
+    rowsEl.innerHTML = ORDER.filter(function (k) { return k !== "party" || showParty; }).map(rowHtml).join("");
+    if (balEl) balEl.textContent = S.me ? ("Your balance: " + Number(S.me.balance || 0).toLocaleString("en-US") + " charms") : "Sign in to buy boosts.";
+  }
+  function openSheet() { renderSheet(); refresh(); if (sheet) { sheet.classList.add("open"); sheet.setAttribute("aria-hidden", "false"); } }
+  function closeSheet() { if (sheet) { sheet.classList.remove("open"); sheet.setAttribute("aria-hidden", "true"); } }
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest("[data-bst681-close]")) { closeSheet(); return; }
+    var buy = t.closest("[data-bst681-buy]");
+    if (buy && !buy.disabled) { buyBoost(buy.getAttribute("data-bst681-buy")); return; }
+    if (t.closest(".bst681-open")) { openSheet(); }
+  });
+  function buyBoost(kind) {
+    if (S.buying || !kind || !DEFS[kind]) return;
+    S.buying = true;
+    api681("/api/boosts681/buy", "POST", { kind: kind, idem: "b681-" + kind + "-" + Date.now() + "-" + Math.floor(Math.random() * 1e6) }).then(function (j) {
+      S.buying = false;
+      if (j && j.ok) {
+        if (S.me) { S.me.state = j.state; S.me.balance = j.balance; }
+        toast681("⚡ " + DEFS[kind].name + " is on! " + j.charged + " charms.", 3000);
+        renderSheet(); syncChrome();
+        return;
+      }
+      if (j && j.error === "insufficient-charms") {
+        toast681("Not enough charms — " + DEFS[kind].name + " costs " + j.needed + " and you have " + j.balance + ".", 3800);
+        try { if (typeof window.openCharmShop === "function") window.openCharmShop(); else if (typeof openCharmShop === "function") openCharmShop(); } catch (e) { }
+        return;
+      }
+      toast681((j && j.message) || "That boost didn't go through — nothing was charged.", 3600);
+      refresh();
+    });
+  }
+  /* ---------- entry points ---------- */
+  function syncChrome() {
+    var on = anyActive();
+    document.querySelectorAll(".bst681-open").forEach(function (b) { b.classList.toggle("on", on); });
+    var st = $("lvTrayBoostStatus681");
+    if (st) {
+      var bits = [];
+      if (S.me && S.me.state) {
+        var now = Date.now(), s2 = S.me.state;
+        if (s2.spotlight && s2.spotlight > now) bits.push("✦ Spotlight " + fmtLeft(s2.spotlight));
+        if (s2.goldentouch && s2.goldentouch > now) bits.push("✨ Golden Touch " + fmtLeft(s2.goldentouch));
+        if (s2.party && s2.party.exp > now) bits.push("🎉 Party " + fmtLeft(s2.party.exp));
+        if (s2.goldenname && s2.goldenname > now) bits.push("👑 Golden Name " + fmtLeft(s2.goldenname));
+        if ((s2.victoryBanked || 0) > 0) bits.push("🏆 " + s2.victoryBanked + " lap" + (s2.victoryBanked === 1 ? "" : "s") + " banked");
+      }
+      st.textContent = bits.join(" · ");
+      st.style.display = bits.length ? "" : "none";
+    }
+  }
+  function wireEntries() {
+    var tray = $("lvToolsTray");
+    if (tray && !$("lvTrayBoost681")) {
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.id = "lvTrayBoost681"; btn.className = "bst681-open";
+      btn.textContent = "⚡ Boosts — timed boosts for your live";
+      var head = tray.querySelector(".lv-tray-head");
+      if (head && head.nextSibling) tray.insertBefore(btn, head.nextSibling); else tray.appendChild(btn);
+      var st = document.createElement("div"); st.id = "lvTrayBoostStatus681"; st.style.display = "none";
+      tray.insertBefore(st, btn.nextSibling);
+    }
+    var earn = $("btnEarnHome");
+    if (earn && !$("bst681EarnBtn")) {
+      var b2 = document.createElement("button");
+      b2.type = "button"; b2.id = "bst681EarnBtn"; b2.className = "speed-btn bst681-open";
+      b2.textContent = "⚡ Boosts";
+      if (earn.parentNode) earn.parentNode.insertBefore(b2, earn.nextSibling);
+    }
+    syncChrome();
+  }
+  /* ---------- Party Mode overlay ---------- */
+  var partyEl = $("party681");
+  function buildPartyPieces() {
+    if (!partyEl || partyEl.getAttribute("data-built")) return;
+    partyEl.setAttribute("data-built", "1");
+    var colors = ["#ffd75e", "#fe2c2c", "#ffffff", "#ffb3b3", "#f5b93f"];
+    var html = "";
+    for (var i = 0; i < 42; i++) {
+      var c = colors[i % colors.length], l = Math.round(Math.random() * 100), w = 5 + Math.round(Math.random() * 6), dur = 2.6 + Math.random() * 2.8, dl = (Math.random() * 3).toFixed(2);
+      html += '<span class="p681-conf" style="left:' + l + "%;width:" + w + "px;height:" + (w + 4) + "px;background:" + c + ";animation-duration:" + dur.toFixed(2) + "s;animation-delay:" + dl + 's"></span>';
+    }
+    for (var j = 0; j < 16; j++) {
+      var l2 = Math.round(Math.random() * 100), dur2 = 1.1 + Math.random() * 1.4, dl2 = (Math.random() * 2).toFixed(2);
+      html += '<span class="p681-rain" style="left:' + l2 + "%;animation-duration:" + dur2.toFixed(2) + "s;animation-delay:" + dl2 + 's"></span>';
+    }
+    partyEl.insertAdjacentHTML("beforeend", html);
+  }
+  function syncParty() {
+    if (!partyEl) return;
+    var L = liveInfo();
+    var exp = 0;
+    if (L && L.active) {
+      var roomExp = S.partyByRoom[L.roomId] || S.partyByRoom[L.room] || 0;
+      exp = Math.max(S.partyExp || 0, roomExp || 0);
+      if (S.me && S.me.state && S.me.state.party && L.mine) exp = Math.max(exp, S.me.state.party.exp || 0);
+    }
+    var on = exp > Date.now();
+    if (on) buildPartyPieces();
+    partyEl.classList.toggle("on", on);
+    partyEl.setAttribute("aria-hidden", on ? "false" : "true");
+  }
+  /* ---------- Victory Lap overlay ---------- */
+  var vlapEl = $("vlap681"), vlapUntil = 0, vlapTimer = null;
+  function myPhoto681() {
+    if (S.myPhoto || S.photoTried) return;
+    S.photoTried = true;
+    api681("/api/account/me", "GET").then(function (j) {
+      var u = j && (j.user || j.account || j);
+      if (u && u.photo) { S.myPhoto = u.photo; paintMedal(); }
+    });
+  }
+  function paintMedal() {
+    var m = $("vlap681Medal"); if (!m) return;
+    if (S.myPhoto) m.innerHTML = '<img src="' + S.myPhoto.replace(/"/g, "%22") + '" alt=""/>';
+    else {
+      var nm = ""; try { nm = window.rpMyName ? window.rpMyName() : ""; } catch (e) { }
+      m.innerHTML = '<span class="vlap681-init">' + (nm ? nm.slice(0, 1).toUpperCase() : "★") + "</span>";
+    }
+  }
+  function buildVlapConfetti() {
+    if (!vlapEl || vlapEl.getAttribute("data-built")) return;
+    vlapEl.setAttribute("data-built", "1");
+    var colors = ["#ffd75e", "#fe2c2c", "#ffffff", "#f5b93f"];
+    var html = "";
+    for (var i = 0; i < 36; i++) {
+      var c = colors[i % colors.length], l = Math.round(Math.random() * 100), w = 5 + Math.round(Math.random() * 6), dur = 2.8 + Math.random() * 3, dl = (Math.random() * 3).toFixed(2);
+      html += '<span class="vlap681-conf" style="left:' + l + "%;width:" + w + "px;height:" + (w + 4) + "px;background:" + c + ";animation-duration:" + dur.toFixed(2) + "s;animation-delay:" + dl + 's"></span>';
+    }
+    vlapEl.insertAdjacentHTML("afterbegin", html);
+  }
+  function fanfare681() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      var ac = fanfare681.ac || (fanfare681.ac = new AC());
+      if (ac.state === "suspended") ac.resume();
+      var notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach(function (f, i) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = "triangle"; o.frequency.value = f;
+        var t0 = ac.currentTime + i * 0.13;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
+        o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + 0.55);
+      });
+    } catch (e) { }
+  }
+  function playVictoryLap(battleId) {
+    if (!vlapEl || S.playedBattles[battleId]) return;
+    S.playedBattles[battleId] = 1;
+    myPhoto681(); paintMedal(); buildVlapConfetti(); fanfare681();
+    vlapUntil = Date.now() + 60000;
+    vlapEl.classList.add("on"); vlapEl.setAttribute("aria-hidden", "false");
+    var cd = $("vlap681Cd");
+    if (cd) cd.textContent = "Your Victory Lap · 60s";
+    if (vlapTimer) clearInterval(vlapTimer);
+    vlapTimer = setInterval(function () {
+      var left = Math.round((vlapUntil - Date.now()) / 1000);
+      var L = liveInfo();
+      if (left <= 0 || !(L && L.active)) { stopVictoryLap(); return; }
+      if (cd) cd.textContent = "Your Victory Lap · " + left + "s";
+    }, 500);
+    refresh(); // my banked count just dropped by one — resync the sheet
+  }
+  function stopVictoryLap() {
+    if (vlapTimer) { clearInterval(vlapTimer); vlapTimer = null; }
+    if (vlapEl) { vlapEl.classList.remove("on"); vlapEl.setAttribute("aria-hidden", "true"); }
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest("[data-vlap681-close]")) stopVictoryLap();
+    else if (e.target === vlapEl) stopVictoryLap();
+  });
+  /* ---------- socket wiring ---------- */
+  function bindSock681() {
+    var s = null;
+    try { s = window.rpSocket ? window.rpSocket() : null; } catch (e) { }
+    if (!s || s.__b681) return;
+    s.__b681 = 1;
+    s.on("boost681-party", function (d) {
+      if (d && d.on && d.exp) { S.partyExp = Math.max(S.partyExp || 0, d.exp); syncParty(); }
+    });
+    s.on("lives-update", function (d) {
+      if (!d || !Array.isArray(d.lives)) return;
+      d.lives.forEach(function (lv) { if (lv && lv.room) S.partyByRoom[lv.room] = lv.party681 || 0; });
+      syncParty();
+    });
+    var onBattleEnd = function (d) {
+      if (d && d.battleId && d.ended && d.ended.vlap681) playVictoryLap(String(d.battleId));
+    };
+    s.on("battle306", onBattleEnd);
+    s.on("battle336", onBattleEnd);
+  }
+  /* ---------- Golden Touch: my own sends play big too ---------- */
+  var prevFx681 = window.rpGiftFx;
+  window.rpGiftFx = function (g, fromName, toName) {
+    try {
+      if (g && g.tier !== "big" && g.tier !== "prestige" && S.me && S.me.state && S.me.state.goldentouch && S.me.state.goldentouch > Date.now()) {
+        var myName = ""; try { myName = window.rpMyName ? window.rpMyName() : ""; } catch (e) { }
+        if (myName && fromName === myName && prevFx681) {
+          if (prevFx681(Object.assign({}, g, { tier: "big", fx: "burst", __gt681: 1 }), fromName, toName)) return true;
+        }
+      }
+    } catch (e) { }
+    if (prevFx681) return prevFx681.apply(null, arguments);
+    return false;
+  };
+  /* ---------- tick ---------- */
+  setInterval(function () { wireEntries(); bindSock681(); syncParty(); if (sheet && sheet.classList.contains("open")) renderSheet(); syncChrome(); }, 1000);
+  setInterval(refresh, 30000);
+  wireEntries(); bindSock681(); refresh();
+  window.rpBoost681 = { open: openSheet, refresh: refresh, state: function () { return S.me; }, party: function () { return { exp: S.partyExp, byRoom: S.partyByRoom }; } };
 })();
 </script>
 
