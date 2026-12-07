@@ -22393,6 +22393,9 @@ function dmPrivacyError(db, ctx, other) {
   if (priv === "everyone") return null;
   const t = db.threads[dmThreadKey(ctx.user.id, other.id)];
   if (t) return null;
+  // [RP-V7.666] A live match (either dating scope) is mutual consent
+  // to message — it opens a NEW thread even past a tightened setting.
+  try { if (match666Consent(ctx.user.id, other.id)) return null; } catch (e) {}
   if (priv === "noone")
     return other.name + "'s inbox is private — they aren't accepting new messages right now";
   // "following": only people the RECIPIENT follows may start a thread.
@@ -22625,6 +22628,13 @@ app.post("/api/dm/send", (req, res) => {
       ok: false,
       error: "Messages are blocked between you and this person",
     });
+  // [RP-V7.666] An unmatched pair's conversation is closed — new
+  // messages are refused until a fresh match forms.
+  if (match666Unmatched(ctx.user.id, other.id))
+    return res.status(403).json({
+      ok: false,
+      error: "You unmatched with " + other.name + " \u2014 this conversation is closed",
+    });
   // [RP-V7.99] The recipient's message privacy gates NEW threads;
   // an accepted thread is an established conversation and replies
   // always flow (the same accept-on-reply rule as requests).
@@ -22707,6 +22717,9 @@ app.post("/api/dm/media",
       const db = readDms();
       if (dmEitherBlocked(db, ctx.user.id, other.id))
         return fail(403, "Messages are blocked between you and this person");
+      // [RP-V7.666] Same unmatch closure as text sends.
+      if (match666Unmatched(ctx.user.id, other.id))
+        return fail(403, "You unmatched with " + other.name + " \u2014 this conversation is closed");
       // [RP-V7.99] Same message-privacy gate as text sends.
       const dmPrivErrM = dmPrivacyError(db, ctx, other);
       if (dmPrivErrM) return fail(403, dmPrivErrM);
@@ -24298,6 +24311,7 @@ app.post("/api/faith/like", (req, res) => {
     writeFaith(db);
   }
   const matched = faithIdList(db, "likes", targetId).includes(ctx.user.id);
+  if (matched) { try { match666ClearUnmatch(ctx.user.id, targetId); } catch (e) {} } // [RP-V7.666] a fresh match reopens an unmatched pair
   res.json({ ok: true, matched });
 });
 app.post("/api/faith/pass", (req, res) => {
@@ -24318,6 +24332,442 @@ app.post("/api/faith/pass", (req, res) => {
   db.likes[ctx.user.id] = likes;
   writeFaith(db);
   res.json({ ok: true });
+});
+// ---------------------------------------------------------------------------
+// [RP-V7.666] MATCHING — swipe matching inside the dating rooms
+// (Branden approved Dec 6, 2026, after seeing BIGO's Realmatch).
+// Plaza's own version of the mutual-like gate, built on the systems
+// that already exist:
+//   - Meet & greet scope ("dating"): the deck draws from REAL members
+//     who set up an in-room dating profile (the account `dating`
+//     snapshot, V7.276) — never NPC guests, never seeded profiles.
+//   - Faith Match scope ("faith"): the deck draws from opted-in
+//     Faith Dating profiles (V7.8) and rides the SAME like/pass
+//     records faith.json already keeps, so this module and the Faith
+//     Dating discover stack can never disagree about a like.
+// Likes and passes for the dating scope live in match666.json beside
+// accounts.json (same atomic-write pattern as faith.json):
+//   { likes:   { uid: [uid, ...] },          // dating scope only
+//     passes:  { uid: [uid, ...] },          // dating scope only
+//     matches: { pairKey: { a, b, at } },    // dating-scope matches
+//     unmatched: { pairKey: { by, at, scope } } }
+// A MATCH is mutual consent to message: dmPrivacyError treats a live
+// match as consent for a NEW thread (V7.99/V7.658 gate), in either
+// scope. UNMATCH removes the pair's likes in BOTH stores, deletes the
+// match, and records the pair as unmatched — /api/dm/send and
+// /api/dm/media then refuse new messages between the pair until a
+// fresh match forms (a fresh match clears the record). Reports from
+// the match surfaces file to the owner board: "Under 18" through the
+// V7.263 priority path, every other reason through
+// fileMatchReport666 into reports.json category "MATCH" with its own
+// board section (the V7.604 pattern). Dating data stays inside the
+// dating rooms: nothing here is exposed on main profiles.
+// ---------------------------------------------------------------------------
+const MATCH666_FILE =
+  process.env.MATCH666_FILE || path.join(path.dirname(PHOTO_DIR), "match666.json");
+function emptyMatch666() {
+  return { likes: {}, passes: {}, matches: {}, unmatched: {} };
+}
+function readMatch666() {
+  try {
+    const d = JSON.parse(fs.readFileSync(MATCH666_FILE, "utf8"));
+    if (
+      d &&
+      d.likes && typeof d.likes === "object" && !Array.isArray(d.likes) &&
+      d.passes && typeof d.passes === "object" && !Array.isArray(d.passes) &&
+      d.matches && typeof d.matches === "object" && !Array.isArray(d.matches) &&
+      d.unmatched && typeof d.unmatched === "object" && !Array.isArray(d.unmatched)
+    )
+      return d;
+    return emptyMatch666();
+  } catch {
+    return emptyMatch666();
+  }
+}
+function writeMatch666(db) {
+  const tmp = MATCH666_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, MATCH666_FILE);
+}
+function match666List(db, kind, uid) {
+  const arr = db[kind] && db[kind][uid];
+  return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
+}
+function match666Pair(a, b) {
+  return dmThreadKey(a, b);
+}
+function match666FaithMatched(a, b) {
+  const f = readFaith();
+  return faithIdList(f, "likes", a).includes(b) && faithIdList(f, "likes", b).includes(a);
+}
+function match666IsMatched(a, b) {
+  const mdb = readMatch666();
+  if (mdb.matches[match666Pair(a, b)]) return true;
+  return match666FaithMatched(a, b);
+}
+function match666Unmatched(a, b) {
+  const mdb = readMatch666();
+  return !!mdb.unmatched[match666Pair(a, b)];
+}
+// Mutual consent for DM purposes: a live match in either scope, with
+// no unmatch standing against the pair.
+function match666Consent(a, b) {
+  return match666IsMatched(a, b) && !match666Unmatched(a, b);
+}
+function match666ClearUnmatch(a, b) {
+  const mdb = readMatch666();
+  const k = match666Pair(a, b);
+  if (mdb.unmatched[k]) {
+    delete mdb.unmatched[k];
+    writeMatch666(mdb);
+  }
+}
+// "Set up a dating profile" = a saved dating snapshot with real
+// content in it. An untouched account has dating === null — and a
+// merely-booted account can hold the dating game's auto-default
+// (account name + default vibe + "single" and nothing else, pushed
+// by the V7.276 device sync), which is NOT a set-up profile either:
+// readiness requires at least one field a member actually fills
+// in — bio, city, looking-for, gender, an interest, an answered
+// prompt, or a photo.
+function match666Ready(u) {
+  const d = datingOf(u);
+  if (!d) return false;
+  return !!(
+    d.bio || d.city || d.lookingFor || d.gender ||
+    (d.interests && d.interests.length) ||
+    (d.prompts && d.prompts.some((p) => p && p.a)) ||
+    (d.photos && d.photos.length)
+  );
+}
+function match666Age(u) {
+  const a = ageFromDob(u && u.dob);
+  return typeof a === "number" && isFinite(a) && a >= 18 && a < 120 ? a : null;
+}
+function match666Photo(u, d) {
+  return u.photo || (d && d.photos && d.photos[0]) || (d && d.onlinePhotoUrl) || null;
+}
+function match666DatingCard(u) {
+  const d = datingOf(u);
+  return {
+    id: u.id, scope: "dating",
+    name: (d && d.name) || u.name,
+    photo: match666Photo(u, d),
+    age: match666Age(u),
+    gender: (d && d.gender) || null,
+    vibe: (d && d.vibe) || null,
+    lookingFor: (d && (d.lookingFor || d.ageRange)) || null,
+    relStatus: (d && d.relStatus) || null,
+    interests: (d && d.interests) || [],
+    city: (d && d.city) || "",
+    state: (d && d.state) || "",
+    bio: (d && d.bio) || "",
+    prompts: ((d && d.prompts) || []).filter((p) => p && p.a).slice(0, 3),
+  };
+}
+function match666FaithReady(u) {
+  const f = readFaith();
+  const prof = f.profiles[u.id];
+  return !!(prof && prof.optedIn !== false);
+}
+function match666FaithCard(u, prof) {
+  return {
+    id: u.id, scope: "faith",
+    name: u.name,
+    photo: u.photo || null,
+    age: match666Age(u),
+    denomination: prof.denomination || "",
+    attendance: prof.attendance || "",
+    intent: prof.intent || "",
+    testimony: prof.testimony || "",
+  };
+}
+function match666MatchPayload(other, scope) {
+  if (scope === "faith") {
+    const f = readFaith();
+    const prof = f.profiles[other.id];
+    if (prof) return match666FaithCard(other, prof);
+  }
+  return match666DatingCard(other);
+}
+app.get("/api/match/state", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  res.json({ ok: true, ready: match666Ready(ctx.user) });
+});
+app.get("/api/match/deck", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const scope = req.query && req.query.scope === "faith" ? "faith" : "dating";
+  const meId = ctx.user.id;
+  const dmDb = readDms();
+  const mdb = readMatch666();
+  // Pairs already decided or closed never resurface.
+  const decided = new Set();
+  const closed = new Set();
+  for (const k of Object.keys(mdb.unmatched)) {
+    // An unmatch closes the pair in ITS scope only — a dating-room
+    // unmatch never hides anyone from the Faith Match deck.
+    if (!mdb.unmatched[k] || mdb.unmatched[k].scope !== scope) continue;
+    const parts = k.split(":");
+    if (parts[0] === meId && parts[1]) closed.add(parts[1]);
+    if (parts[1] === meId && parts[0]) closed.add(parts[0]);
+  }
+  for (const rec of Object.values(mdb.matches)) {
+    if (rec && rec.a === meId) decided.add(rec.b);
+    if (rec && rec.b === meId) decided.add(rec.a);
+  }
+  const cards = [];
+  if (scope === "faith") {
+    const fdb = readFaith();
+    const myProf = fdb.profiles[meId] || null;
+    if (!myProf || !myProf.optedIn)
+      return res.json({ ok: true, ready: false, reason: "no-profile", cards: [] });
+    const myLikes = faithIdList(fdb, "likes", meId);
+    const myPasses = faithIdList(fdb, "passes", meId);
+    for (const id of myLikes) decided.add(id);
+    for (const id of myPasses) decided.add(id);
+    // Faith matches are mutual faith likes — those members are in my
+    // likes already, so the decided set covers them.
+    for (const other of ctx.db.users) {
+      if (!other || other.id === meId || other.deletionAt || accountLockedOut(other)) continue;
+      const prof = fdb.profiles[other.id];
+      if (!prof || !prof.optedIn) continue;
+      if (decided.has(other.id) || closed.has(other.id)) continue;
+      if (dmEitherBlocked(dmDb, meId, other.id)) continue;
+      cards.push(match666FaithCard(other, prof));
+    }
+  } else {
+    if (!match666Ready(ctx.user))
+      return res.json({ ok: true, ready: false, reason: "no-profile", cards: [] });
+    const myLikes = match666List(mdb, "likes", meId);
+    const myPasses = match666List(mdb, "passes", meId);
+    for (const id of myLikes) decided.add(id);
+    for (const id of myPasses) decided.add(id);
+    const rows = [];
+    for (const other of ctx.db.users) {
+      if (!other || other.id === meId || other.deletionAt || accountLockedOut(other)) continue;
+      if (!match666Ready(other)) continue;
+      if (decided.has(other.id) || closed.has(other.id)) continue;
+      if (dmEitherBlocked(dmDb, meId, other.id)) continue;
+      rows.push(other);
+    }
+    rows.sort((x, y) => (y.datingSavedAt || 0) - (x.datingSavedAt || 0));
+    for (const other of rows) cards.push(match666DatingCard(other));
+  }
+  res.json({ ok: true, ready: true, scope, cards: cards.slice(0, 50) });
+});
+app.post("/api/match/like", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const scope = (req.body || {}).scope === "faith" ? "faith" : "dating";
+  const targetId = String((req.body || {}).userId || "");
+  if (!targetId || targetId === ctx.user.id)
+    return res.status(400).json({ ok: false, error: "You can't like yourself" });
+  const target = ctx.db.users.find((u) => u.id === targetId);
+  if (!target || target.deletionAt || accountLockedOut(target))
+    return res.status(404).json({ ok: false, error: "Account not found" });
+  if (dmEitherBlocked(readDms(), ctx.user.id, targetId))
+    return res.status(403).json({ ok: false, error: "Not available" });
+  const unm666 = readMatch666().unmatched[match666Pair(ctx.user.id, targetId)];
+  if (unm666 && unm666.scope === scope)
+    return res.status(403).json({ ok: false, error: "You unmatched with this person — that conversation is closed" });
+  // Swiping starts from a set-up profile — the deck's own rule,
+  // enforced here too so a profile-less account can never like.
+  if (scope === "dating" && !match666Ready(ctx.user))
+    return res.status(403).json({ ok: false, error: "Set up your dating profile in the room first" });
+  if (scope === "faith" && !match666FaithReady(ctx.user))
+    return res.status(403).json({ ok: false, error: "Set up your Faith Match profile first" });
+  let matched = false;
+  if (scope === "faith") {
+    const fdb = readFaith();
+    const likes = faithIdList(fdb, "likes", ctx.user.id);
+    if (!likes.includes(targetId)) {
+      likes.push(targetId);
+      fdb.likes[ctx.user.id] = likes;
+    }
+    fdb.passes[ctx.user.id] = faithIdList(fdb, "passes", ctx.user.id).filter((x) => x !== targetId);
+    writeFaith(fdb);
+    matched = faithIdList(fdb, "likes", targetId).includes(ctx.user.id);
+  } else {
+    const mdb = readMatch666();
+    const likes = match666List(mdb, "likes", ctx.user.id);
+    if (!likes.includes(targetId)) likes.push(targetId);
+    mdb.likes[ctx.user.id] = likes;
+    mdb.passes[ctx.user.id] = match666List(mdb, "passes", ctx.user.id).filter((x) => x !== targetId);
+    if (match666List(mdb, "likes", targetId).includes(ctx.user.id)) {
+      matched = true;
+      const k = match666Pair(ctx.user.id, targetId);
+      if (!mdb.matches[k])
+        mdb.matches[k] = { a: ctx.user.id, b: targetId, at: new Date().toISOString(), scope: "dating" };
+    }
+    writeMatch666(mdb);
+  }
+  if (matched) match666ClearUnmatch(ctx.user.id, targetId);
+  res.json({
+    ok: true, matched,
+    match: matched ? match666MatchPayload(target, scope) : null,
+  });
+});
+app.post("/api/match/pass", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const scope = (req.body || {}).scope === "faith" ? "faith" : "dating";
+  const targetId = String((req.body || {}).userId || "");
+  if (!targetId || targetId === ctx.user.id)
+    return res.status(400).json({ ok: false, error: "You can't pass yourself" });
+  const target = ctx.db.users.find((u) => u.id === targetId);
+  if (!target || target.deletionAt || accountLockedOut(target))
+    return res.status(404).json({ ok: false, error: "Account not found" });
+  if (scope === "dating" && !match666Ready(ctx.user))
+    return res.status(403).json({ ok: false, error: "Set up your dating profile in the room first" });
+  if (scope === "faith" && !match666FaithReady(ctx.user))
+    return res.status(403).json({ ok: false, error: "Set up your Faith Match profile first" });
+  // A pass must never silently dissolve a live match — unmatch is
+  // the deliberate path (it also closes the conversation).
+  const matchRec666 = readMatch666().matches[match666Pair(ctx.user.id, targetId)];
+  const matchedHere666 = scope === "faith"
+    ? match666FaithMatched(ctx.user.id, targetId)
+    : !!(matchRec666 && matchRec666.scope === "dating");
+  if (matchedHere666)
+    return res.status(400).json({ ok: false, error: "You're matched with this person — unmatch from your matches instead" });
+  if (scope === "faith") {
+    const fdb = readFaith();
+    const passes = faithIdList(fdb, "passes", ctx.user.id);
+    if (!passes.includes(targetId)) passes.push(targetId);
+    fdb.passes[ctx.user.id] = passes;
+    // A pass overrides an earlier like (the V7.8 rule).
+    fdb.likes[ctx.user.id] = faithIdList(fdb, "likes", ctx.user.id).filter((x) => x !== targetId);
+    writeFaith(fdb);
+  } else {
+    const mdb = readMatch666();
+    const passes = match666List(mdb, "passes", ctx.user.id);
+    if (!passes.includes(targetId)) passes.push(targetId);
+    mdb.passes[ctx.user.id] = passes;
+    mdb.likes[ctx.user.id] = match666List(mdb, "likes", ctx.user.id).filter((x) => x !== targetId);
+    writeMatch666(mdb);
+  }
+  res.json({ ok: true });
+});
+app.get("/api/match/matches", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const meId = ctx.user.id;
+  const out = [];
+  const mdb = readMatch666();
+  for (const rec of Object.values(mdb.matches)) {
+    if (!rec || (rec.a !== meId && rec.b !== meId)) continue;
+    const otherId = rec.a === meId ? rec.b : rec.a;
+    const other = ctx.db.users.find((u) => u.id === otherId);
+    if (!other || other.deletionAt || accountLockedOut(other)) continue;
+    const card = match666DatingCard(other);
+    out.push({ id: other.id, name: card.name, photo: card.photo, scope: "dating", at: rec.at || null });
+  }
+  const fdb = readFaith();
+  const myFaithLikes = faithIdList(fdb, "likes", meId);
+  for (const otherId of myFaithLikes) {
+    if (!faithIdList(fdb, "likes", otherId).includes(meId)) continue;
+    const other = ctx.db.users.find((u) => u.id === otherId);
+    if (!other || other.deletionAt || accountLockedOut(other)) continue;
+    if (!fdb.profiles[otherId]) continue;
+    out.push({ id: other.id, name: other.name, photo: other.photo || null, scope: "faith", at: null });
+  }
+  out.sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
+  res.json({ ok: true, matches: out });
+});
+app.post("/api/match/unmatch", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const scope = (req.body || {}).scope === "faith" ? "faith" : "dating";
+  const targetId = String((req.body || {}).userId || "");
+  if (!targetId || targetId === ctx.user.id)
+    return res.status(400).json({ ok: false, error: "You can't unmatch yourself" });
+  const meId = ctx.user.id;
+  // Unmatch is pair-level: the pair's likes come out of BOTH stores,
+  // the match record goes, and the pair is recorded as unmatched so
+  // the deck never resurfaces them and the DM thread closes to new
+  // messages until a fresh match forms.
+  const mdb = readMatch666();
+  mdb.likes[meId] = match666List(mdb, "likes", meId).filter((x) => x !== targetId);
+  if (mdb.likes[targetId])
+    mdb.likes[targetId] = match666List(mdb, "likes", targetId).filter((x) => x !== meId);
+  delete mdb.matches[match666Pair(meId, targetId)];
+  mdb.unmatched[match666Pair(meId, targetId)] = { by: meId, at: new Date().toISOString(), scope };
+  writeMatch666(mdb);
+  const fdb = readFaith();
+  let faithTouched = false;
+  if (fdb.likes[meId]) { fdb.likes[meId] = faithIdList(fdb, "likes", meId).filter((x) => x !== targetId); faithTouched = true; }
+  if (fdb.likes[targetId]) { fdb.likes[targetId] = faithIdList(fdb, "likes", targetId).filter((x) => x !== meId); faithTouched = true; }
+  if (faithTouched) writeFaith(fdb);
+  res.json({ ok: true });
+});
+// Match-surface reports file to the owner board (the V7.604 pattern):
+// "Under 18" rides the V7.263 priority path; every other reason files
+// into reports.json under category "MATCH" with its own board section.
+function fileMatchReport666(input) {
+  const db = readReports263();
+  const now = Date.now();
+  const dupe = db.reports.find(
+    (r) =>
+      r && r.status === "open" &&
+      r.category === "MATCH" &&
+      r.reportedId === (input.reported ? input.reported.id : null) &&
+      r.reporterId === (input.reporterId || null) &&
+      now - Date.parse(r.at || 0) < 24 * 3600 * 1000
+  );
+  if (dupe) { dupe.at = new Date(now).toISOString(); writeReports263(db); return { filed: false, deduped: true, report: dupe }; }
+  const entry = {
+    id: crypto.randomBytes(8).toString("hex"),
+    reason: String(input.reason || "Something else").slice(0, 60),
+    category: "MATCH",
+    reporterId: input.reporterId || null,
+    reporterName: String(input.reporterName || ""),
+    reportedId: input.reported ? input.reported.id : null,
+    reportedName: input.reported ? input.reported.name || "" : "",
+    reportedUsername: input.reported ? input.reported.username || "" : "",
+    surface: String(input.surface || ""),
+    at: new Date(now).toISOString(),
+    status: "open",
+  };
+  db.reports.push(entry);
+  while (db.reports.length > 1000) db.reports.shift();
+  writeReports263(db);
+  console.log("[RP-V7.666] match report filed:", entry.reason, "·", entry.surface || "", "by", entry.reporterName || "?");
+  return { filed: true, report: entry };
+}
+function rpMatchReportsOpen666() {
+  const open = readReports263().reports
+    .filter((r) => r && r.status === "open" && r.category === "MATCH")
+    .slice(-50)
+    .reverse();
+  return { count: open.length, items: open };
+}
+const MATCH666_REASONS = ["Nudity / sexual content", "Rude or hurtful chat", "Spam", "Inappropriate photo", "Bullying or harassment", "Something else", "Under 18"];
+app.post("/api/match/report", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const b = req.body || {};
+  const scope = b.scope === "faith" ? "faith" : "dating";
+  const reason = MATCH666_REASONS.includes(String(b.reason || "")) ? String(b.reason) : "Something else";
+  const target = resolveReportedAccount263(ctx.db, String(b.userId || ""), String(b.reportedName || ""));
+  if (!target)
+    return res.status(404).json({ ok: false, error: "Account not found" });
+  if (target.id === ctx.user.id)
+    return res.status(400).json({ ok: false, error: "You can't report yourself" });
+  if (reason === "Under 18") {
+    const out = fileAgeReport263({
+      reporterId: ctx.user.id, reporterName: ctx.user.name,
+      reportedId: target.id, reportedName: target.name,
+      surface: "matching-" + scope,
+    });
+    return res.json({ ok: true, filed: out.filed, deduped: !!out.deduped });
+  }
+  const out = fileMatchReport666({
+    reason,
+    reporterId: ctx.user.id, reporterName: ctx.user.name,
+    reported: target, surface: "matching-" + scope,
+  });
+  res.json({ ok: true, filed: out.filed, deduped: !!out.deduped });
 });
 
 // ---------------------------------------------------------------------------
@@ -35993,7 +36443,7 @@ function fileAgeReport263(input) {
 }
 function rpAgeReportsOpen263() {
   const open = readReports263().reports
-    .filter((r) => r && r.status === "open" && r.category !== "CHANNEL MESSAGE" && r.category !== "COMMENT") // [RP-V7.455] channel reports carry their own board section (channelReports455 below) // [RP-V7.604] comment reports too (commentReports604 below)
+    .filter((r) => r && r.status === "open" && r.category !== "CHANNEL MESSAGE" && r.category !== "COMMENT" && r.category !== "MATCH") // [RP-V7.455] channel reports carry their own board section (channelReports455 below) // [RP-V7.604] comment reports too (commentReports604 below)
     .slice(-50)
     .reverse();
   return { count: open.length, items: open };
@@ -36620,7 +37070,8 @@ app.get("/api/owner/sales", (req, res) => {
     auctionClaims: rpAuctionClaims383(mdb, adb), // [RP-V7.383] open auction buyer-protection claims awaiting the owner's refund/deny
     ageReports: rpAgeReportsOpen263(),
     channelReports455: rpChannelReportsOpen455(), // [RP-V7.455] open channel-message reports, naming channel + owner
-    commentReports604: rpCommentReportsOpen604(), // [RP-V7.604] open comment reports from the comment options menu (reason + excerpt + both members)
+    commentReports604: rpCommentReportsOpen604(),
+    matchReports666: rpMatchReportsOpen666(), // [RP-V7.666] open match-view reports from the dating rooms (reason + both members) // [RP-V7.604] open comment reports from the comment options menu (reason + excerpt + both members)
     appr505: rpApprBoard505(), // [RP-V7.505] appropriateness-question tallies on screening-flagged content (signal only — no auto-action)
     ageSuspendedAccounts: rpAgeSuspendedList263(adb),
     pendingDeletions: rpOwnerPendingDeletions377(adb, mdb),
