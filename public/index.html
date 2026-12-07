@@ -4856,12 +4856,7 @@
           note: "Lanterns flicker between the hedges. Everyone looks a little magical tonight.",
           guests: []
         },
-        {
-          id: "love", name: "Love Lounge", topic: "Love & Romance", cls: "room-love", scene: "scene-love", disco: false, dating: true,
-          desc: "Meet & Greet theme: Love & Romance — soft lights, slow songs, and honest talk about matters of the heart.",
-          note: "Meet & Greet · Love & Romance — tonight's talk is first dates, real feelings, and what love means to you.",
-          guests: []
-        },
+        <!-- [RP-V7.677] the Love Lounge room is retired — matching lives in the ❤️ now (dating profiles, likes and matches are account-level and carry over) -->
         {
           id: "friends", name: "Friends Hangout", topic: "Friendship First", cls: "room-friends", scene: "scene-friends", disco: false,
           desc: "Meet & Greet theme: Friendship First — no pressure, just laughs, games, and finding your people.",
@@ -4946,12 +4941,7 @@
           note: "Meet & Greet · Sports & Teams — tonight's talk is favorite teams, best games ever, and pickup-game plans.",
           guests: []
         },
-        {
-          id: "singles", name: "Serious Singles", topic: "Dating with Purpose", cls: "room-singles", scene: "scene-singles", disco: false, dating: true,
-          desc: "Meet & Greet theme: Dating with Purpose — for people looking for something real, honest, and lasting.",
-          note: "Meet & Greet · Dating with Purpose — tonight's talk is what you're really looking for, deal-breakers, and green flags.",
-          guests: []
-        },
+        <!-- [RP-V7.677] the Serious Singles room is retired — matching lives in the ❤️ now -->
         {
           id: "career", name: "Dream Builders", topic: "Goals, Career & Business", cls: "room-career", scene: "scene-career", disco: false,
           desc: "Meet & Greet theme: Goals, Career & Business — big dreams, side hustles, and what you're building.",
@@ -7115,6 +7105,11 @@
       }
       /* ================= Room scene ================= */
       function enterRoom(room) {
+        if (room && (room.id === "love" || room.id === "singles")) { // [RP-V7.677] the dating rooms are retired — an old id lands Home with a pointer to the ❤️
+          try { toast("💕 Matching moved — tap the ❤️ in the tab bar for ❤️ Matchmaking.", 4200); } catch (e) { }
+          try { show("screen-home243"); } catch (e) { }
+          return;
+        }
         if (room.id !== "faith" && !rpAdultOk()) { rpDoorGate(room.name, function () { enterRoom(room); }); return; }
         currentRoom = room;
         AudioFX.setRoom(room.id);
@@ -8193,6 +8188,11 @@
         joinOnlineRoomFromHome(room.id);
       }
       function joinOnlineRoomFromHome(roomId) {
+        if (roomId === "love" || roomId === "singles") { // [RP-V7.677] retired dating rooms — Home + the ❤️ pointer
+          try { toast("💕 Matching moved — tap the ❤️ in the tab bar for ❤️ Matchmaking.", 4200); } catch (e) { }
+          try { show("screen-home243"); } catch (e) { }
+          return;
+        }
         if (roomId !== "faith" && !rpIsLiveRoomId(roomId) && !rpAdultOk()) { rpDoorGate(rpT("dir_online_rooms"), function () { joinOnlineRoomFromHome(roomId); }); return; } // [RP-V7.25] Fellowship is all-ages — no door gate, same exemption as Teen Hangout // [RP-V7.75] live rooms are all-ages for signed-in accounts too — teens host and watch lives
         if (Online.state === "on" || Online.state === "reconnecting") {
           if (Online.room !== roomId) switchOnlineRoom(roomId);
@@ -11590,7 +11590,7 @@
         }
         chirp("deny");
         if (d.reason === "busy") toast("📻 " + (d.byName || "Someone") + " is talking right now — walkie-talkies are one voice at a time. Wait for the floor to clear!", 3800);
-        else if (d.reason === "not-matched") toast("💕 Voice is a match thing — you two haven\u2019t matched yet. Match in a dating room (Love Lounge or Serious Singles) and the chirp button unlocks.", 4600);
+        else if (d.reason === "not-matched") toast("💕 Voice is a match thing — you two haven\u2019t matched yet. Match in ❤️ Matchmaking (the ❤️ in the tab bar) and the chirp button unlocks.", 4600);
         else if (d.reason === "not-a-member") toast("📻 You can only talk on channels you\u2019re part of — join the room, or match with this player first.", 4200);
         else toast("📻 The floor isn\u2019t free right now — try again in a sec.", 3000);
         refreshPTT();
@@ -37540,6 +37540,7 @@
   <nav id="tabbar" aria-label="Main navigation">
     <div class="tab-group">
     <button class="tab-btn" data-tab="home" type="button" data-i18n="nav_home"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.2 9.6V20h11.6V9.6"/><path d="M10 20v-5h4v5"/></svg></span>Home</button>
+    <button class="tab-btn rp677-match-tab" id="btnMatch677" type="button" aria-label="Open ❤️ Matchmaking"><span class="ti" aria-hidden="true">❤️</span>Match</button> <!-- [RP-V7.677] ONE ❤️ — an action entry beside Home, not a screen tab: no data-tab, never a selected state -->
     <button class="tab-btn" data-tab="friends" id="btnTabFriends" type="button" data-i18n="nav_friends"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.2" r="3.4"/><path d="M3.8 19.4c.9-3.1 2.8-4.7 5.2-4.7s4.3 1.6 5.2 4.7"/><circle cx="17.2" cy="9.2" r="2.7"/><path d="M15.9 14.9c2.2.3 3.7 1.8 4.4 4.5"/></svg></span>Friends</button>
     <button class="tab-btn" data-tab="live" type="button" data-i18n="nav_live"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.9" fill="currentColor" stroke="none"/><path d="M8.4 8.4a5.1 5.1 0 0 0 0 7.2M15.6 8.4a5.1 5.1 0 0 1 0 7.2"/><path d="M5.8 5.8a8.8 8.8 0 0 0 0 12.4M18.2 5.8a8.8 8.8 0 0 1 0 12.4"/></svg></span>Live</button>
     <button class="tab-btn" data-tab="auctions" type="button" data-i18n="nav_auctions"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.9 3.9l6.2 6.2-2.6 2.6-6.2-6.2z"/><path d="m11.6 10.8-6.8 6.8"/><path d="M3.5 20.5h10"/></svg></span>Auctions</button>
@@ -42922,7 +42923,7 @@ function stageStreakBump(key, add) {
     story_count_one: "{n} story up · {when}",
     story_prompt_share: "Share what's happening — it disappears in 24 hours",
     story_prompt_watch: "Watch your friends' stories — posting opens at 18",
-    vm_empty: "No voice matches yet — like someone in a dating room (Love Lounge, Serious Singles). When they like you back, you match and a hold-to-talk chirp button appears here.",
+    vm_empty: "No voice matches yet — like someone here, or match in ❤️ Matchmaking (the ❤️ in the tab bar). When they like you back, you match and a hold-to-talk chirp button appears here.",
     wb_body: "Your saved profile is on this device — your photos, bio and settings, right where you left them.",
     wb_continue: "Continue as {name}",
     wb_fresh: "Start fresh",
@@ -43068,7 +43069,7 @@ function stageStreakBump(key, add) {
     toast500_183: "🎬 Your Reel is posted!",
     toast500_184: "🏆 You won a booster for winning the battle — it's in your tray stock!",
     toast500_185: "🏦 Welcome back — checking your Stripe connection…",
-    toast500_186: "💕 Voice is a match thing — you two haven’t matched yet. Match in a dating room (Love Lounge or Serious Singles) and the chirp button unlocks.",
+    toast500_186: "💕 Voice is a match thing — you two haven’t matched yet. Match in ❤️ Matchmaking (the ❤️ in the tab bar) and the chirp button unlocks.",
     toast500_187: "💸 An offer has to be at least $1 and below the list price.",
     toast500_188: "💸 No viewer picked — offers need someone in the room.",
     toast500_189: "💸 Offer passed on — no charge, nothing owed.",
@@ -45774,7 +45775,7 @@ function stageStreakBump(key, add) {
     card_host_lv: "Host Lv",
     card_like_back_dating: "Like them back and it’s a match — walkie-talkie voice unlocks between you.",
     card_like_back_note: "If they like you back, it’s a match — and the 🎙 chirp button unlocks here for private walkie-talkie voice.",
-    card_like_back_rooms: "Head to a dating room (Love Lounge or Serious Singles) together and like them back to match and unlock voice.",
+    card_like_back_rooms: "Match in ❤️ Matchmaking (the ❤️ in the tab bar), then like them back here to unlock voice too.",
     card_like_name: "Like {name}",
     card_liked_you: "💕 {name} liked you!",
     card_live_in: "Live player · live in the {room}",
@@ -45793,7 +45794,7 @@ function stageStreakBump(key, add) {
     card_video_chat: "Video chat",
     card_voice_note_dating: "like {name} below, and if they like you back, you match!",
     card_voice_note_pre: "Voice unlocks with a mutual match from a dating room — ",
-    card_voice_note_rooms: "matches happen in the Love Lounge and Serious Singles.",
+    card_voice_note_rooms: "matches happen in ❤️ Matchmaking — the ❤️ in the tab bar.",
     card_voice_note_tail: " In the Chaos Room, anyone can talk — no match needed.",
     card_voice_title: "🎙 Walkie-talkie voice",
     card_you_liked: "💕 You liked {name}",
@@ -81979,12 +81980,14 @@ button.rp72-chip{ cursor:pointer; }
     door.innerHTML =
       '<div class="rpfd-door-ic">💕</div>' +
       '<div class="rpfd-door-main"><div class="rpfd-door-title">' + rpT("fd_door_title") + '</div>' +
-      '<div class="rpfd-door-sub">' + rpT("fd_door_sub") + '</div></div>' +
-      '<button type="button" class="btn-primary rpfd-door-btn" id="rpFaithDoorBtn">' + rpT("fd_enter") + '</button>';
+      '<div class="rpfd-door-sub">Faith Match moved — it now lives in ❤️ Matchmaking, face-to-face.</div></div>' +
+      '<button type="button" class="btn-primary rpfd-door-btn" id="rpFaithDoorBtn">❤️ Find it in the tab bar</button>'; // [RP-V7.677] tombstone: no dating chrome inside Fellowship anymore
     var talk = cp.querySelector(".chapel-talk-wrap");
     if (talk) cp.insertBefore(door, talk); else cp.appendChild(door);
     var btn = $("rpFaithDoorBtn");
-    if (btn) btn.addEventListener("click", function () { openFaith(); });
+    if (btn) btn.addEventListener("click", function () { // [RP-V7.677] signpost only — Fellowship stays a church room
+      if (window.toast) window.toast("💕 Faith Match lives in ❤️ Matchmaking now — tap the ❤️ in the tab bar at the bottom.", 4600);
+    });
   }
 
   /* ================= sheet plumbing ================= */
@@ -82035,6 +82038,8 @@ button.rp72-chip{ cursor:pointer; }
       viewHome("discover");
     });
   }
+
+  window.rpOpenFaith677 = openFaith; // [RP-V7.677] the ❤️ flow reuses the faith setup routing (profile form / quiz / opt-in) and the Discover deck as its fallback
 
   /* ================= faith profile form ================= */
   function viewProfileForm(firstRun) {
@@ -82931,6 +82936,7 @@ button.rp72-chip{ cursor:pointer; }
 
   /* ---------- room chrome: the two buttons live in dating rooms only ---------- */
   function ensureButtons() {
+    return; // [RP-V7.677] retired with the dating rooms — the deck now opens only as the ❤️ match screen's empty-pool fallback
     if ($("rpMatchBtns666")) return;
     var top = document.querySelector("#screen-room .scene-top");
     if (!top) return;
@@ -82994,7 +83000,7 @@ button.rp72-chip{ cursor:pointer; }
     $("rpMatchMgrBtn666").addEventListener("click", function () { openMatches("faith"); });
   }
 
-  window.rpMatch666 = { openDeck: openDeck, openMatches: openMatches };
+  window.rpMatch666 = { openDeck: openDeck, openMatches: openMatches, showMoment: showMoment }; // [RP-V7.677] showMoment exported for the ❤️ match screen
   if (window.rpGate314 && typeof window.rpGate314.add === "function") {
     window.rpGate314.add(tick, 1200, function (sid) { return sid === "screen-room"; });
   }
@@ -101415,7 +101421,7 @@ window.rpOpenSavedSheet349 = function () {
       '<div class="rp384-row"><input type="number" id="rp384Bid" min="1" max="100000" step="1" placeholder="Start bid $"/>' +
       '<input type="number" id="rp384Dur" min="10" max="600" step="1" placeholder="Seconds (60)"/></div>' +
       '<label class="rp384-check"><input type="checkbox" id="rp384Sd"/> ⚡ Sudden Death (late bids never extend the clock)</label>' +
-      '<select id="rp384Room" class="rp384-in" style="display:block;width:100%;margin:6px 0"><option value="">Category room (optional)</option><option value="neon">Neon Nights Club</option><option value="roof">Rooftop Sunset Lounge</option><option value="beach">Beach Bonfire</option><option value="garden">Garden Masquerade</option><option value="love">Love Lounge</option><option value="friends">Friends Hangout</option><option value="music">Music Lovers Lounge</option><option value="foodie">Foodie Table</option><option value="travel">Wanderlust Corner</option><option value="movies">Movie Night Room</option><option value="games">Game Night Arena</option><option value="books">Book & Poetry Corner</option><option value="comedy">Comedy Corner</option><option value="podcast">Podcast</option><option value="art">Art Studio Loft</option><option value="wellness">Wellness Garden</option><option value="workout">Workout Room</option><option value="sports">Sports Fans Zone</option><option value="singles">Serious Singles</option><option value="career">Dream Builders</option></select>' + // [RP-V7.391] optional category filing
+      '<select id="rp384Room" class="rp384-in" style="display:block;width:100%;margin:6px 0"><option value="">Category room (optional)</option><option value="neon">Neon Nights Club</option><option value="roof">Rooftop Sunset Lounge</option><option value="beach">Beach Bonfire</option><option value="garden">Garden Masquerade</option><option value="friends">Friends Hangout</option><option value="music">Music Lovers Lounge</option><option value="foodie">Foodie Table</option><option value="travel">Wanderlust Corner</option><option value="movies">Movie Night Room</option><option value="games">Game Night Arena</option><option value="books">Book & Poetry Corner</option><option value="comedy">Comedy Corner</option><option value="podcast">Podcast</option><option value="art">Art Studio Loft</option><option value="wellness">Wellness Garden</option><option value="workout">Workout Room</option><option value="sports">Sports Fans Zone</option><option value="career">Dream Builders</option></select>' + // [RP-V7.391] optional category filing
       '<button type="button" class="rp384-btn" data-rp384-add="1">＋ Add show item</button> ' +
       '<button type="button" class="rp384-btn ghost" data-rp384-refresh="1">↻ Refresh</button>' +
       '<p class="rp384-msg" id="rp384MgrMsg"></p>' +
@@ -101772,12 +101778,12 @@ window.rpOpenSavedSheet349 = function () {
   "use strict";
   var ROOMS385 = [
     ["neon", "Neon Nights Club"], ["roof", "Rooftop Sunset Lounge"], ["beach", "Beach Bonfire"],
-    ["garden", "Garden Masquerade"], ["love", "Love Lounge"], ["friends", "Friends Hangout"],
+    ["garden", "Garden Masquerade"], ["friends", "Friends Hangout"],
     ["faith", "Christian Fellowship"], ["music", "Music Lovers Lounge"], ["foodie", "Foodie Table"],
     ["travel", "Wanderlust Corner"], ["movies", "Movie Night Room"], ["games", "Game Night Arena"],
     ["books", "Book & Poetry Corner"], ["comedy", "Comedy Corner"], ["podcast", "Podcast"],
     ["art", "Art Studio Loft"], ["wellness", "Wellness Garden"], ["workout", "Workout Room"],
-    ["sports", "Sports Fans Zone"], ["singles", "Serious Singles"], ["career", "Dream Builders"]
+    ["sports", "Sports Fans Zone"], ["career", "Dream Builders"]
   ];
   function roomName(id) { for (var i = 0; i < ROOMS385.length; i++) if (ROOMS385[i][0] === id) return ROOMS385[i][1]; return id || ""; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -110345,6 +110351,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
     else if (a.kind === "golive") act(function () { if (typeof goLive === "function") goLive(); else if (typeof openLiveSetup === "function") openLiveSetup(); else goTab("live"); });
     else if (a.kind === "create") act(function () { goTab("create"); });
     else if (a.kind === "room") act(function () { enterRoomByName(a.arg); });
+    else if (a.kind === "match677") act(function () { if (window.rpMatch677) window.rpMatch677.openMatch(a.arg || "dating"); }); // [RP-V7.677]
     else if (a.kind === "ask") { input.value = a.arg; send(); }
   }
 
@@ -110426,7 +110433,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
     { k: ["auction", "sell live", "whatnot"], a: "Live auctions run in the auction room lives — sellers keep 90%. Want me to take you to Auctions?", acts: [{ label: "Open Auctions", kind: "tab", arg: "auctions", red: true }] },
     { k: ["store", "shop", "buy"], a: "The Plaza Store is where members sell — sellers keep 90%. Want me to open it?", acts: [{ label: "Open the Store", kind: "store", red: true }] },
     { k: ["church", "fellowship", "prayer", "bible", "faith", "god", "jesus"], a: "Christian Fellowship is the Plaza's church room — it's always free, with no selling or auctions, just fellowship, Bible talk and prayer. There's a Prayer Room too. Want me to take you in?", acts: [{ label: "Take me to Fellowship", kind: "room", arg: "Christian Fellowship", red: true }] },
-    { k: ["dating", "singles", "meet", "faith match", "date"], a: "Dating lives inside the meet & greet rooms — Love Lounge, Serious Singles and Faith Match. Your dating profile only exists inside those rooms. Want me to take you to the rooms?", acts: [{ label: "Show me the rooms", kind: "tab", arg: "home", red: true }] },
+    { k: ["dating", "singles", "meet", "faith match", "date"], a: "Dating lives in ❤️ Matchmaking now — tap the ❤️ in the tab bar and you're face-to-face with someone who's looking too. Faith Match is the 💕 toggle inside it. Your dating profile only ever shows inside Matchmaking.", acts: [{ label: "Open ❤️ Matchmaking", kind: "match677", arg: "dating", red: true }] }, // [RP-V7.677],
     { k: ["ai filter", "rp ai", "filter", "lens", "restyle"], a: "RP AI filters are off for now — they're coming back when the budget's there for the real thing. The camera's regular lenses and effects still work like always." },
     { k: ["post", "upload", "make a video", "record"], a: "Tap the + in the middle of the bar to record or upload — you can edit, add a sound and post from there.", acts: [{ label: "Open the camera", kind: "create", red: true }] },
     { k: ["go live", "start a live", "stream", "broadcast"], a: "Let's get you on stage — opening the live setup now.", acts: [{ label: "🎥 Go Live", kind: "golive", red: true }], go: "golive" },
@@ -110445,9 +110452,9 @@ window.RP_RIZZ570 = RP_RIZZ570;
   var NAV = [
     { k: ["church", "fellowship"], room: "Christian Fellowship", label: "Christian Fellowship" },
     { k: ["prayer room"], room: "Prayer", label: "the Prayer Room" },
-    { k: ["love lounge"], room: "Love Lounge", label: "Love Lounge" },
-    { k: ["serious singles", "singles room"], room: "Serious Singles", label: "Serious Singles" },
-    { k: ["faith match"], room: "Faith", label: "Faith Match" },
+    { k: ["love lounge"], match: "dating", label: "❤️ Matchmaking" },
+    { k: ["serious singles", "singles room"], match: "dating", label: "❤️ Matchmaking" },
+    { k: ["faith match"], match: "faith", label: "💕 Faith Match" },
     { k: ["home", "lobby", "rooms"], tab: "home", label: "Home" },
     { k: ["plaza", "lives", "live room", "watch live"], tab: "live", label: "the Plaza" },
     { k: ["reels", "moments", "videos"], tab: "moments", label: "Reels" },
@@ -110509,6 +110516,7 @@ window.RP_RIZZ570 = RP_RIZZ570;
         for (var j = 0; j < n.k.length; j++) if (t.indexOf(n.k[j]) >= 0) { hit = true; break; }
         if (!hit) continue;
         if (n.room) { say("Taking you to " + n.label + " — hold on. 🐯", []); runAction({ kind: "room", arg: n.room }); return; }
+        if (n.match) { say("Opening " + n.label + " — hold on. 🐯", []); runAction({ kind: "match677", arg: n.match }); return; } // [RP-V7.677]
         if (n.tab) { say("Taking you to " + n.label + ". 🐯", []); runAction({ kind: "tab", arg: n.tab }); return; }
         if (n.store) { say("Opening the Store for you. 🐯", []); runAction({ kind: "store" }); return; }
         if (n.premium) { say("Opening Premium. 🐯", []); runAction({ kind: "premium" }); return; }
@@ -115967,6 +115975,691 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   setTimeout(function () { if (st.state === "pending") { st.state = "unverified"; lift(); } }, 9000); // a hung check must never hold the identity surfaces hostage
 })();
 </script>
+
+<script>
+/* ================= [RP-V7.677] ONE ❤️ — BIGO-STYLE LIVE MATCHMAKING =================
+   Branden (Dec 7, 2026): "Make the matching like BIGO" → "And when live
+   do the match making" → "Do exactly like BIGO" — and the dating rooms
+   are GONE: Love Lounge and Serious Singles are retired as rooms (their
+   entries are removed from ROOMS by this same build; old ids resolve to
+   Home with a pointer here). Matching now hangs off ONE ❤️:
+
+   · a ❤️ tab in the bottom tab bar, beside Home (action entry, not a
+     screen — it never takes a selected state);
+   · a ❤️ on the live screen, so a member who is LIVE enters too and
+     returns to their live untouched;
+   · Faith Match is a toggle inside this screen (scope "faith") — the
+     Faith Dating sheet survives only as the setup/deck plumbing under
+     this flow (window.rpOpenFaith677), and its Fellowship door is a
+     signpost now. Fellowship itself is untouched.
+
+   The flow, BIGO's steps in Plaza skin: tap ❤️ → dating profile first
+   if there is none (the V7.237 builder, presented here) → searching
+   with your own camera live → the server pairs you with a real member
+   who is looking right now (live members first) → split-screen face-
+   to-face: intro countdown, chat line, gifts, Follow, ♥ Like, ✕ Next.
+   Next re-queues instantly. A mutual like is a MATCH on the 666
+   backbone — the 666 Matched! moment, the match record, the DM unlock.
+   Report and Block are always one tap away and end the pairing at
+   once. No fake people: an empty pool says so honestly and offers the
+   666 deck to browse instead.
+
+   Video rides the existing voice-signal WebRTC relay (mm677-* types,
+   the Fellowship vc-* pattern): the server only relays between two
+   accounts its own pair state says are paired, both ends adult. */
+(function () {
+  "use strict";
+  var ACCT_KEY = "rpAcct.v1";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function toast2(m, t) { try { if (window.toast) window.toast(m, t || 3600); } catch (e) { } }
+  function acctRec() { try { var a = JSON.parse(localStorage.getItem(ACCT_KEY) || "null"); return (a && a.token) ? a : null; } catch (e) { return null; } }
+  function api(path, method, body) {
+    return new Promise(function (resolve) {
+      var a = acctRec();
+      if (!a) { resolve({ status: 0, json: null }); return; }
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      var to = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) { } } }, 9000);
+      fetch(path, { method: method || "GET", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + a.token }, body: body ? JSON.stringify(body) : undefined, signal: ctrl ? ctrl.signal : undefined })
+        .then(function (r) { clearTimeout(to); return r.text().then(function (txt) { var j = null; try { j = JSON.parse(txt); } catch (e) { } resolve({ status: r.status, json: j }); }); })
+        .catch(function () { clearTimeout(to); resolve({ status: 0, json: null }); });
+    });
+  }
+  var REASONS = ["Nudity / sexual content", "Rude or hurtful chat", "Spam", "Inappropriate photo", "Bullying or harassment", "Something else", "Under 18"];
+  var GIFTS = [
+    { id: "heart", label: "♥ Heart", price: 1 },
+    { id: "rose", label: "🌹 Rose", price: 5 },
+    { id: "coffee", label: "☕ Coffee", price: 10 },
+    { id: "kiss", label: "💋 Kiss", price: 100 }
+  ];
+  function giftName(id) { for (var i = 0; i < GIFTS.length; i++) if (GIFTS[i].id === id) return GIFTS[i].label.replace(/^\S+ /, ""); return "gift"; }
+
+  var S = {
+    open: false, scope: "dating", state: "idle", pair: null, partner: null, partnerSock: null,
+    stream: null, pc: null, remoteSet: false, pendingIce: [],
+    sock: null, liked: false, followed: false, matched: false,
+    timerInt: null, pollInt: null, setupInt: null, blockArm: false, camErr: false
+  };
+
+  /* ---------------- the overlay ---------------- */
+  function buildOverlay() {
+    if ($("rpmm677")) return;
+    var ov = document.createElement("div");
+    ov.id = "rpmm677";
+    ov.hidden = true;
+    ov.innerHTML =
+      '<div class="rpmm677-top">' +
+        '<div class="rpmm677-scope" role="group" aria-label="Match scope">' +
+          '<button type="button" id="rpmm677ScopeDating" class="rpmm677-scopebtn on">❤️ Dating</button>' +
+          '<button type="button" id="rpmm677ScopeFaith" class="rpmm677-scopebtn">💕 Faith</button>' +
+        '</div>' +
+        '<span class="rpmm677-timer" id="rpmm677Timer" hidden>1:00</span>' +
+        '<div class="rpmm677-topbtns">' +
+          '<button type="button" id="rpmm677Report" class="rpmm677-iconbtn" aria-label="Report">🚩</button>' +
+          '<button type="button" id="rpmm677Block" class="rpmm677-iconbtn" aria-label="Block">⛔</button>' +
+          '<button type="button" id="rpmm677Exit" class="rpmm677-iconbtn" aria-label="Exit matchmaking">✕</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="rpmm677-stage">' +
+        '<div class="rpmm677-half rpmm677-remotehalf">' +
+          '<video id="rpmm677Remote" autoplay playsinline></video>' +
+          '<div class="rpmm677-pinfo" id="rpmm677Pinfo" hidden></div>' +
+          '<div class="rpmm677-chatlines" id="rpmm677Chat" aria-live="polite"></div>' +
+          '<div class="rpmm677-panel" id="rpmm677Panel"></div>' +
+        '</div>' +
+        '<div class="rpmm677-half rpmm677-localhalf">' +
+          '<video id="rpmm677Local" autoplay playsinline muted></video>' +
+          '<div class="rpmm677-pinfo rpmm677-me">You</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="rpmm677-giftrow" id="rpmm677GiftRow" hidden></div>' +
+      '<div class="rpmm677-bar">' +
+        '<input id="rpmm677ChatIn" type="text" maxlength="300" placeholder="Say something kind…" autocomplete="off"/>' +
+        '<button type="button" id="rpmm677Send" class="rpmm677-barbtn">Send</button>' +
+        '<button type="button" id="rpmm677Like" class="rpmm677-barbtn rpmm677-likebtn">♥ Like</button>' +
+        '<button type="button" id="rpmm677Gift" class="rpmm677-barbtn">🎁</button>' +
+        '<button type="button" id="rpmm677Follow" class="rpmm677-barbtn">＋ Follow</button>' +
+        '<button type="button" id="rpmm677Next" class="rpmm677-barbtn rpmm677-nextbtn">✕ Next</button>' +
+      '</div>' +
+      '<div class="rpmm677-report" id="rpmm677ReportPanel" hidden></div>';
+    document.body.appendChild(ov);
+    $("rpmm677Exit").addEventListener("click", closeMatch);
+    $("rpmm677Next").addEventListener("click", onNext);
+    $("rpmm677Like").addEventListener("click", onLike);
+    $("rpmm677Follow").addEventListener("click", onFollow);
+    $("rpmm677Gift").addEventListener("click", function () { var r = $("rpmm677GiftRow"); if (r) r.hidden = !r.hidden; });
+    $("rpmm677Send").addEventListener("click", onSendChat);
+    $("rpmm677ChatIn").addEventListener("keydown", function (e) { if (e.key === "Enter") onSendChat(); });
+    $("rpmm677Report").addEventListener("click", openReport);
+    $("rpmm677Block").addEventListener("click", onBlock);
+    $("rpmm677ScopeDating").addEventListener("click", function () { setScope("dating"); });
+    $("rpmm677ScopeFaith").addEventListener("click", function () { setScope("faith"); });
+    var gr = $("rpmm677GiftRow");
+    gr.innerHTML = GIFTS.map(function (g) { return '<button type="button" class="rpmm677-giftchip" data-gift="' + g.id + '">' + esc(g.label) + " · " + g.price + "</button>"; }).join("");
+    Array.prototype.forEach.call(gr.querySelectorAll("[data-gift]"), function (b) {
+      b.addEventListener("click", function () { onGift(b.getAttribute("data-gift")); });
+    });
+  }
+  function setControlsEnabled(on) {
+    ["rpmm677Like", "rpmm677Gift", "rpmm677Follow", "rpmm677Next", "rpmm677Send", "rpmm677ChatIn", "rpmm677Report", "rpmm677Block"].forEach(function (id) {
+      var el = $(id); if (el) el.disabled = !on;
+    });
+    var sd = $("rpmm677ScopeDating"), sf = $("rpmm677ScopeFaith");
+    if (sd) sd.disabled = !!S.pair; if (sf) sf.disabled = !!S.pair;
+  }
+  function syncScopeBtns() {
+    var sd = $("rpmm677ScopeDating"), sf = $("rpmm677ScopeFaith");
+    if (sd) sd.classList.toggle("on", S.scope === "dating");
+    if (sf) sf.classList.toggle("on", S.scope === "faith");
+  }
+
+  /* ---------------- panel states (searching / setup / camera) ---------------- */
+  function renderPanel(html) { var p = $("rpmm677Panel"); if (p) { p.innerHTML = html; p.hidden = false; } }
+  function hidePanel() { var p = $("rpmm677Panel"); if (p) { p.hidden = true; p.innerHTML = ""; } }
+  function searchingPanel(poolEmpty) {
+    renderPanel(
+      '<div class="rpmm677-searchbox">' +
+      '<div class="rpmm677-pulse">❤️</div>' +
+      '<div class="rpmm677-searchtitle">Finding someone for you…</div>' +
+      '<p class="rpmm677-searchnote" id="rpmm677PoolNote">' + (poolEmpty
+        ? "No one else is looking right now. Stay here and you'll be paired the moment someone joins — or browse profiles instead."
+        : "Looking for someone who's looking too. Live members get paired first.") + "</p>" +
+      '<div class="rpmm677-panelbtns">' +
+        '<button type="button" class="btn-mini" id="rpmm677MatchesBtn" style="padding:11px 14px;">💕 My matches</button>' +
+        '<button type="button" class="btn-mini" id="rpmm677DeckBtn" style="padding:11px 14px;">🃏 Browse profiles instead</button>' +
+        '<button type="button" class="btn-mini" id="rpmm677StopBtn" style="padding:11px 14px;">Stop</button>' +
+      "</div></div>"
+    );
+    var mb = $("rpmm677MatchesBtn"); if (mb) mb.addEventListener("click", function () { if (window.rpMatch666) window.rpMatch666.openMatches(S.scope); });
+    var db = $("rpmm677DeckBtn"); if (db) db.addEventListener("click", browseFallback);
+    var sb = $("rpmm677StopBtn"); if (sb) sb.addEventListener("click", closeMatch);
+  }
+  function setupPanel() {
+    var faith = S.scope === "faith";
+    renderPanel(
+      '<div class="rpmm677-searchbox">' +
+      '<div class="rpmm677-pulse">💕</div>' +
+      '<div class="rpmm677-searchtitle">' + (faith ? "Set up Faith Match first" : "Set up your dating profile first") + "</div>" +
+      '<p class="rpmm677-searchnote">' + (faith
+        ? "Faith Match needs your faith profile — a minute to fill in, and it only ever shows inside Faith Match."
+        : "Matching starts with your dating profile — a minute to set up, and it only ever shows inside ❤️ Matchmaking.") + "</p>" +
+      '<div class="rpmm677-panelbtns">' +
+        '<button type="button" class="btn-primary" id="rpmm677SetupBtn" style="border-radius:999px;padding:12px 20px;">💕 Set up my profile</button>' +
+        '<button type="button" class="btn-mini" id="rpmm677StopBtn2" style="padding:11px 14px;">Not now</button>' +
+      "</div></div>"
+    );
+    var b = $("rpmm677SetupBtn"); if (b) b.addEventListener("click", openSetup);
+    var s2 = $("rpmm677StopBtn2"); if (s2) s2.addEventListener("click", closeMatch);
+  }
+  function camPanel() {
+    renderPanel(
+      '<div class="rpmm677-searchbox">' +
+      '<div class="rpmm677-pulse">🎥</div>' +
+      '<div class="rpmm677-searchtitle">Your camera is off</div>' +
+      '<p class="rpmm677-searchnote">❤️ Matchmaking is face-to-face — allow camera and mic access, then try again.</p>' +
+      '<div class="rpmm677-panelbtns">' +
+        '<button type="button" class="btn-primary" id="rpmm677CamRetry" style="border-radius:999px;padding:12px 20px;">Try again</button>' +
+        '<button type="button" class="btn-mini" id="rpmm677StopBtn3" style="padding:11px 14px;">Not now</button>' +
+      "</div></div>"
+    );
+    var r = $("rpmm677CamRetry"); if (r) r.addEventListener("click", function () { startCamera().then(function (ok) { if (ok) readyCheck(); else camPanel(); }); });
+    var s3 = $("rpmm677StopBtn3"); if (s3) s3.addEventListener("click", closeMatch);
+  }
+  function browseFallback() {
+    var scope = S.scope;
+    closeMatch();
+    setTimeout(function () {
+      if (scope === "faith") { if (window.rpOpenFaith677) window.rpOpenFaith677(); }
+      else if (window.rpMatch666) window.rpMatch666.openDeck();
+    }, 60);
+  }
+
+  /* ---------------- setup ---------------- */
+  function openSetup() {
+    if (S.scope === "faith") {
+      if (window.rpOpenFaith677) window.rpOpenFaith677();
+      else toast2("Faith Match setup isn't reachable right now", 3200);
+    } else {
+      var b = $("btnDatingProfile");
+      if (b) b.click();
+      else toast2("Dating profile setup isn't reachable right now", 3200);
+    }
+    startSetupPoll();
+  }
+  function startSetupPoll() {
+    stopSetupPoll();
+    S.setupInt = setInterval(function () {
+      if (!S.open || S.state !== "setup") { stopSetupPoll(); return; }
+      readyProbe().then(function (ready) { if (ready && S.open && S.state === "setup") { stopSetupPoll(); joinQueue(); } });
+    }, 2500);
+  }
+  function stopSetupPoll() { if (S.setupInt) { clearInterval(S.setupInt); S.setupInt = null; } }
+  function readyProbe() {
+    if (S.scope === "faith") {
+      return api("/api/faith/profile", "GET").then(function (r) {
+        return !!(r.json && r.json.profile && r.json.profile.optedIn !== false);
+      });
+    }
+    return api("/api/match/state", "GET").then(function (r) { return !!(r.json && r.json.ready); });
+  }
+
+  /* ---------------- socket ---------------- */
+  function sock() { try { return (window.Online && Online.socket) || null; } catch (e) { return null; } }
+  function attachSocket() {
+    var s = sock();
+    if (!s || S.sock === s) return;
+    S.sock = s;
+    s.on("match677", onMatchEvent);
+    s.on("voice-signal", onSignal);
+  }
+  function emitMatch(obj) { var s = sock(); if (s) { try { s.emit("match677", obj); } catch (e) { } } }
+  function sig(type, payload) {
+    var s = sock();
+    if (s && S.partnerSock) { try { s.emit("voice-signal", { to: S.partnerSock, type: type, payload: payload || null }); } catch (e) { } }
+  }
+
+  /* ---------------- WebRTC (the vc-* pattern) ---------------- */
+  function startPeer(offer) {
+    teardownPeer();
+    var pc;
+    try { pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }); }
+    catch (e) { return; }
+    S.pc = pc; S.remoteSet = false; S.pendingIce = [];
+    pc.onicecandidate = function (ev) { if (ev.candidate) sig("mm677-ice", ev.candidate); };
+    pc.ontrack = function (ev) {
+      var rv = $("rpmm677Remote");
+      if (rv && ev.streams && ev.streams[0]) rv.srcObject = ev.streams[0];
+    };
+    pc.onconnectionstatechange = function () {
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") teardownPeer();
+    };
+    if (S.stream) S.stream.getTracks().forEach(function (tr) { try { pc.addTrack(tr, S.stream); } catch (e) { } });
+    if (offer) {
+      pc.createOffer().then(function (o) { return pc.setLocalDescription(o); })
+        .then(function () { sig("mm677-offer", pc.localDescription); }).catch(function () { });
+    }
+  }
+  function flushIce() {
+    if (!S.pc) return;
+    S.pendingIce.forEach(function (c) { try { S.pc.addIceCandidate(c); } catch (e) { } });
+    S.pendingIce = [];
+  }
+  function teardownPeer() {
+    if (S.pc) { try { S.pc.close(); } catch (e) { } S.pc = null; }
+    var rv = $("rpmm677Remote"); if (rv) { try { rv.srcObject = null; } catch (e) { } }
+    S.remoteSet = false; S.pendingIce = [];
+  }
+  function onSignal(d) {
+    if (!S.open || !d || !d.type || d.type.indexOf("mm677-") !== 0) return;
+    if (!S.partnerSock || d.from !== S.partnerSock) return;
+    if (d.type === "mm677-hello") {
+      // The partner's connection dropped and came back mid-call: the
+      // offerer re-offers so the face-to-face heals itself.
+      if (S.pair && S.pair.youOffer) startPeer(true);
+      return;
+    }
+    if (d.type === "mm677-offer") {
+      if (!S.pc) startPeer(false);
+      if (!S.pc) return;
+      var pc = S.pc;
+      pc.setRemoteDescription(d.payload).then(function () { S.remoteSet = true; flushIce(); return pc.createAnswer(); })
+        .then(function (a) { return pc.setLocalDescription(a); })
+        .then(function () { sig("mm677-answer", pc.localDescription); }).catch(function () { });
+    } else if (d.type === "mm677-answer") {
+      if (S.pc) S.pc.setRemoteDescription(d.payload).then(function () { S.remoteSet = true; flushIce(); }).catch(function () { });
+    } else if (d.type === "mm677-ice") {
+      if (d.payload) {
+        if (S.pc && S.remoteSet) { try { S.pc.addIceCandidate(d.payload); } catch (e) { } }
+        else S.pendingIce.push(d.payload);
+      }
+    }
+  }
+
+  /* ---------------- pairing lifecycle ---------------- */
+  function basicsLine(p) {
+    if (!p) return "";
+    if (S.scope === "faith") {
+      return [p.denomination, p.intent ? String(p.intent) : "", p.testimony ? "“" + String(p.testimony).slice(0, 60) + "”" : ""].filter(Boolean).join(" · ");
+    }
+    var loc = [p.city, p.state].filter(Boolean).join(", ");
+    return [p.age ? p.age + "" : "", loc, p.vibe || "", p.lookingFor ? "Looking for " + p.lookingFor : ""].filter(Boolean).join(" · ");
+  }
+  function applyPair(view) {
+    if (!view || !view.partner) return;
+    if (S.pair && S.pair.pairId === view.pairId) { S.partnerSock = view.partnerSock || S.partnerSock; return; }
+    S.state = "paired";
+    S.pair = view; S.partner = view.partner; S.partnerSock = view.partnerSock || null;
+    S.matched = !!view.matched; S.liked = false; S.followed = false; S.blockArm = false;
+    hidePanel();
+    var pi = $("rpmm677Pinfo");
+    if (pi) {
+      pi.hidden = false;
+      pi.innerHTML = (view.partner.photo ? '<img src="' + esc(view.partner.photo) + '" alt=""/>' : "") +
+        "<span><b>" + esc(view.partner.name || "Member") + "</b><small>" + esc(basicsLine(view.partner)) + "</small></span>";
+    }
+    var ch = $("rpmm677Chat"); if (ch) ch.innerHTML = "";
+    var gr = $("rpmm677GiftRow"); if (gr) gr.hidden = true;
+    syncLikeBtn(); syncFollowBtn(); syncTimerPill();
+    setControlsEnabled(true);
+    startTimer();
+    if (view.partnerSock) startPeer(!!view.youOffer);
+  }
+  function endToSearching(note) {
+    teardownPeer();
+    S.pair = null; S.partner = null; S.partnerSock = null; S.matched = false;
+    S.state = "searching";
+    var pi = $("rpmm677Pinfo"); if (pi) { pi.hidden = true; pi.innerHTML = ""; }
+    stopTimer();
+    var tp = $("rpmm677Timer"); if (tp) tp.hidden = true;
+    setControlsEnabled(false);
+    searchingPanel(false);
+    if (note) { var n = $("rpmm677PoolNote"); if (n) n.textContent = note; }
+  }
+  function onMatchEvent(d) {
+    if (!S.open || !d || !d.t) return;
+    if (d.t === "paired") { attachSocket(); applyPair(d); return; }
+    if (d.t === "searching") {
+      if (S.state === "paired") endToSearching();
+      var n = $("rpmm677PoolNote");
+      if (n && d.poolEmpty) n.textContent = "No one else is looking right now. Stay here and you'll be paired the moment someone joins — or browse profiles instead.";
+      return;
+    }
+    if (d.t === "partner-left") { toast2("They left — finding someone new…", 2600); return; }
+    if (d.t === "partner-next") { toast2("They moved on — finding someone new…", 2600); return; }
+    if (d.t === "intro-expired") { toast2("Time's up — no match that round. Finding someone new…", 3000); return; }
+    if (d.t === "matched") {
+      S.matched = true; syncTimerPill();
+      if (d.match && window.rpMatch666 && window.rpMatch666.showMoment) {
+        window.rpMatch666.showMoment(d.match, keepTalking, "Keep talking");
+      } else toast2("💕 It's a match!", 3200);
+      return;
+    }
+    if (d.t === "matched-ok") { S.matched = true; syncTimerPill(); return; }
+    if (d.t === "chat") { addChatLine(d.fromName || "Them", d.text || ""); return; }
+    if (d.t === "gift") { addChatLine("🎁", (d.fromName || "They") + " sent you a " + giftName(d.giftId)); return; }
+  }
+  function keepTalking() { try { if (window.closeSheet) window.closeSheet(); } catch (e) { } }
+
+  /* ---------------- timer ---------------- */
+  function fmtLeft(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+  function syncTimerPill() {
+    var tp = $("rpmm677Timer"); if (!tp) return;
+    if (!S.pair) { tp.hidden = true; return; }
+    tp.hidden = false;
+    tp.textContent = S.matched ? "✓ Matched" : fmtLeft(S.pair.introEndsAt - Date.now());
+    tp.classList.toggle("rpmm677-matched", !!S.matched);
+  }
+  function startTimer() {
+    stopTimer();
+    syncTimerPill();
+    S.timerInt = setInterval(syncTimerPill, 250);
+  }
+  function stopTimer() { if (S.timerInt) { clearInterval(S.timerInt); S.timerInt = null; } }
+
+  /* ---------------- chat / actions ---------------- */
+  function addChatLine(who, text) {
+    var ch = $("rpmm677Chat"); if (!ch) return;
+    var div = document.createElement("div");
+    div.className = "rpmm677-chatline";
+    div.innerHTML = "<b>" + esc(who) + ":</b> " + esc(text);
+    ch.appendChild(div);
+    while (ch.children.length > 4) ch.removeChild(ch.firstChild);
+  }
+  function onSendChat() {
+    var inp = $("rpmm677ChatIn"); if (!inp) return;
+    var text = (inp.value || "").trim();
+    if (!text || !S.pair) return;
+    inp.value = "";
+    emitMatch({ t: "chat", text: text });
+    addChatLine("You", text);
+  }
+  function syncLikeBtn() { var b = $("rpmm677Like"); if (b) { b.textContent = S.liked ? "♥ Liked ✓" : "♥ Like"; b.disabled = !!S.liked || !S.pair; } }
+  function syncFollowBtn() { var b = $("rpmm677Follow"); if (b) { b.textContent = S.followed ? "✓ Following" : "＋ Follow"; b.disabled = !!S.followed || !S.pair; } }
+  function onLike() {
+    if (!S.partner || S.liked) return;
+    api("/api/match/like", "POST", { userId: S.partner.id, scope: S.scope }).then(function (r) {
+      if (!r.json || !r.json.ok) { toast2((r.json && r.json.error) || "That like didn't land — try again", 3200); return; }
+      S.liked = true; syncLikeBtn();
+      if (r.json.matched) {
+        S.matched = true; syncTimerPill();
+        emitMatch({ t: "matched" });
+        if (r.json.match && window.rpMatch666 && window.rpMatch666.showMoment) {
+          window.rpMatch666.showMoment(r.json.match, keepTalking, "Keep talking");
+        } else toast2("💕 It's a match!", 3200);
+      } else {
+        toast2("♥ Liked — if they like you back, it's a match", 2600);
+      }
+    });
+  }
+  function onFollow() {
+    if (!S.partner || S.followed) return;
+    api("/api/social/follow", "POST", { accountId: S.partner.id }).then(function (r) {
+      if (r.json && r.json.ok) { S.followed = true; syncFollowBtn(); toast2("Following " + (S.partner.name || "them") + " ✓", 2400); }
+      else toast2((r.json && r.json.error) || "Follow didn't land — try again", 3000);
+    });
+  }
+  function onGift(giftId) {
+    if (!S.partner) return;
+    var g = null;
+    GIFTS.forEach(function (x) { if (x.id === giftId) g = x; });
+    if (!g) return;
+    var idem = "mm677-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
+    api("/api/money/gift", "POST", { toName: S.partner.name, giftId: g.id, charms: g.price, count: 1, idem: idem }).then(function (r) {
+      if (r.json && r.json.ok) {
+        emitMatch({ t: "gift", giftId: g.id });
+        addChatLine("🎁", "You sent a " + giftName(g.id));
+        var gr = $("rpmm677GiftRow"); if (gr) gr.hidden = true;
+      } else {
+        toast2((r.json && r.json.error) || "That gift didn't send", 3200);
+      }
+    });
+  }
+  function onNext() {
+    if (!S.pair) return;
+    api("/api/match677/next", "POST", {}).then(function (r) {
+      if (r.json && r.json.ok && r.json.state === "paired" && r.json.pair) applyPair(r.json.pair);
+      // otherwise the searching event drives the UI
+    });
+  }
+  function openReport() {
+    if (!S.partner) return;
+    var rp = $("rpmm677ReportPanel");
+    if (!rp) return;
+    rp.innerHTML = '<div class="rpmm677-reportbox"><div class="rpmm677-reporttitle">Report ' + esc(S.partner.name || "this member") + "</div>" +
+      REASONS.map(function (x) { return '<button type="button" class="rpmm677-reason" data-reason="' + esc(x) + '">' + esc(x) + "</button>"; }).join("") +
+      '<button type="button" class="btn-mini" id="rpmm677ReportCancel" style="padding:10px 14px;">Cancel</button></div>';
+    rp.hidden = false;
+    Array.prototype.forEach.call(rp.querySelectorAll("[data-reason]"), function (b) {
+      b.addEventListener("click", function () { sendReport(b.getAttribute("data-reason")); });
+    });
+    var c = $("rpmm677ReportCancel"); if (c) c.addEventListener("click", function () { rp.hidden = true; });
+  }
+  function sendReport(reason) {
+    var rp = $("rpmm677ReportPanel"); if (rp) rp.hidden = true;
+    api("/api/match677/report", "POST", { reason: reason }).then(function (r) {
+      if (r.json && r.json.ok) toast2("Reported — thanks for keeping the Plaza safe. Finding someone new…", 3400);
+      else toast2((r.json && r.json.error) || "That report didn't file — try again", 3200);
+    });
+  }
+  function onBlock() {
+    if (!S.partner) return;
+    var b = $("rpmm677Block");
+    if (!S.blockArm) {
+      S.blockArm = true;
+      if (b) b.classList.add("rpmm677-armed");
+      toast2("Tap ⛔ again to block " + (S.partner.name || "them") + " — you'll never be paired again", 3400);
+      setTimeout(function () { S.blockArm = false; if (b) b.classList.remove("rpmm677-armed"); }, 4000);
+      return;
+    }
+    var target = S.partner;
+    S.blockArm = false;
+    if (b) b.classList.remove("rpmm677-armed");
+    api("/api/dm/block", "POST", { userId: target.id }).then(function () {
+      api("/api/match677/next", "POST", {}).then(function () { toast2("Blocked — you won't be paired with them again", 3200); });
+    });
+  }
+
+  /* ---------------- entry / exit ---------------- */
+  function startCamera() {
+    if (S.stream) { var lv = $("rpmm677Local"); if (lv && !lv.srcObject) lv.srcObject = S.stream; return Promise.resolve(true); }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { S.camErr = true; return Promise.resolve(false); }
+    return navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(function (stream) {
+      S.stream = stream; S.camErr = false;
+      var lv = $("rpmm677Local"); if (lv) lv.srcObject = stream;
+      return true;
+    }).catch(function () { S.camErr = true; return false; });
+  }
+  function readyCheck() {
+    S.state = "checking";
+    readyProbe().then(function (ready) {
+      if (!S.open) return;
+      if (ready) joinQueue();
+      else { S.state = "setup"; setControlsEnabled(false); setupPanel(); }
+    });
+  }
+  function joinQueue() {
+    S.state = "searching";
+    setControlsEnabled(false);
+    searchingPanel(false);
+    api("/api/match677/queue", "POST", { scope: S.scope }).then(function (r) {
+      if (!S.open) return;
+      if (!r.json || !r.json.ok) {
+        var err = (r.json && r.json.error) || "Matchmaking isn't reachable right now";
+        if (r.status === 403 && /profile/i.test(err)) { S.state = "setup"; setupPanel(); return; }
+        toast2(err, 3400);
+        return;
+      }
+      if (r.json.state === "paired" && r.json.pair) { applyPair(r.json.pair); return; }
+      if (r.json.poolEmpty) { var n = $("rpmm677PoolNote"); if (n) n.textContent = "No one else is looking right now. Stay here and you'll be paired the moment someone joins — or browse profiles instead."; }
+    });
+  }
+  function refreshPairAfterReconnect() {
+    // A dropped socket means a new socket id: the pair view carries the
+    // partner's CURRENT id, and the call is re-made — the offerer
+    // re-offers; the other side asks for the re-offer with a hello.
+    api("/api/match677/state", "GET").then(function (r) {
+      if (!S.open || !r.json) return;
+      if (r.json.state === "paired" && r.json.pair) {
+        if (S.pair && r.json.pair.pairId === S.pair.pairId) {
+          S.partnerSock = r.json.pair.partnerSock || S.partnerSock;
+          if (r.json.pair.youOffer) startPeer(true);
+          else { startPeer(false); sig("mm677-hello", null); }
+        } else {
+          applyPair(r.json.pair);
+        }
+      } else if (r.json.state === "queued" && S.state === "paired") {
+        endToSearching();
+      }
+    });
+  }
+  function startPoll() {
+    stopPoll();
+    S.pollInt = setInterval(function () {
+      if (!S.open) { stopPoll(); return; }
+      var sNow = sock();
+      if (sNow && S.sock !== sNow) {
+        attachSocket();
+        if (S.state === "paired") refreshPairAfterReconnect();
+      }
+      if (S.state !== "searching") return;
+      api("/api/match677/state", "GET").then(function (r) {
+        if (!S.open || S.state !== "searching" || !r.json) return;
+        if (r.json.state === "paired" && r.json.pair) applyPair(r.json.pair);
+        else if (r.json.state === "idle") joinQueue();
+      });
+    }, 4000);
+  }
+  function stopPoll() { if (S.pollInt) { clearInterval(S.pollInt); S.pollInt = null; } }
+  function setScope(scope) {
+    if (!S.open || scope === S.scope || S.pair) return;
+    S.scope = scope;
+    syncScopeBtns();
+    stopSetupPoll();
+    api("/api/match677/leave", "POST", {}).then(function () {
+      if (!S.open) return;
+      S.state = "idle";
+      readyCheck();
+    });
+  }
+  function openMatch(scope) {
+    if (!acctRec()) {
+      toast2("❤️ Matchmaking is for members — join or sign in first, then tap the ❤️ again.", 3800);
+      try { window.show("screen-signup"); } catch (e) { }
+      return;
+    }
+    if (typeof window.rpAdultOk === "function" && typeof window.rpDoorGate === "function" && !window.rpAdultOk()) {
+      window.rpDoorGate("❤️ Matchmaking", function () { openMatch(scope); });
+      return;
+    }
+    if (S.open) return;
+    buildOverlay();
+    S.scope = scope === "faith" ? "faith" : "dating";
+    S.open = true;
+    S.state = "starting";
+    var ov = $("rpmm677"); if (ov) ov.hidden = false;
+    syncScopeBtns();
+    setControlsEnabled(false);
+    attachSocket();
+    startPoll();
+    startCamera().then(function (ok) {
+      if (!S.open) return;
+      if (!ok) { S.state = "camera"; setControlsEnabled(false); camPanel(); return; }
+      readyCheck();
+    });
+  }
+  function closeMatch() {
+    if (!S.open) return;
+    S.open = false;
+    api("/api/match677/leave", "POST", {});
+    stopPoll(); stopSetupPoll(); stopTimer();
+    teardownPeer();
+    if (S.stream) { S.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { } }); S.stream = null; }
+    var lv = $("rpmm677Local"); if (lv) { try { lv.srcObject = null; } catch (e) { } }
+    var rp = $("rpmm677ReportPanel"); if (rp) rp.hidden = true;
+    var ov = $("rpmm677"); if (ov) ov.hidden = true;
+    S.state = "idle"; S.pair = null; S.partner = null; S.partnerSock = null;
+  }
+
+  /* ---------------- doors: tab bar ❤️ + live ❤️ ---------------- */
+  function bindDoors() {
+    var tab = $("btnMatch677");
+    if (tab && !tab.__rp677) { tab.__rp677 = true; tab.addEventListener("click", function () { openMatch("dating"); }); }
+  }
+  function liveDoorTick() {
+    var panel = $("livePanel");
+    var showIt = !!(panel && !panel.hidden && acctRec());
+    var btn = $("rpMatchLiveBtn677");
+    if (showIt && !btn) {
+      var bar = $("liveBottomBar");
+      if (!bar) return;
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "rpMatchLiveBtn677";
+      btn.className = "lv-chipbtn rpmm677-livedoor";
+      btn.textContent = "❤️ Match";
+      btn.addEventListener("click", function () { openMatch("dating"); });
+      bar.insertBefore(btn, bar.firstChild);
+    }
+    if (btn) btn.hidden = !showIt;
+  }
+  window.rpMatch677 = { openMatch: openMatch, closeMatch: closeMatch };
+  bindDoors();
+  setInterval(function () { bindDoors(); liveDoorTick(); }, 1600);
+  liveDoorTick();
+})();
+</script>
+<style>
+/* ================= [RP-V7.677] ONE ❤️ — match screen + tab entry ================= */
+#tabbar .tab-btn.rp677-match-tab { flex: 1 1 0%; }
+#tabbar .tab-btn.rp677-match-tab .ti { font-size: 21px; line-height: 24px; }
+#rpmm677 { position: fixed; inset: 0; z-index: 48; background: #000; color: #fff; display: flex; flex-direction: column; font-family: inherit; }
+#rpmm677[hidden] { display: none; }
+.rpmm677-top { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; background: #0a0a10; border-bottom: 1px solid rgba(255,255,255,.1); }
+.rpmm677-scope { display: flex; gap: 6px; flex: 0 0 auto; }
+.rpmm677-scopebtn { border: 1px solid rgba(255,255,255,.2); background: #17171f; color: #c9c9d6; font-family: inherit; font-weight: 800; font-size: 12.5px; border-radius: 999px; padding: 7px 11px; cursor: pointer; }
+.rpmm677-scopebtn.on { background: #fe2c2c; border-color: #fe2c2c; color: #fff; }
+.rpmm677-scopebtn:disabled { opacity: .45; }
+.rpmm677-timer { flex: 1 1 auto; text-align: center; font-weight: 900; font-size: 15px; color: #ffd7d7; }
+.rpmm677-timer.rpmm677-matched { color: #7ee2a0; }
+.rpmm677-topbtns { display: flex; gap: 6px; flex: 0 0 auto; margin-left: auto; }
+.rpmm677-timer[hidden] + .rpmm677-topbtns { margin-left: auto; }
+.rpmm677-iconbtn { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: #17171f; color: #fff; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.rpmm677-iconbtn.rpmm677-armed { background: #fe2c2c; border-color: #fe2c2c; }
+.rpmm677-stage { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.rpmm677-half { position: relative; overflow: hidden; background: #101018; }
+.rpmm677-remotehalf { flex: 1.15 1 0; }
+.rpmm677-localhalf { flex: 1 1 0; border-top: 2px solid rgba(254,44,44,.5); }
+.rpmm677-half video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #101018; }
+.rpmm677-pinfo { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 8px; background: rgba(5,5,10,.62); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 5px 12px 5px 6px; max-width: calc(100% - 20px); }
+.rpmm677-pinfo img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+.rpmm677-pinfo b { font-size: 14px; display: block; line-height: 1.15; }
+.rpmm677-pinfo small { font-size: 11px; color: #cfcfda; display: block; line-height: 1.25; }
+.rpmm677-pinfo.rpmm677-me { top: auto; bottom: 10px; font-size: 12px; font-weight: 800; padding: 5px 12px; }
+.rpmm677-chatlines { position: absolute; left: 10px; bottom: 10px; max-width: 78%; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.rpmm677-chatline { background: rgba(5,5,10,.62); border-radius: 12px; padding: 5px 10px; font-size: 12.5px; line-height: 1.35; }
+.rpmm677-panel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(6,6,12,.55); padding: 18px; }
+.rpmm677-panel[hidden] { display: none; }
+.rpmm677-searchbox { text-align: center; max-width: 320px; }
+.rpmm677-pulse { font-size: 44px; animation: rpmm677Pulse 1.2s ease-in-out infinite; }
+@keyframes rpmm677Pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.rpmm677-searchtitle { font-weight: 900; font-size: 19px; margin-top: 8px; }
+.rpmm677-searchnote { color: #cfcfda; font-size: 13.5px; line-height: 1.45; margin: 8px 0 14px; }
+.rpmm677-panelbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.rpmm677-giftrow { display: flex; gap: 8px; padding: 8px 10px; background: #0a0a10; border-top: 1px solid rgba(255,255,255,.1); overflow-x: auto; }
+.rpmm677-giftrow[hidden] { display: none; }
+.rpmm677-giftchip { flex: 1 0 auto; border: 1px solid rgba(255,255,255,.2); background: #17171f; color: #fff; font-family: inherit; font-weight: 800; font-size: 13px; border-radius: 999px; padding: 9px 13px; cursor: pointer; }
+.rpmm677-bar { display: flex; align-items: center; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #0a0a10; border-top: 1px solid rgba(255,255,255,.1); }
+.rpmm677-bar input { flex: 1 1 auto; min-width: 0; background: #17171f; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; color: #fff; font-family: inherit; font-size: 13.5px; padding: 10px 13px; }
+.rpmm677-barbtn { flex: 0 0 auto; border: 1px solid rgba(255,255,255,.2); background: #17171f; color: #fff; font-family: inherit; font-weight: 800; font-size: 12.5px; border-radius: 999px; padding: 10px 11px; cursor: pointer; }
+.rpmm677-barbtn:disabled { opacity: .45; }
+.rpmm677-likebtn { background: #fe2c2c; border-color: #fe2c2c; }
+.rpmm677-report { position: absolute; inset: 0; background: rgba(4,4,8,.72); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 5; }
+.rpmm677-report[hidden] { display: none; }
+.rpmm677-reportbox { background: #14141d; border: 1px solid rgba(255,255,255,.16); border-radius: 18px; padding: 16px; width: 100%; max-width: 330px; display: flex; flex-direction: column; gap: 8px; }
+.rpmm677-reporttitle { font-weight: 900; font-size: 16px; text-align: center; margin-bottom: 2px; }
+.rpmm677-reason { border: 1px solid rgba(255,255,255,.18); background: #1d1d28; color: #fff; font-family: inherit; font-weight: 700; font-size: 13.5px; border-radius: 12px; padding: 11px; cursor: pointer; text-align: left; }
+.rpmm677-livedoor { cursor: pointer; }
+</style>
 
 </body>
 </html>
