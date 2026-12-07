@@ -82421,6 +82421,522 @@ button.rp72-chip{ cursor:pointer; }
   window.rpGate314.add(function () { guideTick(false); }, 1500, function () { var s = document.getElementById("rpDmGuideSlot"); return !!(s && s.offsetParent !== null); });
 })();
 </script>
+<script>
+/* ================= [RP-V7.666] MATCHING — swipe matching in the dating rooms =================
+   Plaza's own mutual-like gate (Branden approved Dec 6, 2026):
+   inside the meet & greet dating rooms (Love Lounge, Serious
+   Singles) the ♥ Matching button opens a deck of REAL members who
+   set up an in-room dating profile — photo, name, age and the
+   dating profile's own fields. ✕ passes (gone for good), ♥ likes;
+   a like that lands on a member who already liked you is a MATCH:
+   the Plaza "Matched!" moment fires and the match unlocks a DM
+   thread through the existing DM system (server-side consent —
+   /api/match/* + the dmPrivacyError hook). The 💕 Matches button
+   lists matches with Message / Unmatch / Report. Unmatch closes the
+   conversation (server-enforced). In Faith Match (the Fellowship
+   room's Faith Dating sheet) this module adds the missing pieces to
+   the V7.8 stack: a matches manager with Unmatch + owner-board
+   Report, and the Matched! moment for unseen matches.
+   SCOPE RULE: the buttons exist only in the room chrome, render
+   only inside dating rooms for signed-in accounts, and no dating
+   data ever renders on a main profile or anywhere else. Guests get
+   nothing — the elements stay hidden and every API route 401s.
+   No fake people: the deck is exactly what the server returns. */
+(function () {
+  "use strict";
+  var ACCT_KEY = "rpAcct.v1";
+  var SEEN_KEY = "rpMatchSeen666.v1";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function toast2(m, t) { try { if (window.toast) window.toast(m, t || 3600); } catch (e) { } }
+  function acctRec() { try { var a = JSON.parse(localStorage.getItem(ACCT_KEY) || "null"); return (a && a.token) ? a : null; } catch (e) { return null; } }
+  function myId() {
+    var a = acctRec();
+    if (!a) return "";
+    return a.userId || (a.user && a.user.id) || "";
+  }
+  function myPhoto() {
+    var a = acctRec();
+    if (!a) return "";
+    return (a.user && a.user.photo) || a.photo || "";
+  }
+  function api(path, method, body) {
+    return new Promise(function (resolve) {
+      var a = acctRec();
+      if (!a) { resolve({ status: 0, json: null }); return; }
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      var to = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) { } } }, 9000);
+      var headers = { "Content-Type": "application/json", "Authorization": "Bearer " + a.token };
+      fetch(path, { method: method || "GET", headers: headers, body: body ? JSON.stringify(body) : undefined, signal: ctrl ? ctrl.signal : undefined })
+        .then(function (r) {
+          clearTimeout(to);
+          return r.text().then(function (txt) {
+            var j = null; try { j = JSON.parse(txt); } catch (e) { }
+            resolve({ status: r.status, json: j });
+          });
+        })
+        .catch(function () { clearTimeout(to); resolve({ status: 0, json: null }); });
+    });
+  }
+  function sheet(html) { if (typeof window.openSheet === "function") window.openSheet(html); }
+  function closeSheet() { if (typeof window.closeSheet === "function") window.closeSheet(); }
+  var REL_LABEL = { single: "Single", married: "Married", divorced: "Divorced", widowed: "Widowed" };
+  var AGE_LABEL = { "18-24": "18–24", "25-34": "25–34", "35-44": "35–44", "45-54": "45–54", "55+": "55+" };
+  var REASONS = ["Nudity / sexual content", "Rude or hurtful chat", "Spam", "Inappropriate photo", "Bullying or harassment", "Something else", "Under 18"];
+  var M = { deck: [], idx: 0, busy: false, badgeAt: 0, badgeN: -1 };
+
+  /* ---------- seen-match tracking (the moment fires once per match) ---------- */
+  function pairKey(a, b) { return [String(a), String(b)].sort().join(":"); }
+  function seenSet() {
+    try { var s = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"); return Array.isArray(s) ? s : []; } catch (e) { return []; }
+  }
+  function markSeen(otherId, scope) {
+    var k = pairKey(myId(), otherId) + "|" + scope;
+    var s = seenSet();
+    if (s.indexOf(k) < 0) { s.push(k); try { localStorage.setItem(SEEN_KEY, JSON.stringify(s.slice(-200))); } catch (e) { } }
+  }
+  function isSeen(otherId, scope) {
+    return seenSet().indexOf(pairKey(myId(), otherId) + "|" + scope) >= 0;
+  }
+
+  /* ---------- shared bits ---------- */
+  function avaHtml(photo, name, cls) {
+    if (photo) return '<div class="' + cls + '"><img src="' + esc(photo) + '" alt=""/></div>';
+    var ch = (String(name || "?").trim().charAt(0) || "?").toUpperCase();
+    return '<div class="' + cls + ' rpm666-ava-letter">' + esc(ch) + "</div>";
+  }
+  function headHtml(title) {
+    return '<button class="close-x" id="rpm666Close" aria-label="Close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
+      '<div class="rpm666-head">' + esc(title) + "</div>";
+  }
+  function bindClose(fn) {
+    var c = $("rpm666Close");
+    if (c) c.addEventListener("click", function () { if (fn) fn(); else closeSheet(); });
+  }
+  function noteView(title, msg, btnLabel, btnFn) {
+    sheet(headHtml(title) + '<div class="rpm666-empty">' + esc(msg) + "</div>" +
+      (btnLabel ? '<div class="rpm666-navrow"><button type="button" class="btn-primary" id="rpm666NoteBtn" style="border-radius:999px;padding:12px;">' + esc(btnLabel) + "</button></div>" : ""));
+    bindClose(null);
+    var b = $("rpm666NoteBtn");
+    if (b && btnFn) b.addEventListener("click", btnFn);
+  }
+  function openDmWith(id, name) {
+    if (window.rpDm && typeof window.rpDm.openWith === "function") {
+      closeSheet();
+      window.rpDm.openWith(id, name);
+    } else {
+      toast2("Messaging isn't available right now", 3200);
+    }
+  }
+
+  /* ---------- the Matched! moment ---------- */
+  function showMoment(match, next, nextLabel) {
+    markSeen(match.id, match.scope || "dating");
+    sheet(
+      '<div class="rpm666-moment">' +
+      '<div class="rpm666-duo">' + avaHtml(myPhoto(), "You", "rpm666-duoava") + '<span class="rpm666-heart">♥</span>' + avaHtml(match.photo, match.name, "rpm666-duoava") + "</div>" +
+      '<div class="rpm666-big">Matched!</div>' +
+      '<p class="rpm666-msub">You and <b>' + esc(match.name) + "</b> liked each other. Matching is mutual — you can message each other now.</p>" +
+      '<div class="rpm666-navrow"><button type="button" class="btn-primary" id="rpm666Msg" style="border-radius:999px;padding:12px;">💬 Message ' + esc(match.name) + "</button>" +
+      '<button type="button" class="btn-mini" id="rpm666Next" style="padding:12px;">' + (next ? (nextLabel || "Keep swiping") : "Done") + "</button></div></div>"
+    );
+    var mb = $("rpm666Msg");
+    if (mb) mb.addEventListener("click", function () { openDmWith(match.id, match.name); });
+    var nb = $("rpm666Next");
+    if (nb) nb.addEventListener("click", function () { if (next) next(); else closeSheet(); });
+  }
+  // If a match completed while I wasn't looking (the other member's
+  // like landed last), the moment fires the next time I open the
+  // deck or my matches — once per match.
+  function checkUnseen(scope, cb, nextLabel) {
+    api("/api/match/matches", "GET").then(function (r) {
+      var list = (r.json && r.json.matches) || [];
+      var fresh = null;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].scope === scope && !isSeen(list[i].id, scope)) { fresh = list[i]; break; }
+      }
+      if (fresh) showMoment(fresh, cb, nextLabel);
+      else cb();
+    });
+  }
+
+  /* ---------- the deck (meet & greet rooms) ---------- */
+  function openDeck() {
+    if (!acctRec()) { toast2("Sign in to use Matching", 3000); return; }
+    M.idx = 0;
+    sheet(headHtml("♥ Matching") + '<div class="rpm666-empty">Loading…</div>');
+    bindClose(null);
+    api("/api/match/deck?scope=dating", "GET").then(function (r) {
+      if (!r.json || !r.json.ok) { noteView("♥ Matching", "Matching isn't reachable right now — check your connection and try again."); return; }
+      if (!r.json.ready) { viewSetupPrompt(); return; }
+      M.deck = r.json.cards || [];
+      checkUnseen("dating", renderCard);
+    });
+  }
+  function viewSetupPrompt() {
+    noteView("♥ Matching",
+      "You're not in the deck yet. Set up your dating profile and you'll show up for other members here — and start seeing them. Your dating profile only ever shows inside the dating rooms.",
+      "💕 Set up my dating profile",
+      function () {
+        closeSheet();
+        var b = $("btnDatingProfile");
+        if (b) b.click();
+        else toast2("Open “💕 My dating profile” at the top of the room", 3400);
+      });
+  }
+  function cardSub(c) {
+    var parts = [];
+    if (c.vibe) parts.push(c.vibe);
+    if (c.relStatus && REL_LABEL[c.relStatus]) parts.push(REL_LABEL[c.relStatus]);
+    if (c.lookingFor && AGE_LABEL[c.lookingFor]) parts.push("Looking for ages " + AGE_LABEL[c.lookingFor]);
+    else if (c.gender) parts.push(c.gender);
+    return parts.join(" · ");
+  }
+  function renderCard() {
+    if (M.idx >= M.deck.length) {
+      sheet(headHtml("♥ Matching") +
+        '<div class="rpm666-empty"><div class="rpm666-big2">That\'s everyone for now</div>' +
+        "<p>No one new here right now — check back later.</p></div>" +
+        '<div class="rpm666-navrow"><button type="button" class="btn-mini" id="rpm666DoneMatches" style="padding:12px;">💕 My matches</button>' +
+        '<button type="button" class="btn-mini" id="rpm666DoneClose" style="padding:12px;">Back to the room</button></div>');
+      bindClose(null);
+      var vm = $("rpm666DoneMatches"); if (vm) vm.addEventListener("click", function () { openMatches("dating"); });
+      var dc = $("rpm666DoneClose"); if (dc) dc.addEventListener("click", closeSheet);
+      return;
+    }
+    var c = M.deck[M.idx];
+    var tags = (c.interests || []).map(function (i) { return '<span class="rpm666-tag">' + esc(i) + "</span>"; }).join("");
+    var prompts = (c.prompts || []).slice(0, 2).map(function (p) {
+      return '<div class="rpm666-prompt"><b>' + esc(p.q) + "</b><span>" + esc(p.a) + "</span></div>";
+    }).join("");
+    var loc = [c.city, c.state].filter(Boolean).join(", ");
+    sheet(headHtml("♥ Matching") +
+      '<div class="rpm666-count">Card ' + (M.idx + 1) + " of " + M.deck.length + "</div>" +
+      '<div class="rpm666-card" id="rpm666Card">' +
+      '<div class="rpm666-stamp like">LIKE</div><div class="rpm666-stamp nope">PASS</div>' +
+      avaHtml(c.photo, c.name, "rpm666-photo") +
+      '<div class="rpm666-info"><h3>' + esc(c.name) + (c.age ? ", " + c.age : "") + "</h3>" +
+      (cardSub(c) ? '<p class="rpm666-sub">' + esc(cardSub(c)) + "</p>" : "") +
+      (loc ? '<p class="rpm666-loc">📍 ' + esc(loc) + "</p>" : "") +
+      (c.bio ? '<p class="rpm666-bio">' + esc(c.bio) + "</p>" : "") +
+      (tags ? '<div class="rpm666-tags">' + tags + "</div>" : "") +
+      prompts +
+      "</div></div>" +
+      '<div class="rpm666-actions"><button type="button" class="rpm666-btn pass" id="rpm666Pass" aria-label="Pass">✕</button>' +
+      '<button type="button" class="rpm666-btn like" id="rpm666Like" aria-label="Like">♥</button></div>' +
+      '<p class="rpm666-hint">Drag the card — right to like, left to pass — or tap the buttons.</p>' +
+      '<div class="rpm666-menurow"><button type="button" class="btn-mini" id="rpm666CardMenu">Report or block</button></div>');
+    bindClose(null);
+    var pb = $("rpm666Pass"), lb = $("rpm666Like"), mb = $("rpm666CardMenu");
+    if (pb) pb.addEventListener("click", function () { doPass(c); });
+    if (lb) lb.addEventListener("click", function () { doLike(c); });
+    if (mb) mb.addEventListener("click", function () { openCardMenu(c, "dating", renderCard); });
+    attachDrag(c);
+  }
+  function attachDrag(c) {
+    var card = $("rpm666Card");
+    if (!card || !window.PointerEvent) return;
+    var stampLike = card.querySelector(".rpm666-stamp.like");
+    var stampNope = card.querySelector(".rpm666-stamp.nope");
+    var startX = null, dx = 0;
+    card.addEventListener("pointerdown", function (e) {
+      if (e.target && e.target.closest && e.target.closest("button")) return;
+      startX = e.clientX; dx = 0;
+      try { card.setPointerCapture(e.pointerId); } catch (err) { }
+      card.style.transition = "none";
+    });
+    card.addEventListener("pointermove", function (e) {
+      if (startX === null) return;
+      dx = e.clientX - startX;
+      card.style.transform = "translateX(" + dx + "px) rotate(" + (dx / 16) + "deg)";
+      if (stampLike) stampLike.style.opacity = dx > 8 ? Math.min(1, dx / 90) : 0;
+      if (stampNope) stampNope.style.opacity = dx < -8 ? Math.min(1, -dx / 90) : 0;
+    });
+    function endDrag() {
+      if (startX === null) return;
+      startX = null;
+      if (dx > 90) doLike(c);
+      else if (dx < -90) doPass(c);
+      else {
+        card.style.transition = "transform .25s ease";
+        card.style.transform = "";
+        if (stampLike) stampLike.style.opacity = 0;
+        if (stampNope) stampNope.style.opacity = 0;
+      }
+      dx = 0;
+    }
+    card.addEventListener("pointerup", endDrag);
+    card.addEventListener("pointercancel", endDrag);
+  }
+  function advance() { M.idx++; renderCard(); }
+  function doPass(c) {
+    if (M.busy) return;
+    M.busy = true;
+    api("/api/match/pass", "POST", { userId: c.id, scope: "dating" }).then(function (r) {
+      M.busy = false;
+      if (r.json && r.json.ok) advance();
+      else toast2((r.json && r.json.error) || "That pass didn't save", 3000);
+    });
+  }
+  function doLike(c) {
+    if (M.busy) return;
+    M.busy = true;
+    api("/api/match/like", "POST", { userId: c.id, scope: "dating" }).then(function (r) {
+      M.busy = false;
+      if (r.json && r.json.ok) {
+        if (r.json.matched && r.json.match) {
+          showMoment(r.json.match, function () { advance(); });
+        } else {
+          toast2("You liked " + c.name, 2200);
+          advance();
+        }
+      } else {
+        toast2((r.json && r.json.error) || "That like didn't save", 3000);
+      }
+    });
+  }
+
+  /* ---------- card / match menus: report + block ---------- */
+  function openCardMenu(person, scope, backFn) {
+    sheet(headHtml(person.name) +
+      '<div class="rpm666-menucol">' +
+      '<button type="button" class="btn-mini" id="rpm666MenuReport" style="padding:12px;">Report ' + esc(person.name) + "</button>" +
+      '<button type="button" class="btn-mini" id="rpm666MenuBlock" style="padding:12px;">Block ' + esc(person.name) + "</button>" +
+      '<button type="button" class="btn-mini" id="rpm666MenuBack" style="padding:12px;">Back</button></div>');
+    bindClose(backFn);
+    var rp = $("rpm666MenuReport");
+    if (rp) rp.addEventListener("click", function () { openReport(person, scope, backFn); });
+    var bl = $("rpm666MenuBlock");
+    if (bl) bl.addEventListener("click", function () {
+      api("/api/dm/block", "POST", { userId: person.id }).then(function (r) {
+        if (r.json && r.json.ok) {
+          api("/api/match/pass", "POST", { userId: person.id, scope: scope });
+          toast2("Blocked " + person.name, 3000);
+          if (scope === "dating" && M.deck.length) { M.deck = M.deck.filter(function (x) { return x.id !== person.id; }); if (M.idx > M.deck.length) M.idx = M.deck.length; renderCard(); }
+          else if (backFn) backFn();
+          else closeSheet();
+        } else toast2("That block didn't save", 3000);
+      });
+    });
+    var bk = $("rpm666MenuBack");
+    if (bk) bk.addEventListener("click", function () { if (backFn) backFn(); else closeSheet(); });
+  }
+  function openReport(person, scope, backFn) {
+    sheet(headHtml("Report " + person.name) +
+      '<p class="rpm666-sub2">What\'s wrong? Reports go to the Plaza team — nothing is shared with ' + esc(person.name) + ".</p>" +
+      '<div class="rpm666-menucol">' +
+      REASONS.map(function (r) { return '<button type="button" class="btn-mini" data-rpm666reason="' + esc(r) + '" style="padding:12px;">' + esc(r) + "</button>"; }).join("") +
+      '<button type="button" class="btn-mini" id="rpm666ReportBack" style="padding:12px;">Back</button></div>');
+    bindClose(backFn);
+    document.querySelectorAll("[data-rpm666reason]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var reason = b.getAttribute("data-rpm666reason");
+        api("/api/match/report", "POST", { userId: person.id, reason: reason, scope: scope }).then(function (r) {
+          if (r.json && r.json.ok) toast2("Report sent — thanks for telling us", 3600);
+          else toast2((r.json && r.json.error) || "That report didn't send", 3200);
+          if (backFn) backFn(); else closeSheet();
+        });
+      });
+    });
+    var bk = $("rpm666ReportBack");
+    if (bk) bk.addEventListener("click", function () { if (backFn) backFn(); else closeSheet(); });
+  }
+
+  /* ---------- matches list (both scopes) ---------- */
+  function openMatches(scope) {
+    if (!acctRec()) { toast2("Sign in to see your matches", 3000); return; }
+    var title = scope === "faith" ? "💕 Faith Match — your matches" : "💕 Your matches";
+    sheet(headHtml(title) + '<div class="rpm666-empty">Loading…</div>');
+    bindClose(null);
+    checkUnseen(scope, function () { renderMatches(scope, title); }, "See my matches");
+  }
+  function renderMatches(scope, title) {
+    api("/api/match/matches", "GET").then(function (r) {
+      var list = ((r.json && r.json.matches) || []).filter(function (m) { return m.scope === scope; });
+      M.badgeN = -1; // refresh the room badge after list changes
+      updateBadge();
+      if (!list.length) {
+        sheet(headHtml(title) + '<div class="rpm666-empty">No matches yet. When you and someone else like each other, they\'ll be right here.</div>');
+        bindClose(null);
+        return;
+      }
+      var html = headHtml(title) + list.map(function (m) {
+        return '<div class="rpm666-mrow" data-mid="' + esc(m.id) + '">' +
+          avaHtml(m.photo, m.name, "rpm666-mava") +
+          '<span class="rpm666-mmain"><span class="rpm666-mname">' + esc(m.name) + "</span>" +
+          '<span class="rpm666-msub">' + (m.at ? "Matched " + esc(String(m.at).slice(0, 10)) : "Matched") + "</span></span>" +
+          '<span class="rpm666-mbtns">' +
+          '<button type="button" class="btn-mini" data-mact="msg" data-mid="' + esc(m.id) + '" data-mname="' + esc(m.name) + '">💬 Message</button>' +
+          '<button type="button" class="btn-mini" data-mact="unmatch" data-mid="' + esc(m.id) + '" data-mname="' + esc(m.name) + '">Unmatch</button>' +
+          '<button type="button" class="btn-mini" data-mact="report" data-mid="' + esc(m.id) + '" data-mname="' + esc(m.name) + '">Report</button>' +
+          "</span></div>";
+      }).join("");
+      sheet(html);
+      bindClose(null);
+      document.querySelectorAll("[data-mact]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var act = b.getAttribute("data-mact");
+          var id = b.getAttribute("data-mid");
+          var name = b.getAttribute("data-mname");
+          var person = { id: id, name: name };
+          if (act === "msg") openDmWith(id, name);
+          else if (act === "report") openReport(person, scope, function () { renderMatches(scope, title); });
+          else if (act === "unmatch") confirmUnmatch(person, scope, title);
+        });
+      });
+    });
+  }
+  function confirmUnmatch(person, scope, title) {
+    sheet(headHtml("Unmatch " + person.name) +
+      '<div class="rpm666-empty">Unmatch with <b>' + esc(person.name) + "</b>? The match is removed and your conversation closes to new messages.</div>" +
+      '<div class="rpm666-navrow"><button type="button" class="btn-primary" id="rpm666UnYes" style="border-radius:999px;padding:12px;background:#e02424;">Unmatch</button>' +
+      '<button type="button" class="btn-mini" id="rpm666UnNo" style="padding:12px;">Keep match</button></div>');
+    bindClose(function () { renderMatches(scope, title); });
+    var y = $("rpm666UnYes");
+    if (y) y.addEventListener("click", function () {
+      y.disabled = true;
+      api("/api/match/unmatch", "POST", { userId: person.id, scope: scope }).then(function (r) {
+        if (r.json && r.json.ok) {
+          toast2("Unmatched " + person.name, 3000);
+          renderMatches(scope, title);
+        } else {
+          y.disabled = false;
+          toast2((r.json && r.json.error) || "That unmatch didn't save", 3200);
+        }
+      });
+    });
+    var n = $("rpm666UnNo");
+    if (n) n.addEventListener("click", function () { renderMatches(scope, title); });
+  }
+
+  /* ---------- room chrome: the two buttons live in dating rooms only ---------- */
+  function ensureButtons() {
+    if ($("rpMatchBtns666")) return;
+    var top = document.querySelector("#screen-room .scene-top");
+    if (!top) return;
+    var box = document.createElement("span");
+    box.id = "rpMatchBtns666";
+    box.innerHTML =
+      '<button class="scene-btn pink" id="rpMatchDeckBtn666" type="button">♥ Matching</button> ' +
+      '<button class="scene-btn" id="rpMatchListBtn666" type="button">💕 Matches</button>';
+    var leave = $("btnLeave");
+    if (leave && leave.parentNode === top) top.insertBefore(box, leave);
+    else top.appendChild(box);
+    $("rpMatchDeckBtn666").addEventListener("click", openDeck);
+    $("rpMatchListBtn666").addEventListener("click", function () { openMatches("dating"); });
+  }
+  function updateBadge() {
+    var now = Date.now();
+    if (now - M.badgeAt < 30000 && M.badgeN >= 0) return;
+    M.badgeAt = now;
+    api("/api/match/matches", "GET").then(function (r) {
+      var list = (r.json && r.json.matches) || [];
+      var n = list.filter(function (m) { return m.scope === "dating"; }).length;
+      M.badgeN = n;
+      var b = $("rpMatchListBtn666");
+      if (b) b.textContent = "💕 Matches" + (n ? " (" + n + ")" : "");
+    });
+  }
+  function inDatingRoom() {
+    var dp = $("btnDatingProfile");
+    return !!(dp && !dp.hidden);
+  }
+  function tick() {
+    var dating = inDatingRoom();
+    var sw = $("btnSwipeDeck");
+    // In dating rooms the legacy deck button (which only opens a
+    // guide) steps aside for the real deck.
+    if (sw && dating && acctRec()) sw.hidden = true;
+    var box = $("rpMatchBtns666");
+    if (dating && acctRec()) {
+      ensureButtons();
+      box = $("rpMatchBtns666");
+      if (box) { box.style.display = ""; updateBadge(); }
+    } else if (box) {
+      box.style.display = "none";
+    }
+    faithSheetTick();
+  }
+
+  /* ---------- Faith Match: manager entry inside the Faith Dating sheet ---------- */
+  function faithSheetTick() {
+    var sh = $("sheet");
+    if (!sh || !acctRec()) return;
+    var tabs = sh.querySelector(".rpfd-tabs");
+    if (!tabs) return;
+    var active = sh.querySelector('[data-fdtab="matches"]');
+    if (!active || !active.classList.contains("on")) return;
+    if ($("rpMatchMgrBtn666")) return;
+    var row = document.createElement("div");
+    row.className = "rpm666-mgrrow";
+    row.innerHTML = '<button type="button" class="btn-mini" id="rpMatchMgrBtn666" style="padding:10px 14px;">💕 Manage matches — unmatch &amp; report</button>';
+    tabs.parentNode.insertBefore(row, tabs.nextSibling);
+    $("rpMatchMgrBtn666").addEventListener("click", function () { openMatches("faith"); });
+  }
+
+  window.rpMatch666 = { openDeck: openDeck, openMatches: openMatches };
+  if (window.rpGate314 && typeof window.rpGate314.add === "function") {
+    window.rpGate314.add(tick, 1200, function (sid) { return sid === "screen-room"; });
+  }
+  setInterval(function () {
+    var sr = $("screen-room");
+    if (sr && (sr.classList.contains("on") || sr.classList.contains("active") || !sr.hidden)) tick();
+  }, 1600);
+  tick();
+})();
+</script>
+<style>
+/* ================= [RP-V7.666] MATCHING — deck, moment, matches =================
+   Plaza black with true red accent. The deck card, the Matched!
+   moment, the matches list and the faith-sheet manager row. */
+.rpm666-head { font-size: 19px; font-weight: 800; color: #f2f2f2; margin: 2px 0 10px; }
+.rpm666-count { font-size: 12px; color: #9a9aa3; margin-bottom: 8px; }
+.rpm666-card { position: relative; background: #0c0c0e; border: 1px solid #26262b; border-radius: 18px; overflow: hidden; color: #f2f2f2; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.rpm666-photo { height: 300px; background: #151517; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.rpm666-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rpm666-ava-letter { font-size: 92px; font-weight: 800; color: #e02424; line-height: 1; }
+.rpm666-stamp { position: absolute; top: 14px; font-weight: 900; font-size: 20px; letter-spacing: 1px; padding: 4px 12px; border-radius: 8px; border: 3px solid currentColor; opacity: 0; z-index: 3; pointer-events: none; }
+.rpm666-stamp.like { left: 14px; color: #e02424; transform: rotate(-12deg); }
+.rpm666-stamp.nope { right: 14px; color: #f2f2f2; transform: rotate(12deg); }
+.rpm666-info { padding: 14px 16px 18px; }
+.rpm666-info h3 { margin: 0 0 4px; font-size: 22px; color: #fff; }
+.rpm666-sub { margin: 0 0 4px; color: #c9c9d1; font-size: 13.5px; }
+.rpm666-loc { margin: 0 0 6px; color: #9a9aa3; font-size: 13px; }
+.rpm666-bio { margin: 6px 0; color: #e8e8ec; font-size: 14.5px; line-height: 1.45; }
+.rpm666-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.rpm666-tag { font-size: 12px; color: #f2f2f2; background: #1a1a1e; border: 1px solid #3a3a40; border-radius: 999px; padding: 4px 10px; }
+.rpm666-prompt { background: #151517; border-left: 3px solid #e02424; border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
+.rpm666-prompt b { display: block; font-size: 12.5px; color: #9a9aa3; margin-bottom: 2px; }
+.rpm666-prompt span { font-size: 14px; color: #f2f2f2; }
+.rpm666-actions { display: flex; justify-content: center; gap: 34px; margin: 16px 0 4px; }
+.rpm666-btn { width: 66px; height: 66px; border-radius: 50%; font-size: 30px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.rpm666-btn.pass { background: #1a1a1e; color: #ff6b6b; border: 2px solid #3a3a40; }
+.rpm666-btn.like { background: #e02424; color: #fff; border: 2px solid #e02424; box-shadow: 0 0 18px rgba(224, 36, 36, .45); }
+.rpm666-hint { text-align: center; color: #9a9aa3; font-size: 12.5px; margin: 8px 0 0; }
+.rpm666-menurow { text-align: center; margin-top: 12px; }
+.rpm666-empty { color: #c9c9d1; font-size: 14.5px; line-height: 1.5; padding: 10px 2px; }
+.rpm666-big2 { font-size: 20px; font-weight: 800; color: #fff; margin-bottom: 4px; }
+.rpm666-navrow { display: flex; gap: 10px; margin-top: 14px; }
+.rpm666-navrow .btn-primary { flex: 1; }
+.rpm666-moment { text-align: center; padding: 14px 4px 6px; }
+.rpm666-duo { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 12px; }
+.rpm666-duoava { width: 92px; height: 92px; border-radius: 50%; overflow: hidden; background: #1a1a1e; border: 3px solid #e02424; display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 800; color: #e02424; flex: none; }
+.rpm666-duoava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rpm666-heart { font-size: 34px; color: #e02424; animation: rpm666Pulse 1s ease-in-out infinite; }
+@keyframes rpm666Pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+.rpm666-big { font-size: 36px; font-weight: 900; color: #fff; letter-spacing: .5px; }
+.rpm666-msub { color: #c9c9d1; font-size: 14.5px; line-height: 1.5; margin: 8px 0 4px; }
+.rpm666-mrow { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid #26262b; }
+.rpm666-mava { width: 48px; height: 48px; border-radius: 50%; overflow: hidden; background: #1a1a1e; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; color: #e02424; flex: none; }
+.rpm666-mava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rpm666-mmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rpm666-mname { font-weight: 700; color: #f2f2f2; font-size: 15px; }
+.rpm666-msub { color: #9a9aa3; font-size: 12px; }
+.rpm666-mbtns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.rpm666-menucol { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.rpm666-sub2 { color: #c9c9d1; font-size: 13.5px; line-height: 1.5; margin: 0 0 10px; }
+.rpm666-mgrrow { margin: 10px 0 4px; }
+</style>
 
 <style>
 /* ================= RP-V7.64: media view counts =================
