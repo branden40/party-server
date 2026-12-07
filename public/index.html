@@ -2781,6 +2781,7 @@
         border-radius: 999px; color: #fff;
       }
       .px-strip .px-label { font-size: 11.5px; font-weight: 900; letter-spacing: .4px; white-space: nowrap; opacity: .9; }
+      .px-dot664 { color: #fe2c2c; font-size: 10px; line-height: 1; } /* [RP-V7.664] the HERE NOW bar's live dot */
       .px-faces { display: flex; align-items: center; }
       .px-face {
         width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--gold); background: #241533;
@@ -3868,16 +3869,20 @@
             <div class="spacer"></div>
             <button class="scene-btn" id="btnOnlineRooms" data-i18n="live_switch_room">Switch room</button>
             <button class="scene-btn room-golive-scene" id="btnRoomGoLive" type="button" hidden data-i18n="live_go_live">🔴 Go LIVE</button>
-            <button class="scene-btn" id="btnRoomShare" type="button" hidden><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 13.8a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.54 4.54 0 1 0-6.4-6.4l-1.6 1.6"/><path d="M13.8 10.2a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.54 4.54 0 1 0 6.4 6.4l1.6-1.6"/></svg> ' + rpT("act_share") + '</button>
+            <!-- [RP-V7.664] Room share button: link icon + the word "Share" only. -->
+            <button class="scene-btn" id="btnRoomShare" type="button" hidden><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 13.8a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.54 4.54 0 1 0-6.4-6.4l-1.6 1.6"/><path d="M13.8 10.2a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.54 4.54 0 1 0 6.4 6.4l1.6-1.6"/></svg> <span data-i18n="act_share">Share</span></button>
             <button class="scene-btn pink" id="btnOnlineLeave" data-i18n="live_leave_online">Leave online</button>
           </div>
           <div class="city-bar" id="cityBar" hidden>
             <span class="city-bar-label" id="cityBarLabel"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.3-6.5-10.3a6.5 6.5 0 0 1 13 0C18.5 15.7 12 21 12 21z"/><circle cx="12" cy="10.4" r="2.3"/></svg></span>
             <button class="city-pick-btn" id="btnCityPick" type="button" data-i18n="live_pick_city"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.3-6.5-10.3a6.5 6.5 0 0 1 13 0C18.5 15.7 12 21 12 21z"/><circle cx="12" cy="10.4" r="2.3"/></svg> Pick your city</button>
           </div>
+          <!-- [RP-V7.664] HERE NOW bar does one job: say how many people
+               are here. The faces row (with its circled-initial avatar)
+               is gone — label + count only. -->
           <div class="px-strip" id="presenceStrip" aria-label="Who is in this room right now" data-i18n-al="live_who_here_al">
+            <span class="px-dot664" aria-hidden="true">●</span>
             <span class="px-label" data-i18n="live_here_now">HERE NOW</span>
-            <div class="px-faces" id="presenceFaces"></div>
             <span class="px-total" id="presenceTotal"></span>
           </div>
           <div class="px-event-live" id="eventLiveChip"></div>
@@ -9847,14 +9852,15 @@
       function buildOnlineFloor() {
         var floor = $("onlineFloor");
         floor.innerHTML = "";
-        // you
-        var you = document.createElement("div");
-        you.className = "guest me idle" + (selfSpeaking() ? " speaking" : "");
-        you.style.left = Online.mx + "%"; you.style.top = Online.my + "%";
-        you.style.zIndex = 4;
-        you.innerHTML = myFigureInner();
-        floor.appendChild(you);
-        Online.meFig = you;
+        // [RP-V7.664] No self figure on the room floor — Branden's order:
+        // the floating circled-initial chip with the "You · <name>" label
+        // comes off entirely. Online.meFig keeps its init value (null);
+        // every consumer already null-guards it, my movement/presence
+        // state (mx/my + socket "move" emits) still runs, and the other
+        // members still see my figure on THEIR screens — only my own
+        // screen loses the chip. renderMyFigure()/myFigureInner() stay
+        // for the speaking-badge path and no-op on the null figure.
+        Online.meFig = null;
         Object.keys(Online.players).forEach(function (id) {
           var p = Online.players[id];
           var b = document.createElement("button");
@@ -20231,7 +20237,7 @@
         var svgSc = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" stroke="rgba(0,0,0,.8)" stroke-width=".7" d="M12 2.6c3.3 0 5.8 2.5 5.8 6 0 .9-.1 1.8-.3 2.5.5.3 1.3.3 1.8.8.3.3.2.8-.2 1.1-.6.5-1.3.8-1.8 1.6.3.3.5.6.8.9.2.3 0 .6-.4.6h-1.4c-.3 0-.5.2-.6.5l-.3 1.1c-.1.3-.4.5-.7.4-.9-.2-1.8-.6-2.7-.6s-1.8.4-2.7.6c-.3.1-.6-.1-.7-.4l-.3-1.1c-.1-.3-.3-.5-.6-.5H6.3c-.4 0-.6-.3-.4-.6.3-.3.5-.6.8-.9-.5-.8-1.2-1.1-1.8-1.6-.4-.3-.5-.8-.2-1.1.5-.5 1.3-.5 1.8-.8-.2-.7-.3-1.6-.3-2.5 0-3.5 2.5-6 5.8-6z"/><circle cx="9.4" cy="9.2" r="1" fill="#111"/><circle cx="14.6" cy="9.2" r="1" fill="#111"/></svg>';
         var html =
           '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-          '<div class="game-box"><h3><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.2 13.8a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.54 4.54 0 1 0-6.4-6.4l-1.6 1.6\"/><path d=\"M13.8 10.2a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.54 4.54 0 1 0 6.4 6.4l1.6-1.6\"/></svg> Share this room</h3>' +
+          '<div class="game-box"><h3><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.2 13.8a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.54 4.54 0 1 0-6.4-6.4l-1.6 1.6\"/><path d=\"M13.8 10.2a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.54 4.54 0 1 0 6.4 6.4l1.6-1.6\"/></svg> Share</h3>' +
           '<p style="font-weight:700;">' + escHtml(title) + '<br><span style="color:var(--ink-soft);">' + escHtml(rpT("share_live_sub")) + '</span></p>' +
           nativeBtn +
           '<p class="share-status" id="lvShareStatus" role="status"></p>' +
@@ -26658,43 +26664,28 @@
         return personFace(p);
       }
       function renderPresenceStrip() {
-        var faces = $("presenceFaces"); if (!faces) return;
-        /* [RP-V7.265] signature guard: this strip used to rebuild its
-           whole face DOM on every presence event/poll even when the
-           room's people hadn't changed — pure churn under scroll. */
-        var sig265 = "";
-        try {
-          var pids265 = Object.keys(Online.players);
-          sig265 = (Online.name || "") + "|" + (Online.room || "") + "|" + (Party.totalOnline || "") + "|" + pids265.length + "|" + pids265.slice(0, 11).map(function (id) { var p = Online.players[id]; return id + "~" + (p.name || "") + "~" + (p.photoUrl || p.photo || ""); }).join(",");
-        } catch (e) { }
-        if (sig265 && faces.__sig265 === sig265) return;
-        faces.__sig265 = sig265;
-        faces.innerHTML = "";
-        var meFace = document.createElement("span");
-        meFace.className = "px-face me"; meFace.title = "You · " + (Online.name || "You");
-        meFace.innerHTML = faceHTML(null, true);
-        faces.appendChild(meFace);
-        var ids = Object.keys(Online.players);
-        ids.forEach(function (id) { Party.names[id] = Online.players[id].name; });
-        var shown = ids.slice(0, 11);
-        shown.forEach(function (id) {
-          var p = Online.players[id];
-          var b = document.createElement("button");
-          b.type = "button"; b.className = "px-face"; b.title = p.name; b.setAttribute("aria-label", p.name + " — view player card");
-          b.innerHTML = faceHTML(p, false);
-          (function (pl) { b.addEventListener("click", function () { openOnlinePlayerCard(pl); }); })(p);
-          faces.appendChild(b);
-        });
-        if (ids.length > shown.length) {
-          var m = document.createElement("span"); m.className = "px-more"; m.textContent = "+" + (ids.length - shown.length);
-          faces.appendChild(m);
-        }
+        /* [RP-V7.664] The HERE NOW bar does one job now: say how many
+           people are here. The faces row is gone from the markup (no
+           circled-initial avatar in the bar), so there is no face DOM to
+           rebuild — the [RP-V7.265] signature guard goes with it. What
+           stays: the Party.names side effect the old renderer carried,
+           and the headcount itself, from the SAME presence source with
+           the SAME wording as before ([RP-V7.24]: the party-wide count
+           belongs to the Live Stage only — every other room shows its
+           OWN headcount). The count text carries the "· " separator so
+           the bar reads "● HERE NOW · 1 person here". A member standing
+           in the room always counts themselves, so the in-room minimum
+           is 1 — the same zero-state behavior as before (no "0 people
+           here" state exists for a room you are in). */
+        var ids664 = Object.keys(Online.players);
+        ids664.forEach(function (id) { Party.names[id] = Online.players[id].name; });
         var total = $("presenceTotal");
         if (total) {
-          // [RP-V7.24] the party-wide count belongs to the Live Stage
-          // only — every other room shows its OWN headcount here
-          if (typeof LIVE_ROOM_ID !== "undefined" && Online.room === LIVE_ROOM_ID) total.textContent = Party.totalOnline != null ? rpTf("pres_online_plaza", { n: Party.totalOnline }) : "";
-          else { var hereN = Object.keys(Online.players).length + 1; total.textContent = hereN === 1 ? rpT("pres_one_here") : rpTf("pres_n_here", { n: hereN }); }
+          var t664 = "";
+          if (typeof LIVE_ROOM_ID !== "undefined" && Online.room === LIVE_ROOM_ID) t664 = Party.totalOnline != null ? rpTf("pres_online_plaza", { n: Party.totalOnline }) : "";
+          else { var hereN664 = ids664.length + 1; t664 = hereN664 === 1 ? rpT("pres_one_here") : rpTf("pres_n_here", { n: hereN664 }); }
+          var disp664 = t664 ? "· " + t664 : "";
+          if (total.__t664 !== disp664) { total.__t664 = disp664; total.textContent = disp664; }
         }
       }
       var announceTimer = null;
