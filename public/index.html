@@ -3297,6 +3297,55 @@
   <script>/* [RP-V7.99] Letter style: the saved choice paints from the first frame (the account restore re-confirms it after login). */
   (function(){try{var a=JSON.parse(localStorage.getItem("rpAcct.v1")||"null");var s=a&&a.settings&&a.settings.letterStyle;var ok={roman:1,royal:1,slab:1,blackletter:1,vintage:1,elegant:1,script:1,calligraphy:1,handwritten:1,signature:1,brush:1,bubble:1,comic:1,retro:1,arcade:1,display:1,condensed:1,typewriter:1,mono:1,outline:1,neon:1,techno:1,rounded:1,chunky:1,pirate:1,deco:1,marker:1,chalk:1,stencil:1,school:1,luxury:1};if(s&&ok[s])document.documentElement.setAttribute("data-font",s);}catch(e){}})();
   </script>
+  <style>
+    /* [RP-V7.674] ONE TRUE ACCOUNT — while the boot identity check is
+       in flight, the protected identity surfaces (HUD who-chip, profile
+       hero, account box, your-story row) render NEUTRAL: the snapshot's
+       name/photo never paint before the server has confirmed whose
+       account this session really is. Layout is preserved (visibility,
+       not display) so nothing jumps when the gate lifts. */
+    html.rp674-pending #hud .who,
+    html.rp674-pending #pfHero,
+    html.rp674-pending #rpAcctBox,
+    html.rp674-pending #storyProfileRow { visibility: hidden !important; }
+  </style>
+  <script>
+  /* [RP-V7.674] ONE TRUE ACCOUNT (Branden, Dec 7, 2026 — "fix the
+     mismatch of accounts that's been logged in the same account").
+     Proven twice (Nov 10 + Dec 6, 2026): the client painted the
+     identity stored in the rpAcct.v1 snapshot while the session token
+     actually belonged to a DIFFERENT account, so a post made "as RP"
+     landed under A1Thrills. The server session is the only truth:
+     this early script starts the /api/account/me check before any
+     identity can paint and holds the protected surfaces neutral (the
+     CSS above) until it resolves. The late RP-V7.674 module at the
+     end of body applies the verdict — a mismatched snapshot is
+     overwritten with the server's account, a dead token signs the
+     client out — and the composer doors re-check before they open. */
+  (function () {
+    var st = { state: "out", user: null, at: 0, promise: null, token: "" };
+    window.__rpId674 = st;
+    try {
+      var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null");
+      var tok = (a && a.token) || "";
+      if (tok) {
+        st.state = "pending"; st.token = tok;
+        document.documentElement.classList.add("rp674-pending");
+        var ctrl = ("AbortController" in window) ? new AbortController() : null;
+        var to = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) { } } }, 8000);
+        st.promise = fetch("/api/account/me", { headers: { "Authorization": "Bearer " + tok }, signal: ctrl ? ctrl.signal : undefined })
+          .then(function (r) {
+            clearTimeout(to);
+            return r.text().then(function (txt) {
+              var j = null; try { j = JSON.parse(txt); } catch (e) { }
+              return { status: r.status, json: j };
+            });
+          })
+          .catch(function () { clearTimeout(to); return { status: 0, json: null }; });
+      }
+    } catch (e) { }
+  })();
+  </script>
 <!-- [RP-V7.310] BLACK ONLY (Branden, Nov 9, 2026): the V7.287 appearance pre-paint is gone. The app always renders the dark theme; nothing adds a light class before first frame, and a stored rpAppearance.v1 is never read. -->
   <script>
     /* [RP-V7.134] Bio-link href normalizer: members type bare domains
@@ -115706,6 +115755,191 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   } catch (e) { }
 
   window.RPAds673 = { openBoost: openBoost, openPicker: openPicker, openMine: openMine };
+})();
+</script>
+<script>
+/* ================= [RP-V7.674] ONE TRUE ACCOUNT =================
+   The applier + gates for the early boot check (head, RP-V7.674).
+   SINGLE SOURCE OF TRUTH = the server session: /api/account/me,
+   asked with the snapshot's own token, returns the account that
+   token really belongs to. Whatever the rpAcct.v1 snapshot claims
+   (name / username / photo / userId), the server's answer replaces
+   it — in the stored record, in the account module's live session
+   (rpAcctSyncUser) and on every surface that renders identity
+   (header HUD, profile, composer, DM "mine" checks all read the
+   one record / the one `me`). If the server says the token is dead
+   (401), the snapshot is dropped and the client shows signed out.
+   If the server cannot be reached, the snapshot is kept but marked
+   UNVERIFIED and the composer doors below retry before opening —
+   offline is never treated as signed-out, and a post flow never
+   opens on an identity that has not been confirmed this session. */
+(function () {
+  "use strict";
+  var KEY = "rpAcct.v1";
+  var st = window.__rpId674 || (window.__rpId674 = { state: "out", user: null, at: 0, promise: null, token: "" });
+  function $(id) { return document.getElementById(id); }
+  function snap() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  function snapId(a) { return (a && ((a.user && a.user.id) || a.userId || a.id)) || ""; }
+  function lift() { try { document.documentElement.classList.remove("rp674-pending"); } catch (e) { } }
+
+  function applyServerUser(user) {
+    var a = snap(); if (!a || !user) { lift(); return; }
+    var wasId = snapId(a);
+    // The account module's one restore path: writes the record AND
+    // its live session AND every identity paint bridge at once.
+    try { if (window.rpAcctSyncUser) window.rpAcctSyncUser(user); } catch (e) { }
+    a = snap() || a;
+    if (user.id && snapId(a) !== user.id) {
+      // Defensive direct rewrite — the same field set applyAccountUser
+      // uses — for any path where the account module's session was
+      // not live to receive the sync. The token is NEVER touched: it
+      // is the credential the server just validated, and it belongs
+      // to this user.
+      if (user.id) a.userId = user.id;
+      if (user.name) a.name = user.name;
+      if (user.username) a.username = user.username;
+      if (user.email) a.email = user.email;
+      if (user.phone) a.phone = user.phone;
+      if (user.profileType) a.profileType = user.profileType;
+      if (user.lang) a.lang = user.lang;
+      if (typeof user.bio === "string") a.bio = user.bio;
+      if (typeof user.link === "string") a.link = user.link;
+      if (typeof user.likedPrivate === "boolean") a.likedPrivate = user.likedPrivate;
+      if (user.extProfile && typeof user.extProfile === "object") a.extProfile = user.extProfile;
+      if (user.settings && typeof user.settings === "object") a.settings = user.settings;
+      if ("photo" in user) a.photo = user.photo || "";
+      if (Array.isArray(user.photos)) a.photos = user.photos.slice();
+      a.user = user;
+      try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) { }
+      try { if (window.rpApplyAccountProfile) window.rpApplyAccountProfile(user); } catch (e) { }
+      try { if (window.rpApplyAccountPhoto) window.rpApplyAccountPhoto(user.photo || null); } catch (e) { }
+      try { if (window.rpApplyAccountName) window.rpApplyAccountName(user.name); } catch (e) { }
+    }
+    if (user.username) { try { localStorage.setItem("rpAcctUsername.v1", user.username); } catch (e) { } }
+    st.user = user; st.state = "ok"; st.at = Date.now(); st.token = a.token || st.token;
+    try { sessionStorage.removeItem("rp674Reloaded"); } catch (e) { }
+    if (wasId && user.id && wasId !== user.id) { try { console.log("[RP-V7.674] identity reconciled to the server session (snapshot said " + wasId + ", server says " + user.id + ")"); } catch (e) { } }
+    lift();
+  }
+
+  function applySignedOut() {
+    st.state = "out"; st.user = null; st.at = Date.now();
+    try { localStorage.removeItem(KEY); } catch (e) { }
+    try { localStorage.removeItem("rpAcctUsername.v1"); } catch (e) { }
+    lift();
+    // The account module's own refreshSession reaches the same 401
+    // verdict and runs its sign-out UX (wall + toast); nudge it so
+    // the whole app follows the server now, not at the next boot.
+    try { if (window.rpAcct && window.rpAcct.refresh) window.rpAcct.refresh(); } catch (e) { }
+    try { if (window.rpEnforceWall) setTimeout(window.rpEnforceWall, 60); } catch (e) { }
+  }
+
+  function fetchMe(tok) {
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) { } } }, 8000);
+    return fetch("/api/account/me", { headers: { "Authorization": "Bearer " + tok }, signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        clearTimeout(to);
+        return r.text().then(function (txt) { var j = null; try { j = JSON.parse(txt); } catch (e) { } return { status: r.status, json: j }; });
+      })
+      .catch(function () { clearTimeout(to); return { status: 0, json: null }; });
+  }
+
+  function settle(res) {
+    if (res && res.json && res.json.ok && res.json.user) { applyServerUser(res.json.user); return "ok"; }
+    if (res && res.status === 401) { applySignedOut(); return "out"; }
+    if (res && res.status === 403) { st.state = "ok"; st.at = Date.now(); lift(); return "ok"; } // an age-locked account: the token IS this account — the app's own flows surface the lock
+    st.state = "unverified"; lift(); return "unverified"; // unreachable server: keep the snapshot, stay unverified, composer doors retry
+  }
+
+  var inflight = null;
+  window.rpReconcile674 = function (force) {
+    var a = snap();
+    if (!a || !a.token) { st.state = "out"; lift(); return Promise.resolve("out"); }
+    if (!force && st.state === "ok" && st.token === a.token && (Date.now() - st.at) < 60000) return Promise.resolve("ok");
+    if (inflight) return inflight;
+    var tok = a.token;
+    var p = (st.promise && st.token === tok) ? st.promise : fetchMe(tok);
+    st.promise = null;
+    inflight = p.then(function (res) {
+      inflight = null;
+      var cur = snap();
+      if (!cur || !cur.token) { st.state = "out"; lift(); return "out"; }
+      if (cur.token !== tok) return window.rpReconcile674(true); // the session changed mid-flight — judge the new one
+      return settle(res);
+    });
+    return inflight;
+  };
+  window.rpIdState674 = function () { return { state: st.state, id: st.user ? st.user.id : snapId(snap()), pending: document.documentElement.classList.contains("rp674-pending") }; };
+
+  /* ---- composer doors: never open on an unverified identity ---- */
+  var passUntil = 0;
+  function fresh() { return st.state === "ok" && (Date.now() - st.at) < 60000; }
+  document.addEventListener("click", function (e) {
+    if (Date.now() < passUntil || fresh()) return;
+    var t = (e.target && e.target.closest) ? e.target.closest("#btnTabCreate, #storyProfileAdd, [data-story-mine='1']") : null;
+    if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    var isCreate = !!t.closest("#btnTabCreate");
+    window.rpReconcile674(false).then(function (s) {
+      if (s === "out") { try { if (window.toast) window.toast("You're signed out — log in again to post.", 3200); } catch (err) { } return; }
+      passUntil = Date.now() + 2500;
+      if (!isCreate && window.RPStories && window.RPStories.openPoster) { try { window.RPStories.openPoster(); return; } catch (err) { } }
+      try { t.click(); } catch (err) { }
+    });
+  }, true);
+  // Programmatic story-poster opens (the Profile door calls the
+  // export, not a DOM click) ride the same gate.
+  var wrapTries = 0;
+  (function wrapPoster() {
+    if (window.RPStories && typeof window.RPStories.openPoster === "function") {
+      if (!window.RPStories.__rp674) {
+        var orig = window.RPStories.openPoster;
+        window.RPStories.openPoster = function () {
+          if (Date.now() < passUntil || fresh()) return orig.apply(this, arguments);
+          var self = this, args = arguments;
+          return window.rpReconcile674(false).then(function (s) { if (s !== "out") { passUntil = Date.now() + 2500; return orig.apply(self, args); } });
+        };
+        window.RPStories.__rp674 = true;
+      }
+      return;
+    }
+    if (++wrapTries < 14) setTimeout(wrapPoster, 700);
+  })();
+
+  /* ---- drift: another tab, or coming back to this one ---- */
+  var lastTok = st.token || ((snap() || {}).token || "");
+  window.addEventListener("storage", function (e) {
+    if (e.key !== KEY) return;
+    var a = snap(); var tok = (a && a.token) || "";
+    if (tok && lastTok && tok !== lastTok) {
+      // Another tab switched the session token. The app's own
+      // switcher reloads in exactly this situation (V7.528), so no
+      // surface can run on a half-switched identity — do the same,
+      // once (the flag clears when the boot check next succeeds).
+      lastTok = tok;
+      try {
+        if (!sessionStorage.getItem("rp674Reloaded")) { sessionStorage.setItem("rp674Reloaded", "1"); location.reload(); return; }
+      } catch (err) { }
+    }
+    lastTok = tok;
+    window.rpReconcile674(true);
+  });
+  var lastWake = 0;
+  function onWake() {
+    var now = Date.now();
+    if (now - lastWake < 10000) return;
+    lastWake = now;
+    var a = snap(); var tok = (a && a.token) || "";
+    if (tok && lastTok && tok !== lastTok) { lastTok = tok; window.rpReconcile674(true); return; }
+    if (!fresh()) window.rpReconcile674(false);
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) onWake(); });
+  window.addEventListener("focus", onWake);
+
+  /* ---- boot ---- */
+  window.rpReconcile674(false);
+  setTimeout(function () { if (st.state === "pending") { st.state = "unverified"; lift(); } }, 9000); // a hung check must never hold the identity surfaces hostage
 })();
 </script>
 
