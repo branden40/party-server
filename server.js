@@ -245,6 +245,7 @@ function livesSnapshot() {
       ticketPrice: e.ticketPrice || 0, // [RP-V7.299] ticketed lives still SHOW in discovery — badge + price ride the snapshot
       ticketSold: liveTicketSold299(e.key, e.startedAt), // [RP-V7.299] gross tickets sold for this live instance
       pot: potSnapshotFrom(potsDb, e.key, e.startedAt), // [RP-V7.41] null unless a pot is open/drawn here; [RP-V7.49] terminal pots from a previous live are scoped out
+      party681: hostAccountId ? boost681PartyFor(hostAccountId, e.key, e.startedAt) : 0, // [RP-V7.681] Room Party Mode expiry for THIS live instance (0 = no party) — late joiners read it here
       poll: pollSnapshot319(e.key, e.startedAt), // [RP-V7.319] null unless a poll is open (or just ended) on this live
       boost: bstPoolTotal394(e.key, e.startedAt), // [RP-V7.394] Community Boost pool for this live instance (charms; 0 = unboosted)
       battle: battleByRoom518.get(e.room) || null, // [RP-V7.518] the live battle in this room (neutral directory view), or null
@@ -348,10 +349,10 @@ function livesPayloadFor(socket, snap, pre) {
   // live exists — not even as a slot in its For You order.
   const shot = (snap || livesSnapshot()).filter((e) => liveVisibleTo138(socket, e));
   const acctId = socket && socket.data && socket.data.accountId;
-  if (!acctId) return { lives: brainGuestLiveOrder(shot) };
+  if (!acctId) return { lives: boost681Spotlight(brainGuestLiveOrder(shot)) }; // [RP-V7.681] paid Spotlight pins to the top of the feed (marked spot681)
   const user = ((pre && pre.accounts) || readAccounts()).users.find((u) => u.id === acctId);
-  if (!user || user.deletionAt) return { lives: brainGuestLiveOrder(shot) };
-  return { lives: adsLiveLift673(user, fyRankLives(user, shot, pre)), ranked: true }; // [RP-V7.673] profile boosts lift Live Now — never a Fellowship live
+  if (!user || user.deletionAt) return { lives: boost681Spotlight(brainGuestLiveOrder(shot)) }; // [RP-V7.681]
+  return { lives: boost681Spotlight(adsLiveLift673(user, fyRankLives(user, shot, pre))), ranked: true }; // [RP-V7.673] profile boosts lift Live Now — never a Fellowship live // [RP-V7.681] Spotlight partition runs last: the paid placement sits above the ranked order, visibly tagged
 }
 function broadcastLives() {
   // [RP-V7.642] A registry change may have ENDED a live (every
@@ -12493,6 +12494,7 @@ function reelPublicComments(r, nameOf313, opts497) {
       text: String((c && c.text) || "").slice(0, REEL_COMMENT_MAX),
       ts: (c && c.ts) || null,
       ...(glv338c ? { glv: glv338c } : {}),
+      ...((c && c.uid && goldNameActive681(c.uid)) ? { gn681: 1 } : {}), // [RP-V7.681] Golden Name: the commenter's name renders gold
       cid: commentCid497(c), // [RP-V7.497]
       likes: likes497.length, // [RP-V7.497]
       myLike: !!(o.viewerId && likes497.includes(o.viewerId)), // [RP-V7.497]
@@ -22567,6 +22569,7 @@ app.get("/api/dm/threads", (req, res) => {
       lastAt: t.lastAt || t.createdAt,
       unread,
       startedByMe: t.startedBy === meId,
+      gn681: goldNameActive681(otherId) ? 1 : 0, // [RP-V7.681] Golden Name: the other member's name renders gold in the inbox list
       theme: t.theme ? t.theme.key : "default", // [RP-V7.444] the pair's chat color (the inbox does not render it — the open thread does)
     };
     if (dmIsRequestFor(socialDb, t, meId)) requests.push(brief);
@@ -26457,6 +26460,7 @@ function battle306Payload(b, forSide, forHostAcct, ev) {
     p.stock = Object.assign({}, boosterStockOf306(db, forHostAcct));
   }
   if (b.ended) { p.ended = { winnerSide: b.winnerSide || null, aPts: b.sidePts.a || 0, bPts: b.sidePts.b || 0, mvp: battle517Mvp(b, b.winnerSide) }; }
+  if (b.ended && forHostAcct && b.vlap681 && b.vlap681[forHostAcct]) p.ended.vlap681 = 1; // [RP-V7.681] Victory Lap flag — only the winning host's OWN copy carries it (room copies never do), so the celebration plays on the winner's screen alone
   if (b.ended && b.rounds657) { p.ended.rounds = battle657View(b); p.ended.rounds.winnerSide = b.winnerSide || null; } // [RP-V7.657] the rounds score rides the end state — the result card prints it beside the totals // [RP-V7.517] MVP: the winning side's top gifter, server-decided (null on a draw or an ungifted win)
   return p;
 }
@@ -26879,6 +26883,7 @@ function battle336Payload(b, forSide, forHostAcct, ev) {
       mvps: mvps517, // [RP-V7.517]
       standings: battle336Sides(b).map((side) => ({ side, pts: b.sidePts[side] || 0, names: b.parts.filter((pt) => pt.side === side).map((pt) => pt.name) })).sort((x, y) => y.pts - x.pts),
     };
+    if (forHostAcct && b.vlap681 && b.vlap681[forHostAcct]) p.ended.vlap681 = 1; // [RP-V7.681] Victory Lap flag — the winning host's own copy only
     if (b.rounds657) { p.ended.rounds = battle657View(b); p.ended.rounds.winnerSide = (b.winnerSides && b.winnerSides[0]) || null; } // [RP-V7.657] rounds score + totals for the result card
   }
   return p;
@@ -27062,6 +27067,7 @@ function battle306End(b, reason) {
   // both battle screens show the settled streaks on the end state.
   leagueSettleBattle(b);
   clv531SettleBattle(b); // [RP-V7.531] Star Ladder win SP settles at the same exactly-once point (draws pay 0; owner lanes + same-device opponents earn 0 — enforced inside)
+  try { b.vlap681 = boost681ConsumeVictoryLaps(b); } catch (e) { b.vlap681 = null; } // [RP-V7.681] Victory Lap: each winning host with a banked credit spends exactly one here (b.ended above makes it once per battle); the flag rides only that host's own end payload copies below
   // Win award: EVERY host on the winning side earns one (2v2 pays
   // both teammates; FFA pays the single winner; 1v1 is unchanged).
   const awards = {};
@@ -31420,6 +31426,258 @@ function gifterCard338(user) {
     personas: GIFTER_PERSONAS_338,
   };
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.681] TIMED BOOSTS (Branden, Dec 7, 2026 — approved all five
+// from B's list: "All"). One pattern for every boost: ONE TAP buys
+// with MAIN CHARMS from the member's balance (server-side debit
+// inside the money lock, never client-trusted; insufficient balance
+// answers "insufficient-charms" and the client routes to the charm
+// shop), the boost runs for its stated duration, expiry is
+// server-stamped on the record, and every purchase writes a
+// "boost681" money-ledger row (ref = the boost kind) that
+// rpSalesStreams reports as the timed-boosts stream on the owner
+// board. ALL FIVE ARE COSMETIC ONLY — nothing here buys battle
+// points, score, ranking or outcomes (boosters stay earned, never
+// sold).
+//   spotlight   100 charms / 5 min  — the host's live is pinned to
+//               the TOP of the live feed with a glowing frame and an
+//               honest "✦ Spotlight" tag (paid placement, marked as
+//               such; no fake viewers, no fake rank; the Trending /
+//               Viral boards are never touched — feed order only).
+//   goldentouch  75 charms / 10 min — every gift the buyer sends in
+//               the window plays the BIG full-screen show whatever
+//               its own tier (the chat relay stamps gt681 on the
+//               sender's envelopes; the stage queue's one-at-a-time
+//               discipline is untouched — the show simply enters
+//               the big lane).
+//   party       100 charms / 5 min  — HOST only: the host's room gets
+//               confetti + stage lights + gold rain for everyone in
+//               it. NEVER in a church live (Fellowship / prayer are
+//               commerce-free): the buy refuses church lives here
+//               and the client never shows the control there.
+//   goldenname   50 charms / 24 h   — the buyer's name renders gold
+//               in live chat, comments, gift lines and the DM list
+//               (server stamps gn681 on the chat relay, the public
+//               comment serializer and the DM thread briefs).
+//   victorylap   25 charms / use    — banked credit: bought ahead,
+//               consumed exactly once at the buyer's next battle
+//               WIN (inside battle306End, the exactly-once settle
+//               point), which flags the winner's own end payload
+//               (vlap681) so their screen plays the ~60 s medallion
+//               celebration. A banked credit NEVER expires.
+// Re-buying a timed boost while it runs EXTENDS it from the current
+// expiry (the member always gets every minute they paid for).
+// Store: boosts681.json beside the other stores —
+// { users: { acctId: { spotlight:{at,exp}|null, goldentouch:{...},
+//   goldenname:{...}, party:{at,exp,room,liveKey,liveStartedAt}|null,
+//   victoryBanked: n } }, buyIdem: { "acct:key": response } }.
+// ---------------------------------------------------------------------------
+const BOOSTS681_FILE = process.env.BOOSTS681_FILE || path.join(path.dirname(PHOTO_DIR), "boosts681.json");
+const BOOST681_DEFS = {
+  spotlight: { price: 100, ms: 5 * 60 * 1000, label: "Live Spotlight" },
+  goldentouch: { price: 75, ms: 10 * 60 * 1000, label: "Golden Touch" },
+  party: { price: 100, ms: 5 * 60 * 1000, label: "Room Party Mode" },
+  goldenname: { price: 50, ms: 24 * 3600 * 1000, label: "Golden Name" },
+  victorylap: { price: 25, ms: 0, label: "Victory Lap" },
+};
+function boost681Read() {
+  const d = storeReadJson(BOOSTS681_FILE, (x) => !!(x && typeof x === "object" && !Array.isArray(x)), { users: {}, buyIdem: {} }, "boosts681");
+  if (!d.users || typeof d.users !== "object" || Array.isArray(d.users)) d.users = {};
+  if (!d.buyIdem || typeof d.buyIdem !== "object" || Array.isArray(d.buyIdem)) d.buyIdem = {};
+  return d;
+}
+function boost681Write(db) { storeWriteJson(BOOSTS681_FILE, db); }
+function boost681Rec(db, acctId) {
+  let r = db.users[acctId];
+  if (!r || typeof r !== "object") r = db.users[acctId] = { spotlight: null, goldentouch: null, goldenname: null, party: null, victoryBanked: 0 };
+  if (typeof r.victoryBanked !== "number" || !(r.victoryBanked >= 0)) r.victoryBanked = 0;
+  return r;
+}
+function boost681Exp(rec, kind) {
+  const r = rec && rec[kind];
+  return r && typeof r.exp === "number" && isFinite(r.exp) ? r.exp : 0;
+}
+function boost681StateFor(acctId) {
+  const db = boost681Read();
+  const rec = db.users[acctId] || null;
+  const now = Date.now();
+  const timed = (kind) => { const exp = rec ? boost681Exp(rec, kind) : 0; return exp > now ? exp : null; };
+  let party = null;
+  if (rec && rec.party && rec.party.exp > now) party = { exp: rec.party.exp, room: rec.party.room || "" };
+  return {
+    spotlight: timed("spotlight"), goldentouch: timed("goldentouch"), goldenname: timed("goldenname"),
+    party, victoryBanked: rec ? Math.floor(rec.victoryBanked || 0) : 0,
+  };
+}
+// The two relay stamps, cached briefly (the chat relay asks per
+// message): acctId -> { gn: exp, gt: exp } read at most once a second.
+const boost681StampCache = { at: 0, map: new Map() };
+function boost681StampMap() {
+  const now = Date.now();
+  if (now - boost681StampCache.at < 1000) return boost681StampCache.map;
+  const map = new Map();
+  try {
+    const db = boost681Read();
+    for (const acctId of Object.keys(db.users)) {
+      const rec = db.users[acctId];
+      map.set(acctId, { gn: boost681Exp(rec, "goldenname"), gt: boost681Exp(rec, "goldentouch") });
+    }
+  } catch (e) { }
+  boost681StampCache.at = now;
+  boost681StampCache.map = map;
+  return map;
+}
+function goldNameActive681(acctId) {
+  if (!acctId) return false;
+  const s = boost681StampMap().get(acctId);
+  return !!(s && s.gn > Date.now());
+}
+function goldenTouchActive681(acctId) {
+  if (!acctId) return false;
+  const s = boost681StampMap().get(acctId);
+  return !!(s && s.gt > Date.now());
+}
+// Party state for one live instance (snapshot seam): the host's
+// party expiry when the record belongs to THIS live (key + start
+// match, so a later live never inherits a stale party), else 0.
+function boost681PartyFor(acctId, liveKey, liveStartedAt) {
+  try {
+    const db = boost681Read();
+    const rec = db.users[acctId];
+    if (!rec || !rec.party) return 0;
+    if (rec.party.exp <= Date.now()) return 0;
+    if (rec.party.liveKey !== liveKey) return 0;
+    if ((rec.party.liveStartedAt || 0) !== (liveStartedAt || 0)) return 0;
+    return rec.party.exp;
+  } catch (e) { return 0; }
+}
+// Spotlight partition for the live feed: active-spotlight lives move
+// ahead of the rest (stable — their relative order and everyone
+// else's is preserved) and carry the honest paid-placement marks.
+// Applied to BOTH payload branches in livesPayloadFor; the ranking
+// underneath is untouched, and a Fellowship live is never lifted
+// (church is commerce-free — the buy already refuses them, this is
+// the belt-and-braces read of the same law).
+function boost681Spotlight(lives) {
+  try {
+    if (!Array.isArray(lives) || !lives.length) return lives;
+    const now = Date.now();
+    const db = boost681Read();
+    const expOf = (acctId) => { const rec = acctId && db.users[acctId]; return rec ? boost681Exp(rec, "spotlight") : 0; };
+    const top = [], rest = [];
+    for (const e of lives) {
+      const exp = e && e.hostAccountId ? expOf(e.hostAccountId) : 0;
+      if (exp > now && !gwChurchLive389(e)) top.push(Object.assign({}, e, { spot681: true, spotExp681: exp }));
+      else rest.push(e);
+    }
+    return top.length ? top.concat(rest) : lives;
+  } catch (e) { return lives; }
+}
+// Victory Lap consumption — called from battle306End (the b.ended
+// guard makes it exactly-once per battle). Returns { acctId: true }
+// for every winning host whose banked credit paid for this win.
+function boost681ConsumeVictoryLaps(b) {
+  const out = {};
+  try {
+    if (!b || !Array.isArray(b.winnerSides) || !b.winnerSides.length) return out;
+    const winners = new Set();
+    for (const pt of b.parts || []) if (pt && pt.acct && b.winnerSides.includes(pt.side)) winners.add(pt.acct);
+    if (!winners.size) return out;
+    const db = boost681Read();
+    let changed = false;
+    for (const acctId of winners) {
+      const rec = db.users[acctId];
+      if (rec && Math.floor(rec.victoryBanked || 0) > 0) {
+        rec.victoryBanked = Math.floor(rec.victoryBanked) - 1;
+        out[acctId] = true;
+        changed = true;
+      }
+    }
+    if (changed) boost681Write(db);
+  } catch (e) { }
+  return out;
+}
+function boost681Gate(req, res) {
+  // The adsGate673 pattern: signed-in, 18+, not pending deletion —
+  // boosts are paid commerce, so the money doors' rules apply.
+  const ctx = requireAccount(req, res);
+  if (!ctx) return null;
+  if (ageFromDob(ctx.user.dob) < 18) { res.status(403).json({ ok: false, error: "Boosts are 18+" }); return null; }
+  if (isPendingDeletion(ctx.user)) { res.status(403).json({ ok: false, error: "This account is scheduled for deletion" }); return null; }
+  return ctx;
+}
+app.get("/api/boosts681/me", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const mdb = readMoney();
+  res.json({
+    ok: true,
+    balance: mdb.balances[ctx.user.id] || 0,
+    catalog: Object.keys(BOOST681_DEFS).map((kind) => ({ kind, price: BOOST681_DEFS[kind].price, ms: BOOST681_DEFS[kind].ms, label: BOOST681_DEFS[kind].label })),
+    state: boost681StateFor(ctx.user.id),
+  });
+});
+app.post("/api/boosts681/buy", lockedHandler("boost681-buy", (req, res) => {
+  const ctx = boost681Gate(req, res);
+  if (!ctx) return;
+  const b = req.body || {};
+  const kind = String(b.kind || "");
+  const def = BOOST681_DEFS[kind];
+  if (!def) return res.status(400).json({ ok: false, error: "unknown-boost" });
+  const acctId = ctx.user.id;
+  const idemKey = String(b.idem || "").slice(0, 64);
+  const idemStoreKey = idemKey ? acctId + ":" + idemKey : null;
+  const bdb = boost681Read();
+  if (idemStoreKey && bdb.buyIdem[idemStoreKey] && bdb.buyIdem[idemStoreKey].response)
+    return res.json(Object.assign({}, bdb.buyIdem[idemStoreKey].response, { deduped: true }));
+  const now = Date.now();
+  const rec = boost681Rec(bdb, acctId);
+  // Host-scoped boosts resolve the buyer's CURRENT live first —
+  // no live, no sale (and a Fellowship live refuses both: church
+  // rooms are commerce-free).
+  let myLive = null;
+  if (kind === "spotlight" || kind === "party") {
+    myLive = livesSnapshot().find((e) => e && e.hostAccountId === acctId) || null;
+    if (!myLive) return res.status(400).json({ ok: false, error: "not-live", message: "Go live first — this boost works on the live you're hosting." });
+    if (gwChurchLive389(myLive)) return res.status(400).json({ ok: false, error: "church", message: "Boosts stay off in Fellowship lives — church rooms are always free." });
+  }
+  const mdb = readMoney();
+  const balance = mdb.balances[acctId] || 0;
+  if (balance < def.price)
+    return res.status(400).json({ ok: false, error: "insufficient-charms", balance, needed: def.price });
+  mdb.balances[acctId] = balance - def.price;
+  // [RP-V7.321] a test-funds buyer settles in charms: the ledger row
+  // carries cents 0 + promo, so no money figure moves on the board.
+  const promo681 = testFunds321(ctx.user);
+  moneyTx(mdb, { type: "boost681", ref: kind, from: acctId, charms: def.price, cents: promo681 ? 0 : def.price * CHARM_CENT_VALUE, cut: promo681 ? 0 : def.price * CHARM_CENT_VALUE, ...(promo681 ? { promo: true } : {}) });
+  writeMoney(mdb);
+  if (kind === "victorylap") {
+    rec.victoryBanked = Math.floor(rec.victoryBanked || 0) + 1;
+  } else if (kind === "party") {
+    const curExp = rec.party && rec.party.liveKey === myLive.key ? boost681Exp(rec, "party") : 0;
+    rec.party = { at: now, exp: Math.max(now, curExp) + def.ms, room: myLive.room, liveKey: myLive.key, liveStartedAt: myLive.startedAt || 0 };
+  } else {
+    const curExp = boost681Exp(rec, kind);
+    rec[kind] = { at: now, exp: Math.max(now, curExp) + def.ms };
+  }
+  const response = { ok: true, kind, charged: def.price, balance: mdb.balances[acctId], state: null };
+  boost681Write(bdb);
+  response.state = boost681StateFor(acctId);
+  if (idemStoreKey) {
+    const bdb2 = boost681Read();
+    bdb2.buyIdem[idemStoreKey] = { at: new Date().toISOString(), response };
+    const keys = Object.keys(bdb2.buyIdem);
+    if (keys.length > 400) { keys.sort((a, b2) => String(bdb2.buyIdem[a].at).localeCompare(String(bdb2.buyIdem[b2].at))); for (let i = 0; i < keys.length - 400; i++) delete bdb2.buyIdem[keys[i]]; }
+    boost681Write(bdb2);
+  }
+  if (kind === "party" && myLive) {
+    try { io.to(myLive.room).emit("boost681-party", { on: true, exp: rec.party.exp, hostId: acctId }); } catch (e) { }
+    broadcastLives(); // the snapshot now carries party681 for late joiners
+  }
+  if (kind === "spotlight") broadcastLives(); // the feed re-orders at once
+  res.json(response);
+}));
+
 app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
@@ -37345,6 +37603,8 @@ function rpSalesStreams(mdb) {
   let charmPacksCents = 0, premiumSubsCents = 0, giftsVolumeCents = 0, auctionsVolumeCents = 0, bizadsCents = 0, plazaStoreSalesCents = 0, plazaStoreCutCents = 0; // [RP-V7.240] plazaStore* = the member Plaza Store ("store-sale" tx: cents = gross sale, cut = the Plaza's 10%)
   let plazaStorePromoteCents = 0;
   let plazaAdsBoostCents = 0; // [RP-V7.673] Rizz Ads boost fees, net of removal refunds // [RP-V7.640] Marketplace Promote fees ("store-promote" tx: cents = the whole fee — 100% Plaza revenue, no seller split)
+  let timedBoostsCents681 = 0; // [RP-V7.681] Timed Boosts total fee stream ("boost681" tx: cents = the charm price at 100 = $1, cut = the whole fee)
+  const timedBoosts681 = {}; for (const k681 of Object.keys(BOOST681_DEFS)) timedBoosts681[k681] = { count: 0, cents: 0, charms: 0 }; // [RP-V7.681] per-kind purchase counts + take
   // [RP-V7.294] Profile tips: volume + charm count ride the
   // "tip-sent" rows (cents = the tip's dollar value, 0 for a
   // charms-only tip exactly like gift-sent); the creator 70% and
@@ -37383,6 +37643,11 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "store-promote") { plazaStorePromoteCents += c; } // [RP-V7.640]
     else if (tx.type === "ads-boost") { plazaAdsBoostCents += c; } // [RP-V7.673]
     else if (tx.type === "ads-boost-refund") { plazaAdsBoostCents -= c; } // [RP-V7.673] removal refunds net the stream
+    else if (tx.type === "boost681") { // [RP-V7.681] Timed Boosts: 100% Plaza fee stream, broken down per boost kind (ref); promo rows carry cents 0 by construction
+      timedBoostsCents681 += c;
+      const k681 = String(tx.ref || "");
+      if (BOOST681_DEFS[k681]) { timedBoosts681[k681].count++; timedBoosts681[k681].cents += c; timedBoosts681[k681].charms += Math.round(Number(tx.charms) || 0); }
+    }
     else if (tx.type === "tip-sent") { profileTipsVolumeCents += c; profileTipsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.294]
     else if (tx.type === "profile-tip") { profileTipsCreatorCents += c; profileTipsCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.294]
     else if (tx.type === "fansub-sent") { fanSubsVolumeCents += c; fanSubsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.296]
@@ -37393,7 +37658,7 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "live-ticket") { ticketsCreatorCents += c; ticketsCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.299]
     else if (tx.type === "shoutout") { shoutoutsCreatorCents += c; shoutoutsCutCents += Math.round(Number(tx.cut) || 0); shoutoutsVolumeCents += c + Math.round(Number(tx.cut) || 0); shoutoutsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.300] settled shoutouts only — escrow never reaches this row type
   }
-  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents }; // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
+  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents, timedBoostsCents681, timedBoosts681 }; // [RP-V7.681] Timed Boosts stream + per-kind breakdown ride the streams object // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
 }
 // [RP-V7.224] How many Business Ads subscriptions are active right now
 // (state-checked, so a lapsed sub never counts).
@@ -38043,7 +38308,7 @@ app.get("/api/owner/sales", (req, res) => {
   const s = rpSalesStreams(mdb);
   const storeCents = mdb.ownerStore && isFinite(Number(mdb.ownerStore.storeCents)) ? Math.round(Number(mdb.ownerStore.storeCents)) : null;
   const storeAsOf = storeCents === null ? null : (mdb.ownerStore.at || null);
-  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + s.plazaAdsBoostCents + (storeCents || 0); // [RP-V7.673] Rizz Ads fees count in the Plaza total // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
+  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + s.plazaAdsBoostCents + s.timedBoostsCents681 + (storeCents || 0); // [RP-V7.681] Timed Boosts fees count in the Plaza total // [RP-V7.673] Rizz Ads fees count in the Plaza total // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
   // [RP-V7.300] Shoutout escrow state: fulfilled count + what is
   // held in escrow right now (records still "requested") — read off
   // the request records, never the ledger, so an unsettled hold can
@@ -38102,6 +38367,8 @@ app.get("/api/owner/sales", (req, res) => {
       plazaStoreCutCents: s.plazaStoreCutCents, // [RP-V7.240]
       plazaStorePromoteCents: s.plazaStorePromoteCents, // [RP-V7.640] Marketplace Promote fees, all time
       plazaAdsBoostCents: s.plazaAdsBoostCents, // [RP-V7.673] Rizz Ads boost fees, all time (net of removal refunds)
+      timedBoostsCents681: s.timedBoostsCents681, // [RP-V7.681] Timed Boosts fees, all time
+      timedBoosts681: s.timedBoosts681, // [RP-V7.681] per-kind {count, cents, charms} for all five boosts
       plazaStoreListings: rpStoreActiveListings240(), // [RP-V7.240]
       plazaStoreReports: rpStoreReportsCount240(), // [RP-V7.240]
       storeCents,
@@ -41536,6 +41803,8 @@ io.on("connection", (socket) => {
       text,
       at: now,
       glv: gifterLevelOf338(p.acctId || (socket.data && socket.data.accountId)), // [RP-V7.338] sender's gifter level rides the relay (0 = no badge)
+      gn681: goldNameActive681(socket.data && socket.data.accountId) ? 1 : 0, // [RP-V7.681] Golden Name: the sender's name renders gold in this room
+      gt681: goldenTouchActive681(socket.data && socket.data.accountId) ? 1 : 0, // [RP-V7.681] Golden Touch: this sender's gifts play the BIG show in this room
       fx392: chatFx392(socket.data && socket.data.accountId), // [RP-V7.392] points-shop chat effect (name colour / one-message highlight)
       rcb393: rcBadge393(socket.data && socket.data.accountId, p), // [RP-V7.393] sender's rewards-club tier badge with this live's host (null when none / church live)
       sub521: fanSub521(p.acctId || (socket.data && socket.data.accountId), p), // [RP-V7.521] fan-club SUB badge: the sender is a member of this room host's free live fan club
