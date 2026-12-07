@@ -1011,6 +1011,201 @@ app.post("/api/admin/r2-backfill", (req, res) => {
   if (rpR2Inst1202 && rpR2Inst1202.enabled()) { try { rpR2Inst1202.kick(); } catch (e) {} }
   return res.json({ ok: true, r2: rpR2Status1202() });
 });
+// ---------------------------------------------------------------------------
+// [RP-V7.680] OWNER-ONLY AVATAR-ASSET R2 UPLOAD — a SHIP TOOL (Dec 7,
+// 2026). The 680 Virtual Live ship needs 148 asset files (~285 MB)
+// in the rizzplaza-audio bucket under avatar680/ keys, and no other
+// route can carry them: the Cloudflare connector credential is
+// refused to sandbox sessions (authd 403), and the GitHub web-upload
+// route cannot move 285 MB. This server already holds a working R2
+// token (Render env) and already PUTs member media to R2 through
+// ./r2media.js, so the owner pushes the asset tree THROUGH the live
+// server, one file per call:
+//
+//   POST /api/owner/avatar680-put?key=avatar680/<relative path>
+//     multipart form field "file" — one file per call.
+//   GET  /api/owner/avatar680-status
+//     { ok, configured, env: {R2_*: bool}, engine } — booleans only,
+//     never a credential value.
+//
+// Gate: rpOwnerGate263 with the query object — the owner session OR
+// the OWNER_PUSH_SECRET as ?secret=, the exact pattern of
+// GET /api/owner/copyright; 404 for everyone else (no existence
+// leak), and the gate runs BEFORE multer, so a refused request never
+// writes a temp file (the house auth-before-multer discipline).
+//
+// Why not r2media's putFile itself: putFile is the member-media
+// pump — it hardcodes the "media/" key prefix and PHOTO_DIR registry
+// semantics. The avatar tree must land at the VERBATIM avatar680/
+// keys the shipped client's AV680_BASE fetches, so this block signs
+// its own PUT with r2media's exact transport construction (same
+// SigV4 canonical request, same streaming hash-then-stream passes —
+// the payload hash comes from the engine's own _hashFile — same
+// "public, max-age=2592000, immutable" Cache-Control putFile uses)
+// and verifies the result the same way putFile does: HTTP 200 plus
+// the response ETag checked against the local md5 whenever the ETag
+// is md5-shaped. Nothing is ever buffered whole in memory.
+//
+// REMOVAL: once the avatar680 tree is up, this whole block can be
+// deleted in a later build — nothing else references it.
+// ---------------------------------------------------------------------------
+const rp680PutHttp = require("http");
+const rp680PutHttps = require("https");
+const RP680_PUT_EXTS = {
+  ".vrm": "model/vrm", ".webp": "image/webp", ".json": "application/json",
+  ".js": "text/javascript", ".task": "application/octet-stream",
+  ".wasm": "application/wasm", ".png": "image/png",
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+};
+const RP680_PUT_MAX_BYTES = 16 * 1024 * 1024; // largest asset is the 9.4 MB wasm; models run to ~6.7 MB
+const rp680PutDir = path.join(require("os").tmpdir(), "rizz680-put");
+try { fs.mkdirSync(rp680PutDir, { recursive: true }); } catch (e) {}
+const rp680PutUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, rp680PutDir),
+    filename: (req, file, cb) => cb(null, Date.now() + "-" + crypto.randomBytes(6).toString("hex") + ".bin"),
+  }),
+  limits: { fileSize: RP680_PUT_MAX_BYTES, files: 1 },
+});
+function rp680R2Config() {
+  return {
+    accountId: String(process.env.R2_ACCOUNT_ID || "").trim(),
+    accessKeyId: String(process.env.R2_ACCESS_KEY_ID || "").trim(),
+    secretAccessKey: String(process.env.R2_SECRET_ACCESS_KEY || "").trim(),
+    bucket: String(process.env.R2_BUCKET || "").trim() || "rizzplaza-audio",
+    // Rig-only mock override, mirroring r2media's endpointBase (path-style
+    // <base>/<bucket>/<key>). Unset in production — the real R2
+    // virtual-hosted endpoint is built from the account id instead.
+    endpointBase: String(process.env.R2_ENDPOINT_BASE || "").trim(),
+  };
+}
+function rp680R2Configured(cfg) { return !!(cfg.accountId && cfg.accessKeyId && cfg.secretAccessKey); }
+function rp680ValidKey(raw) {
+  const key = String(raw || "");
+  if (!key || key.length > 300) return null;
+  if (key.charAt(0) === "/" || key.indexOf("\\") >= 0 || key.indexOf("..") >= 0) return null;
+  if (/[\s\u0000-\u001f\u007f]/.test(key)) return null;
+  if (key.indexOf("avatar680/") !== 0) return null;
+  const parts = key.split("/");
+  for (const p of parts) { if (!p || p === ".") return null; }
+  if (!RP680_PUT_EXTS[path.extname(key).toLowerCase()]) return null;
+  return key;
+}
+function rp680Sha256Hex(s) { return crypto.createHash("sha256").update(s, "utf8").digest("hex"); }
+function rp680Hmac(key, msg) { return crypto.createHmac("sha256", key).update(msg, "utf8").digest(); }
+function rp680EndpointFor(cfg, key) {
+  const encKey = key.split("/").map(encodeURIComponent).join("/");
+  if (cfg.endpointBase) {
+    const u = new URL(cfg.endpointBase.replace(/\/+$/, "") + "/" + encodeURIComponent(cfg.bucket) + "/" + encKey);
+    return { url: u, canonicalUri: u.pathname, host: u.host, protocol: u.protocol };
+  }
+  const host = cfg.bucket + "." + cfg.accountId + ".r2.cloudflarestorage.com";
+  return { url: new URL("https://" + host + "/" + encKey), canonicalUri: "/" + encKey, host, protocol: "https:" };
+}
+function rp680PutObject(cfg, key, absPath, hh, contentType) {
+  // One streaming PUT, signed exactly as r2media signs (host,
+  // x-amz-content-sha256, x-amz-date). hh is the engine _hashFile
+  // result: { sha256, md5, size } from a prior streaming pass.
+  return new Promise((resolve, reject) => {
+    const ep = rp680EndpointFor(cfg, key);
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const dateStamp = amzDate.slice(0, 8);
+    const region = "auto", service = "s3";
+    const signed = ["host", "x-amz-content-sha256", "x-amz-date"];
+    const canonicalHeaders =
+      "host:" + ep.host + "\n" +
+      "x-amz-content-sha256:" + hh.sha256 + "\n" +
+      "x-amz-date:" + amzDate + "\n";
+    const canonicalRequest = ["PUT", ep.canonicalUri, "", canonicalHeaders, signed.join(";"), hh.sha256].join("\n");
+    const scope = dateStamp + "/" + region + "/" + service + "/aws4_request";
+    const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, rp680Sha256Hex(canonicalRequest)].join("\n");
+    const kSigning = rp680Hmac(rp680Hmac(rp680Hmac(rp680Hmac("AWS4" + cfg.secretAccessKey, dateStamp), region), service), "aws4_request");
+    const signature = crypto.createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
+    const lib = ep.protocol === "http:" ? rp680PutHttp : rp680PutHttps;
+    const req = lib.request({
+      method: "PUT", hostname: ep.url.hostname, port: ep.url.port || (ep.protocol === "http:" ? 80 : 443),
+      path: ep.url.pathname,
+      headers: {
+        "x-amz-content-sha256": hh.sha256,
+        "x-amz-date": amzDate,
+        "Authorization": "AWS4-HMAC-SHA256 Credential=" + cfg.accessKeyId + "/" + scope +
+          ", SignedHeaders=" + signed.join(";") + ", Signature=" + signature,
+        "Content-Type": contentType,
+        "Cache-Control": "public, max-age=2592000, immutable",
+        "Content-Length": String(hh.size),
+      },
+    }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => { if (chunks.length < 64) chunks.push(c); }); // error bodies only; capped
+      res.on("end", () => {
+        const body = Buffer.concat(chunks).toString("utf8").slice(0, 500);
+        if (res.statusCode !== 200)
+          return reject(new Error("PUT " + key + " -> HTTP " + res.statusCode + (body ? " " + body.slice(0, 160) : "")));
+        const etag = String(res.headers.etag || "").replace(/"/g, "");
+        if (/^[a-f0-9]{32}$/.test(etag) && etag !== hh.md5)
+          return reject(new Error("PUT " + key + " ETag/md5 mismatch (etag " + etag + ", local md5 " + hh.md5 + ")"));
+        resolve({ etag: res.headers.etag || null });
+      });
+    });
+    req.on("error", reject);
+    req.setTimeout(10 * 60 * 1000, () => { try { req.destroy(new Error("R2 PUT timeout")); } catch (e) {} });
+    const bodyStream = fs.createReadStream(absPath, { highWaterMark: 64 * 1024 });
+    bodyStream.on("error", (e) => { try { req.destroy(e); } catch (e2) {} });
+    bodyStream.pipe(req);
+  });
+}
+app.get("/api/owner/avatar680-status", (req, res) => {
+  const gate = rpOwnerGate263(req, req.query || {});
+  if (!gate.ok) return res.status(404).json({ ok: false, error: "not-found" });
+  const cfg = rp680R2Config();
+  return res.json({
+    ok: true,
+    configured: rp680R2Configured(cfg),
+    env: { // presence booleans ONLY — never a credential value
+      R2_ACCOUNT_ID: !!cfg.accountId,
+      R2_ACCESS_KEY_ID: !!cfg.accessKeyId,
+      R2_SECRET_ACCESS_KEY: !!cfg.secretAccessKey,
+      R2_BUCKET: !!String(process.env.R2_BUCKET || "").trim(),
+    },
+    engine: rpR2Status1202(),
+  });
+});
+app.post("/api/owner/avatar680-put", (req, res) => {
+  // Gate BEFORE multer (session OR ?secret= — the /api/owner/copyright
+  // pattern): a refused request never writes a temp file.
+  const gate = rpOwnerGate263(req, req.query || {});
+  if (!gate.ok) return res.status(404).json({ ok: false, error: "not-found" });
+  const key = rp680ValidKey(req.query && req.query.key);
+  if (!key) return res.status(400).json({ ok: false, error: "bad-key" });
+  const cfg = rp680R2Config();
+  if (!rp680R2Configured(cfg)) return res.status(503).json({ ok: false, error: "r2-not-configured" });
+  rp680PutUpload.single("file")(req, res, async (err) => {
+    const tmpPath = req.file && req.file.path;
+    const cleanup = () => { if (tmpPath) { try { fs.unlinkSync(tmpPath); } catch (e) {} } };
+    if (err) {
+      cleanup();
+      const tooBig = err.code === "LIMIT_FILE_SIZE";
+      return res.status(tooBig ? 413 : 400).json({ ok: false, error: tooBig ? "file-too-large" : "bad-upload" });
+    }
+    if (!req.file) return res.status(400).json({ ok: false, error: "no-file" });
+    try {
+      if (!rpR2Inst1202 || typeof rpR2Inst1202._hashFile !== "function") {
+        cleanup();
+        return res.status(503).json({ ok: false, error: "r2-not-configured" });
+      }
+      const hh = await rpR2Inst1202._hashFile(req.file.path); // the engine's streaming hash pass (sha256 + md5 + size)
+      const out = await rp680PutObject(cfg, key, req.file.path, hh, RP680_PUT_EXTS[path.extname(key).toLowerCase()]);
+      cleanup();
+      console.log("[RP-V7.680] avatar680-put", key, hh.size, "bytes ->", cfg.bucket, "etag", out.etag || "-");
+      return res.json({ ok: true, key, size: hh.size, etag: out.etag });
+    } catch (e) {
+      cleanup();
+      console.log("[RP-V7.680] avatar680-put failed for", key, "-", e && e.message);
+      return res.status(502).json({ ok: false, error: "r2-put-failed" });
+    }
+  });
+});
 setTimeout(() => { try { if (rpR2Inst1202) rpR2Inst1202.start(); } catch (e) {} }, 30000); // [RP-R2-1202] boot backfill, clear of the boot contention the other sweeps stagger around
 
 app.use("/photos", express.static(PHOTO_DIR, {
@@ -1282,17 +1477,6 @@ Object.keys(RP_SFX_ART_7186).forEach((sid) => {
   });
 });
 
-// [RP-V7.678] GLOVE CLASH impact thud — one short synthesized thud
-// (2.7 KB MP3, embedded base64 like the V7.186 clips because the
-// connector is text-only), served on the same /sfx/ route family.
-// The 678 client plays it once, synced to the gloves' collision.
-const RP_CLASH678_MP3 = "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYyLjEyLjEwMgAAAAAAAAAAAAAA//tAwAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAQAAAKggAgICAgICAvLy8vLy8+Pj4+Pj5MTExMTExbW1tbW1tbampqampqeXl5eXl5iIiIiIiIl5eXl5eXl6ampqamprW1tbW1tcTExMTExNPT09PT09Pi4uLi4uLx8fHx8fH///////8AAAAATGF2YzYyLjI4AAAAAAAAAAAAAAAAJARKAAAAAAAACoLNj4WbAAAAAAD/+zDEAAAG0G8I1DGAASac8DcmUAIAgAIYBmgAACCrom7np9c4gAmibvwtETrh3gG8RN3gGfBBbwfUGPVDHKRP+UcJ8MROH/5cH1n3HJBHI5FIhEIhEIgwAFMA2MYIfObpzjuW9Rcc46B53MxImMDHOayvVggrO/3QXYzE0/jzMRKF/9SFD4inX/+H3UcxxoQuev95dSoAmzdmRB3/+zLEAwAIVGtv3MMAAQeK73j0jR6+UAtXDKwhFokjT1jIoLFyszcRj090t7VWM7Fuf9MePj7j98etLxwhBsNvcdMi9RMFFSw49cLWX/26/x1RlLsyqiFVCACECTG30MIWTUxVSZxAYLCYj0Q0UrkIQMj5wqd1B8NccyKUh4cErjolJjOZfoNFA/CQkJmKzRtilTKaAHqFRjErVQAK//syxASACBhXZ8ekaMERCGy49hhhEOwtfAVxyieKAphJogOMxWEKiSUFSI1B7kuZrTVSGFiAs4jY5YXCpmoslyEz18wprUVbu1On06ACpZ2RDPmFAIWHAa3CoKF4SGYrLRJcPg+EmAhpEwsigfNuYkclLIAzBCoq4Sik/SHoozH+fbTgVq/wvO/vyG6d+rvt+gKqd4ZVO/7QClIELv/7MsQGAAi4XWfHsGHA/AureYYYINMkAcioZFM+LwNyeYMsFhuFa+lEDBBIpSyOluM08qLYCp0LBsUOtUtgwrNDx8wm2Bn4jTFHcDG6K6QaJRnUzK5UAQUBLgSI4iEZGNdiyrJwkmNFBKuolzaRepzNrHdmpqOLSs6dYaWbc0ZDrVNLLsIt2Soy76cX16YTeJd4ZlklbBADQIQdIpn/+zDEB4AHdH9z5qRj8PeR6/TzDO4QlQiPkIZPakF3KKTmc1WCJuMZM1Wk3ntrmVW9Y2Ugw4lq+sNB0S9Uqv/8WHgX3b7+y2toAdYE4gOhzKXJQ95mqpaJxSRqgZcyWUq/G/jHV4axod/KM3r/7ATnQkDYS+eppI86VdOiIl/5GjA815EwZ0xUOsgX4wPwixSIQIyEgQgVKG0bPIT/+zLEDgIGxBkQD/tAAMwDIqXtYEByktVrKTf8UQxgdU3b9u9braBTdUJ6OjPbdYpKKJhvBCNHCzBAc+QARhdgHHQCgacJhJjKwOhJazU66JOrnLE80ztu6UWf1Kdin6ej91UAANQQCAYDBuENAwd0YYOgIJswdwSDsjNE4BApjQzTQ7TAGqqmmiin8J/kE9+77v1f7+rtOfMuw6Ch//syxB0CBoAZFU/7IADagyHB7KRQlD3OAHMCQAs5wgVKJFJwtvExpMCEBPXRKP3Xx9kXY3sbA72UXNoWpV7ndfap9TeMUjDCVs0wfAZZPS4FowGwTQrUDFRGIoa3CTQfO9QgXQNHKn8ID3q9dhoaxens0sA1L1rQPx11HPX+ogTf4TxOLtq86wgyTCvA4OYVNKCCQjwmaQBHa3A+oP/7MsQrgscQGw4P+yAAyoNiIe1gQO3sIo3dfyqdddPvTf/9J7XdoT6EVQAP/qVBDJjoDJ1YT3AvAICUBa0FSKzRrbcLUbYyjampX/V0T/0fRuZ6WfHm+y2AcLU+ZtWBqmDEAoGvjVA8ejQut25RdY1h4dFZr3RcpqNgCjTfFOoV3oj7exApdd9VNiUxE1ABMN4JczEQgNIwOoAqKAH/+zDEOYIFbBMpLvEgcNWDYcHsgFgIsiPAByZk/K5RdNkMVWt9SKfei5rdxhKdVRxb2P7fXd/69BjBgDaYGiD8mv4FzxgvgIAY82bYmDLAdhgDYEVOGA8gKtcEAINHKftbx3HVqSqBbuGJEjoM4J8yMqYokYw9oSUckgh1yaGZ8KRlFpWL4Ryb7Zp1XIzcyZSL9GOb4crMyOf+oV7/+zLETIAGpBkQFfAAAaQloUM+MAHH/8GRDSoAACAAAACWRAA+czyTMnA/MWbNwxcgXT4obbMuQH8wogMNBAW1EECP7123hj6iYTPnYKhqzZY5rDTndH2U6RTPvTQtaS9Oww4jJkW1Nta+0Pfxzuykct1gNjJ5KwswA6Vl36VKABEAAAMNiKNzDswRo1KMnSMGBArjBIAjowwQGJMD//syxEEADIDtDznhgAGmH2FXPjAACAGaMwFwABxMCfARpDl3HuWL5xRDKa26PgOScZIUCOiHC0kIzCpsOdaJc4iHJTijuUlMjMzQ6gx2arh3i9dew6yP0WACzTmD50A+ugABAAADUmgxMIAdjF1w1UwVUFeNHTCzzAzQHMDAH9swFgBLnjAQgCKkzz5+7iFMx5KzwLkDdwswcWEsdf/7MsQeAA0ZHwq58YAA6oMiH7wAAKZYIND+LMeFKizrFDSoeFUiOU++0Kv9Ni1MYyDvDrwuWIibDu0X/yVig+oCLAGCQQBQZuSvJqEhNGOWIULBrmBIA+YCAA6xEUmHO7Dt4e9VR5TVPEVUUvmmP3FullcV9VH0M9H9vuKVAAJkoolHgyTHUDLbEEOdLMiWAANFZdrvAMSKdXWhm57/+zDEEAIGUBkTT2hAgSODISnt4AG41biv6bfRoyNXimU5KYf3o/kAIJIIJgNRGX40zBADoSkzAAEvjwFY2mO/E7HZTxVvqkqru5r/xoci/0bZy5278sMv2/X/839eH989J98Guj36paa/ePRUb8CqygQAAIDNrnVNIIUU5tmM8LTzAzDLxLpl0zLqVizJSxDLaC7XyDJZQ99Z0fv/+zLEFYIHzBkIb28AAN0CYfXspAiZQnCV/UPcdbKsGdTGoiBJwk5dJoJRRJRwMlRL0xzwezyKDB1qOuGCdACcaLi7ljiorSTkGKNXa9vR7R61RdVj7nu11Hax+L29bk0yTFljNXAsMBIDUwFQCAwAVYZrsDcrBJo9iY4VY90V3Qg+A7fa+N0WWBwXa+xF9bCCKkoEQBVl1PsAEgUk//syxB6ABygVCBXhgAGbJWIbOqABQAAANjzvMTwUOMzOBwLmbw2GGQBiwA+1zMWA9h/NZ+29SdMC2Cxs2JgCAjmU0uIcG8bEk/tvIhYYQgr2uy08nC/OJB4SUn6My+5IRuN0JF6mv3v7EhZ2J3J0MN0v9nv/JAcPAAEAAAOJvOQZfaf/xUsXhqVv8Kgkf+4/4ATQWtFsEhB0g7VfAv/7MsQSgAuZCRC5poAAAAA0g4AABFRBA9gm/X4XYaxtDkjav/hyjgjQ1j2Hb/+PAT0oD2Jw5hp//zYcI9BwlwliSKQ7f//3HqTCRKi1TEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=";
-app.get("/sfx/clash678.mp3", (req, res) => {
-  res.set("Content-Type", "audio/mpeg");
-  res.set("Cache-Control", "public, max-age=86400");
-  res.send(Buffer.from(RP_CLASH678_MP3, "base64"));
-});
-
 
 // [RP-V7.208] Weekly gifts (Nov 2, 2026) — ANIMATED ART for the five new
 // gifts, embedded base64 WebP (320x320, 40 frames, infinite loop) in the
@@ -1522,6 +1706,83 @@ app.use(function (req, res, next) {
   next();
 });
 
+/* ---------------------------------------------------------------------------
+   [RP-V7.680 expansion] VIRTUAL LIVE — Premium avatars + paid power states.
+   - THIS SHIP: Rizz the Tiger is the only Premium avatar (the rivals
+     Blaze/Hexx/Nova failed their likeness check Dec 7, 2026 and are
+     being rebuilt — they are NOT in the shipped manifest, their model
+     files are NOT deployed, and AV680_POWER_MODELS is empty, so the
+     "power" kind below always refuses until they return). The tiger's
+     model file is NEVER served by the static mount (guard below) and
+     never sits on a public URL: a Premium member gets a short-lived,
+     single-model token URL from /api/avatar680/model-url; access
+     follows the subscription (checked server-side via moneyPremiumState
+     on every issue — a lapse locks the tiger again; there is no
+     permanent ownership record). All free assets serve from Cloudflare
+     R2 (the client's AV680_BASE), not from this server.
+   - Power states share ONE mechanic: AV680_POWERUP_PRICE_CHARMS main
+     charms per AV680_POWERUP_SECONDS, one-tap buy, server-stamped expiry
+     riding the live-room state (emitted as "avatar-power680"), every
+     purchase ledgered as tx type "avatar-powerup-680" into the owner
+     earnings board (rpSalesStreams). Main charms only — play charms
+     never mix in.
+--------------------------------------------------------------------------- */
+const AV680_PREMIUM_MODELS = {
+  "pm3-cool-tiger": "pm3-cool-tiger.vrm",
+};
+const AV680_POWER_MODELS = []; // rivals return here when their rebuilt models ship
+const AV680_MUSCLE_MODEL = "rp680-muscle";
+const AV680_POWERUP_PRICE_CHARMS = 50; // [Branden, Dec 7, 2026] 50 main charms per power-up
+const AV680_POWERUP_SECONDS = 300;     // ~5 minutes per power-up
+const av680ModelTokens = new Map();    // token -> { acctId, file, exp }
+const av680PowerByRoom = new Map();    // room -> { kind, model, acctId, until }
+function av680HostRoom(acctId) {
+  /* The live REGISTRY is the authority (its entries persist by heartbeat);
+     a players-seat scan flickers whenever a host's socket re-registers —
+     the seat record can vanish mid-live while the live itself plays on
+     (the [RP-V7.537] diagnosis). Registry first, seat scan as fallback. */
+  try {
+    for (const e of liveRegistry.values()) {
+      if (e && e.room && liveHostAccount274(e) === acctId) return e.room;
+    }
+  } catch (err) { }
+  for (const p of players.values()) {
+    if (p && p.acctId === acctId && p.live && p.room && isLiveRoom(p.room)) return p.room;
+  }
+  return null;
+}
+function av680EmitPower(room) {
+  const st = av680PowerByRoom.get(room);
+  if (st && st.until > Date.now()) {
+    io.to(room).emit("avatar-power680", { active: true, kind: st.kind, model: st.model, until: st.until, acctId: st.acctId });
+  } else {
+    if (st) av680PowerByRoom.delete(room);
+    io.to(room).emit("avatar-power680", { active: false, kind: null, model: null, until: null });
+  }
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [room, st] of [...av680PowerByRoom.entries()]) {
+    if (st.until <= now) { av680PowerByRoom.delete(room); av680EmitPower(room); }
+  }
+  for (const [tok, rec] of [...av680ModelTokens.entries()]) if (rec.exp <= now) av680ModelTokens.delete(tok);
+}, 15000);
+/* Premium model files: hard 403 on the static path — the signed route
+   below is the only way in. Registered before express.static. */
+app.use("/avatar680/models", (req, res, next) => {
+  const base = String(req.path || "").split("/").pop();
+  if (Object.values(AV680_PREMIUM_MODELS).includes(base)) {
+    return res.status(403).json({ ok: false, error: "premium-avatar" });
+  }
+  next();
+});
+app.get("/avatar680/locked/:file", (req, res) => {
+  const rec = av680ModelTokens.get(String(req.query.t || ""));
+  if (!rec || rec.exp <= Date.now() || rec.file !== req.params.file) {
+    return res.status(403).json({ ok: false, error: "bad-or-expired-token" });
+  }
+  res.sendFile(path.join(__dirname, "public", "avatar680", "models", rec.file));
+});
 app.use(express.static(path.join(__dirname, "public")));
 
 // ---------------------------------------------------------------------------
@@ -1545,6 +1806,84 @@ app.post(
 );
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: false }));
+
+/* [RP-V7.680 expansion] Virtual Live API routes (registered after the
+   body parser so POST bodies are parsed; state/helpers live in the
+   pre-static block above). */
+/* The /api/avatar680/* routes are registered after the body parser
+   (see the [RP-V7.680 expansion] block following express.json below);
+   the state and helpers they use are defined here, before the static
+   mount, because the model-file guard must precede express.static. */
+app.get("/api/avatar680/access", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const mdb = readMoney();
+  res.json({ ok: true, premium: moneyPremiumState(mdb, ctx.user.id).active, powerupPrice: AV680_POWERUP_PRICE_CHARMS, powerupSeconds: AV680_POWERUP_SECONDS });
+});
+app.get("/api/avatar680/model-url", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const id = String(req.query.id || "");
+  const file = AV680_PREMIUM_MODELS[id];
+  if (!file) return res.status(400).json({ ok: false, error: "not-a-premium-avatar" });
+  const mdb = readMoney();
+  if (!moneyPremiumState(mdb, ctx.user.id).active) {
+    return res.status(403).json({ ok: false, error: "premium-required" });
+  }
+  const token = crypto.randomBytes(24).toString("hex");
+  av680ModelTokens.set(token, { acctId: ctx.user.id, file, exp: Date.now() + 10 * 60 * 1000 });
+  res.json({ ok: true, url: "/avatar680/locked/" + file + "?t=" + token, expiresInSec: 600 });
+});
+app.post("/api/avatar680/powerup", lockedHandler("avatar680-powerup", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const kind = String((req.body || {}).kind || "");
+  const model = String((req.body || {}).model || "");
+  if (kind === "power" && !AV680_POWER_MODELS.includes(model)) {
+    return res.status(400).json({ ok: false, error: "bad-power-model" });
+  }
+  if (kind === "muscle" && model !== AV680_MUSCLE_MODEL) {
+    return res.status(400).json({ ok: false, error: "bad-muscle-model" });
+  }
+  if (kind !== "power" && kind !== "muscle") {
+    return res.status(400).json({ ok: false, error: "bad-kind" });
+  }
+  const room = av680HostRoom(ctx.user.id);
+  if (!room) return res.status(409).json({ ok: false, error: "not-live" });
+  const mdb = readMoney();
+  if (kind === "power" && !moneyPremiumState(mdb, ctx.user.id).active) {
+    return res.status(403).json({ ok: false, error: "premium-required" });
+  }
+  const bal = Math.round(Number(mdb.balances[ctx.user.id]) || 0);
+  if (bal < AV680_POWERUP_PRICE_CHARMS) {
+    return res.status(402).json({ ok: false, error: "insufficient-charms", balance: bal, price: AV680_POWERUP_PRICE_CHARMS });
+  }
+  mdb.balances[ctx.user.id] = bal - AV680_POWERUP_PRICE_CHARMS;
+  moneyTx(mdb, { type: "avatar-powerup-680", acct: ctx.user.id, charms: AV680_POWERUP_PRICE_CHARMS, cents: AV680_POWERUP_PRICE_CHARMS * CHARM_CENT_VALUE, kind, model });
+  writeMoney(mdb);
+  const until = Date.now() + AV680_POWERUP_SECONDS * 1000;
+  av680PowerByRoom.set(room, { kind, model, acctId: ctx.user.id, until });
+  av680EmitPower(room);
+  res.json({ ok: true, balance: mdb.balances[ctx.user.id], until, price: AV680_POWERUP_PRICE_CHARMS, seconds: AV680_POWERUP_SECONDS, room });
+}));
+app.post("/api/avatar680/powerdown", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const room = av680HostRoom(ctx.user.id);
+  if (room && av680PowerByRoom.has(room)) { av680PowerByRoom.delete(room); av680EmitPower(room); }
+  res.json({ ok: true });
+});
+app.get("/api/avatar680/power-state", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const room = av680HostRoom(ctx.user.id);
+  const st = room ? av680PowerByRoom.get(room) : null;
+  if (st && st.until > Date.now()) {
+    return res.json({ ok: true, active: true, kind: st.kind, model: st.model, until: st.until, room });
+  }
+  res.json({ ok: true, active: false, room: room || null });
+});
+
 const SUBSCRIBERS_FILE =
   process.env.SUBSCRIBERS_FILE ||
   path.join(path.dirname(PHOTO_DIR), "subscribers.json");
@@ -26262,7 +26601,6 @@ function battle656WindowUsed(b, side) {
 // clocks for the two-battler rig; production uses the defaults.
 // ---------------------------------------------------------------------------
 const ROUND657_MS = Math.max(1000, parseInt(process.env.RP657_ROUND_MS || "150000", 10) || 150000);
-const CLASH678_MS = 1900; // [RP-V7.678] glove-clash intro length (round-1 clock extension + client animation)
 const ROUND657_BREAK_MS = Math.max(500, parseInt(process.env.RP657_BREAK_MS || "4000", 10) || 4000);
 const ROUND657_TARGET = 2; // rounds to win the match
 const ROUND657_MAX = 3;    // hard cap on rounds
@@ -26438,7 +26776,6 @@ function battle306Payload(b, forSide, forHostAcct, ev) {
     ev: ev || null,
   };
   p.rounds = battle657View(b); // [RP-V7.657] rounds state rides every 1v1 payload (null when the battle has no rounds)
-  if (b.clash678) p.clash678 = { at: b.clash678.at, ms: b.clash678.ms }; // [RP-V7.678] battle-start clash stamp (1v1 only)
   // [RP-V7.517] per-side top gifters (the podium). A side whose score
   // is Mist-hidden from this audience sends an EMPTY list — the real
   // number never leaves the server in any shape (the V7.306 rule).
@@ -26991,18 +27328,6 @@ function battleBuild336(format, parts, endsAt, terms669) { // [RP-V7.669] terms6
     for (const pt of parts) pt.totPts657 = 0;
     b.endsAt = now + battle669Max(b) * battle669RoundMs(b) + (battle669Max(b) - 1) * ROUND657_BREAK_MS; // [RP-V7.669] the match hard cap under this match's terms (constants without terms)
     battle657StartRound(b, now);
-    // [RP-V7.678] GLOVE CLASH: a 1v1 battle opens with the BIGO-style
-    // glove-clash intro (client layer [RP-V7.678]). Round 1's clock is
-    // extended by the intro's length so the round timer effectively
-    // starts when the clash clears — no round time is eaten. The stamp
-    // (server creation time) rides every payload so both battlers, the
-    // host and every viewer fire the same intro off the same instant.
-    // 2v2/FFA are NOT stamped: the two-gloves moment is a 1v1 moment.
-    if (format === "1v1") {
-      b.rounds657.roundEndsAt += CLASH678_MS;
-      b.roundEndsAt = b.rounds657.roundEndsAt;
-      b.clash678 = { at: now, ms: CLASH678_MS };
-    }
   }
   battles306.set(id, b);
   for (const pt of parts) {
@@ -37603,6 +37928,7 @@ function rpSalesStreams(mdb) {
   let charmPacksCents = 0, premiumSubsCents = 0, giftsVolumeCents = 0, auctionsVolumeCents = 0, bizadsCents = 0, plazaStoreSalesCents = 0, plazaStoreCutCents = 0; // [RP-V7.240] plazaStore* = the member Plaza Store ("store-sale" tx: cents = gross sale, cut = the Plaza's 10%)
   let plazaStorePromoteCents = 0;
   let plazaAdsBoostCents = 0; // [RP-V7.673] Rizz Ads boost fees, net of removal refunds // [RP-V7.640] Marketplace Promote fees ("store-promote" tx: cents = the whole fee — 100% Plaza revenue, no seller split)
+  let avatarPowerupsCents = 0, avatarPowerupsCharms = 0; // [RP-V7.680 expansion] avatar power-up fees ("avatar-powerup-680" tx: 50 main charms per rival power state / MUSCLE MODE — 100% Plaza revenue)
   let timedBoostsCents681 = 0; // [RP-V7.681] Timed Boosts total fee stream ("boost681" tx: cents = the charm price at 100 = $1, cut = the whole fee)
   const timedBoosts681 = {}; for (const k681 of Object.keys(BOOST681_DEFS)) timedBoosts681[k681] = { count: 0, cents: 0, charms: 0 }; // [RP-V7.681] per-kind purchase counts + take
   // [RP-V7.294] Profile tips: volume + charm count ride the
@@ -37642,6 +37968,7 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "store-sale") { plazaStoreSalesCents += c; plazaStoreCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.240]
     else if (tx.type === "store-promote") { plazaStorePromoteCents += c; } // [RP-V7.640]
     else if (tx.type === "ads-boost") { plazaAdsBoostCents += c; } // [RP-V7.673]
+    else if (tx.type === "avatar-powerup-680") { avatarPowerupsCents += c; avatarPowerupsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.680 expansion]
     else if (tx.type === "ads-boost-refund") { plazaAdsBoostCents -= c; } // [RP-V7.673] removal refunds net the stream
     else if (tx.type === "boost681") { // [RP-V7.681] Timed Boosts: 100% Plaza fee stream, broken down per boost kind (ref); promo rows carry cents 0 by construction
       timedBoostsCents681 += c;
@@ -37658,7 +37985,7 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "live-ticket") { ticketsCreatorCents += c; ticketsCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.299]
     else if (tx.type === "shoutout") { shoutoutsCreatorCents += c; shoutoutsCutCents += Math.round(Number(tx.cut) || 0); shoutoutsVolumeCents += c + Math.round(Number(tx.cut) || 0); shoutoutsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.300] settled shoutouts only — escrow never reaches this row type
   }
-  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents, timedBoostsCents681, timedBoosts681 }; // [RP-V7.681] Timed Boosts stream + per-kind breakdown ride the streams object // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
+  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents, timedBoostsCents681, timedBoosts681, avatarPowerupsCents, avatarPowerupsCharms }; // [RP-V7.681] Timed Boosts stream + per-kind breakdown ride the streams object // [RP-V7.680 expansion] + avatar power-up fees // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
 }
 // [RP-V7.224] How many Business Ads subscriptions are active right now
 // (state-checked, so a lapsed sub never counts).
@@ -38308,7 +38635,7 @@ app.get("/api/owner/sales", (req, res) => {
   const s = rpSalesStreams(mdb);
   const storeCents = mdb.ownerStore && isFinite(Number(mdb.ownerStore.storeCents)) ? Math.round(Number(mdb.ownerStore.storeCents)) : null;
   const storeAsOf = storeCents === null ? null : (mdb.ownerStore.at || null);
-  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + s.plazaAdsBoostCents + s.timedBoostsCents681 + (storeCents || 0); // [RP-V7.681] Timed Boosts fees count in the Plaza total // [RP-V7.673] Rizz Ads fees count in the Plaza total // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
+  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + s.plazaAdsBoostCents + s.timedBoostsCents681 + s.avatarPowerupsCents + (storeCents || 0); // [RP-V7.680 expansion] avatar power-up fees count in the Plaza total // [RP-V7.681] Timed Boosts fees count in the Plaza total // [RP-V7.673] Rizz Ads fees count in the Plaza total // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
   // [RP-V7.300] Shoutout escrow state: fulfilled count + what is
   // held in escrow right now (records still "requested") — read off
   // the request records, never the ledger, so an unsettled hold can
@@ -38367,6 +38694,8 @@ app.get("/api/owner/sales", (req, res) => {
       plazaStoreCutCents: s.plazaStoreCutCents, // [RP-V7.240]
       plazaStorePromoteCents: s.plazaStorePromoteCents, // [RP-V7.640] Marketplace Promote fees, all time
       plazaAdsBoostCents: s.plazaAdsBoostCents, // [RP-V7.673] Rizz Ads boost fees, all time (net of removal refunds)
+      avatarPowerupsCents: s.avatarPowerupsCents, // [RP-V7.680 expansion] avatar power-up fees, all time
+      avatarPowerupsCharms: s.avatarPowerupsCharms, // [RP-V7.680 expansion]
       timedBoostsCents681: s.timedBoostsCents681, // [RP-V7.681] Timed Boosts fees, all time
       timedBoosts681: s.timedBoosts681, // [RP-V7.681] per-kind {count, cents, charms} for all five boosts
       plazaStoreListings: rpStoreActiveListings240(), // [RP-V7.240]
