@@ -3975,7 +3975,6 @@
             <div class="live-grid n1" id="liveGrid"></div>
             <div class="live-hearts" id="liveHearts" aria-hidden="true"></div>
             <div class="lv-topbar">
-              <div class="lv-stickerlane683" id="lvStickerLane683" aria-hidden="true"></div> <!-- [RP-V7.683] entrance name-sticker lane: its own row at the TOP of the live, opens for a sticker and closes after — never overlaps the host bar -->
               <div class="lv-hostchip" id="liveHostChip" hidden></div>
               <span class="lv-livepill" id="liveFsPill" hidden><span class="lv-dot" aria-hidden="true"></span>LIVE</span>
               <span class="lv-recchip" id="lvRecChip" hidden title="Recording your live — tap to stop recording" data-i18n-ti="live_rec_title">⏺ REC</span>
@@ -113715,26 +113714,6 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     + ".ent660.t3 .pill{border-color:#ffc400;box-shadow:0 0 36px rgba(255,196,0,.8);padding:13px 26px;background:rgba(26,19,0,.9)}"
     + ".ent660.t3 .who{font-size:21px}"
     + ".ent660 .crown{font-size:32px;filter:drop-shadow(0 0 12px rgba(255,196,0,.8))}"
-    + ".lv-stickerlane683{flex:0 0 100%;order:-1;height:0;overflow:hidden;display:flex;align-items:flex-start;justify-content:flex-start;padding-left:2px;pointer-events:none;transition:height .28s ease}" // [RP-V7.683] left-anchored like a BIGO banner
-    + ".lv-stickerlane683.open{height:48px}"
-    + ".stk683{position:relative;display:inline-block;filter:drop-shadow(0 3px 0 rgba(0,0,0,.28));opacity:0}" // [RP-V7.683] letters only — no backing card, frame or plate (Branden, 17:30 ET)
-    + ".stk683.play{opacity:1;animation:stk683in .5s cubic-bezier(.22,.9,.26,1) both}" // [RP-V7.683] BIGO flow: horizontal slide-in from the left edge, brief sit, slide-out/fade
-    + ".stk683.out{animation:none;transition:opacity .32s ease-in,transform .32s ease-in;opacity:0;transform:translateX(-30%)}"
-    + ".stk683-w{position:relative;display:inline-grid;line-height:1;white-space:nowrap;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;animation:stk683wob 1.6s ease-in-out .55s 1}" // [RP-V7.683] the alive wobble stays very subtle — one gentle pass
-    + ".stk683-w>*{grid-area:1/1}"
-    + ".stk683-graffiti .stk683-w{font-family:RPFont-chunky,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif;font-weight:600}"
-    + ".stk683-gold .stk683-w{font-family:RPFont-display,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif;font-weight:400}"
-    + ".stk683-bubble .stk683-w{font-family:RPFont-bubble,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif;font-weight:700}"
-    + ".stk683-layer{color:#fff;-webkit-text-stroke:.34em #fff}"
-    + ".stk683-layer.mid{color:#16130e;-webkit-text-stroke:.19em #16130e}"
-    + ".stk683-gold .stk683-layer.mid{color:#5c4300;-webkit-text-stroke:.19em #5c4300}"
-    + ".stk683-bubble .stk683-layer.mid{color:#8f1030;-webkit-text-stroke:.19em #8f1030}"
-    + ".stk683-front{position:relative}"
-    + ".stk683-l{display:inline-block;transform:rotate(var(--r,0deg));-webkit-background-clip:text;background-clip:text;color:transparent;background-size:260% 100%,100% 100%;backface-visibility:hidden;animation:stk683glint 1.1s ease-in-out .8s 1 both}"
-    + ".stk683-gold .stk683-l{background-image:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.85) 50%,transparent 58%),linear-gradient(180deg,#fff6c8 0%,#ffd94d 30%,#f5b921 52%,#a87408 68%,#ffdf6b 100%)}"
-    + "@keyframes stk683in{0%{transform:translateX(-118%);opacity:0}78%{transform:translateX(5px);opacity:1}100%{transform:translateX(0);opacity:1}}"
-    + "@keyframes stk683wob{0%,100%{transform:scale(1,1)}30%{transform:scale(1.012,.992)}60%{transform:scale(.996,1.008)}}"
-    + "@keyframes stk683glint{from{background-position:125% 0,0 0}to{background-position:-25% 0,0 0}}"
     + ".lvl660 .cap b{color:#ffd34d}"
     + ".arc643-playtag{display:inline-block;background:#31517a;border:1px solid #9cc4ee;color:#eaf4ff;border-radius:6px;font-size:10.5px;font-weight:900;padding:1px 6px;letter-spacing:.06em;vertical-align:middle}"
     + ".gs643-toggle{display:flex;gap:8px;align-items:center;margin:8px 2px;font-size:13px;color:#cfe2f5}"
@@ -114400,95 +114379,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     var calm = !!(S.me && S.me.vault && S.me.vault.calm);
     var feed = "👋 " + name + " joined the live" + (glv > 0 ? " · Gifter Lv." + glv : "");
     if (calm) return feedLine(feed);
-    sticker683Enter(name); // [RP-V7.683] the name sticker takes the entrance moment (the 660 pill retires for entrances; level-ups keep their banner)
-  }
-  // ---- [RP-V7.683] ENTRANCE NAME STICKERS (Branden, Dec 7, 2026 —
-  // "different letters in different styles and phat styles, after it's
-  // made it comes alive"; all three previewed styles approved: graffiti
-  // phat, gold, balloon bubble). When a member joins a live, their NAME
-  // pops in as a fat-letter sticker in its OWN lane at the TOP of the
-  // live screen (the first row of .lv-topbar: the lane opens, the host
-  // bar moves down, nothing ever overlaps; the lane closes after).
-  // Letters pop in one by one with a spring, the word wobbles/squashes,
-  // a shine sweeps, it bobs, then fades — ~3.2 s on screen. The trigger
-  // is the SAME vetted join path as V7.660 (the entrance-level endpoint
-  // for self, the server-stamped enter660 relay for everyone else), so
-  // stickers fire only for real joins of real members; a Vault entrance
-  // still wins the join, calm mode still degrades to the feed line.
-  // Flow: one at a time, queue cap 3 (flood extras drop silently), the
-  // same name never re-stickers within 15 s, min 1.2 s between starts,
-  // and a sticker never starts while the stage is occupied (678 clash,
-  // big gift shows, spectacle/stage moments own the screen — it waits,
-  // and anything waiting over 12 s drops). Performance: the pump timer
-  // exists only while the queue is non-empty and no style is ever
-  // mutated while idle (the V7.682 lesson) — all motion is CSS
-  // keyframes on the sticker itself. Names render client-side in the
-  // app's own self-hosted letter fonts (RPFont-chunky/display/bubble
-  // from V7.99), capped at 16 glyphs and shrunk to fit the lane.
-  var stk683Q = [], stk683BusyUntil = 0, stk683LastStart = 0, stk683Timer = null, stk683StyleIdx = 0, stk683Seen = {}, stk683Warmed = false;
-  var STK683_STYLES = ["graffiti", "gold", "bubble"];
-  var STK683_GRAF = [["#ff5da2", "#ff9e3d"], ["#37b6ff", "#2ee66b"], ["#b46bff", "#ff5da2"], ["#ffd23d", "#ff7847"], ["#3dd6ff", "#7c5cff"]];
-  function stk683Lane() { return document.getElementById("lvStickerLane683"); }
-  function stk683LiveUp() {
-    try { if (typeof Live === "undefined" || !Live || !Live.active) return false; } catch (e) { return false; }
-    var lp = document.getElementById("livePanel");
-    return !!(lp && !lp.hidden);
-  }
-  function stk683Warm() {
-    if (stk683Warmed) return; stk683Warmed = true;
-    try { if (document.fonts && document.fonts.load) { document.fonts.load("600 40px \"RPFont-chunky\""); document.fonts.load("400 40px \"RPFont-display\""); document.fonts.load("700 40px \"RPFont-bubble\""); } } catch (e) { }
-  }
-  function sticker683Enter(name) {
-    name = String(name || "").replace(/\s+/g, " ").trim().slice(0, 40);
-    if (!name) return;
-    var now = Date.now();
-    if (stk683Seen[name] && now - stk683Seen[name] < 15000) return;
-    for (var i = 0; i < stk683Q.length; i++) if (stk683Q[i].name === name) return;
-    if (stk683Q.length >= 3) return; // flood cap — extras drop silently
-    stk683Seen[name] = now;
-    stk683Q.push({ name: name, born: now });
-    stk683Warm();
-    if (!stk683Timer) { stk683Timer = setInterval(stk683Pump, 300); stk683Pump(); }
-  }
-  window.rpSticker683 = sticker683Enter; // rig/debug bridge
-  function stk683Pump() {
-    var now = Date.now();
-    while (stk683Q.length && now - stk683Q[0].born > 12000) stk683Q.shift();
-    if (!stk683Q.length) { if (stk683Timer) { clearInterval(stk683Timer); stk683Timer = null; } return; }
-    if (now < stk683BusyUntil || now - stk683LastStart < 1200) return;
-    if (!stk683LiveUp()) { stk683Q.length = 0; if (stk683Timer) { clearInterval(stk683Timer); stk683Timer = null; } return; }
-    try { if (stageOccupied()) return; } catch (e) { }
-    stk683Play(stk683Q.shift().name);
-  }
-  function stk683Play(name) {
-    var lane = stk683Lane(); if (!lane) return;
-    var style = STK683_STYLES[stk683StyleIdx % STK683_STYLES.length]; stk683StyleIdx++;
-    stk683LastStart = Date.now(); stk683BusyUntil = Date.now() + 2900;
-    try { if (typeof window.liveControlsWake === "function") window.liveControlsWake(); } catch (e) { }
-    var chars = Array.from(name); if (chars.length > 16) chars = chars.slice(0, 16);
-    var n = chars.length;
-    var fs = n <= 5 ? 31 : n <= 8 ? 29 : n <= 11 ? 26 : n <= 14 ? 24 : 22; // [RP-V7.683] BIGO banner scale — measured ink (glyphs + white outline) lands ~30-34px tall on the rig, never a billboard
-    var el = document.createElement("div");
-    el.className = "stk683 stk683-" + style;
-    el.setAttribute("data-stk683", style);
-    el.setAttribute("data-name683", name);
-    var letters = "", plain = "";
-    for (var i = 0; i < n; i++) {
-      var ch = chars[i]; plain += ch;
-      var rot = style === "graffiti" ? ((i % 2 ? -1 : 1) * (2 + (i % 3))) : 0;
-      var bg = "";
-      if (style === "graffiti") { var g = STK683_GRAF[i % STK683_GRAF.length]; bg = "background-image:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.85) 50%,transparent 58%),linear-gradient(180deg," + g[0] + "," + g[1] + ");"; }
-      else if (style === "bubble") { bg = i % 2 ? "background-image:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.85) 50%,transparent 58%),linear-gradient(180deg,#ffc2d6,#ff5d8f 55%,#e53170);" : "background-image:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.85) 50%,transparent 58%),linear-gradient(180deg,#ff8f9e,#f43f52 55%,#d90429);"; }
-      letters += '<span class="stk683-l" style="--r:' + rot + 'deg;' + bg + '">' + (ch === " " ? "&nbsp;" : esc(ch)) + "</span>";
-    }
-    el.innerHTML = '<span class="stk683-w" style="font-size:' + fs + 'px"><span class="stk683-layer back">' + esc(plain) + '</span><span class="stk683-layer mid">' + esc(plain) + '</span><span class="stk683-front">' + letters + '</span></span>';
-    lane.textContent = "";
-    lane.appendChild(el);
-    lane.classList.add("open");
-    try { var w = el.firstChild, lw = lane.clientWidth || 0, cap683 = Math.floor(lw * 0.45); if (w && lw && w.scrollWidth > cap683) w.style.fontSize = Math.max(13, Math.floor(fs * cap683 / w.scrollWidth)) + "px"; } catch (e) { } // [RP-V7.683] hard cap: the sticker never spans more than ~45% of the screen width
-    requestAnimationFrame(function () { el.classList.add("play"); });
-    setTimeout(function () { el.classList.add("out"); }, 2300);
-    setTimeout(function () { if (el.parentNode) el.remove(); lane.classList.remove("open"); }, 2650);
+    stageQueue660({ kind: "enter", key: "enter:" + name, html: enter660Visual(name, glv), ms: enter660Ms(glv), feed: feed });
   }
   function celeb660LevelUp(name, level) {
     var txt = "🏆 " + name + " leveled up to Gifter Lv." + level + "!";
