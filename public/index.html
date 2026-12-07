@@ -117566,10 +117566,29 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     });
     if (comments) stamp(comments, commentsLift ? "translateY(-" + commentsLift + "px)" : "");
   }
+  /* [RP-V7.682] TWITCH FIX — geometry is read in LAYOUT space
+     (offsetTop/Left walked up the offsetParent chain), never from
+     getBoundingClientRect(). A live rect mixes in the element's own
+     cascade transform, any in-flight glide (the G6 motion token
+     animates every transform write over .18s) and any animation
+     override, so the V7.679 check — which reconstructed "natural"
+     rects from live rects plus its own bookkeeping — could not agree
+     with the V7.679 computation: it reported the stack stale on every
+     250ms beat and the whole bottom stack (name tag, giveaway row,
+     Match button, goal wrap, comments column) unload+recomputed
+     forever, re-gliding each time — the live-screen twitch Branden
+     filmed. Layout offsets are pure layout: no transform, transition
+     or animation can reach them, so compute and check now read the
+     same numbers and the stack sits still. */
+  function natRect(el) {
+    var x = 0, y = 0, n = el;
+    while (n) { x += n.offsetLeft || 0; y += n.offsetTop || 0; n = n.offsetParent; }
+    return { left: x, top: y, right: x + (el.offsetWidth || 0), bottom: y + (el.offsetHeight || 0), width: el.offsetWidth || 0, height: el.offsetHeight || 0 };
+  }
   function computeLifts() {
-    var rowR = row.getBoundingClientRect();
-    var comR = comments ? comments.getBoundingClientRect() : null;
-    var items = chainEls().map(function (x) { return { el: x.el, role: x.role, r: x.el.getBoundingClientRect() }; })
+    var rowR = natRect(row);
+    var comR = comments ? natRect(comments) : null;
+    var items = chainEls().map(function (x) { return { el: x.el, role: x.role, r: natRect(x.el) }; })
       .filter(function (x) { return x.r.height > 0 || x.r.bottom > 0; })
       .sort(function (a, b) { return b.r.bottom - a.r.bottom; });
     elLift.clear();
@@ -117607,31 +117626,40 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
      appeared — the cascade is recomputed from scratch. Wobble that
      changes no requirement changes nothing. */
   function requiredLifts() {
-    var rowR = row.getBoundingClientRect();
-    var comEl = comments ? comments.getBoundingClientRect() : null;
+    var rowR = natRect(row);
+    var comEl = comments ? natRect(comments) : null;
     var items = chainEls().map(function (x) {
-      var r = x.el.getBoundingClientRect();
-      var applied = elLift.has(x.el) ? elLift.get(x.el) : roleMax[x.role];
-      return { el: x.el, applied: applied, nat: { left: r.left, right: r.right, top: r.top + applied, bottom: r.bottom + applied, height: r.height } };
+      /* the layout rect IS the natural rect — no lift is added back
+         (the old reconstruction double-counted it: see natRect above) */
+      var known = elLift.has(x.el);
+      var applied = known ? elLift.get(x.el) : roleMax[x.role];
+      return { el: x.el, applied: applied, fresh: !known, nat: natRect(x.el) };
     }).filter(function (x) { return x.nat.height > 0 || x.nat.bottom > 0; })
       .sort(function (a, b) { return b.nat.bottom - a.nat.bottom; });
     var cleared = [], list = [], maxVsCom = 0;
     items.forEach(function (x) {
-      var floor = rowR.top - 2;
+      var floor = rowR.top - 5; /* [RP-V7.682] same seed computeLifts uses — the - 2 here made the check disagree with the computation by 3px even when every rect was honest */
       cleared.forEach(function (c) { if (xOverlap(x.nat, c)) floor = Math.min(floor, c.top - 5); });
       var lift = x.nat.bottom > floor ? Math.ceil(x.nat.bottom - floor) : 0;
-      list.push({ el: x.el, lift: lift, applied: x.applied });
+      list.push({ el: x.el, lift: lift, applied: x.applied, fresh: x.fresh });
       cleared.push({ left: x.nat.left, right: x.nat.right, top: x.nat.top - lift });
       if (comEl && lift > maxVsCom && xOverlap(x.nat, comEl)) maxVsCom = lift;
     });
-    var own = comEl ? Math.max(0, Math.ceil(comEl.bottom + commentsLift - rowR.top) + 5) : 0;
+    var own = comEl ? Math.max(0, Math.ceil(comEl.bottom - rowR.top) + 5) : 0; /* [RP-V7.682] comEl is the natural rect now — the old form added commentsLift back onto a live rect */
     return { list: list, commentsReq: Math.max(own, maxVsCom) };
   }
   function liftsStale() {
     var need = requiredLifts();
-    if (need.commentsReq !== commentsLift) return true;
+    /* [RP-V7.682] 2px tolerance (offset metrics are integers, the old
+       check demanded exact equality), and nodes this cascade has not
+       stamped — the tile grid re-creates them mid-live — are skipped:
+       applyLifts seats those with their role's lift on this same sync,
+       by design; their mismatch is not staleness and must never
+       trigger a stack-wide recompute. */
+    if (Math.abs(need.commentsReq - commentsLift) > 2) return true;
     for (var i = 0; i < need.list.length; i++) {
-      if (need.list[i].lift !== need.list[i].applied) return true;
+      if (need.list[i].fresh) continue;
+      if (Math.abs(need.list[i].lift - need.list[i].applied) > 2) return true;
     }
     return false;
   }
@@ -117648,8 +117676,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
         if (bottomBar) bottomBar.classList.add("qr679-wrap");
         computeLifts();
       } else if (liftsStale()) {
-        unloadLifts();
-        computeLifts();
+        computeLifts(); /* [RP-V7.682] no unload first: layout-space reads are true with the seats on, and computeLifts re-stamps every seat */
       } else {
         applyLifts();
       }
