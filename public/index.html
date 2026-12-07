@@ -3937,7 +3937,7 @@
             <div class="lv-titleline" id="liveTitleLine"></div>
             <div class="lk-gwrow389"><button type="button" class="lk-gwchip389" id="lkGwChip389" hidden data-i18n="live_giveaway">🎁 Giveaway</button><button type="button" class="lk-gwchip389" id="bstChip394" hidden data-i18n="live_boost">🚀 Boost</button></div> <!-- [RP-V7.389] giveaway chip --> <!-- [RP-V7.394] Community Boost chip -->
             <div class="lk-note389" id="lkNote389" hidden></div> <!-- [RP-V7.389] pinned show note -->
-            <div><span class="lk-watch389" id="lkWatch389" hidden></span></div> <!-- [RP-V7.389] watch & earn -->
+            <div class="lk-watchwrap389"><span class="lk-watch389" id="lkWatch389" hidden></span></div> <!-- [RP-V7.389] watch & earn · [RP-V7.671] wrapper carries the stack seat -->
             <div class="lv-comments" id="liveComments" aria-live="polite"></div>
             <div class="lv-aucpin" id="liveAucPin" hidden></div>
             <div class="lv-pollcard" id="livePollCard" hidden></div> <!-- [RP-V7.319] in-player live poll card -->
@@ -3963,6 +3963,7 @@
             </div>
             <div id="lvToolsTray" hidden>
               <div class="lv-tray-head"><b data-i18n="live_tools">🧰 Live tools</b><span><button type="button" class="btn-mini" id="lvTrayMore" data-i18n="live_more_options">More options</button> <button type="button" class="btn-mini" id="lvTrayClose" data-i18n="off_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg> Close</button></span></div>
+              <button type="button" class="lv-recstop671" id="lvRecStop671" hidden>⏺ Stop recording</button> <!-- [RP-V7.671] REC stop control, relocated from the header pill -->
               <div id="sfxBar186" hidden>
                 <div class="sfx-title186" data-i18n-html="live_soundboard_html">🔊 Soundboard <span>Host only — the whole live hears it. One sound at a time.</span></div>
                 <div class="sfx-grid186" id="sfxGrid186"></div>
@@ -19484,6 +19485,7 @@
         if (LiveIdle.timer) { clearInterval(LiveIdle.timer); LiveIdle.timer = null; }
         var panel = $("livePanel"); if (panel) panel.classList.remove("live-fs", "lv-idle");
         lvToolsToggle(false); // [RP-V7.24] the tray closes with the full-screen live
+        if (document.body) document.body.classList.remove("rp-trayup671", "rp-battle671"); // [RP-V7.671] battle stack classes never outlive the fs live
         if (document.body) document.body.classList.remove("live-fs");
         try {
           if (document.fullscreenElement && document.exitFullscreen) {
@@ -19520,6 +19522,7 @@
         lvToolsCollect();
         var open = typeof force === "boolean" ? force : !!tray.hidden;
         tray.hidden = !open;
+        if (document.body) document.body.classList.toggle("rp-trayopen671", open); // [RP-V7.671] the fixed stage stack steps aside while the tray is open (it painted over the tray's rows)
         if (open) lvToolsCollect();
       }
       setInterval(function () {
@@ -23360,7 +23363,7 @@
          camera+mic records on YOUR device. Nothing leaves the phone unless
          you post it. At the end: Save to phone / Post as Reel / Discard. */
       var LiveRec171 = { rec: null, chunks: [], blob: null, mime: "", startedAt: 0, secs: 0, endPending: false, capTimer: null };
-      function liveRecShowChip171(on) { var c = $("lvRecChip"); if (c) c.hidden = !on; }
+      function liveRecShowChip171(on) { var c = $("lvRecChip"); if (c) c.hidden = true; var b = $("lvRecStop671"); if (b) b.hidden = !on; } // [RP-V7.671] REC pill off the header (Branden's order): the chip never shows again; the stop control lives in the tools tray (#lvRecStop671), shown exactly while recording
       function liveRecStart171() {
         try {
           if (!Live.hostWasMe || !Live.myStream || typeof MediaRecorder === "undefined") return;
@@ -23381,7 +23384,7 @@
           };
           rec.start(5000);
           liveRecShowChip171(true);
-          try { addChatSystem("⏺ Recording this live — when you end, you can save the video, post it as a Reel, or discard it."); } catch (e) { }
+          try { addChatSystem("⏺ Recording this live — when you end, you can save the video, post it as a Reel, or discard it. To stop early: ••• Live tools → ⏺ Stop recording."); } catch (e) { } // [RP-V7.671] stop path named in the line, now that the header pill is gone
           LiveRec171.capTimer = setTimeout(function () {
             if (LiveRec171.rec) { try { addChatSystem("⏺ Recording reached the 2-hour mark and stopped — the video will be offered when you end."); } catch (e) { } liveRecStop171(); }
           }, 2 * 60 * 60 * 1000);
@@ -23445,7 +23448,7 @@
         });
       }
       document.addEventListener("click", function (e) {
-        if (e.target && e.target.id === "lvRecChip" && LiveRec171.rec) { liveRecStop171(); toast("⏺ Recording stopped — the video will be offered when you end the live."); }
+        if (e.target && (e.target.id === "lvRecChip" || e.target.id === "lvRecStop671") && LiveRec171.rec) { liveRecStop171(); toast("⏺ Recording stopped — the video will be offered when you end the live."); } // [RP-V7.671] tray stop button (the header chip is display:none now; its id stays wired for safety)
       });
       function liveTeardown(silent) {
         try { if (Live.hostWasMe && Live.active) liveRecTeardown171(); } catch (e) { } // [RP-V7.171] stop the recorder before the stream dies
@@ -98742,10 +98745,12 @@ body:not(.live-fs) #rpBoostChips306, body:not(.live-fs) #rpBoostTray306{ display
     if (!show) {
       if (chips && chips.style.display !== "none") chips.style.display = "none"; // [RP-V7.308] guarded write (V7.226 law)
       var tr0 = $("rpBoostTray306"); if (tr0 && tr0.style.display !== "none") tr0.style.display = "none"; // [RP-V7.308]
+      if (document.body.classList.contains("rp-battle671")) document.body.classList.remove("rp-battle671", "rp-trayup671"); // [RP-V7.671] guarded class write (V7.226 law)
       return;
     }
     if (!chips) { chips = document.createElement("div"); chips.id = "rpBoostChips306"; document.body.appendChild(chips); }
     if (chips.style.display !== "flex") chips.style.display = "flex"; // [RP-V7.308] guarded write
+    if (!document.body.classList.contains("rp-battle671")) document.body.classList.add("rp-battle671"); // [RP-V7.671] mission banner takes its battle seat under the chips row
     var now = Date.now(), html = "";
     // [RP-LEAGUE] WIN streak + league pills per side, directly under
     // the battle bar, rendered from the server payload's values.
@@ -98773,9 +98778,11 @@ body:not(.live-fs) #rpBoostChips306, body:not(.live-fs) #rpBoostTray306{ display
     if (chips.__sig308 !== html) { chips.__sig308 = html; chips.innerHTML = html; } // [RP-V7.308] signature guard: the 600ms battle tick rebuilt the chips every tick even when nothing changed
     // host tray
     var tray = $("rpBoostTray306");
+    if (!isHost() && document.body.classList.contains("rp-trayup671")) document.body.classList.remove("rp-trayup671"); // [RP-V7.671] viewers never lift the stack
     if (isHost()) {
       if (!tray) { tray = document.createElement("div"); tray.id = "rpBoostTray306"; document.body.appendChild(tray); }
       if (tray.style.display !== "block") tray.style.display = "block"; // [RP-V7.308] guarded write
+      if (!document.body.classList.contains("rp-trayup671")) document.body.classList.add("rp-trayup671"); // [RP-V7.671] the bottom stack lifts above the boosters tray while it is up
       var st = B.stock || { mist: 0, gloves: 0, boost2: 0, boost3: 0, hammer: 0, timer: 0 };
       var e2 = B.effects && B.effects[B.youSide];
       var left = B.endsAt - now;
@@ -99202,9 +99209,10 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
   function renderChips() {
     var chips = $("rpBoostChips336");
     var show = !!(T.id && T.active && onLiveScreen());
-    if (!show) { if (chips && chips.style.display !== "none") chips.style.display = "none"; return; }
+    if (!show) { if (chips && chips.style.display !== "none") chips.style.display = "none"; if (document.body.classList.contains("rp-battle671")) document.body.classList.remove("rp-battle671"); return; } // [RP-V7.671] guarded class write
     if (!chips) { chips = document.createElement("div"); chips.id = "rpBoostChips336"; document.body.appendChild(chips); }
     if (chips.style.display !== "flex") chips.style.display = "flex";
+    if (!document.body.classList.contains("rp-battle671")) document.body.classList.add("rp-battle671"); // [RP-V7.671] mission banner battle seat, team battles too
     var now = Date.now(), html = "", ms = mySide();
     T.sides.forEach(function (s) {
       var e = s.effects; if (!e) return;
@@ -99224,9 +99232,10 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
   function renderTray() {
     var tray = $("rpBoostTray336");
     var show = !!(T.id && T.active && isPart() && onLiveScreen());
-    if (!show) { if (tray && tray.style.display !== "none") tray.style.display = "none"; return; }
+    if (!show) { if (tray && tray.style.display !== "none") tray.style.display = "none"; if (document.body.classList.contains("rp-trayup671")) document.body.classList.remove("rp-trayup671"); return; } // [RP-V7.671] guarded class write
     if (!tray) { tray = document.createElement("div"); tray.id = "rpBoostTray336"; document.body.appendChild(tray); }
     if (tray.style.display !== "block") tray.style.display = "block";
+    if (!document.body.classList.contains("rp-trayup671")) document.body.classList.add("rp-trayup671"); // [RP-V7.671] the bottom stack lifts above the boosters tray while it is up
     var st = T.stock || { mist: 0, gloves: 0, boost2: 0, boost3: 0, hammer: 0, timer: 0 };
     var myS = sideOf(mySide());
     var e2 = myS ? myS.effects : null;
@@ -108592,6 +108601,96 @@ body.rp519goal #livePanel.live-fs.lv-lobby527 .lv-comments, body.rp519goal #live
 @media (prefers-reduced-motion: reduce) { .pot-field-bad524 { animation: none; } }
 .sheet { max-height: 92dvh; }
 #potSheetBody > h3 { position: sticky; top: 0; z-index: 2; background: #11111a; padding: 8px 0 6px; }
+</style>
+<style>
+/* ================= [RP-V7.671] LIVE CHROME OVERLAP — ONE STACK, NOTHING OVERLAPS =================
+   Branden, Dec 6, 2026 (phone screenshots, hosting as A1Thrills + viewer + battle views): "Nothing
+   should be overlapping." Rig-measured on the live RP-V7.670 client at 390x844 (BEFORE): the goal
+   wrap (#rpLive519, bottom:136) overlapped the Boost chip row (bottom:152) by 10px and the stage
+   tile name tag (band 120-143) by 6px; with a goal set it also covered the Boost row by 27px. The
+   same fixed wrap (z-49) painted OVER the open tools tray (z-30), covering the Fan Club Challenge
+   and Raid rows' tap centres. The watch-&-earn bar had no full-screen seat and rendered inside the
+   bottom strip, sliding under the comment bar (measured 6,218 sq px over it). In battles the
+   boosters tray (bottom:118) covered the tile tag whole and the goal wrap; the battle chips row
+   (top:118) sat inside the top bar's pot/rank/close rows (the Plaza Pot x League D3 collision).
+   FIX (layout only): one deliberate left stack above the tile tag — tag 120-143 · chip row 152 ·
+   watch bar 190 · goal wrap 190 (228 under the watch bar, 262/300 in the team-lobby state, 258
+   when the battle boosters tray is up with the chip row at 220 and the tray itself reseated to
+   bottom:150) — and the comments lift matrix re-derived from those seats so the chat's last line
+   always clears the stack. While the tools tray is open the fixed stage stack is visibility-hidden
+   (it returns on close), so no row can slide under the goal wrap again. Battle top chrome: battle
+   bar top 64->84 (clears the two-line host chip), chips row top 118->180 (clears the top bar's
+   pot/rank/close rows in every measured geometry), the mission banner follows the chips in battle
+   (top:238 via body.rp-battle671). The REC pill leaves the live header for good (Branden's order):
+   #lvRecChip never displays; the recording STOP control moves into the tools tray (#lvRecStop671,
+   wired in the LiveRec171 seam below) — recording itself, the end-of-live save/post sheet and the
+   viewer experience are otherwise untouched. Seats are bottom offsets + safe-area, as the stack
+   family already uses. Client-only. */
+/* --- REC pill off the header (the stop control lives in the tools tray now) --- */
+#lvRecChip{ display:none !important; }
+.lv-recstop671{ width:100%; background:#1c1c22; border:1px solid #3a3a44; color:#ffb3b3; border-radius:12px; padding:10px 12px; font-family:inherit; font-size:14px; font-weight:800; cursor:pointer; text-align:left; }
+/* --- the one bottom-left stack --- */
+#rpLive519{ bottom:calc(190px + env(safe-area-inset-bottom, 0px)); }
+body:has(#lkWatch389:not([hidden])) #rpLive519{ bottom:calc(228px + env(safe-area-inset-bottom, 0px)); }
+body:has(#livePanel.live-fs.lv-lobby527) #rpLive519{ bottom:calc(262px + env(safe-area-inset-bottom, 0px)); }
+body:has(#livePanel.live-fs.lv-lobby527):has(#lkWatch389:not([hidden])) #rpLive519{ bottom:calc(300px + env(safe-area-inset-bottom, 0px)); }
+body.rp-trayup671 #rpLive519{ bottom:calc(258px + env(safe-area-inset-bottom, 0px)); }
+body.rp-trayup671 #livePanel.live-fs .lk-gwrow389{ bottom:calc(220px + env(safe-area-inset-bottom, 0px)); }
+#livePanel.live-fs .lk-watchwrap389{ position:absolute; left:10px; bottom:calc(190px + env(safe-area-inset-bottom, 0px)); z-index:9; }
+#livePanel.live-fs .lk-watchwrap389 .lk-watch389{ margin:0; }
+#livePanel.live-fs.lv-lobby527 .lk-watchwrap389{ bottom:calc(262px + env(safe-area-inset-bottom, 0px)); }
+/* --- comments lifts re-derived from the stack seats --- */
+body.rp519bar #livePanel.live-fs .lv-comments{ bottom:calc(268px + env(safe-area-inset-bottom, 0px)); }
+body.rp519bar #livePanel.live-fs.poll-on .lv-comments{ bottom:calc(456px + env(safe-area-inset-bottom, 0px)); }
+body.rp519bar #livePanel.live-fs.pin-on .lv-comments{ bottom:calc(346px + env(safe-area-inset-bottom, 0px)); }
+body.rp519bar #livePanel.live-fs:has(.lk-gwchip389:not([hidden])) .lv-comments{ bottom:calc(326px + env(safe-area-inset-bottom, 0px)); }
+body.rp519bar #livePanel.live-fs.lv-lobby527 .lv-comments{ bottom:calc(368px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal #livePanel.live-fs .lv-comments{ bottom:calc(342px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal #livePanel.live-fs.poll-on .lv-comments{ bottom:calc(530px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal #livePanel.live-fs.pin-on .lv-comments{ bottom:calc(420px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal #livePanel.live-fs:has(.lk-gwchip389:not([hidden])) .lv-comments{ bottom:calc(400px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal #livePanel.live-fs.lv-lobby527 .lv-comments{ bottom:calc(388px + env(safe-area-inset-bottom, 0px)); }
+#livePanel.live-fs:has(#lkWatch389:not([hidden])) .lv-comments{ bottom:calc(234px + env(safe-area-inset-bottom, 0px)); }
+#livePanel.live-fs.poll-on:has(#lkWatch389:not([hidden])) .lv-comments{ bottom:calc(318px + env(safe-area-inset-bottom, 0px)); }
+#livePanel.live-fs.lv-lobby527:has(#lkWatch389:not([hidden])) .lv-comments{ bottom:calc(308px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal:has(#lkWatch389:not([hidden])) #livePanel.live-fs .lv-comments{ bottom:calc(360px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal:has(#lkWatch389:not([hidden])) #livePanel.live-fs.pin-on .lv-comments{ bottom:calc(420px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal:has(#lkWatch389:not([hidden])) #livePanel.live-fs.poll-on .lv-comments{ bottom:calc(530px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal:has(#lkWatch389:not([hidden])) #livePanel.live-fs.lv-lobby527 .lv-comments{ bottom:calc(426px + env(safe-area-inset-bottom, 0px)); }
+body.rp-trayup671 #livePanel.live-fs .lv-comments{ bottom:calc(226px + env(safe-area-inset-bottom, 0px)); }
+body.rp-trayup671 #livePanel.live-fs:has(.lk-gwchip389:not([hidden])) .lv-comments{ bottom:calc(261px + env(safe-area-inset-bottom, 0px)); }
+body.rp-trayup671.rp519bar #livePanel.live-fs .lv-comments{ bottom:calc(298px + env(safe-area-inset-bottom, 0px)); }
+body.rp-trayup671.rp519goal #livePanel.live-fs .lv-comments{ bottom:calc(390px + env(safe-area-inset-bottom, 0px)); }
+body.rp-trayup671.rp519goal #livePanel.live-fs:has(.lk-gwchip389:not([hidden])) .lv-comments{ bottom:calc(390px + env(safe-area-inset-bottom, 0px)); }
+/* --- tools tray open: the fixed stage stack steps aside (returns on close) --- */
+body.rp-trayopen671 #rpLive519, body.rp-trayopen671 #rpGoalLadder519, body.rp-trayopen671 .lk-gwrow389, body.rp-trayopen671 .lk-watchwrap389, body.rp-trayopen671 #rpBoostTray306, body.rp-trayopen671 #rpBoostTray336{ visibility:hidden; }
+/* --- battle top chrome + boosters tray seat --- */
+#rpBatBar{ top:84px; }
+#rpTeamBar336{ top:84px; }
+#rpBoostChips306{ top:180px; }
+#rpBoostChips336{ top:180px; }
+body.rp-battle671 #rpMban519{ top:238px; }
+/* --- [RP-V7.671 × RP-V7.672 MERGE] battle seats re-derived for the taller two-row bar ---
+   Merged onto the live RP-V7.672 client: the bar is now 70px tall at top:84 (bottom 154,
+   was 49px/bottom 133 in the 670 geometry these seats were first derived from), and 672's
+   own later block re-seats the chips row to top:136, which loses to nothing — it BEATS the
+   180 seat above on source order. Measured on the merged file (rig, real 1v1): chips at 136
+   crossed the bar by 18px, and #liveFsClose (in-flow last child of .lv-topbar, lifted ~41px
+   by the REC row's removal) landed inside the bar band in every geometry (tops 107-136,
+   bottoms 145-174). Merge seats (body-prefixed so they win over 672's bare-ID rules):
+   the close button leaves the flow during battle for a fixed seat under the bar (162-200);
+   the chips row takes 208 (clears the close button's 200 bottom); the mission banner
+   follows at 294 (chips bottom <=286); 672's satellites keep their spacing under the
+   lowered bar (series 162, how/lap 192). All other 671 seats above are unchanged. */
+body.rp-battle671 #liveFsClose{ position:fixed; left:10px; top:162px; z-index:49; }
+body #rpBoostChips306{ top:208px; }
+body #rpBoostChips336{ top:208px; }
+body.rp-battle671 #rpMban519{ top:294px; }
+body #rp65Series{ top:162px; }
+body #rp65How{ top:192px; }
+body #rp65LapBtns{ top:192px; }
+#rpBoostTray306{ bottom:calc(150px + env(safe-area-inset-bottom, 0px)); }
+#rpBoostTray336{ bottom:calc(150px + env(safe-area-inset-bottom, 0px)); }
 </style>
 <style>
 /* ================= [RP-V7.534] BOTTOM-ROW FOLLOW =================
