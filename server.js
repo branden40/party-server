@@ -1281,6 +1281,17 @@ Object.keys(RP_SFX_ART_7186).forEach((sid) => {
   });
 });
 
+// [RP-V7.678] GLOVE CLASH impact thud — one short synthesized thud
+// (2.7 KB MP3, embedded base64 like the V7.186 clips because the
+// connector is text-only), served on the same /sfx/ route family.
+// The 678 client plays it once, synced to the gloves' collision.
+const RP_CLASH678_MP3 = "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";
+app.get("/sfx/clash678.mp3", (req, res) => {
+  res.set("Content-Type", "audio/mpeg");
+  res.set("Cache-Control", "public, max-age=86400");
+  res.send(Buffer.from(RP_CLASH678_MP3, "base64"));
+});
+
 
 // [RP-V7.208] Weekly gifts (Nov 2, 2026) — ANIMATED ART for the five new
 // gifts, embedded base64 WebP (320x320, 40 frames, infinite loop) in the
@@ -26248,6 +26259,7 @@ function battle656WindowUsed(b, side) {
 // clocks for the two-battler rig; production uses the defaults.
 // ---------------------------------------------------------------------------
 const ROUND657_MS = Math.max(1000, parseInt(process.env.RP657_ROUND_MS || "150000", 10) || 150000);
+const CLASH678_MS = 1900; // [RP-V7.678] glove-clash intro length (round-1 clock extension + client animation)
 const ROUND657_BREAK_MS = Math.max(500, parseInt(process.env.RP657_BREAK_MS || "4000", 10) || 4000);
 const ROUND657_TARGET = 2; // rounds to win the match
 const ROUND657_MAX = 3;    // hard cap on rounds
@@ -26423,6 +26435,7 @@ function battle306Payload(b, forSide, forHostAcct, ev) {
     ev: ev || null,
   };
   p.rounds = battle657View(b); // [RP-V7.657] rounds state rides every 1v1 payload (null when the battle has no rounds)
+  if (b.clash678) p.clash678 = { at: b.clash678.at, ms: b.clash678.ms }; // [RP-V7.678] battle-start clash stamp (1v1 only)
   // [RP-V7.517] per-side top gifters (the podium). A side whose score
   // is Mist-hidden from this audience sends an EMPTY list — the real
   // number never leaves the server in any shape (the V7.306 rule).
@@ -26973,6 +26986,18 @@ function battleBuild336(format, parts, endsAt, terms669) { // [RP-V7.669] terms6
     for (const pt of parts) pt.totPts657 = 0;
     b.endsAt = now + battle669Max(b) * battle669RoundMs(b) + (battle669Max(b) - 1) * ROUND657_BREAK_MS; // [RP-V7.669] the match hard cap under this match's terms (constants without terms)
     battle657StartRound(b, now);
+    // [RP-V7.678] GLOVE CLASH: a 1v1 battle opens with the BIGO-style
+    // glove-clash intro (client layer [RP-V7.678]). Round 1's clock is
+    // extended by the intro's length so the round timer effectively
+    // starts when the clash clears — no round time is eaten. The stamp
+    // (server creation time) rides every payload so both battlers, the
+    // host and every viewer fire the same intro off the same instant.
+    // 2v2/FFA are NOT stamped: the two-gloves moment is a 1v1 moment.
+    if (format === "1v1") {
+      b.rounds657.roundEndsAt += CLASH678_MS;
+      b.roundEndsAt = b.rounds657.roundEndsAt;
+      b.clash678 = { at: now, ms: CLASH678_MS };
+    }
   }
   battles306.set(id, b);
   for (const pt of parts) {
