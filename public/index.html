@@ -44653,10 +44653,12 @@ function stageStreakBump(key, add) {
     own_gifts_volume: "🎁 Gifts volume",
     own_grant_amt_ph: "Amount",
     own_grant_btn: "Grant",
+    own_grant_deduped: "↩ Already granted — that was a duplicate tap, nothing credited twice: {amt} charms to @{user} → {pocket}: {before} → {after}", // [RP-V7.675]
     own_grant_failed: "Grant failed (HTTP {n})",
     own_grant_need_amt: "Enter a whole amount above zero.",
     own_grant_need_user: "Enter a username.",
-    own_grant_note: "The test account (Jesusisking) is credited to its gift balance; everyone else to their main balance.",
+    own_grant_note: "Grants land in the member's main charm balance. (A still-teen account is credited to its gift balance only.)", // [RP-V7.675] was the pre-flip Jesusisking copy
+    own_grant_note_ph: "Note (optional)", // [RP-V7.675]
     own_grant_title: "🎁 Grant charms",
     own_grant_user_ph: "Username",
     own_granted_line: "✓ Granted {amt} charms to @{user} ({cls}) → {pocket}: {before} → {after}",
@@ -90591,6 +90593,17 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         if (meta2) meta2.textContent = rpT("own_cr_load_fail");
       });
   }
+  // [RP-V7.675] The grant panel's idempotency key: ONE requestId per
+  // grant intent. Any edit to the username / amount / note fields
+  // retires the key (the next tap is a NEW grant); retries of the
+  // same intent — a double-tap, a network retry after a timeout —
+  // reuse it, and the server replays the original answer instead of
+  // crediting twice. A completed fresh grant also retires the key.
+  var rpOgReq675 = "";
+  function rpOgReqId675() {
+    if (!rpOgReq675) rpOgReq675 = "g675-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    return rpOgReq675;
+  }
   function osGrantEnsure(panel) {
     if (document.getElementById("rpOwnerGrant")) return;
     if (!panel || !panel.parentNode) return;
@@ -90600,10 +90613,15 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     g.innerHTML = '<h4>' + rpT("own_grant_title") + '</h4>' +
       '<div class="rp-og-row"><input id="rpOgUser" type="text" placeholder="' + rpT("own_grant_user_ph") + '" autocomplete="off" autocapitalize="none">' +
       '<input id="rpOgAmt" type="number" min="1" step="1" placeholder="' + rpT("own_grant_amt_ph") + '" inputmode="numeric"></div>' +
+      '<div class="rp-og-row"><input id="rpOgNote" type="text" placeholder="' + rpT("own_grant_note_ph") + '" autocomplete="off" maxlength="140"></div>' +
       '<button type="button" id="rpOgBtn">' + rpT("own_grant_btn") + '</button>' +
       '<div class="rp-os-note" id="rpOgResult">' + rpT("own_grant_note") + '</div>';
     panel.parentNode.insertBefore(g, panel.nextSibling);
     document.getElementById("rpOgBtn").addEventListener("click", osGrantGo);
+    ["rpOgUser", "rpOgAmt", "rpOgNote"].forEach(function (id675) { // [RP-V7.675] editing any field retires the intent key
+      var el675 = document.getElementById(id675);
+      if (el675) el675.addEventListener("input", function () { rpOgReq675 = ""; });
+    });
   }
   function osGrantGo() {
     var uEl = document.getElementById("rpOgUser"), aEl = document.getElementById("rpOgAmt"),
@@ -90617,10 +90635,12 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     if (!t || typeof fetch !== "function") { rEl.textContent = rpT("own_not_signed"); return; }
     btn.disabled = true;
     rEl.textContent = rpT("own_granting");
+    var noteEl675 = document.getElementById("rpOgNote"); // [RP-V7.675]
+    var note675 = noteEl675 ? String(noteEl675.value || "").trim() : ""; // [RP-V7.675]
     fetch("/api/owner/grant-charms", {
       method: "POST",
       headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
-      body: JSON.stringify({ username: username, amount: amount })
+      body: JSON.stringify({ username: username, amount: amount, note: note675, requestId: rpOgReqId675() }) // [RP-V7.675] note + idempotency key ride along
     }).then(function (r) {
       return r.json().then(function (j) { return { status: r.status, j: j }; }, function () { return { status: r.status, j: null }; });
     }).then(function (res) {
@@ -90628,7 +90648,12 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       var j = res.j;
       if (j && j.ok) {
         var pocket = j.credited === "giftBal" ? rpT("own_pocket_gift") : rpT("own_pocket_main");
-        rEl.textContent = rpTf("own_granted_line", { amt: (Number(j.amount) || 0).toLocaleString("en-US"), user: j.username, cls: j.ageClass, pocket: pocket, before: (Number(j.before) || 0).toLocaleString("en-US"), after: (Number(j.after) || 0).toLocaleString("en-US") });
+        if (j.deduped) { // [RP-V7.675] the server replayed this intent — say so plainly, balances untouched by the retry
+          rEl.textContent = rpTf("own_grant_deduped", { amt: (Number(j.amount) || 0).toLocaleString("en-US"), user: j.username, pocket: pocket, before: (Number(j.before) || 0).toLocaleString("en-US"), after: (Number(j.after) || 0).toLocaleString("en-US") });
+        } else {
+          rEl.textContent = rpTf("own_granted_line", { amt: (Number(j.amount) || 0).toLocaleString("en-US"), user: j.username, cls: j.ageClass, pocket: pocket, before: (Number(j.before) || 0).toLocaleString("en-US"), after: (Number(j.after) || 0).toLocaleString("en-US") });
+          rpOgReq675 = ""; // [RP-V7.675] a landed grant retires its key — the next tap is a new grant
+        }
       } else {
         rEl.textContent = "✗ " + (j && j.error ? j.error : (rpTf("own_grant_failed", { n: res.status })));
       }
