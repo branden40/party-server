@@ -15,6 +15,7 @@
 <!-- [RP-V7.685.1] GOAL/BOOST OVERLAP FIX (Branden, Dec 7, 2026, 19:09 ET — circled from the 685 evidence screenshot): on the host live screen the 🎯 Set a live goal pill sat ON TOP of the 🚀 Boost pill, half-covering its text (rig-measured before the fix: the chip row lifted 23px by the RP-V7.679 cascade, the goal pill unmoved, 12px of vertical overlap in the settled idle state). Root cause, measured: the natural CSS seats do NOT overlap (11px gap) and the goal wrap IS a 679 cascade chain member (role "goal") — but the wrap renders only after the host goes live, i.e. after the cascade's first full compute, so in requiredLifts it is a "fresh" node, and the RP-V7.682 fresh-node skip stamped it roleMax.goal = 0 and never recomputed, leaving it at its CSS seat while the cascade held the chip row lifted into it. The skip existed for tile tags re-created mid-live at the SAME seat (their requirement still equals roleMax, so they are still skipped and can never churn the stack — the 682 stillness law is untouched). Fix (one condition in liftsStale, RP-V7.679 module): a fresh node whose computed requirement differs from its would-be stamp (roleMax) by more than the 2px tolerance IS staleness — one full computeLifts seats the whole stack (goal pill above the chip row with the cascade's own ≥5px floor gaps), the node joins elLift, and compute/check agree again in layout space. Same trap fixed for the other late-appearing roles (watch chip, host note). No seats, constants or other modules changed; rig proof in BUILD-REPORT.md (measured rects: zero intersection, real gaps, idle / typing / tray / watch / goal-set states). -->
 <!-- [RP-V7.686] GIFT SHOWS SPILL OVER THE FRAME (Branden, Dec 7, 2026, 20:46 ET — phone recording of a live Monkey Crew show: "Still can see it's boxed in and it's not overlapping the boxed area — it needs to overlap and see all of the gift"; correction 20:48 ET: "Not over the whole screen but spill over the edges of the boxed in frames"; sharpness check 20:55 ET: BIGO's gifts are "CRYSTAL CLEAR — razor sharp over the live"). DIAGNOSIS (rig-measured on the V7.685.1 client, 390x844 phone size): a film gift in a live is keyed onto a canvas seated by RpKeyUpgrade's fixAspect at the V7.535 caps — a medium portrait film's canvas measured 237x422 CSS px centred on screen (50dvh cap). Monkey Crew's 720x1280 master carries its scene as a band in the middle of the raster (measured content bbox x 4-96%, y 25-75% of the frame), so the visible show was a ~218x211 px rectangle of scenery floating on the host — the box in his recording. Two more box-makers rode along: rpMeltCanvas406's rectangular mask ramp drawn at the canvas borders, and rpMeltLive496's hairline aimed at a raw film's rendered frame. And the small seat softened the film: RpKey.fit() backs the canvas at min(dpr, native/client), so the 237px seat drew the 720x1280 master into a 474x844 backing (66% of native width). FIX (client-only, LIVES ONLY — off-live presentation is byte-identical, the big six keep their full V7.530 treatment, dedicated trex/sky/goal/whale stages untouched): (1) SPILL SEAT — in a live, a non-big-six portrait film canvas seats 1.5x its capped height, clamped to 86dvh tall / 96vw wide (Monkey Crew: 237x422 -> 356x633; the scene band renders ~320x317 and spills ~51px past the old box on each side; the whole frame still shows, the raster's black margins key transparent — no bars, no box, and NOT a full-screen takeover: the visible gift covers ~82% of the width and ~38% of the height). The same 1.5x rise lifts the stage's non-big-six portrait seat (rp-norm535: 38vh -> 57vh, live-scoped CSS). (2) NO RECTANGULAR MASK IN A LIVE — rpMeltCanvas406 is not applied to live keyed canvases (lanes or stage), rpMeltLive496 stands down for raw VIDEO film heroes, AND the V7.337 stylesheet feather (the crossed 11%/13% gradient mask on lane/stage film heroes) is overridden to none under body.live-fs; the films' own post-melt (V7.382/V7.406 profile, measured 0.00 box step) is the only edge a live show has. Art holds and stage art heroes keep their hairlines/feather. (3) SHARPNESS — the client already serves the full master (rpStdFilmUrl -> giftfx-<id>.mp4, no resized variant; Monkey Crew master = 720x1280); the softness was the seat, and the spill seat restores it: backing ~712x1266 at DSF 2 = ~99% of native (the 960x1280 C7 cap never binds at 720x1280). Stage queue discipline, calm mode, the V7.684 transparency (no shaded furniture returns — the pink earnings toast is a notification, untouched), durations, money and all prior regressions preserved. Everything V7.685.1 preserved. -->
 <!-- [RP-V7.686b] LEFT-SIDE LIKE HEARTS REMOVED (Branden, Dec 7, 2026, 21:04 ET — circled phone screenshot of the live app: "Erase the hearts coming from this side of the screen — we don't need two sides"): a Like tap used to float TWO streams — floatLiveHearts' column up the RIGHT side (right: 12-58px, 17-30px mixed icons, rise 120-250px) and the V7.340 FINGERTIP heart (26-34px) spawned at the tap point, which over the bottom-left Like button read as a second stream rising from the left over the host bar. The fingertip-heart spawn inside liveTapFeedback340 is deleted — no .lv-tapheart340 element is ever created again, for any caller (rail Like, stage tap-to-like, More-sheet Send-hearts row). The right column is byte-identical (same function, rate, sizes, fade; remote viewers' hearts already used only it). The like count, batching, the 10 ms tick and the button/count pops are untouched. Rig proof (12 rapid Like taps, tapper's screen): before — 455 column sightings all at x 284-359 (right half) + 70 fingertip sightings all at x -3..26 (left half); after — fingertip sightings 0, column unchanged. The room-overlay hearts (rproom spawnHearts) were already right-side only and are untouched. -->
+<!-- [RP-V7.691] LIVE BACKGROUNDS (Branden, Dec 8, 2026 — BIGO reference video + "They move and real life" + room-scene rulings): host picks a virtual background on live — preset MOVING scene loops (62 across Featured/Nature/Travel/Luxury/Cozy/Stage & Fantasy/Faith, matching the Plaza rooms' filmed-scene world, RP-V7.6 pattern) + 9 still scenes + the member's own uploaded photo; person segmentation (MediaPipe Selfie Segmentation, self-hosted on R2 under bg691/seg/) composites the host over the scene on a canvas stream that publishes through the fx/680 door (liveOutStream), so switches never restart the live. Picker in the Go Live setup (bgSetupHTML691) and the host ••• tray mid-live (openLiveBgSheet691). Pick + photo are durable account settings (liveBg691/liveBgPhoto691). Perf tiers measured from the painter's real frame rate: freeze scene to poster, then background off to plain camera with a toast + pick reset. Host-only v1; cosmetic — allowed in church rooms (the church ban is avatars + commerce only). Everything V7.690 preserved. -->
 <!-- [RP-V7.687] VIRTUAL LIVE AVATAR FIXES + IN-LIVE AVATARS (Branden, Dec 7, 2026, 21:18 + 21:21 ET — phone recording + follow-up): (1) PREVIEW SWAP — his recording: tile taps moved the red border but the big preview kept the same red-blob model; it only changed after close + reopen. ROOT CAUSE in the code: avPreviewSync680() (the setup-preview path) had NO model-change handling — a tap updated Live.avModel680 and repainted the rack, but the running preview engine was never told to load the new model; closing the sheet killed the pipeline and reopening started a fresh one from the saved pick. FIX: one serialized swap pump (avPumpModel687) drives BOTH the preview and the on-air path — a tap instantly paints the picked avatar's thumbnail + name + a REAL progress bar (the model is pre-fetched with a streaming reader; R2 serves the models immutable-cached, so the engine's loadModel right after is cache-fast), the engine swaps in place when ready, only one load is ever in flight and the pump always chases Live.avModel680, so the LAST TAP WINS and stale loads never land. The live path's old unserialized loadModel branch (no feedback, modelId set before success) rides the same pump; the power-state end on a change is preserved. Stage taps now also apply to the running preview engine. (2) STICKY FOOTER — the setup sheet is long (preview, filters, rack, title, topics, privacy, gaming, tickets) and GO LIVE sat at the very bottom; on his phone it was unreachable in avatar mode and he gave up. GO LIVE + Not now now ride a .lv687-actions sticky footer pinned to the sheet's bottom edge in both Camera and 3D Avatar modes, the sheet body scrolling above it. (3) IN-LIVE AVATARS (21:21 ET: "have it on every live except church room") — the host's ••• tray gains a 🎭 3D Avatar row opening the same rack mid-live (openLiveAvatarSheet687): switch camera->avatar, avatar->avatar (same pump), avatar->camera, without ending the live; avLiveSync680 swaps the sender tracks in place and viewers see the new face. CHURCH EXCEPTION: church rooms get NO avatar option anywhere — avSetupHTML680 returns "" when avChurchSetup687() (the field does not exist in their setup), the tray row is omitted under liveChurchCtx(), and avChurchBlocked687() hard-stops the pipeline in avStartPipeline680/avLiveSync680/avPreviewSync680. Church determination is the app's own V7.89 test: rpChurchRoom(id) === (id === "faith") — the Christian Fellowship room, which also hosts the prayer room — read off Live.originRoom (captured before the lobby hop, V7.299) at setup/start time and liveChurchCtx() (host origin / heartbeat origin) once the live is up. Client-only; engine, manifest, money, power states and all prior builds preserved. Everything V7.686 preserved. -->
 <!-- [RP-V7.684] LIVE-SCREEN CLEANUP (Branden, Dec 7, 2026 — two orders): (1) "The meet me match is on every live" — the RP-V7.677 live-screen ❤️ Match door (#rpMatchLiveBtn677) is REMOVED from every live screen, host and viewer: liveDoorTick no longer creates it (it only sweeps a stale one away), its ❤️ cascade seat in the V7.679 lift chain is retired, and its style is gone. Matchmaking itself is untouched — the ❤️ bottom-tab door, the match screen, engine and profiles all live exactly as V7.677 built them; only the live-screen entry point came off. No match affordance remains in the live More sheet either (audited — there never was one). (2) "Clean up all gifts just that video" — every gift on a live now shows FREE AND CLEAR, the gift art/animation only, directly over the video: the .rp-banner sender pill loses its shaded background/border/backdrop-blur (row, avatar, art, text and xN counter unchanged, text-shadow for legibility); the in-room gift-feed rows lose their shaded pill (scoped to #liveGiftFeed — off-live .lgf-row surfaces keep theirs); the .gfx-cap caption pill under every float/burst/cinematic show is transparent (caption text, seat and timing unchanged — supersedes the V7.464 keep-the-pill note); the #rpComboPill tap control goes transparent too (same seat/size/hit area/drain bar — gift art + xN only); the .rp-trex-melt room-darkening vignette div is removed from the T-Rex stage (the film's own radial mask still melts its edges); the background:#000 behind the Golden Goal and Whale fallback art is deleted. The gift FILMS were already clean (V7.526 blend/keying) and their code is untouched, as are durations, seats, z-order, money and scoring. Full-scene films stay full-picture shows (no box exists behind them). Client-only; the server is unchanged. Everything V7.683's base (RP-V7.682) preserved. -->
 <!-- [RP-V7.660] CELEBRATION PACK (Branden, Dec 6, 2026 — "Yes build what you think we need" after the Loozecannon milestone-live audit): the celebration layer the audit found missing, built inside the V7.643 arcade stage lane (no parallel system). (1) GIFTER-LEVEL ENTRANCE BANNERS: a signed-in member joining a live now gets an entrance banner — name + their V7.338 gifter badge, presentation scaling with tier (Lv.1-9 clean slide-in pill · Lv.10-29 red-glow · Lv.30+ gold crown, longer hold). The level NEVER rides the proto: receivers read the server-stamped glv on the chat relay envelope, so no client can forge a tier. The join itself is vetted by POST /api/arcade/entrance-level (account required — guests get nothing; once per member per live session, keyed server-side on the live's own startedAt; rejoins are refused 429 and stay silent). An equipped Play Vault entrance keeps precedence: it fires exactly as before and the level banner never doubles the same join. Both banners slot into the existing stage discipline (one full-screen moment at a time, gift shows first, entrances last): a busy stage makes the new moments WAIT politely (level-ups ahead of entrances), anything still waiting after 12 s degrades to its feed line; host calm mode degrades to the feed line at once, as before. (2) ROOM-WIDE GIFTER LEVEL-UPS: when a member's gifter level rises while they stand in a live, the server emits gifter-levelup660 to that room — chat line + a modest stage banner; the member's private V7.338 banner still fires, and level-ups outside a live stay private, unchanged. (3) FAN CLUB JOIN LINE: the first time the chat relay sees a member's fan-join for a host inside that host's live room, the server emits fan-join660 and the room's chat prints "<name> joined the Fan Club" — chat line only, no stage slot; the host's client still assigns the fan number exactly as before. (4) REPAIR RIDING ALONG: the V7.643 entrance watcher's currentRoomKey read window.LiveOnline, which is defined NOWHERE in the app (the name occurs exactly once in the client — that read), so no Vault entrance could ever auto-fire; the key now derives from the rpLive/rpRoom bridges. Money, charm flows, dating and church rules untouched — presentation only; entrance/level/fan lines are not commerce, so church lives celebrate the same as any live. Everything V7.659 preserved. -->
@@ -18585,6 +18586,8 @@
       function liveOutStream() {
         var av = Live.av680; // [RP-V7.680] a running 3D avatar IS the broadcast — the camera track never leaves the device
         if (av && av.mode === "live" && av.src === Live.myStream && av.stream) return av.stream;
+        var bg691 = Live.bg691; // [RP-V7.691] a running background composite is the broadcast (below the avatar, above fx)
+        if (bg691 && bg691.mode === "live" && bg691.root === Live.myStream && bg691.stream) return bg691.stream;
         var fx = Live.fx;
         if (fx && fx.mode === "live" && fx.src === Live.myStream && fx.stream) return fx.stream;
         return Live.myStream;
@@ -18641,9 +18644,10 @@
         me.liveFilter = id; saveProfile(); // remembered with the profile
         document.querySelectorAll("[data-fx]").forEach(function (b) { b.classList.toggle("sel", b.getAttribute("data-fx") === id); });
         document.querySelectorAll("[data-fxcur]").forEach(function (el) { el.textContent = fxRecipe(id).name; });
-        if (Live.previewStream) fxPreviewSync();
+        if (Live.previewStream) { fxPreviewSync(); bgPreviewSync691(); }
         if (Live.myStream) {
           fxLiveSync(true);
+          bgLiveSync691(true); // [RP-V7.691] the background composite re-sources when the fx pipeline starts/stops
           if (typeof inLiveRoom === "function" && inLiveRoom()) renderLiveTiles();
           if (typeof syncAucVideo === "function") syncAucVideo();
         }
@@ -19051,6 +19055,7 @@
         var rack = sheet.querySelector("#av680Rack"); if (rack) rack.innerHTML = avRackHTML680();
         sheet.querySelectorAll("[data-avstage]").forEach(function (b) { b.classList.toggle("sel", b.getAttribute("data-avstage") === Live.avStage680); });
         var fxb = sheet.querySelector(".fxb-wrap551"); if (fxb) fxb.style.display = avatar ? "none" : "";
+        var bgf691 = sheet.querySelector("#bg691Field"); if (bgf691) bgf691.style.display = avatar ? "none" : ""; // [RP-V7.691] backgrounds belong to camera mode; the avatar has its own stages
       }
       function avApplyLive680() {
         if (Live.active && typeof iAmHost === "function" && iAmHost()) avLiveSync680(true);
@@ -19068,7 +19073,7 @@
           if (modeBtn) {
             Live.avMode680 = modeBtn.getAttribute("data-avmode") === "avatar" ? "avatar" : "camera";
             if (Live.avMode680 === "avatar" && Live.filterId && Live.filterId !== "none") setLiveFilter("none");
-            avSave680(); avPaintSetup680(sheet); avApplyLive680();
+            avSave680(); avPaintSetup680(sheet); avApplyLive680(); bgApply691(); // [RP-V7.691] a mode switch hands the preview/broadcast to or from the background pipeline
             return;
           }
           var modelBtn = t.closest("[data-avmodel]");
@@ -19090,6 +19095,436 @@
           var stageBtn = t.closest("[data-avstage]");
           if (stageBtn) { Live.avStage680 = stageBtn.getAttribute("data-avstage"); avSave680(); avPaintSetup680(sheet); avApplyLive680(); }
         });
+      }
+      /* ================= [RP-V7.691] LIVE BACKGROUNDS — BIGO-style virtual backgrounds (Branden, Dec 8, 2026) =================
+         The host picks a scene and it REPLACES the room behind them on
+         camera: person segmentation (MediaPipe Selfie Segmentation,
+         self-hosted under bg691/seg/ on the same R2 bucket as the 680
+         engine — no third-party CDN at runtime) composites the host over
+         a moving scene loop, exactly the way the Plaza's rooms play
+         filmed scene loops (RP-V7.6: muted <video> loop + poster first).
+         The composite canvas stream publishes through the same door as
+         the fx / 680 pipelines (liveOutStream + fxSwapSenderTracks), so
+         the live never restarts on a switch. Scenes live on R2 under
+         bg691/ (manifest.json + scene-<id>.mp4/.jpg + thumbs/<id>.jpg);
+         the rack is manifest-driven with the shipped list embedded as
+         fallback. Perf discipline (the V7.226 lesson, applied): the
+         painter measures its own real frame rate — tier 1 freezes the
+         scene to its poster, tier 2 turns the background off to plain
+         camera with a toast, and the pick resets to None so a weak
+         device never loop-fails. Host-only in v1 (stage guests keep
+         camera/fx); cosmetic, so it is allowed in EVERY room including
+         church rooms (the church ban is avatars + commerce only). The
+         pick + the member's own photo are durable account settings
+         (liveBg691 / liveBgPhoto691 via /api/account/settings). */
+      var BG691_BASE = "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/bg691/";
+      var BG691_CATS = ["Featured", "Nature", "Travel", "Luxury", "Cozy", "Stage & Fantasy", "Faith", "Still scenes"];
+      var BG691_FALLBACK = [{"id":"castle","name":"Plaza Castle Hall","cat":"Featured"},{"id":"curtains","name":"Sunlit Curtains","cat":"Featured"},{"id":"citynight","name":"City Night","cat":"Featured"},{"id":"beachsunset","name":"Beach Sunset","cat":"Featured"},{"id":"neon","name":"Neon Studio","cat":"Featured"},{"id":"cozy","name":"Cozy Room","cat":"Featured"},{"id":"galaxy","name":"Galaxy Stars","cat":"Featured"},{"id":"goldstage","name":"Gold Stage","cat":"Featured"},{"id":"waterfall","name":"Waterfall","cat":"Featured"},{"id":"canyon","name":"Grand Canyon","cat":"Featured"},{"id":"mountain","name":"Mountain Peak","cat":"Featured"},{"id":"candlelit","name":"Candlelit Dinner","cat":"Featured"},{"id":"forest","name":"Forest Light","cat":"Nature"},{"id":"tropical","name":"Tropical Beach","cat":"Nature"},{"id":"desert","name":"Desert Dunes","cat":"Nature"},{"id":"snowpeaks","name":"Snowy Peaks","cat":"Nature"},{"id":"lakedock","name":"Lake Dock","cat":"Nature"},{"id":"jungle","name":"Jungle","cat":"Nature"},{"id":"autumn","name":"Autumn Woods","cat":"Nature"},{"id":"cherry","name":"Cherry Blossoms","cat":"Nature"},{"id":"lavender","name":"Lavender Field","cat":"Nature"},{"id":"aurora","name":"Northern Lights","cat":"Nature"},{"id":"meadow","name":"Meadow Sunrise","cat":"Nature"},{"id":"bamboo","name":"Bamboo Grove","cat":"Nature"},{"id":"paris","name":"Paris Café","cat":"Travel"},{"id":"santorini","name":"Santorini","cat":"Travel"},{"id":"nyc","name":"NYC Skyline","cat":"Travel"},{"id":"tokyo","name":"Tokyo Street","cat":"Travel"},{"id":"london","name":"London","cat":"Travel"},{"id":"venice","name":"Venice Canal","cat":"Travel"},{"id":"dubai","name":"Dubai Skyline","cat":"Travel"},{"id":"swissalps","name":"Swiss Alps Village","cat":"Travel"},{"id":"hawaii","name":"Hawaii","cat":"Travel"},{"id":"savanna","name":"Savanna Sunset","cat":"Travel"},{"id":"pyramids","name":"Pyramids","cat":"Travel"},{"id":"rome","name":"Rome","cat":"Travel"},{"id":"yacht","name":"Yacht Deck","cat":"Luxury"},{"id":"penthouse","name":"Penthouse","cat":"Luxury"},{"id":"mansion","name":"Mansion Hall","cat":"Luxury"},{"id":"jet","name":"Private Jet","cat":"Luxury"},{"id":"casino","name":"Casino Floor","cat":"Luxury"},{"id":"limo","name":"Limo Interior","cat":"Luxury"},{"id":"rooftop","name":"Rooftop Lounge","cat":"Luxury"},{"id":"winecellar","name":"Wine Cellar","cat":"Luxury"},{"id":"cabin","name":"Fireplace Cabin","cat":"Cozy"},{"id":"library","name":"Library","cat":"Cozy"},{"id":"coffee","name":"Coffee Shop","cat":"Cozy"},{"id":"christmas","name":"Christmas Room","cat":"Cozy"},{"id":"patio","name":"Garden Patio","cat":"Cozy"},{"id":"farmhouse","name":"Farmhouse Kitchen","cat":"Cozy"},{"id":"concert","name":"Concert Stage","cat":"Stage & Fantasy"},{"id":"redcarpet","name":"Red Carpet","cat":"Stage & Fantasy"},{"id":"throne","name":"Throne Room","cat":"Stage & Fantasy"},{"id":"reef","name":"Underwater Reef","cat":"Stage & Fantasy"},{"id":"spacestation","name":"Space Station","cat":"Stage & Fantasy"},{"id":"heaven","name":"Clouds of Heaven","cat":"Stage & Fantasy"},{"id":"castlerock","name":"Castle Throne","cat":"Stage & Fantasy"},{"id":"stadium","name":"Stadium Tunnel","cat":"Stage & Fantasy"},{"id":"crystal","name":"Crystal Cave","cat":"Stage & Fantasy"},{"id":"cathedral","name":"Cathedral Light","cat":"Faith"},{"id":"chapel","name":"Chapel Candles","cat":"Faith"},{"id":"stainedglass","name":"Stained Glass","cat":"Faith"},{"id":"still-lighthouse","name":"Lighthouse Coast","cat":"Still scenes","still":true},{"id":"still-rainwindow","name":"Rainy Window","cat":"Still scenes","still":true},{"id":"still-brickloft","name":"Brick Loft","cat":"Still scenes","still":true},{"id":"still-gallery","name":"Gallery Wall","cat":"Still scenes","still":true},{"id":"still-zen","name":"Zen Garden","cat":"Still scenes","still":true},{"id":"still-balloons","name":"Hot Air Balloons","cat":"Still scenes","still":true},{"id":"still-icecave","name":"Ice Cave","cat":"Still scenes","still":true},{"id":"still-starrydesert","name":"Starry Desert","cat":"Still scenes","still":true},{"id":"still-lisbon","name":"Lisbon Alley","cat":"Still scenes","still":true}];
+      var BG691_SCENES = null;
+      var BG691_MANIFEST_P = null;
+      var BG691_SEG_P = null;
+      var BG691_SEG = null;
+      function bgSeed691() {
+        if (Live._bgSeeded691) return;
+        Live._bgSeeded691 = true;
+        Live.bgId691 = "none"; Live.bgPhoto691 = "";
+        try {
+          var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null");
+          var s = a && a.settings;
+          if (s) {
+            if (typeof s.liveBg691 === "string" && s.liveBg691) Live.bgId691 = s.liveBg691;
+            if (typeof s.liveBgPhoto691 === "string") Live.bgPhoto691 = s.liveBgPhoto691;
+          }
+        } catch (e) { }
+        if (Live.bgId691 === "photo" && !Live.bgPhoto691) Live.bgId691 = "none";
+        if (Live.bgId691 !== "none" && Live.bgId691 !== "photo" && !bgSceneById691(Live.bgId691)) Live.bgId691 = "none";
+      }
+      function bgScenes691() { return BG691_SCENES || BG691_FALLBACK; }
+      function bgSceneById691(id) {
+        var list = bgScenes691();
+        for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+        return null;
+      }
+      function bgManifest691(cb) {
+        if (BG691_SCENES) { cb(BG691_SCENES); return; }
+        if (!BG691_MANIFEST_P) {
+          BG691_MANIFEST_P = fetch(BG691_BASE + "manifest.json").then(function (r) { return r.json(); }).then(function (j) {
+            if (j && j.scenes && j.scenes.length) BG691_SCENES = j.scenes;
+            return bgScenes691();
+          }).catch(function () { return bgScenes691(); });
+        }
+        BG691_MANIFEST_P.then(cb);
+      }
+      function bgTok691() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) || ""; } catch (e) { return ""; } }
+      function bgSave691() {
+        bgSeed691();
+        var tok = bgTok691(); if (!tok) return;
+        fetch("/api/account/settings", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok }, body: JSON.stringify({ liveBg691: Live.bgId691, liveBgPhoto691: Live.bgPhoto691 || "" }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (j && j.ok) {
+              if (j.user && window.rpAcctSyncUser) window.rpAcctSyncUser(j.user);
+              if (j.settings && window.rpApplyAccountSettings) window.rpApplyAccountSettings(j.settings);
+            }
+          }).catch(function () { });
+      }
+      function bgName691() {
+        bgSeed691();
+        if (Live.bgId691 === "photo") return "Your photo";
+        var sc = bgSceneById691(Live.bgId691);
+        return sc ? sc.name : "None";
+      }
+      /* ---------- segmentation engine (lazy, self-hosted) ---------- */
+      function bgEnsureSeg691(cb) {
+        if (BG691_SEG) { cb(true); return; }
+        if (!BG691_SEG_P) {
+          BG691_SEG_P = new Promise(function (resolve) {
+            function make() {
+              try {
+                var seg = new SelfieSegmentation({ locateFile: function (f) { return BG691_BASE + "seg/" + f; } });
+                seg.setOptions({ modelSelection: 1 });
+                seg.onResults(function (res) {
+                  var bg = Live.bg691;
+                  if (bg) { bg.mask = res.segmentationMask; bg.maskAt = Date.now(); bg.segBusy = false; }
+                });
+                BG691_SEG = seg;
+                resolve(true);
+              } catch (e) { resolve(false); }
+            }
+            if (typeof SelfieSegmentation !== "undefined") { make(); return; }
+            var s = document.createElement("script");
+            s.src = BG691_BASE + "seg/selfie_segmentation.js";
+            s.onload = function () { if (typeof SelfieSegmentation !== "undefined") make(); else resolve(false); };
+            s.onerror = function () { resolve(false); };
+            document.head.appendChild(s);
+          });
+        }
+        BG691_SEG_P.then(cb);
+      }
+      /* ---------- scene loading (room-scene discipline: poster first, video fades in when it can play) ---------- */
+      function bgLoadScene691(bg, id) {
+        if (bg.sceneVidPending) { try { bg.sceneVidPending.pause(); bg.sceneVidPending.removeAttribute("src"); bg.sceneVidPending.load(); } catch (e) { } bg.sceneVidPending = null; }
+        bg.sceneId = id; bg.sceneImg = null; bg.sceneVid = null;
+        if (id === "photo") {
+          if (!Live.bgPhoto691) return;
+          var pim = new Image();
+          pim.onload = function () { if (bg.sceneId === "photo") bg.sceneImg = pim; };
+          pim.onerror = function () { // [RP-V7.691] if the stored absolute URL can't load (host moved), retry same-origin by path
+            if (pim.dataset && pim.dataset.r691) return;
+            try { var pu = new URL(Live.bgPhoto691); pim.dataset.r691 = "1"; pim.src = pu.pathname; } catch (e) { }
+          };
+          pim.src = Live.bgPhoto691;
+          return;
+        }
+        var sc = bgSceneById691(id);
+        if (!sc) return;
+        var img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = function () { if (bg.sceneId === id) bg.sceneImg = img; };
+        img.src = BG691_BASE + "scene-" + id + ".jpg";
+        if (!sc.still) {
+          var v = document.createElement("video");
+          v.muted = true; v.loop = true; v.autoplay = true; v.preload = "auto";
+          v.setAttribute("playsinline", "");
+          v.crossOrigin = "anonymous";
+          v.addEventListener("canplay", function () { if (bg.sceneId === id && bg.tier === 0) bg.sceneVid = v; });
+          v.addEventListener("error", function () { if (bg.sceneVid === v) bg.sceneVid = null; }, true);
+          v.src = BG691_BASE + "scene-" + id + ".mp4";
+          var pr = v.play && v.play(); if (pr && pr.catch) pr.catch(function () { });
+          bg.sceneVidPending = v;
+        }
+      }
+      function bgCoverDraw691(ctx, src, sw, sh, W, H) {
+        if (!src || !sw || !sh) return false;
+        var s = Math.max(W / sw, H / sh);
+        var dw = sw * s, dh = sh * s;
+        ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        return true;
+      }
+      function bgPaint691(bg) {
+        var ctx = bg.ctx, W = bg.canvas.width, H = bg.canvas.height;
+        var drew = false;
+        if (bg.tier === 0 && bg.sceneVid && bg.sceneVid.readyState >= 2) drew = bgCoverDraw691(ctx, bg.sceneVid, bg.sceneVid.videoWidth, bg.sceneVid.videoHeight, W, H);
+        if (!drew && bg.sceneImg) drew = bgCoverDraw691(ctx, bg.sceneImg, bg.sceneImg.naturalWidth, bg.sceneImg.naturalHeight, W, H);
+        if (!drew) {
+          var g = ctx.createLinearGradient(0, 0, 0, H);
+          g.addColorStop(0, "#1b1b24"); g.addColorStop(1, "#050507");
+          ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        }
+        if (bg.mask && Date.now() - bg.maskAt < 900) {
+          var pctx = bg.pctx;
+          pctx.globalCompositeOperation = "source-over";
+          pctx.clearRect(0, 0, W, H);
+          pctx.drawImage(bg.video, 0, 0, W, H);
+          pctx.globalCompositeOperation = "destination-in";
+          pctx.drawImage(bg.mask, 0, 0, W, H);
+          pctx.globalCompositeOperation = "source-over";
+          ctx.drawImage(bg.person, 0, 0);
+        } else {
+          /* no mask yet (or segmentation stalled): the person stays
+             full-frame — a live is never a scene with a hole in it */
+          ctx.drawImage(bg.video, 0, 0, W, H);
+        }
+      }
+      /* ---------- perf tiers: measured, never guessed ---------- */
+      function bgPerfCheck691(bg, ts) {
+        if (!bg.bornAt) { bg.bornAt = ts; bg.lastCheck = ts; return; }
+        if (ts - bg.lastCheck < 1000) return;
+        var elapsed = ts - bg.lastCheck; bg.lastCheck = ts;
+        if (ts - bg.bornAt < 4000) { bg.slowMs = 0; return; } // warm-up grace
+        var fps = 1000 / Math.max(1, bg.emaDt);
+        var limit = bg.tier === 0 ? 20 : 15;
+        if (fps < limit) bg.slowMs += elapsed; else bg.slowMs = Math.max(0, bg.slowMs - elapsed);
+        if (bg.slowMs < 3000) return;
+        bg.slowMs = 0;
+        if (bg.tier === 0) {
+          bg.tier = 1;
+          if (bg.sceneVidPending) { try { bg.sceneVidPending.pause(); } catch (e) { } }
+          bg.sceneVid = null;
+          toast("🖼️ The moving scene was paused to keep your live smooth — the still scene stays on.");
+        } else {
+          bgFail691(bg, "slow");
+        }
+      }
+      function bgFail691(bg, why) {
+        if (Live.bg691 !== bg || bg.failed) return;
+        bg.failed = true;
+        var mode = bg.mode;
+        bgStopPipeline691();
+        Live.bgId691 = "none";
+        bgSave691();
+        toast(why === "slow"
+          ? "🖼️ Backgrounds are too heavy for this device — you're on plain camera."
+          : "🖼️ Backgrounds couldn't load — you're on plain camera.");
+        if (mode === "live") fxSwapSenderTracks();
+        else { if (typeof fxPreviewSync === "function") fxPreviewSync(); if (typeof avPreviewSync680 === "function") avPreviewSync680(); }
+        bgPaintAll691();
+      }
+      /* ---------- pipeline (mirrors the fx pipeline's shape) ---------- */
+      function bgDesiredInput691(mode) {
+        var fx = Live.fx;
+        if (mode === "live") {
+          if (fx && fx.mode === "live" && fx.src === Live.myStream && fx.stream) return fx.stream;
+          return Live.myStream;
+        }
+        if (fx && fx.mode === "preview" && fx.src === Live.previewStream && fx.stream) return fx.stream;
+        return Live.previewStream;
+      }
+      function bgStopPipeline691() {
+        var bg = Live.bg691; if (!bg) return;
+        Live.bg691 = null;
+        if (bg.raf) cancelAnimationFrame(bg.raf);
+        if (bg.stream) bg.stream.getVideoTracks().forEach(function (t) { try { t.stop(); } catch (e) { } });
+        if (bg.video) { try { bg.video.pause(); } catch (e) { } bg.video.srcObject = null; }
+        if (bg.sceneVidPending) { try { bg.sceneVidPending.pause(); bg.sceneVidPending.removeAttribute("src"); bg.sceneVidPending.load(); } catch (e) { } }
+      }
+      function bgStartPipeline691(rootStream, mode) {
+        bgStopPipeline691();
+        if (!rootStream || !rootStream.getVideoTracks().length) return null;
+        bgSeed691();
+        var input = bgDesiredInput691(mode);
+        if (!input) return null;
+        var video = document.createElement("video");
+        video.muted = true; video.setAttribute("playsinline", "");
+        video.srcObject = input;
+        var canvas = document.createElement("canvas");
+        var ctx = canvas.getContext("2d");
+        var person = document.createElement("canvas"); var pctx = person.getContext("2d");
+        var segIn = document.createElement("canvas"); var sctx = segIn.getContext("2d");
+        var bg = Live.bg691 = { mode: mode, root: rootStream, input: input, video: video, canvas: canvas, ctx: ctx, person: person, pctx: pctx, segIn: segIn, sctx: sctx, stream: null, raf: 0, last: 0, emaDt: 16, bornAt: 0, lastCheck: 0, slowMs: 0, tier: 0, segReady: false, segBusy: false, segSentAt: 0, mask: null, maskAt: 0, sceneId: null, sceneImg: null, sceneVid: null, sceneVidPending: null, failed: false };
+        var capPx = 1280; // composite cap — the scene behind a person never needs more
+        function size() {
+          var vw = video.videoWidth || 720, vh = video.videoHeight || 1280;
+          var s = Math.min(1, capPx / Math.max(vw, vh));
+          canvas.width = Math.max(2, Math.round(vw * s));
+          canvas.height = Math.max(2, Math.round(vh * s));
+          person.width = canvas.width; person.height = canvas.height;
+        }
+        size();
+        video.addEventListener("loadedmetadata", size);
+        var pr = video.play && video.play(); if (pr && pr.catch) pr.catch(function () { });
+        if (!canvas.captureStream) { bgStopPipeline691(); return null; }
+        bg.stream = canvas.captureStream(30);
+        if (mode === "live") { var at = rootStream.getAudioTracks()[0]; if (at) { try { bg.stream.addTrack(at); } catch (e) { } } }
+        bgLoadScene691(bg, Live.bgId691);
+        bgEnsureSeg691(function (ok) {
+          if (Live.bg691 !== bg) return;
+          if (!ok) { bgFail691(bg, "load"); return; }
+          bg.segReady = true;
+        });
+        function loop(ts) {
+          if (Live.bg691 !== bg) return;
+          bg.raf = requestAnimationFrame(loop);
+          if (bg.last && ts > bg.last) { var dt = ts - bg.last; if (dt < 250) bg.emaDt = bg.emaDt * 0.92 + dt * 0.08; }
+          if (ts - bg.last < 33) return; // ~30fps paint rate, like the fx painter
+          bg.last = ts;
+          bgPerfCheck691(bg, ts);
+          if (Live.bg691 !== bg) return; // the perf tier may have failed the pipeline
+          if (video.readyState < 2) return;
+          if (video.videoWidth && Math.abs(canvas.width - Math.round(video.videoWidth * Math.min(1, capPx / Math.max(video.videoWidth, video.videoHeight)))) > 4) size();
+          var want = bgDesiredInput691(bg.mode);
+          if (want && want !== bg.input) {
+            bg.input = want; video.srcObject = want;
+            var pr2 = video.play && video.play(); if (pr2 && pr2.catch) pr2.catch(function () { });
+          }
+          if (bg.segBusy && Date.now() - bg.segSentAt > 1500) bg.segBusy = false; // a lost result never wedges the mask
+          if (bg.segReady && BG691_SEG && !bg.segBusy && video.videoWidth) {
+            bg.segBusy = true; bg.segSentAt = Date.now();
+            var sw = 256, sh = Math.max(2, Math.round(256 * video.videoHeight / video.videoWidth));
+            if (segIn.width !== sw || segIn.height !== sh) { segIn.width = sw; segIn.height = sh; }
+            try {
+              sctx.drawImage(video, 0, 0, sw, sh);
+              var sp = BG691_SEG.send({ image: segIn });
+              if (sp && sp.catch) sp.catch(function () { bg.segBusy = false; });
+            } catch (e) { bg.segBusy = false; }
+          }
+          bgPaint691(bg);
+        }
+        bg.raf = requestAnimationFrame(loop);
+        return bg;
+      }
+      /* ---------- sync (mirrors fxLiveSync / avLiveSync680) ---------- */
+      function bgLiveSync691(swap) {
+        if (!Live.myStream) return;
+        bgSeed691();
+        var want = Live.bgId691 !== "none" && Live.avMode680 !== "avatar";
+        var bg = Live.bg691;
+        var running = !!(bg && bg.mode === "live" && bg.root === Live.myStream);
+        if (want && !running) { if (bgStartPipeline691(Live.myStream, "live") && swap) fxSwapSenderTracks(); return; }
+        if (!want && running) { bgStopPipeline691(); if (swap) fxSwapSenderTracks(); return; }
+        if (want && running && bg.sceneId !== Live.bgId691) bgLoadScene691(bg, Live.bgId691);
+      }
+      function bgPreviewSync691() {
+        var vid = $("lvPrevVideo"); if (!vid) return;
+        bgSeed691();
+        if (Live.avMode680 === "avatar") { // the avatar owns the preview; backgrounds yield
+          if (Live.bg691 && Live.bg691.mode === "preview") bgStopPipeline691();
+          return;
+        }
+        var want = Live.bgId691 !== "none";
+        var bg = Live.bg691;
+        var running = !!(bg && bg.mode === "preview" && bg.root === Live.previewStream);
+        if (want && !running && Live.previewStream) bgStartPipeline691(Live.previewStream, "preview");
+        else if (!want && running) {
+          bgStopPipeline691();
+          if (typeof fxPreviewSync === "function") fxPreviewSync();
+          if (typeof avPreviewSync680 === "function") avPreviewSync680();
+          return;
+        }
+        bg = Live.bg691;
+        if (want && bg && bg.mode === "preview" && bg.stream) {
+          if (bg.sceneId !== Live.bgId691) bgLoadScene691(bg, Live.bgId691);
+          vid.classList.toggle("mirror", Live.setupFacing !== "environment");
+          if (vid.srcObject !== bg.stream) { vid.srcObject = bg.stream; var pr = vid.play && vid.play(); if (pr && pr.catch) pr.catch(function () { }); }
+          var ph = $("lvPrevPh"); if (ph) ph.style.display = "none";
+        }
+      }
+      function bgApply691() {
+        if (Live.active && typeof iAmHost === "function" && iAmHost()) bgLiveSync691(true);
+        else if (Live.previewStream) bgPreviewSync691();
+      }
+      /* ---------- picker UI (setup field + mid-live sheet share it) ---------- */
+      function bgTile691(id, name, thumbSrc, sel) {
+        return '<button type="button" data-bgid="' + escHtml(id) + '" style="background:#141414; border:2px solid ' + (sel ? "#ff2d55" : "#2c2c2c") + '; border-radius:12px; padding:4px; color:#fff; cursor:pointer;">' +
+          (thumbSrc
+            ? '<img src="' + escHtml(thumbSrc) + '" alt="" loading="lazy" style="width:100%; aspect-ratio:9/16; object-fit:cover; border-radius:8px; display:block; background:#1d1d1d;" />'
+            : '<span style="display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:9/16; border-radius:8px; background:#1d1d1d; font-size:26px;">🚫</span>') +
+          '<span style="display:block; font-size:11px; font-weight:700; margin-top:4px; line-height:1.15;">' + escHtml(name) + "</span></button>";
+      }
+      function bgRackHTML691() {
+        bgSeed691();
+        var cur = Live.bgId691;
+        var h = '<div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">';
+        h += bgTile691("none", "None", null, cur === "none");
+        h += bgTile691("photo", Live.bgPhoto691 ? "Your photo" : "➕ Your photo", Live.bgPhoto691 || null, cur === "photo");
+        h += "</div>";
+        if (Live.bgPhoto691) h += '<div style="margin-top:6px;"><button type="button" class="btn-mini" data-bgupload="1">📷 Upload a different photo</button></div>';
+        var list = bgScenes691();
+        BG691_CATS.forEach(function (cat) {
+          var inCat = list.filter(function (s) { return s.cat === cat; });
+          if (!inCat.length) return;
+          h += '<p class="age-note" style="margin:12px 0 6px; font-weight:800; letter-spacing:.4px;">' + escHtml(cat.toUpperCase()) + "</p>";
+          h += '<div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">';
+          inCat.forEach(function (s) { h += bgTile691(s.id, s.name, BG691_BASE + "thumbs/" + s.id + ".jpg", cur === s.id); });
+          h += "</div>";
+        });
+        return h;
+      }
+      function bgSetupHTML691() {
+        bgSeed691();
+        return '<div class="field" id="bg691Field"><label>🖼️ Background <span class="fx-cur" data-bg691cur>' + escHtml(bgName691()) + "</span></label>" +
+          '<p class="age-note" style="margin:4px 0 8px;">Pick a scene — it replaces the room behind you on camera. Moving scenes, like the Plaza rooms. Your pick is saved to your account.</p>' +
+          '<div id="bg691Rack" style="max-height:320px; overflow-y:auto; padding:2px;">' + bgRackHTML691() + "</div>" +
+          '<input type="file" id="bg691File" accept="image/*" style="display:none;" /></div>';
+      }
+      function bgPaintSetup691(sheet) {
+        if (!sheet) return;
+        var rack = sheet.querySelector("#bg691Rack"); if (rack) rack.innerHTML = bgRackHTML691();
+        sheet.querySelectorAll("[data-bg691cur]").forEach(function (el) { el.textContent = bgName691(); });
+        var f = sheet.querySelector("#bg691Field");
+        if (f && typeof Live !== "undefined" && Live.avMode680 === "avatar") f.style.display = "none";
+        else if (f) f.style.display = "";
+      }
+      function bgPaintAll691() {
+        var sheet = $("sheet");
+        if (sheet && sheet.querySelector("#bg691Field")) bgPaintSetup691(sheet);
+      }
+      function bgUploadPhoto691(input) {
+        var f = input.files && input.files[0];
+        input.value = "";
+        if (!f) return;
+        var tok = bgTok691();
+        if (!tok) { toast("Sign in to upload a background photo."); return; }
+        toast("Uploading your background photo…");
+        var fd = new FormData();
+        fd.append("photo", f);
+        fetch("/api/livebg691/photo", { method: "POST", headers: { "Authorization": "Bearer " + tok }, body: fd })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (!j || !j.ok || !j.photoUrl) { toast((j && j.error) || "That photo didn't upload — try another."); return; }
+            Live.bgPhoto691 = j.photoUrl;
+            Live.bgId691 = "photo";
+            if (j.user && window.rpAcctSyncUser) window.rpAcctSyncUser(j.user);
+            if (j.settings && window.rpApplyAccountSettings) window.rpApplyAccountSettings(j.settings);
+            bgPaintAll691();
+            bgApply691();
+            toast("🖼️ Your photo is your background.");
+          })
+          .catch(function () { toast("That photo didn't upload — try another."); });
+      }
+      function bgWireSetup691(sheet) {
+        if (!sheet) return;
+        var field = sheet.querySelector("#bg691Field"); if (!field) return;
+        bgManifest691(function () { bgPaintSetup691(sheet); });
+        bgPaintSetup691(sheet);
+        field.addEventListener("click", function (ev) {
+          var t = ev.target; if (!t || !t.closest) return;
+          var up = t.closest("[data-bgupload]");
+          if (up) { var fi = sheet.querySelector("#bg691File"); if (fi) fi.click(); return; }
+          var btn = t.closest("[data-bgid]"); if (!btn) return;
+          var id = btn.getAttribute("data-bgid");
+          if (id === "photo" && !Live.bgPhoto691) { var fi2 = sheet.querySelector("#bg691File"); if (fi2) fi2.click(); return; }
+          Live.bgId691 = id;
+          bgSave691();
+          bgPaintSetup691(sheet);
+          bgApply691();
+        });
+        var file = sheet.querySelector("#bg691File");
+        if (file) file.addEventListener("change", function () { bgUploadPhoto691(file); });
+      }
+      /* ---------- mid-live sheet (mirrors openLiveAvatarSheet687; NO church exception — backgrounds are cosmetic) ---------- */
+      function openLiveBgSheet691() {
+        if (!Live.active || typeof iAmHost !== "function" || !iAmHost()) return;
+        bgSeed691();
+        openSheet(
+          '<button class="close-x" data-act="close" aria-label="Close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
+          '<div class="game-box"><h3 style="text-align:center;">🖼️ Background</h3>' +
+          '<p style="text-align:center; margin:0 0 6px;">Switch your background — your live never stops.</p>' +
+          bgSetupHTML691() +
+          '<div class="btn-row" style="justify-content:center; margin-top:12px;"><button class="btn-mini" data-act="close2">Done</button></div></div>'
+        );
+        wireLiveSheetClose();
+        bgWireSetup691($("sheet"));
       }
       /* ================= [RP-V7.680 expansion] PREMIUM AVATARS + POWER STATES =================
          Premium gate (this ship): Rizz the Tiger is the Premium perk.
@@ -19764,6 +20199,7 @@
       function stopLivePreview() {
         if (Live.fx && Live.fx.mode === "preview") fxStopPipeline();
         if (Live.av680 && Live.av680.mode === "preview") avStopPipeline680(); // [RP-V7.680]
+        if (Live.bg691 && Live.bg691.mode === "preview") bgStopPipeline691(); // [RP-V7.691]
         if (Live.previewStream) { Live.previewStream.getTracks().forEach(function (t) { t.stop(); }); Live.previewStream = null; }
       }
       function startLivePreview() {
@@ -19775,6 +20211,7 @@
           Live.previewStream = stream;
           fxPreviewSync(); // points the preview at the raw camera or the filtered canvas, per the chosen look
           avPreviewSync680(); // [RP-V7.680] in avatar mode the preview shows the 3D avatar instead
+          bgPreviewSync691(); // [RP-V7.691] in camera mode with a background picked, the preview shows the composite
           var ph = $("lvPrevPh"); if (ph) ph.style.display = "none";
         }, function () { /* camera denied: the avatar placeholder stays; Go LIVE surfaces the camera help sheet */ });
       }
@@ -19789,6 +20226,7 @@
           '<div class="lv-preview"><video id="lvPrevVideo" autoplay playsinline muted></video><div class="lv-preview-ph" id="lvPrevPh">' + myFace() + '<span data-i18n="setup_cam_preview">Camera preview</span></div><button class="btn-mini lv-flip" id="lvFlip" type="button">' + rpT("setup_flip") + '</button><div class="av687-loadov" id="av687LoadOv"><img id="av687LoadImg" alt="" /><div class="av687-loadname" id="av687LoadName"></div><div class="av687-loadbar"><i id="av687LoadFill"></i></div><div class="av687-loadpct" id="av687LoadPct">Loading…</div></div></div>' +
           fxBrowserHTML551() +
           avSetupHTML680() + // [RP-V7.680] Camera / 3D Avatar mode choice + rack + stage
+          bgSetupHTML691() + // [RP-V7.691] virtual background picker — every room, church included (cosmetic)
           '<div class="field"><label for="lvTitle">' + rpT("setup_title_label") + '</label><input autocomplete="off" type="text" id="lvTitle" maxlength="60" placeholder="What\u2019s your live about?" data-i18n-ph="setup_title_ph" value="' + escHtml(Live.setupTitle || "") + '" /></div>' +
           '<div class="field"><label>' + rpT("setup_topic_label") + '</label><div class="lv-topics" id="lvTopics">' +
             LIVE_TOPICS.map(function (t) { return '<button type="button" class="lv-topic' + (t === Live.setupTopic ? " sel" : "") + '" data-topic="' + t + '">' + rpT("topic_" + t.toLowerCase()) + '</button>'; }).join("") +
@@ -19819,6 +20257,7 @@
         wireLiveSheetClose();
         wireFxBrowser551($("sheet"), null);
         avWireSetup680($("sheet")); // [RP-V7.680]
+        bgWireSetup691($("sheet")); // [RP-V7.691]
         var sheet = $("sheet");
         sheet.querySelectorAll("[data-act=close],[data-act=close2]").forEach(function (b) {
           b.addEventListener("click", function () { stopLivePreview(); });
@@ -19901,6 +20340,7 @@
             try { liveRegistrySyncHost(); } catch (e) { }
             try { liveSendState(); } catch (e) { }
             try { avLiveSync680(true); } catch (e) { } // [RP-V7.680] a mode/avatar/stage edit applies to the running live in place
+            try { bgLiveSync691(true); } catch (e) { } // [RP-V7.691] a background edit applies to the running live in place
             toast("✏️ Live title & topic updated.");
             return;
           }
@@ -19937,6 +20377,7 @@
           Live.myStream = stream; Live.camOn = true; Live.micOn = true;
           fxLiveSync(false); // a chosen filter rides the broadcast from the first frame
           avLiveSync680(false); // [RP-V7.680] a chosen 3D avatar rides the broadcast instead of the camera (black placeholder until it renders — the camera is never the fallback)
+          bgLiveSync691(false); // [RP-V7.691] a chosen background rides the broadcast from the first frame
           Live.active = true; Live.broadcastKnown = true; Live.hostWasMe = true; // [RP-V7.24]
           AudioFX.holdMusic("live"); // on air: music stops completely until the live ends
           Live.hostId = Online.myId; Live.hostName = Online.name || me.name || "You";
@@ -20103,6 +20544,7 @@
         AudioFX.releaseMusic("live"); // off stage: music may resume
         fxStopPipeline();
         avStopPipeline680(); // [RP-V7.680]
+        bgStopPipeline691(); // [RP-V7.691]
         if (Live.myStream) { Live.myStream.getTracks().forEach(function (t) { t.stop(); }); Live.myStream = null; }
         Live.stage = Live.stage.filter(function (s) { return s !== Online.myId; });
         Live.myPendingReq = false;
@@ -20437,6 +20879,7 @@
         if (host && !liveChurchCtx() && !(Live.ticketPrice > 0)) html += '<button type="button" class="btn-mini" id="lvMoreSell">' + rpT("more_sell") + '</button>'; // [RP-V7.89] no Sell row in a church live
         if (host) html += '<button type="button" class="btn-mini" id="lvMoreSetup"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z\"/><path d=\"M14.5 6.5l3 3\"/></svg>' + rpT("more_edit_title") + '</button>'; // [RP-V7.63] the setup sheet's new home: an optional editor, no longer a mandatory pre-live gate
         if (host && !liveChurchCtx()) { var avRow687 = "🎭 3D Avatar"; try { if (Live.avMode680 === "avatar") { var avCur687 = avModelById680(Live.avModel680); avRow687 += " · " + (avCur687 ? escHtml(avCur687.name) : "On"); } } catch (e) { } html += '<button type="button" class="btn-mini" id="lvMoreAvatar687">' + avRow687 + '</button>'; } // [RP-V7.687] in-live avatar rack — host only, and NO avatar row exists in a church live (V7.89 pattern)
+        if (host) { var bgRow691 = "🖼️ Background"; try { bgSeed691(); if (Live.bgId691 === "photo") bgRow691 += " · Your photo"; else if (Live.bgId691 !== "none") { var bgSc691 = bgSceneById691(Live.bgId691); bgRow691 += " · " + (bgSc691 ? escHtml(bgSc691.name) : "On"); } } catch (e) { } html += '<button type="button" class="btn-mini" id="lvMoreBg691">' + bgRow691 + '</button>'; } // [RP-V7.691] in-live background rack — host only, EVERY room incl. church (cosmetic; the church ban is avatars + commerce)
         if (host) html += '<button type="button" class="btn-mini" id="lvMorePot">🪙 ' + rpT("pot_row_label") + (Live.pot && Live.pot.status === "open" ? rpTf("pot_row_suffix", { total: Live.pot.total || 0, n: Live.pot.entries || 0 }) : (liveAcctToken() ? "" : rpT("pot_row_signin"))) + "</button>"; // [RP-V7.41] host opens/manages the pot from the ••• tray // [RP-V7.48] guest hosts see the sign-in requirement on the row itself
         var lkGwRow389 = ""; try { if (typeof Lk389 !== "undefined" && Lk389.gw && Lk389.gw.status === "open") lkGwRow389 = rpTf("more_in_suffix", { n: Lk389.gw.entries || 0 }); } catch (e) { }
         html += '<button type="button" class="btn-mini" id="lvMoreGw389">' + rpT("more_giveaway") + lkGwRow389 + "</button>"; // [RP-V7.389] giveaways for everyone — hosts run them, viewers enter free
@@ -20482,6 +20925,7 @@
         wire("lvMorePoll319", function () { closeSheet(); openPollSheet319(); }); // [RP-V7.319]
         wire("lvMoreSetup", function () { closeSheet(); openLiveSetup(); }); // [RP-V7.63]
         wire("lvMoreAvatar687", function () { closeSheet(); openLiveAvatarSheet687(); }); // [RP-V7.687]
+        wire("lvMoreBg691", function () { closeSheet(); openLiveBgSheet691(); }); // [RP-V7.691]
         wire("lvMoreEnd", function () { closeSheet(); liveEndMine(); });
         wire("lvMoreLeave", function () { closeSheet(); liveLeaveStage(); });
         wire("lvMoreLike", function (e) { closeSheet(); sendLiveHeart(e); }); // [RP-V7.340] the sheet row feeds back too
@@ -24290,6 +24734,7 @@
         AudioFX.releaseMusic("live"); // off air: music may resume
         fxStopPipeline();
         avStopPipeline680(); // [RP-V7.680]
+        bgStopPipeline691(); // [RP-V7.691]
         if (Live.myStream) { Live.myStream.getTracks().forEach(function (t) { t.stop(); }); Live.myStream = null; }
         Object.keys(Live.pcs).forEach(closeLivePeer);
         Live.pcs = {}; Live.streams = {};
