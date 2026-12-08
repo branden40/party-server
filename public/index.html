@@ -8798,6 +8798,140 @@
           }
         });
       })();
+      /* ================= [RP-V7.688] TAP YOUR AVATAR → ADD A PICTURE =================
+         Branden (Dec 7, 2026, circled screenshot of his own A1Thrills
+         profile): "When I tap on this I should be able to add a
+         picture." The Profile tab's big avatar circle (#pfPortrait)
+         wore the red + badge (tk417-plus — decorative, pointer-events:
+         none) but had NO tap handler at all: tapping it did nothing.
+         Now the whole circle is the door, TikTok-style: tap → device
+         photo picker → the pick runs the V7.670 preparation (720px
+         downscale) → uploads as the MAIN photo through
+         /api/account/photo (the V7.61 account route: sets user.photo,
+         moves the photo to the front of the gallery, face mode back
+         to "photo") → the returned account payload is applied through
+         the app's own restore path (rpApplyAccountProfile +
+         rpApplyAccountPhoto + rpAcctSyncUser), so the new picture
+         shows at once in the header, the story row, the HUD / live
+         host chip and every surface that renders the account photo.
+         Signed out, the pick stays device-local exactly like the
+         V7.670 adder (data URL at the front of me.photos). This door
+         exists ONLY on the Profile tab, which is always the signed-in
+         member's own profile — other members' avatars keep their
+         current behavior (the sheet's own-face tap still opens the
+         V7.89b face rack; strangers keep the story tap). */
+      (function () { // [RP-V7.688]
+        var box = $("pfPortrait");
+        if (!box || box.dataset.avtap688) return;
+        box.dataset.avtap688 = "1";
+        box.style.cursor = "pointer";
+        box.setAttribute("role", "button");
+        box.setAttribute("aria-label", window.rpT ? window.rpT("prof_change_avatar") : "Change your avatar"); /* rpT lives in a later script block — the window-guarded pattern the V7.499 code uses; bare rpT is only safe at call time, not at this block's execution time */
+        /* The picker input lives OUTSIDE #pfPortrait (renderPfMedia
+           rewrites the circle's innerHTML on every paint) and stays
+           RENDERED per the V7.670 rule — WebKit will not open the
+           picker for a display:none input. */
+        var inp = document.createElement("input");
+        inp.type = "file";
+        inp.id = "pfAvatarTapInput688";
+        inp.className = "rp-vh670";
+        inp.accept = "image/*";
+        ($("screen-profile") || document.body).appendChild(inp);
+        var picking688 = false, uploading688 = false;
+        function done688(msg) {
+          picking688 = false; uploading688 = false;
+          if (msg) toast(msg, 3600);
+        }
+        function applyPicked688(url, user) {
+          if (user) {
+            try { if (window.rpApplyAccountProfile) window.rpApplyAccountProfile(user); } catch (e) { }
+            try { if (window.rpApplyAccountPhoto) window.rpApplyAccountPhoto(url || user.photo || null); } catch (e) { }
+            try { if (window.rpAcctSyncUser) window.rpAcctSyncUser(user); } catch (e) { }
+          }
+          if (url) { /* local mirror in case a payload field was missing */
+            me.photos = [url].concat((me.photos || []).filter(function (u) { return u !== url; }));
+            syncMainPhoto();
+          }
+          try { renderProfile(); } catch (e) { }
+          try { updateHUD(); } catch (e) { }
+          try { if (window.RPStories && window.RPStories.refresh) window.RPStories.refresh(); } catch (e) { }
+        }
+        function uploadMain688(blob, rawFile) {
+          var tok = rpGalleryToken();
+          if (!tok) { /* signed out: device-local, the V7.670 fallback */
+            var rd = new FileReader();
+            rd.onload = function () {
+              me.photos.unshift(String(rd.result));
+              syncMainPhoto();
+              try { renderProfile(); } catch (e) { }
+              try { updateHUD(); } catch (e) { }
+              try { saveProfile(); } catch (e) { }
+              done688(rpT("photo_added_one"));
+            };
+            rd.onerror = function () { done688("That image couldn't be read — try a different photo."); };
+            rd.readAsDataURL(rawFile || blob);
+            return;
+          }
+          var fd = new FormData();
+          fd.append("photo", blob, "profile.jpg");
+          fetch(ONLINE_URL + "/api/account/photo", { method: "POST", headers: { "Authorization": "Bearer " + tok }, body: fd })
+            .then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) { return { res: res, data: data }; }); })
+            .then(function (out) {
+              if (out.res.ok && out.data && out.data.ok && out.data.photoUrl) {
+                applyPicked688(out.data.photoUrl, out.data.user || null);
+                done688(rpT("photo_added_one"));
+              } else {
+                done688((out.data && out.data.error) ? out.data.error : rpT("photos_save_failed"));
+              }
+            })
+            .catch(function () { done688("Couldn't reach the server — check your connection and try again."); });
+        }
+        function handlePick688(file) {
+          if (!file) { done688(null); return; }
+          if (!/^image\//.test(file.type || "")) { done688("That file isn't a photo — pick a JPG, PNG or WebP."); return; }
+          uploading688 = true;
+          toast("Adding your photo…", 2400);
+          var reader = new FileReader();
+          reader.onload = function () {
+            var img = new Image();
+            img.onload = function () {
+              var max = 720, scale = Math.min(1, max / Math.max(img.width, img.height));
+              var cv = document.createElement("canvas");
+              cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+              cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+              if (cv.toBlob) {
+                cv.toBlob(function (blob) {
+                  if (blob) uploadMain688(blob, file);
+                  else uploadMain688(file, file);
+                }, "image/jpeg", 0.85);
+              } else uploadMain688(file, file);
+            };
+            img.onerror = function () {
+              /* HEIC/HEIF decode only in WebKit — send the original
+                 file for those; any other unreadable image is a bad
+                 pick, never a broken profile photo. */
+              if (/^image\/hei[cf]$/i.test(file.type || "")) uploadMain688(file, file);
+              else done688("That image couldn't be read — try a different photo.");
+            };
+            img.src = reader.result;
+          };
+          reader.onerror = function () { done688("That image couldn't be read — try a different photo."); };
+          reader.readAsDataURL(file);
+        }
+        box.addEventListener("click", function () {
+          if (picking688 || uploading688) return;
+          picking688 = true;
+          inp.click();
+          /* a dismissed picker never fires change — free the door */
+          setTimeout(function () { picking688 = false; }, 1500);
+        });
+        inp.addEventListener("change", function () {
+          var f = (inp.files && inp.files[0]) || null;
+          inp.value = "";
+          picking688 = false;
+          handlePick688(f);
+        });
+      })();
       /* ================= Dating-app profile: prompts, details, voice =================
          Hinge-style layer on the profile: 3 answered prompts from a bank,
          an optional details grid shown as chips, and a 30-second voice
@@ -26570,6 +26704,7 @@
         { id: "foxshot", art: "img/gifts/foxshot.webp", name: "Fox Shot", icon: "🏹", cents: 2300, tier: "big", fx: "burst" }, // [RP-V7.343] Fox Shot (Branden, Nov 11, 2026): NEW gift at $23 = 2300 charms (price set by Branden) — tier "big", the Volcano/Lion band; its animated-fox film (binoculars → binocular POV → arrow through the screen, 11.5 s) plays as a full-screen-class stage show through the standard giftfx film path (RP_SHOW_DUR 11500 = the film's real duration)
         { id: "astropup", art: "img/gifts/astropup.webp", name: "Astro Pup", icon: "🐶", cents: 2100, tier: "big", fx: "rise", gifterLv: 20 }, // [RP-V7.339] gifterLv 20 — level-gate flag (data only; enforcement owned by the RP-V7.338 gifter-levels build)
         { id: "lion", art: "img/gifts/lion.webp", name: "Golden Lion", icon: "🦁", cents: 2500, tier: "big", fx: "lion" },
+        { id: "rizzroar", art: "img/gifts/rizzroar.webp", name: "Rizz Roar", icon: "🐯", cents: 2500, tier: "big", fx: "float" }, // [RP-V7.689] +1 gift — Rizz Roar 2500 ($25, Branden Dec 7, 2026)
         { id: "plazaape", art: "plazaape", name: "Plaza Ape", icon: "🦍", cents: 2600, tier: "big", fx: "plazaape" }, // [RP-V7.197] +1 gift (Branden, Nov 1, 2026): Plaza Ape $25, after Golden Lion
         { id: "goldengoal", art: "img/gifts/goldengoal.webp", name: "Golden Goal", icon: "⚽", cents: 2700, tier: "big", fx: "burst" }, // [RP-V7.370] Golden Goal (Branden, Nov 14, 2026): NEW gift at $27 = 2700 charms — tier "big", the Lion band; its 10 s stadium film (camera inside the goal — the shot beats the diving goalie, smacks the viewer's screen and bounces off, real crowd erupting) plays FULL-SCENE on its own .goal370 stage (see pumpStage) WITH its crowd-cheering audio — Branden's per-gift exception to the silent catalog, the Sky Stepper pattern
         { id: "fattuesday", art: "img/gifts/fattuesday.webp", name: "Fat Tuesday Frenzy", icon: "🎭", cents: 2800, tier: "big", fx: "fattuesday" }, // [RP-V7.221] +1 gift (Branden, Nov 3, 2026): Fat Tuesday Frenzy $25 — Mardi Gras parade gone wild, after Plaza Ape
@@ -38880,7 +39015,7 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
      batches; any gift whose film file isn't there yet falls back to
      its animated WebP art, and a film that fails swaps back the same
      way — never a broken show. */
-  var GIFT_FILM_IDS = { goldengoal: 1, skystepper: 1, clocktea: 1, foxshot: 1, ufobeam: 1, musicnote: 1, guitarpick: 1, maraca: 1, cloverpop: 1, foamfinger: 1, confettipop: 1, micdrop: 1, saxsolo: 1, parrotdj: 1, keycascade: 1, tacofiesta: 1, drumroll: 1, laurelcrown: 1, kraken: 1, lowrider: 1, astropup: 1, moonunicorn: 1, starcruiser: 1, cometcrown: 1, dragonthrone: 1, fireflyjar: 1, seahorse: 1, skylanterns: 1, crystalfox: 1, celestialstag: 1, honeybee: 1, bubblewand: 1, carousel: 1, emeraldelephant: 1, worldtree: 1, rizzuniverse: 1, plazaape: 1, titanclash: 1, nebuladragon: 1, heart: 1, rose: 1, coffee: 1, icecream: 1, donut: 1, clap: 1, fingerheart: 1, kiss: 1, fireworks: 1, motorcycle: 1, sportscar: 1, loveballoon: 1, airplane: 1, moneygun: 1, castle: 1, volcano: 1, lion: 1, dragon: 1, meteor: 1, whale: 1, galaxy: 1, diamonds: 1, rocket: 1, ferriswheel: 1, jet: 1, yacht: 1, phoenix: 1, universe: 1, thunderbolt: 1, heartburst: 1, guardianpalm: 1, goldgloves: 1, starsurge: 1, supernova: 1, crownjewel: 1, plazadiamond: 1, goldeneagle: 1, pegasus: 1, auroracrown: 1, ascension: 1, fattuesday: 1, cometkite: 1, jellybloom: 1, rainbowfalls: 1, clockworkowl: 1, prismleviathan: 1, swagmouse: 1, showdog: 1, monkeycrew: 1, scarecrowpirate: 1, shuriken: 1, meteorrun: 1, royalcrest: 1, loveyousomuch: 1, poppal: 1, dolphinleap: 1, heartpuff: 1, redglovepunch: 1, welcomemarquee: 1, peeklemur: 1, handheart: 1, hanginglights: 1, bigbow: 1, lovepainting: 1, bubblegum: 1, hatandmustache: 1, stargoggles: 1, heartbuddy: 1, pinkcowboy: 1, goldmedal: 1, crystalcrown: 1, nameinlights: 1, singingmushroom: 1, holyyeah: 1, rockstarset: 1, lanternturtle: 1, discosnail: 1, tornadodancer: 1, crystaloctopus: 1, wingedlion: 1, shellsensei: 1, auraclash: 1, treasurechest: 1, mermaidkiss: 1, pandapop: 1, rainbowkoi: 1, velvetviolin: 1, sapphireharp: 1, obsidianstallion: 1, biggbell: 1 }; // [RP-V7.594] +5 film ids // [RP-V7.520] +1 film id // [RP-V7.490] +2 film ids // [RP-V7.489] +5 film ids // [RP-V7.395] +5 film ids // [RP-V7.434] +9 film ids // [RP-V7.446] +6 film ids // [RP-V7.447] +6 film ids // [RP-V7.448] +6 film ids // [RP-V7.449] +4 film ids
+  var GIFT_FILM_IDS = { goldengoal: 1, skystepper: 1, clocktea: 1, foxshot: 1, ufobeam: 1, musicnote: 1, guitarpick: 1, maraca: 1, cloverpop: 1, foamfinger: 1, confettipop: 1, micdrop: 1, saxsolo: 1, parrotdj: 1, keycascade: 1, tacofiesta: 1, drumroll: 1, laurelcrown: 1, kraken: 1, lowrider: 1, astropup: 1, moonunicorn: 1, starcruiser: 1, cometcrown: 1, dragonthrone: 1, fireflyjar: 1, seahorse: 1, skylanterns: 1, crystalfox: 1, celestialstag: 1, honeybee: 1, bubblewand: 1, carousel: 1, emeraldelephant: 1, worldtree: 1, rizzuniverse: 1, plazaape: 1, titanclash: 1, nebuladragon: 1, heart: 1, rose: 1, coffee: 1, icecream: 1, donut: 1, clap: 1, fingerheart: 1, kiss: 1, fireworks: 1, motorcycle: 1, sportscar: 1, loveballoon: 1, airplane: 1, moneygun: 1, castle: 1, volcano: 1, lion: 1, rizzroar: 1, dragon: 1, meteor: 1, whale: 1, galaxy: 1, diamonds: 1, rocket: 1, ferriswheel: 1, jet: 1, yacht: 1, phoenix: 1, universe: 1, thunderbolt: 1, heartburst: 1, guardianpalm: 1, goldgloves: 1, starsurge: 1, supernova: 1, crownjewel: 1, plazadiamond: 1, goldeneagle: 1, pegasus: 1, auroracrown: 1, ascension: 1, fattuesday: 1, cometkite: 1, jellybloom: 1, rainbowfalls: 1, clockworkowl: 1, prismleviathan: 1, swagmouse: 1, showdog: 1, monkeycrew: 1, scarecrowpirate: 1, shuriken: 1, meteorrun: 1, royalcrest: 1, loveyousomuch: 1, poppal: 1, dolphinleap: 1, heartpuff: 1, redglovepunch: 1, welcomemarquee: 1, peeklemur: 1, handheart: 1, hanginglights: 1, bigbow: 1, lovepainting: 1, bubblegum: 1, hatandmustache: 1, stargoggles: 1, heartbuddy: 1, pinkcowboy: 1, goldmedal: 1, crystalcrown: 1, nameinlights: 1, singingmushroom: 1, holyyeah: 1, rockstarset: 1, lanternturtle: 1, discosnail: 1, tornadodancer: 1, crystaloctopus: 1, wingedlion: 1, shellsensei: 1, auraclash: 1, treasurechest: 1, mermaidkiss: 1, pandapop: 1, rainbowkoi: 1, velvetviolin: 1, sapphireharp: 1, obsidianstallion: 1, biggbell: 1 }; // [RP-V7.594] +5 film ids // [RP-V7.520] +1 film id // [RP-V7.490] +2 film ids // [RP-V7.489] +5 film ids // [RP-V7.395] +5 film ids // [RP-V7.434] +9 film ids // [RP-V7.446] +6 film ids // [RP-V7.447] +6 film ids // [RP-V7.448] +6 film ids // [RP-V7.449] +4 film ids
   /* [RP-V7.337] DIM-MASTER gifts: measured against the keyer's own
      alpha curve (V7.337 audit), these gifts' ART keys to almost
      nothing (subject coverage at alpha>=0.5: fireflyjar 0.14,
@@ -39624,7 +39759,7 @@ window.RpShowDur = rpDurFor;
 /* Portrait-raster stage films (720x1280): the stage box takes the
    film's own aspect instead of the 16/9 landscape box. nebuladragon
    is scene-class (cover), so only titanclash needs the class. */
-var RP_PORTRAIT_FILMS = { titanclash: 1, plazaape: 1, foxshot: 1, ufobeam: 1, auraclash: 1, shellsensei: 1, worldtree: 1, clocktea: 1, carousel: 1, emeraldelephant: 1, swagmouse: 1, showdog: 1, monkeycrew: 1, scarecrowpirate: 1, shuriken: 1, meteorrun: 1, royalcrest: 1, loveyousomuch: 1, poppal: 1, dolphinleap: 1, heartpuff: 1, redglovepunch: 1, welcomemarquee: 1, peeklemur: 1, hanginglights: 1, bigbow: 1, lovepainting: 1, bubblegum: 1, hatandmustache: 1, stargoggles: 1, heartbuddy: 1, pinkcowboy: 1, goldmedal: 1, crystalcrown: 1, nameinlights: 1, singingmushroom: 1, holyyeah: 1, rockstarset: 1, handheart: 1, treasurechest: 1 }; // [RP-V7.520] +1: the chest film is a 720x1280 portrait cutout — registered so the stage seat starts at the film's own aspect // [RP-V7.494] +35: the catalog audit found these 720x1280 portrait cutouts were NEVER registered — they took the 16:9 keyed seat (cropped/squashed, or rescued only by the fragile loadedmetadata path); registered, the seat starts at the film's own portrait aspect. // [RP-V7.492] +auraclash +shellsensei: both 720x1280 portrait films were unregistered — auraclash (big tier) reached the stage seat only via the fragile loadedmetadata rescue, shellsensei (medium) the lane equivalent; registered, the seat starts at the catalog aspect. [RP-V7.360] +foxshot +ufobeam: their 1440x2160 portrait films were never registered, so the stage squashed them into the 16:9 band (whole-scene defect) /* [RP-V7.241] +plazaape — Plaza Ape film gets the portrait treatment (Branden, Nov 4: "Fix the Ape") */
+var RP_PORTRAIT_FILMS = { rizzroar: 1, titanclash: 1, plazaape: 1, foxshot: 1, ufobeam: 1, auraclash: 1, shellsensei: 1, worldtree: 1, clocktea: 1, carousel: 1, emeraldelephant: 1, swagmouse: 1, showdog: 1, monkeycrew: 1, scarecrowpirate: 1, shuriken: 1, meteorrun: 1, royalcrest: 1, loveyousomuch: 1, poppal: 1, dolphinleap: 1, heartpuff: 1, redglovepunch: 1, welcomemarquee: 1, peeklemur: 1, hanginglights: 1, bigbow: 1, lovepainting: 1, bubblegum: 1, hatandmustache: 1, stargoggles: 1, heartbuddy: 1, pinkcowboy: 1, goldmedal: 1, crystalcrown: 1, nameinlights: 1, singingmushroom: 1, holyyeah: 1, rockstarset: 1, handheart: 1, treasurechest: 1 }; // [RP-V7.520] +1: the chest film is a 720x1280 portrait cutout — registered so the stage seat starts at the film's own aspect // [RP-V7.494] +35: the catalog audit found these 720x1280 portrait cutouts were NEVER registered — they took the 16:9 keyed seat (cropped/squashed, or rescued only by the fragile loadedmetadata path); registered, the seat starts at the film's own portrait aspect. // [RP-V7.492] +auraclash +shellsensei: both 720x1280 portrait films were unregistered — auraclash (big tier) reached the stage seat only via the fragile loadedmetadata rescue, shellsensei (medium) the lane equivalent; registered, the seat starts at the catalog aspect. [RP-V7.360] +foxshot +ufobeam: their 1440x2160 portrait films were never registered, so the stage squashed them into the 16:9 band (whole-scene defect) /* [RP-V7.241] +plazaape — Plaza Ape film gets the portrait treatment (Branden, Nov 4: "Fix the Ape") */
 /* [RP-V7.492] BAND-SCENE routing (diagnosis C1): full-bleed SCENE films
    whose content is wall-to-wall colour (measured: subject bbox = the
    whole frame, corners up to (233,164,192)). Routed through the luma
