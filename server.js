@@ -6024,7 +6024,12 @@ app.post("/api/account/face/source", photoUpload(async (req, res) => {
 // uploader's account (resolved from the Bearer token, else the socket's
 // acct-presence announcement) — the account is the source of truth, so
 // the photo survives sign-out and follows the member to any device.
-app.post("/api/profile-photo", upload.single("photo"), async (req, res) => {
+// [RP-V7.688] wrapped in photoUpload (the V7.89 discipline): a wrong-type
+// or oversize upload now answers clean JSON 400/413 in place instead of
+// falling through to Express's default HTTP 500 HTML error page — the
+// Dec 7 weekly full-scan finding. This was the one photo route the
+// V7.89 wrap missed. Handler body unchanged.
+app.post("/api/profile-photo", photoUpload(async (req, res) => {
   try {
     const player = players.get(String(req.body.playerId || ""));
     if (!player) {
@@ -6081,7 +6086,7 @@ app.post("/api/profile-photo", upload.single("photo"), async (req, res) => {
     console.log("UPLOAD ERROR:", e.message);
     return res.status(500).json({ error: "Upload failed. Please try again." });
   }
-});
+}));
 
 
 // ---------------------------------------------------------------------------
@@ -27826,7 +27831,7 @@ const MONEY_GIFT_TABLE = {
   heartburst: 60, thunderbolt: 75, fingerheart: 99, kiss: 100,
   fireworks: 200, motorcycle: 300, goldgloves: 450, sportscar: 500, worldtree: 510, // [RP-V7.199] +World Tree 500 ($5, Branden Nov 1, 2026) — catalog now 45 gifts
   loveballoon: 600, guardianpalm: 710, airplane: 800, moneygun: 999,
-  castle: 1000, ufobeam: 1100, volcano: 2000, foxshot: 2300, lion: 2500, plazaape: 2600, fattuesday: 2800, dragon: 3200, meteor: 4000, // [RP-V7.197] +Plaza Ape 2500 ($25, Branden Nov 1, 2026) — catalog now 44 gifts // [RP-V7.221] +Fat Tuesday Frenzy 2500 ($25, Branden Nov 3, 2026) — catalog now 51 gifts
+  castle: 1000, ufobeam: 1100, volcano: 2000, foxshot: 2300, lion: 2500, rizzroar: 2500, plazaape: 2600, fattuesday: 2800, dragon: 3200, meteor: 4000, // [RP-V7.689] +Rizz Roar 2500 ($25, Branden Dec 7, 2026) // [RP-V7.197] +Plaza Ape 2500 ($25, Branden Nov 1, 2026) — catalog now 44 gifts // [RP-V7.221] +Fat Tuesday Frenzy 2500 ($25, Branden Nov 3, 2026) — catalog now 51 gifts
   whale: 4500, galaxy: 5000, titanclash: 5100, rizzuniverse: 5200, starsurge: 5500, diamonds: 6000,
   rocket: 7500, ferriswheel: 9900, jet: 10000, nebuladragon: 10500, trex: 3000, skystepper: 3500, yacht: 15000,
   phoenix: 25000, universe: 50000,
@@ -28013,6 +28018,7 @@ const MONEY_GIFT_INFO = {
   obsidianstallion: { name: "Obsidian Stallion", tier: "big" }, // [RP-V7.594] +5 weekly gifts Nov 30, 2026
   treasurechest: { name: "Treasure Chest", tier: "big" }, // [RP-V7.520]
   lion: { name: "Golden Lion", tier: "big" },
+  rizzroar: { name: "Rizz Roar", tier: "big" }, // [RP-V7.689]
   plazaape: { name: "Plaza Ape", tier: "big" },
   fattuesday: { name: "Fat Tuesday Frenzy", tier: "big" },
   dragon: { name: "Dragon", tier: "big" },
