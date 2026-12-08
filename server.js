@@ -1055,7 +1055,8 @@ const RP680_PUT_EXTS = {
   ".vrm": "model/vrm", ".webp": "image/webp", ".json": "application/json",
   ".js": "text/javascript", ".task": "application/octet-stream",
   ".wasm": "application/wasm", ".png": "image/png",
-  ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "video/mp4",
+  ".tflite": "application/octet-stream", ".binarypb": "application/octet-stream",
 };
 const RP680_PUT_MAX_BYTES = 16 * 1024 * 1024; // largest asset is the 9.4 MB wasm; models run to ~6.7 MB
 const rp680PutDir = path.join(require("os").tmpdir(), "rizz680-put");
@@ -1085,7 +1086,7 @@ function rp680ValidKey(raw) {
   if (!key || key.length > 300) return null;
   if (key.charAt(0) === "/" || key.indexOf("\\") >= 0 || key.indexOf("..") >= 0) return null;
   if (/[\s\u0000-\u001f\u007f]/.test(key)) return null;
-  if (key.indexOf("avatar680/") !== 0) return null;
+  if (key.indexOf("avatar680/") !== 0 && key.indexOf("bg691/") !== 0) return null;
   const parts = key.split("/");
   for (const p of parts) { if (!p || p === ".") return null; }
   if (!RP680_PUT_EXTS[path.extname(key).toLowerCase()]) return null;
@@ -2231,6 +2232,7 @@ function datingOf(u) {
 const LETTER_STYLE_IDS = ["default", "roman", "royal", "slab", "blackletter", "vintage", "elegant", "script", "calligraphy", "handwritten", "signature", "brush", "bubble", "comic", "retro", "arcade", "display", "condensed", "typewriter", "mono", "outline", "neon", "techno", "rounded", "chunky", "pirate", "deco", "marker", "chalk", "stencil", "school", "luxury"];
 const DM_PRIVACY_VALUES = ["everyone", "following", "noone"];
 const PUSH_ASK351_VALUES = ["", "granted", "declined", "pending-install"]; // [RP-V7.351] the one-time push-prompt decision (see settingsOf)
+const BG691_SCENE_IDS = ["none", "photo", "castle", "curtains", "citynight", "beachsunset", "neon", "cozy", "galaxy", "goldstage", "waterfall", "canyon", "mountain", "candlelit", "forest", "tropical", "desert", "snowpeaks", "lakedock", "jungle", "autumn", "cherry", "lavender", "aurora", "meadow", "bamboo", "paris", "santorini", "nyc", "tokyo", "london", "venice", "dubai", "swissalps", "hawaii", "savanna", "pyramids", "rome", "yacht", "penthouse", "mansion", "jet", "casino", "limo", "rooftop", "winecellar", "cabin", "library", "coffee", "christmas", "patio", "farmhouse", "concert", "redcarpet", "throne", "reef", "spacestation", "heaven", "castlerock", "stadium", "crystal", "cathedral", "chapel", "stainedglass", "still-lighthouse", "still-rainwindow", "still-brickloft", "still-gallery", "still-zen", "still-balloons", "still-icecave", "still-starrydesert", "still-lisbon"]; // [RP-V7.691] live-background picks: "none", "photo" (the member's own uploaded backdrop) or a preset scene id from the bg691 rack manifest — anything else reads as "none"
 function settingsOf(u) {
   const s = (u && u.settings && typeof u.settings === "object" && !Array.isArray(u.settings)) ? u.settings : {};
   const n = (s.notify && typeof s.notify === "object" && !Array.isArray(s.notify)) ? s.notify : {};
@@ -2241,6 +2243,8 @@ function settingsOf(u) {
     pushAsk: PUSH_ASK351_VALUES.indexOf(s.pushAsk) >= 0 ? s.pushAsk : "", // [RP-V7.351] the one-time push ask's recorded answer: "" = never asked, "granted", "declined", or "pending-install" (told in an iOS browser tab; the first Home-Screen launch asks for real). An account fact, so it follows the member across devices
     viewerHistory: s.viewerHistory === true,
     charmDrops: s.charmDrops !== false, // [RP-V7.523] the host's Charm Drops switch: DEFAULT ON; OFF means drop gifts addressed to this host settle plain at the full-price 70/30 (no carve, no pool) — server-enforced at settle time in the money/gift handler
+    liveBg691: BG691_SCENE_IDS.indexOf(s.liveBg691) >= 0 ? s.liveBg691 : "none", // [RP-V7.691] the host's saved live background pick; follows the member across devices like every settings field
+    liveBgPhoto691: (typeof s.liveBgPhoto691 === "string" && s.liveBgPhoto691.length <= 400 && /^https:\/\/[^\s]+\/photos\/[A-Za-z0-9_.-]+$/.test(s.liveBgPhoto691)) ? s.liveBgPhoto691 : "", // [RP-V7.691] the member's own background photo (an app-hosted /photos/ URL from /api/livebg691/photo); anything else reads as none
     showActive: s.showActive !== false, // [RP-V7.471] Facebook-style active status: DEFAULT ON; OFF hides the member's green dot + Active time from everyone else (presenceOf471) // [RP-V7.422] profile viewer history opt-in: DEFAULT OFF (TikTok parity) until the member turns it on from the Profile views page; rides the settings record so it follows the member across devices
     notify: {
       messages: n.messages !== false,
@@ -4469,11 +4473,19 @@ app.post("/api/account/settings", (req, res) => {
   if (!ctx) return;
   const b = req.body || {};
   const cur = settingsOf(ctx.user);
-  const nx = { letterStyle: cur.letterStyle, dmPrivacy: cur.dmPrivacy, dlDefault: cur.dlDefault, pushAsk: cur.pushAsk, viewerHistory: cur.viewerHistory, showActive: cur.showActive, charmDrops: cur.charmDrops, notify: { messages: cur.notify.messages, follows: cur.notify.follows, gifts: cur.notify.gifts, likes: cur.notify.likes, comments: cur.notify.comments, reposts: cur.notify.reposts, dailypot: cur.notify.dailypot, posts: cur.notify.posts, liveinvites: cur.notify.liveinvites, signups: cur.notify.signups, channels: { inapp: cur.notify.channels.inapp, email: cur.notify.channels.email, sms: cur.notify.channels.sms, push: cur.notify.channels.push } } }; // [RP-V7.328] push channel rides the same settings record
+  const nx = { letterStyle: cur.letterStyle, dmPrivacy: cur.dmPrivacy, dlDefault: cur.dlDefault, pushAsk: cur.pushAsk, viewerHistory: cur.viewerHistory, showActive: cur.showActive, charmDrops: cur.charmDrops, liveBg691: cur.liveBg691, liveBgPhoto691: cur.liveBgPhoto691, notify: { messages: cur.notify.messages, follows: cur.notify.follows, gifts: cur.notify.gifts, likes: cur.notify.likes, comments: cur.notify.comments, reposts: cur.notify.reposts, dailypot: cur.notify.dailypot, posts: cur.notify.posts, liveinvites: cur.notify.liveinvites, signups: cur.notify.signups, channels: { inapp: cur.notify.channels.inapp, email: cur.notify.channels.email, sms: cur.notify.channels.sms, push: cur.notify.channels.push } } }; // [RP-V7.328] push channel rides the same settings record
   if ("dlDefault" in b && typeof b.dlDefault === "boolean") nx.dlDefault = b.dlDefault; // [RP-V7.316] downloads default for new video posts
   if ("viewerHistory" in b && typeof b.viewerHistory === "boolean") nx.viewerHistory = b.viewerHistory; // [RP-V7.422] viewer-history toggle rides the same record
   if ("showActive" in b && typeof b.showActive === "boolean") nx.showActive = b.showActive; // [RP-V7.471] active-status privacy toggle rides the same record
   if ("charmDrops" in b && typeof b.charmDrops === "boolean") nx.charmDrops = b.charmDrops; // [RP-V7.523] host Charm Drops switch rides the same record
+  if ("liveBg691" in b) { // [RP-V7.691] live background pick rides the same record — only canon ids are stored
+    if (BG691_SCENE_IDS.indexOf(b.liveBg691) < 0)
+      return res.status(400).json({ ok: false, error: "That background isn't one of the Plaza's choices" });
+    nx.liveBg691 = b.liveBg691;
+  }
+  if ("liveBgPhoto691" in b) { // [RP-V7.691] the own-photo backdrop URL rides the same record; settingsOf re-validates on every read
+    nx.liveBgPhoto691 = typeof b.liveBgPhoto691 === "string" ? b.liveBgPhoto691.slice(0, 400) : "";
+  }
   if ("pushAsk" in b) { // [RP-V7.351] the one-time push-prompt decision rides the same record
     if (PUSH_ASK351_VALUES.indexOf(b.pushAsk) < 0)
       return res.status(400).json({ ok: false, error: "That notification answer isn't one of the Plaza's choices" });
@@ -4502,6 +4514,44 @@ app.post("/api/account/settings", (req, res) => {
   if (changed) writeAccounts(ctx.db);
   res.json({ ok: true, user: publicAccount(ctx.user), settings: settingsOf(ctx.user) });
 });
+/* ---------- [RP-V7.691] LIVE BACKGROUND — OWN PHOTO UPLOAD ----------
+   The member's own backdrop photo for Live Backgrounds. Same shape as
+   the face/source route: the shared photoUpload gate (5 MB, images
+   only, JSON errors), the Hive moderation gate (the photo is broadcast
+   to every viewer of the member's lives, so it is moderated like any
+   public image), stored on the account's settings record
+   (liveBgPhoto691) with the pick switched to "photo". It never touches
+   the member's profile photo or face. */
+app.post("/api/livebg691/photo", photoUpload(async (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) {
+    if (req.file) fs.unlink(req.file.path, () => {});
+    return;
+  }
+  try {
+    if (!req.file) {
+      return res.status(400).json({ ok: false, error: "No image file received." });
+    }
+    const publicUrl = `https://${req.get("host")}/photos/${req.file.filename}`;
+    const mod = await moderateImage(publicUrl);
+    if (!mod.ok) {
+      fs.unlink(req.file.path, () => {});
+      console.log("LIVEBG IMAGE REJECTED:", ctx.user.id, mod.reason);
+      return res.status(422).json({ ok: false, error: "That image didn't pass our safety check. Please try a different one." });
+    }
+    if (mod.unreviewed) {
+      console.log("LIVEBG IMAGE UNREVIEWED (no HIVE_API_KEY):", ctx.user.id, publicUrl);
+    }
+    const cur = settingsOf(ctx.user);
+    ctx.user.settings = Object.assign({}, cur, { liveBg691: "photo", liveBgPhoto691: publicUrl });
+    writeAccounts(ctx.db);
+    return res.json({ ok: true, photoUrl: publicUrl, user: publicAccount(ctx.user), settings: settingsOf(ctx.user) });
+  } catch (e) {
+    console.log("LIVEBG UPLOAD ERROR:", e.message);
+    return res.status(500).json({ ok: false, error: "Upload failed. Please try again." });
+  }
+}));
+
 app.post("/api/account/password", (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
