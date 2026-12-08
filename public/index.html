@@ -15,6 +15,7 @@
 <!-- [RP-V7.685.1] GOAL/BOOST OVERLAP FIX (Branden, Dec 7, 2026, 19:09 ET — circled from the 685 evidence screenshot): on the host live screen the 🎯 Set a live goal pill sat ON TOP of the 🚀 Boost pill, half-covering its text (rig-measured before the fix: the chip row lifted 23px by the RP-V7.679 cascade, the goal pill unmoved, 12px of vertical overlap in the settled idle state). Root cause, measured: the natural CSS seats do NOT overlap (11px gap) and the goal wrap IS a 679 cascade chain member (role "goal") — but the wrap renders only after the host goes live, i.e. after the cascade's first full compute, so in requiredLifts it is a "fresh" node, and the RP-V7.682 fresh-node skip stamped it roleMax.goal = 0 and never recomputed, leaving it at its CSS seat while the cascade held the chip row lifted into it. The skip existed for tile tags re-created mid-live at the SAME seat (their requirement still equals roleMax, so they are still skipped and can never churn the stack — the 682 stillness law is untouched). Fix (one condition in liftsStale, RP-V7.679 module): a fresh node whose computed requirement differs from its would-be stamp (roleMax) by more than the 2px tolerance IS staleness — one full computeLifts seats the whole stack (goal pill above the chip row with the cascade's own ≥5px floor gaps), the node joins elLift, and compute/check agree again in layout space. Same trap fixed for the other late-appearing roles (watch chip, host note). No seats, constants or other modules changed; rig proof in BUILD-REPORT.md (measured rects: zero intersection, real gaps, idle / typing / tray / watch / goal-set states). -->
 <!-- [RP-V7.686] GIFT SHOWS SPILL OVER THE FRAME (Branden, Dec 7, 2026, 20:46 ET — phone recording of a live Monkey Crew show: "Still can see it's boxed in and it's not overlapping the boxed area — it needs to overlap and see all of the gift"; correction 20:48 ET: "Not over the whole screen but spill over the edges of the boxed in frames"; sharpness check 20:55 ET: BIGO's gifts are "CRYSTAL CLEAR — razor sharp over the live"). DIAGNOSIS (rig-measured on the V7.685.1 client, 390x844 phone size): a film gift in a live is keyed onto a canvas seated by RpKeyUpgrade's fixAspect at the V7.535 caps — a medium portrait film's canvas measured 237x422 CSS px centred on screen (50dvh cap). Monkey Crew's 720x1280 master carries its scene as a band in the middle of the raster (measured content bbox x 4-96%, y 25-75% of the frame), so the visible show was a ~218x211 px rectangle of scenery floating on the host — the box in his recording. Two more box-makers rode along: rpMeltCanvas406's rectangular mask ramp drawn at the canvas borders, and rpMeltLive496's hairline aimed at a raw film's rendered frame. And the small seat softened the film: RpKey.fit() backs the canvas at min(dpr, native/client), so the 237px seat drew the 720x1280 master into a 474x844 backing (66% of native width). FIX (client-only, LIVES ONLY — off-live presentation is byte-identical, the big six keep their full V7.530 treatment, dedicated trex/sky/goal/whale stages untouched): (1) SPILL SEAT — in a live, a non-big-six portrait film canvas seats 1.5x its capped height, clamped to 86dvh tall / 96vw wide (Monkey Crew: 237x422 -> 356x633; the scene band renders ~320x317 and spills ~51px past the old box on each side; the whole frame still shows, the raster's black margins key transparent — no bars, no box, and NOT a full-screen takeover: the visible gift covers ~82% of the width and ~38% of the height). The same 1.5x rise lifts the stage's non-big-six portrait seat (rp-norm535: 38vh -> 57vh, live-scoped CSS). (2) NO RECTANGULAR MASK IN A LIVE — rpMeltCanvas406 is not applied to live keyed canvases (lanes or stage), rpMeltLive496 stands down for raw VIDEO film heroes, AND the V7.337 stylesheet feather (the crossed 11%/13% gradient mask on lane/stage film heroes) is overridden to none under body.live-fs; the films' own post-melt (V7.382/V7.406 profile, measured 0.00 box step) is the only edge a live show has. Art holds and stage art heroes keep their hairlines/feather. (3) SHARPNESS — the client already serves the full master (rpStdFilmUrl -> giftfx-<id>.mp4, no resized variant; Monkey Crew master = 720x1280); the softness was the seat, and the spill seat restores it: backing ~712x1266 at DSF 2 = ~99% of native (the 960x1280 C7 cap never binds at 720x1280). Stage queue discipline, calm mode, the V7.684 transparency (no shaded furniture returns — the pink earnings toast is a notification, untouched), durations, money and all prior regressions preserved. Everything V7.685.1 preserved. -->
 <!-- [RP-V7.686b] LEFT-SIDE LIKE HEARTS REMOVED (Branden, Dec 7, 2026, 21:04 ET — circled phone screenshot of the live app: "Erase the hearts coming from this side of the screen — we don't need two sides"): a Like tap used to float TWO streams — floatLiveHearts' column up the RIGHT side (right: 12-58px, 17-30px mixed icons, rise 120-250px) and the V7.340 FINGERTIP heart (26-34px) spawned at the tap point, which over the bottom-left Like button read as a second stream rising from the left over the host bar. The fingertip-heart spawn inside liveTapFeedback340 is deleted — no .lv-tapheart340 element is ever created again, for any caller (rail Like, stage tap-to-like, More-sheet Send-hearts row). The right column is byte-identical (same function, rate, sizes, fade; remote viewers' hearts already used only it). The like count, batching, the 10 ms tick and the button/count pops are untouched. Rig proof (12 rapid Like taps, tapper's screen): before — 455 column sightings all at x 284-359 (right half) + 70 fingertip sightings all at x -3..26 (left half); after — fingertip sightings 0, column unchanged. The room-overlay hearts (rproom spawnHearts) were already right-side only and are untouched. -->
+<!-- [RP-V7.687] VIRTUAL LIVE AVATAR FIXES + IN-LIVE AVATARS (Branden, Dec 7, 2026, 21:18 + 21:21 ET — phone recording + follow-up): (1) PREVIEW SWAP — his recording: tile taps moved the red border but the big preview kept the same red-blob model; it only changed after close + reopen. ROOT CAUSE in the code: avPreviewSync680() (the setup-preview path) had NO model-change handling — a tap updated Live.avModel680 and repainted the rack, but the running preview engine was never told to load the new model; closing the sheet killed the pipeline and reopening started a fresh one from the saved pick. FIX: one serialized swap pump (avPumpModel687) drives BOTH the preview and the on-air path — a tap instantly paints the picked avatar's thumbnail + name + a REAL progress bar (the model is pre-fetched with a streaming reader; R2 serves the models immutable-cached, so the engine's loadModel right after is cache-fast), the engine swaps in place when ready, only one load is ever in flight and the pump always chases Live.avModel680, so the LAST TAP WINS and stale loads never land. The live path's old unserialized loadModel branch (no feedback, modelId set before success) rides the same pump; the power-state end on a change is preserved. Stage taps now also apply to the running preview engine. (2) STICKY FOOTER — the setup sheet is long (preview, filters, rack, title, topics, privacy, gaming, tickets) and GO LIVE sat at the very bottom; on his phone it was unreachable in avatar mode and he gave up. GO LIVE + Not now now ride a .lv687-actions sticky footer pinned to the sheet's bottom edge in both Camera and 3D Avatar modes, the sheet body scrolling above it. (3) IN-LIVE AVATARS (21:21 ET: "have it on every live except church room") — the host's ••• tray gains a 🎭 3D Avatar row opening the same rack mid-live (openLiveAvatarSheet687): switch camera->avatar, avatar->avatar (same pump), avatar->camera, without ending the live; avLiveSync680 swaps the sender tracks in place and viewers see the new face. CHURCH EXCEPTION: church rooms get NO avatar option anywhere — avSetupHTML680 returns "" when avChurchSetup687() (the field does not exist in their setup), the tray row is omitted under liveChurchCtx(), and avChurchBlocked687() hard-stops the pipeline in avStartPipeline680/avLiveSync680/avPreviewSync680. Church determination is the app's own V7.89 test: rpChurchRoom(id) === (id === "faith") — the Christian Fellowship room, which also hosts the prayer room — read off Live.originRoom (captured before the lobby hop, V7.299) at setup/start time and liveChurchCtx() (host origin / heartbeat origin) once the live is up. Client-only; engine, manifest, money, power states and all prior builds preserved. Everything V7.686 preserved. -->
 <!-- [RP-V7.684] LIVE-SCREEN CLEANUP (Branden, Dec 7, 2026 — two orders): (1) "The meet me match is on every live" — the RP-V7.677 live-screen ❤️ Match door (#rpMatchLiveBtn677) is REMOVED from every live screen, host and viewer: liveDoorTick no longer creates it (it only sweeps a stale one away), its ❤️ cascade seat in the V7.679 lift chain is retired, and its style is gone. Matchmaking itself is untouched — the ❤️ bottom-tab door, the match screen, engine and profiles all live exactly as V7.677 built them; only the live-screen entry point came off. No match affordance remains in the live More sheet either (audited — there never was one). (2) "Clean up all gifts just that video" — every gift on a live now shows FREE AND CLEAR, the gift art/animation only, directly over the video: the .rp-banner sender pill loses its shaded background/border/backdrop-blur (row, avatar, art, text and xN counter unchanged, text-shadow for legibility); the in-room gift-feed rows lose their shaded pill (scoped to #liveGiftFeed — off-live .lgf-row surfaces keep theirs); the .gfx-cap caption pill under every float/burst/cinematic show is transparent (caption text, seat and timing unchanged — supersedes the V7.464 keep-the-pill note); the #rpComboPill tap control goes transparent too (same seat/size/hit area/drain bar — gift art + xN only); the .rp-trex-melt room-darkening vignette div is removed from the T-Rex stage (the film's own radial mask still melts its edges); the background:#000 behind the Golden Goal and Whale fallback art is deleted. The gift FILMS were already clean (V7.526 blend/keying) and their code is untouched, as are durations, seats, z-order, money and scoring. Full-scene films stay full-picture shows (no box exists behind them). Client-only; the server is unchanged. Everything V7.683's base (RP-V7.682) preserved. -->
 <!-- [RP-V7.660] CELEBRATION PACK (Branden, Dec 6, 2026 — "Yes build what you think we need" after the Loozecannon milestone-live audit): the celebration layer the audit found missing, built inside the V7.643 arcade stage lane (no parallel system). (1) GIFTER-LEVEL ENTRANCE BANNERS: a signed-in member joining a live now gets an entrance banner — name + their V7.338 gifter badge, presentation scaling with tier (Lv.1-9 clean slide-in pill · Lv.10-29 red-glow · Lv.30+ gold crown, longer hold). The level NEVER rides the proto: receivers read the server-stamped glv on the chat relay envelope, so no client can forge a tier. The join itself is vetted by POST /api/arcade/entrance-level (account required — guests get nothing; once per member per live session, keyed server-side on the live's own startedAt; rejoins are refused 429 and stay silent). An equipped Play Vault entrance keeps precedence: it fires exactly as before and the level banner never doubles the same join. Both banners slot into the existing stage discipline (one full-screen moment at a time, gift shows first, entrances last): a busy stage makes the new moments WAIT politely (level-ups ahead of entrances), anything still waiting after 12 s degrades to its feed line; host calm mode degrades to the feed line at once, as before. (2) ROOM-WIDE GIFTER LEVEL-UPS: when a member's gifter level rises while they stand in a live, the server emits gifter-levelup660 to that room — chat line + a modest stage banner; the member's private V7.338 banner still fires, and level-ups outside a live stay private, unchanged. (3) FAN CLUB JOIN LINE: the first time the chat relay sees a member's fan-join for a host inside that host's live room, the server emits fan-join660 and the room's chat prints "<name> joined the Fan Club" — chat line only, no stage slot; the host's client still assigns the fan number exactly as before. (4) REPAIR RIDING ALONG: the V7.643 entrance watcher's currentRoomKey read window.LiveOnline, which is defined NOWHERE in the app (the name occurs exactly once in the client — that read), so no Vault entrance could ever auto-fire; the key now derives from the rpLive/rpRoom bridges. Money, charm flows, dating and church rules untouched — presentation only; entrance/level/fan lines are not commerce, so church lives celebrate the same as any live. Everything V7.659 preserved. -->
 <!-- [RP-V7.607] RIZZ ENTRANCE SIZE CAP (Branden, Dec 1, 2026, phone verdict on live V7.605: "Entry is too Bigg"): the V7.605 full-screen stage contain-fitted the entrance clip to the whole stage, so Rizz grew to near screen-height before settling to his perch. Now his figure is capped at his normal SHOW size (the 78x156 box every pose clip renders at) at every moment of the performance: the travel still uses the whole screen — in from a side (zigzag from a top corner), full-width path, same ground line, same easing, same real-duration deadlines — but inside keyLoop572 the clip is drawn into a capped rect computed from the actor's LIVE layout size (cap width = buffer x 78/actorWidth, cap height = buffer x 156/actorHeight, contain-fitted inside it, horizontally centred, BOTTOM-anchored so his feet never leave the ground line), so at transform scale 1 he is exactly show size, at the 0.45 park he is 0.45 x show, and the cap holds through the exit stage-expansion and the arrival settle because the actor's animated size is re-read every keyed frame. The stage buffer also stops taking the stage's aspect: it stays at the capped figure's own 480x960 (the show box's aspect), so the key loop no longer spends its per-frame budget keying a screen-tall frame for a show-size figure. Everything else is untouched V7.605/V7.603: stage positioning, park/travel/settle choreography, exact perch/show resting transforms, lazy pair loading, never-twice rule, tap-skip end states, reduced-motion path, classic walk fallback. Client-only. Everything V7.606 preserved. -->
@@ -1684,6 +1685,18 @@
       .lv-topic { background: var(--chip); color: var(--ink); border: 1.5px solid var(--line); border-radius: 999px; padding: 8px 15px; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; }
       .lv-topic.sel { background: var(--rose); border-color: var(--rose); color: #fff; }
       .lv-golive { width: 100%; padding: 15px; font-size: 17px; margin-top: 6px; }
+      /* [RP-V7.687] setup sheet: GO LIVE + Not now ride a sticky footer pinned to the sheet's bottom edge (the sheet body scrolls above it), and the avatar swap load UI (preview overlay + in-live chip) */
+      .lv687-actions { position: sticky; bottom: 0; z-index: 6; margin: 14px -22px -22px; padding: 12px 22px calc(12px + env(safe-area-inset-bottom, 0px)); background: rgba(8, 8, 13, .97); border-top: 1px solid rgba(255, 255, 255, .14); }
+      .lv687-actions .lv-golive { margin-top: 0; }
+      .av687-loadov { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(5, 5, 10, .55); z-index: 4; text-align: center; padding: 10px; }
+      .av687-loadov img { width: 74px; height: 92px; object-fit: cover; border-radius: 10px; border: 2px solid #ff2d55; background: #1d1d1d; }
+      .av687-loadname { color: #fff; font-weight: 800; font-size: 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+      .av687-loadbar { width: 70%; max-width: 240px; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+      .av687-loadbar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ff2d55, #ff7a59); border-radius: 99px; transition: width .18s ease; }
+      .av687-loadpct { color: #ffd7de; font-size: 12px; font-weight: 700; }
+      .av687-chip { position: fixed; left: 50%; transform: translateX(-50%); bottom: 118px; z-index: 9991; display: none; align-items: center; gap: 8px; background: rgba(10, 10, 16, .92); border: 1px solid rgba(255, 255, 255, .18); color: #fff; border-radius: 99px; padding: 7px 12px; font-size: 12.5px; font-weight: 800; box-shadow: 0 6px 22px rgba(0, 0, 0, .55); max-width: 92vw; }
+      .av687-chip .av687-loadbar { width: 110px; display: inline-block; vertical-align: middle; }
+      .av687-chip .av687-loadpct { white-space: nowrap; }
       /* ---------- Live camera filters (TikTok-style rail) ---------- */
       .fx-wrap { margin: 2px 0 12px; text-align: left; }
       .fx-label { display: flex; align-items: center; justify-content: space-between; margin: 0 0 2px; font-weight: 900; font-size: 15px; color: var(--ink); }
@@ -18565,6 +18578,7 @@
       function avStopPipeline680() {
         var av = Live.av680; if (!av) return;
         Live.av680 = null;
+        avLoadHide687(av); // [RP-V7.687] a stopped pipeline leaves no load UI behind
         if (typeof avPowerUIStop680 === "function") avPowerUIStop680(); // [RP-V7.680 expansion] power buttons/countdown belong to the live, not the account
         if (av.phTimer) clearInterval(av.phTimer);
         if (av.engine) { try { av.engine.dispose(); } catch (e) { } }
@@ -18585,8 +18599,184 @@
         else if (typeof fxPreviewSync === "function") fxPreviewSync();
         var sh = $("sheet"); if (sh) avPaintSetup680(sh);
       }
+      /* ================= [RP-V7.687] AVATAR SWAP PUMP + LOAD UI + CHURCH GATE =================
+         Branden's phone recording (Dec 7, 2026, 21:18 ET) showed two
+         defects in the 680 setup, plus one new requirement (21:21 ET):
+         (1) PREVIEW NEVER SWAPPED. Root cause, found in the code:
+         avPreviewSync680() — the setup-preview path — had NO model-change
+         handling at all. A tile tap updated Live.avModel680 and repainted
+         the rack, but the RUNNING preview engine was never told to load
+         the new model; the preview just re-pointed the <video> at the
+         same engine stream. The model only changed when the sheet was
+         closed (stopLivePreview kills the pipeline) and reopened (a
+         fresh avStartPipeline680 reads the saved pick) — exactly what
+         his recording shows. avLiveSync680 (on-air) had a swap branch
+         but zero loading feedback over a multi-MB download, so it read
+         as "doesn't change" there too.
+         FIX: one serialized swap pump (avPumpModel687) drives BOTH
+         paths — a tap instantly paints the picked avatar's thumbnail +
+         name + a REAL progress bar (the model file is pre-fetched with
+         a streaming reader; R2 serves models immutable-cached, so the
+         engine's own load right after is cache-fast), then
+         engine.loadModel swaps in place when ready. Only one load is
+         ever in flight and the pump always chases Live.avModel680, so
+         the LAST tap wins; stale completions re-pump instead of landing.
+         (2) Avatars are now reachable from INSIDE a running live (host
+         ••• tray → 🎭 3D Avatar, openLiveAvatarSheet687) — EXCEPT church
+         rooms: avChurchBlocked687()/avChurchSetup687() hide the field in
+         a church live's setup, omit the tray row, and hard-stop the
+         pipeline, so no avatar option exists there at all. */
+      function avChurchBlocked687() {
+        /* A live is a CHURCH live when its origin room is the Fellowship:
+           rpChurchRoom(id) is the app's own V7.89 test (id === "faith" —
+           the Christian Fellowship room, which also hosts the prayer
+           room), read off Live.originRoom (captured before the lobby
+           hop, RP-V7.299) and, once the live is up, liveChurchCtx()
+           (host: origin room; viewer: the host's origin riding the
+           live-state heartbeat). */
+        try {
+          if (typeof rpChurchRoom === "function" && rpChurchRoom(Live.originRoom)) return true;
+          if (typeof liveChurchCtx === "function" && liveChurchCtx()) return true;
+        } catch (e) { }
+        return false;
+      }
+      function avChurchSetup687() {
+        /* Setup-sheet time: the live being configured is a church live
+           when its captured origin — or the room the host is standing in
+           right now — is the Fellowship (mirrors the V7.299 ticket gate). */
+        if (avChurchBlocked687()) return true;
+        try { if (typeof rpChurchRoom === "function" && typeof Online !== "undefined" && rpChurchRoom(Online.room)) return true; } catch (e) { }
+        return false;
+      }
+      var AV687_PF = null; // in-flight prefetch { ctl, url } — a newer pick aborts it
+      function avLoadUI687(av) {
+        if (av.mode === "preview") {
+          var ov = $("av687LoadOv"); if (!ov) return null;
+          return { root: ov, img: $("av687LoadImg"), name: $("av687LoadName"), fill: $("av687LoadFill"), pct: $("av687LoadPct") };
+        }
+        var chip = document.getElementById("av687Chip");
+        if (!chip) {
+          chip = document.createElement("div");
+          chip.id = "av687Chip"; chip.className = "av687-chip";
+          chip.innerHTML = '<span class="av687-chipname"></span><span class="av687-loadbar"><i></i></span><span class="av687-loadpct"></span>';
+          document.body.appendChild(chip);
+        }
+        return { root: chip, img: null, name: chip.querySelector(".av687-chipname"), fill: chip.querySelector(".av687-loadbar i"), pct: chip.querySelector(".av687-loadpct") };
+      }
+      function avLoadShow687(av, model) {
+        var ui = avLoadUI687(av); if (!ui || !ui.root) return;
+        av._loadUiId687 = model.id;
+        if (ui.img) ui.img.src = AV680_BASE + "thumbs/" + model.thumb;
+        if (ui.name) ui.name.textContent = (av.mode === "preview" ? "" : "🎭 ") + model.name;
+        if (ui.fill) ui.fill.style.width = "0%";
+        if (ui.pct) ui.pct.textContent = "Loading avatar…";
+        ui.root.style.display = "flex";
+      }
+      function avLoadProgress687(av, frac) {
+        if (!av._loadUiId687) return;
+        var ui = avLoadUI687(av); if (!ui || !ui.root) return;
+        if (frac >= 0) {
+          if (ui.fill) ui.fill.style.width = Math.round(Math.min(1, frac) * 100) + "%";
+          if (ui.pct) ui.pct.textContent = "Loading avatar… " + Math.round(Math.min(1, frac) * 100) + "%";
+        } else if (ui.pct) ui.pct.textContent = "Loading avatar…";
+      }
+      function avLoadHide687(av) {
+        if (av) av._loadUiId687 = "";
+        var ov = $("av687LoadOv"); if (ov) ov.style.display = "none";
+        var chip = document.getElementById("av687Chip"); if (chip) chip.style.display = "none";
+      }
+      function avPrefetch687(url, onProg) {
+        /* Download the model file once, reporting real progress. The
+           engine's GLTFLoader fetch of the same URL immediately after is
+           served from the HTTP cache (R2: immutable, 30 days), so the
+           visible wait is this one honest progress bar, not two loads. */
+        return new Promise(function (resolve) {
+          if (!url || typeof fetch !== "function") { resolve(false); return; }
+          var ctl = null;
+          try { if (typeof AbortController !== "undefined") ctl = new AbortController(); } catch (e) { }
+          if (AV687_PF && AV687_PF.ctl) { try { AV687_PF.ctl.abort(); } catch (e) { } }
+          AV687_PF = { ctl: ctl, url: url };
+          fetch(url, ctl ? { signal: ctl.signal } : undefined).then(function (r) {
+            if (!r.ok) { resolve(false); return; }
+            var total = parseInt(r.headers.get("Content-Length") || "0", 10) || 0;
+            if (!r.body || !r.body.getReader) { r.arrayBuffer().then(function () { resolve(true); }, function () { resolve(false); }); return; }
+            var reader = r.body.getReader(); var got = 0;
+            (function step() {
+              reader.read().then(function (res) {
+                if (res.done) { resolve(true); return; }
+                got += (res.value && res.value.byteLength) || 0;
+                if (onProg) onProg(total > 0 ? got / total : -1);
+                step();
+              }, function () { resolve(false); });
+            })();
+          }, function () { resolve(false); });
+        });
+      }
+      function avPumpModel687(av) {
+        if (!av || Live.av680 !== av || !av.engine) return;
+        if (av._pumpBusy687) {
+          /* One load is in flight and will re-pump on settle — but the
+             load UI must follow the newest tap NOW, not when the stale
+             load lands (instant-feedback rule, mid-load taps included). */
+          var wm687 = avModelById680(Live.avModel680);
+          if (wm687 && av._loadUiId687 && av._loadUiId687 !== wm687.id) avLoadShow687(av, wm687);
+          return;
+        }
+        var wantId = Live.avModel680;
+        if (!wantId || av.modelId === wantId) { avLoadHide687(av); return; }
+        var m = avModelById680(wantId);
+        if (!m) { avLoadHide687(av); return; }
+        av._pumpBusy687 = true;
+        avLoadShow687(av, m); // instant: thumbnail + name + progress over the current preview
+        avModelURL680(m, function (murl) {
+          if (Live.av680 !== av) { av._pumpBusy687 = false; return; }
+          if (!murl) {
+            av._pumpBusy687 = false; avLoadHide687(av);
+            if (av.mode === "live") toast("🔒 That avatar is a Premium perk — join Premium to go live as them.");
+            return;
+          }
+          avPrefetch687(murl, function (frac) { if (Live.av680 === av && av._loadUiId687 === m.id) avLoadProgress687(av, frac); }).then(function () {
+            if (Live.av680 !== av || !av.engine) { av._pumpBusy687 = false; return; }
+            if (Live.avModel680 !== m.id) { av._pumpBusy687 = false; avPumpModel687(av); return; } // a newer tap landed mid-download — chase it, never land the stale pick
+            avLoadProgress687(av, 1);
+            av.engine.loadModel(murl, m.id).then(function () {
+              av._pumpBusy687 = false;
+              if (Live.av680 !== av) return;
+              av.modelId = m.id;
+              if (av.mode === "live" && typeof avPowerRecover680 === "function") avPowerRecover680();
+              if (Live.avModel680 === m.id) avLoadHide687(av); else avPumpModel687(av);
+            }).catch(function () {
+              av._pumpBusy687 = false; avLoadHide687(av);
+              if (Live.av680 !== av) return;
+              if (av.mode === "live") avFail680(av, "model");
+              else toast("🎭 That avatar couldn't load — showing the previous one.");
+            });
+          });
+        });
+      }
+      function openLiveAvatarSheet687() {
+        /* [RP-V7.687] The in-live avatar rack: the host opens it from the
+           ••• tray mid-live and switches camera <-> avatar (or avatar ->
+           avatar) without ending the broadcast — avLiveSync680 swaps the
+           sender tracks in place and viewers see the new face. Church
+           lives never get here (the tray row is omitted AND this guard
+           stands behind it). */
+        if (!Live.active || typeof iAmHost !== "function" || !iAmHost()) return;
+        if (avChurchBlocked687()) return;
+        avSeed680();
+        openSheet(
+          '<button class="close-x" data-act="close" aria-label="Close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
+          '<div class="game-box"><h3 style="text-align:center;">🎭 3D Avatar</h3>' +
+          '<p style="text-align:center; margin:0 0 6px;">Switch how you appear — your live never stops.</p>' +
+          avSetupHTML680() +
+          '<div class="btn-row" style="justify-content:center; margin-top:12px;"><button class="btn-mini" data-act="close2">Done</button></div></div>'
+        );
+        wireLiveSheetClose();
+        avWireSetup680($("sheet"));
+      }
       function avStartPipeline680(srcStream, mode) {
         avStopPipeline680();
+        if (avChurchBlocked687()) return null; // [RP-V7.687] a church live never runs the avatar pipeline
         if (!srcStream || !srcStream.getVideoTracks().length) return null;
         avSeed680();
         var st = Live.av680 = { mode: mode, src: srcStream, engine: null, stream: null, modelId: Live.avModel680, stageId: Live.avStage680, phTimer: 0 };
@@ -18627,7 +18817,7 @@
                   var old = st.stream;
                   st.stream = res.stream;
                   if (old && old !== res.stream) old.getVideoTracks().forEach(function (t) { try { t.stop(); } catch (e) { } });
-                  if (mode === "live") { fxSwapSenderTracks(); if (typeof renderLiveTiles === "function") renderLiveTiles(); if (typeof avPowerRecover680 === "function") avPowerRecover680(); }
+                  if (mode === "live") { fxSwapSenderTracks(); if (typeof renderLiveTiles === "function") renderLiveTiles(); if (typeof avPowerRecover680 === "function") avPowerRecover680(); avPumpModel687(st); }
                   else avPreviewSync680();
                 }).catch(function () { avFail680(st, "start"); });
               });
@@ -18643,7 +18833,7 @@
       function avLiveSync680(swap) {
         if (!Live.myStream) return;
         avSeed680();
-        var want = Live.avMode680 === "avatar";
+        var want = Live.avMode680 === "avatar" && !avChurchBlocked687(); // [RP-V7.687] church lives never run the avatar pipeline
         var av = Live.av680;
         var running = !!(av && av.mode === "live" && av.src === Live.myStream);
         if (want && !running) { avStartPipeline680(Live.myStream, "live"); return; }
@@ -18651,15 +18841,11 @@
         if (want && running && av && av.engine) {
           if (av.stageId !== Live.avStage680) { try { av.engine.setStage(Live.avStage680); } catch (e) { } av.stageId = Live.avStage680; }
           if (av.modelId !== Live.avModel680) {
-            var m = avModelById680(Live.avModel680);
-            if (m) {
-              av.modelId = Live.avModel680;
-              if (typeof avPowerOnModelChange680 === "function") avPowerOnModelChange680(m.id);
-              avModelURL680(m, function (murl) {
-                if (!murl) { toast("🔒 That avatar is a Premium perk — join Premium to go live as them."); return; }
-                if (Live.av680 === av && av.engine) av.engine.loadModel(murl, m.id).then(function () { if (typeof avPowerRecover680 === "function") avPowerRecover680(); }).catch(function () { avFail680(av, "model"); });
-              });
-            }
+            /* [RP-V7.687] the swap itself rides the pump now (instant load
+               chip + real progress, serialized, last tap wins); the power
+               state still ends the moment a change is requested. */
+            if (av._powId687 !== Live.avModel680) { av._powId687 = Live.avModel680; if (typeof avPowerOnModelChange680 === "function") avPowerOnModelChange680(Live.avModel680); }
+            avPumpModel687(av);
           }
         }
       }
@@ -18668,7 +18854,7 @@
         avSeed680();
         var av = Live.av680;
         var running = !!(av && av.mode === "preview" && av.src === Live.previewStream);
-        if (Live.avMode680 === "avatar") {
+        if (Live.avMode680 === "avatar" && !avChurchBlocked687()) { // [RP-V7.687] no avatar preview in a church live's setup either
           if (!running && Live.previewStream) { avStartPipeline680(Live.previewStream, "preview"); av = Live.av680; }
           if (av && av.stream) {
             vid.classList.remove("mirror");
@@ -18677,6 +18863,14 @@
           } else {
             vid.srcObject = null;
             var ph2 = $("lvPrevPh"); if (ph2) ph2.style.display = "";
+          }
+          /* [RP-V7.687] THE DEFECT-1 FIX: a running preview engine now
+             follows tile/stage taps in place (previously this function
+             never touched the model, so the preview only changed after
+             the sheet was closed and reopened). */
+          if (av && av.engine) {
+            if (av.stageId !== Live.avStage680) { try { av.engine.setStage(Live.avStage680); } catch (e) { } av.stageId = Live.avStage680; }
+            if (av.modelId !== Live.avModel680) avPumpModel687(av);
           }
         } else if (running) {
           avStopPipeline680();
@@ -18699,6 +18893,7 @@
       }
       function avSetupHTML680() {
         avSeed680();
+        if (avChurchSetup687()) return ""; // [RP-V7.687] church rooms get NO avatar option anywhere — the field does not exist in their setup
         var avatar = Live.avMode680 === "avatar";
         return '<div class="field" id="av680Field"><label>How you appear</label>' +
           '<div class="lv-topics" id="av680Modes">' +
@@ -19457,7 +19652,7 @@
         openSheet(
           '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
           '<div class="game-box"><h3 style="text-align:center;">' + rpT("setup_title") + '</h3>' +
-          '<div class="lv-preview"><video id="lvPrevVideo" autoplay playsinline muted></video><div class="lv-preview-ph" id="lvPrevPh">' + myFace() + '<span data-i18n="setup_cam_preview">Camera preview</span></div><button class="btn-mini lv-flip" id="lvFlip" type="button">' + rpT("setup_flip") + '</button></div>' +
+          '<div class="lv-preview"><video id="lvPrevVideo" autoplay playsinline muted></video><div class="lv-preview-ph" id="lvPrevPh">' + myFace() + '<span data-i18n="setup_cam_preview">Camera preview</span></div><button class="btn-mini lv-flip" id="lvFlip" type="button">' + rpT("setup_flip") + '</button><div class="av687-loadov" id="av687LoadOv"><img id="av687LoadImg" alt="" /><div class="av687-loadname" id="av687LoadName"></div><div class="av687-loadbar"><i id="av687LoadFill"></i></div><div class="av687-loadpct" id="av687LoadPct">Loading…</div></div></div>' +
           fxBrowserHTML551() +
           avSetupHTML680() + // [RP-V7.680] Camera / 3D Avatar mode choice + rack + stage
           '<div class="field"><label for="lvTitle">' + rpT("setup_title_label") + '</label><input autocomplete="off" type="text" id="lvTitle" maxlength="60" placeholder="What\u2019s your live about?" data-i18n-ph="setup_title_ph" value="' + escHtml(Live.setupTitle || "") + '" /></div>' +
@@ -19484,8 +19679,8 @@
               '</div><p class="age-note" id="lvTicketNote">' + (Live.setupTicket > 0 ? rpTf("setup_ticket_note_paid", { n: Number(Live.setupTicket).toLocaleString("en-US") }) : rpT("setup_ticket_note_free")) + "</p></div>";
           })() +
           '<p class="age-note" data-i18n-html="setup_host_note">This live is <b>your own</b> \u2014 you\u2019re the host, and you can invite up to 11 viewers up on camera with you (12 on stage max). Your camera and mic are used <b>only while you\u2019re live</b>, and people find and join your live from the 🔴 Live Now list. Keep it clean \u2014 the guidelines you accepted apply on camera too.</p>' +
-          '<button class="btn-primary lv-golive" id="btnLiveStart2" type="button">' + rpT("setup_go_live") + '</button>' +
-          '<div class="btn-row" style="justify-content:center; margin-top:10px;"><button class="btn-mini" data-act="close2">' + rpT("gen_not_now") + '</button></div></div>'
+          '<div class="lv687-actions"><button class="btn-primary lv-golive" id="btnLiveStart2" type="button">' + rpT("setup_go_live") + '</button>' +
+          '<div class="btn-row" style="justify-content:center; margin-top:10px;"><button class="btn-mini" data-act="close2">' + rpT("gen_not_now") + '</button></div></div></div>'
         );
         wireLiveSheetClose();
         wireFxBrowser551($("sheet"), null);
@@ -20107,6 +20302,7 @@
         }
         if (host && !liveChurchCtx() && !(Live.ticketPrice > 0)) html += '<button type="button" class="btn-mini" id="lvMoreSell">' + rpT("more_sell") + '</button>'; // [RP-V7.89] no Sell row in a church live
         if (host) html += '<button type="button" class="btn-mini" id="lvMoreSetup"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z\"/><path d=\"M14.5 6.5l3 3\"/></svg>' + rpT("more_edit_title") + '</button>'; // [RP-V7.63] the setup sheet's new home: an optional editor, no longer a mandatory pre-live gate
+        if (host && !liveChurchCtx()) { var avRow687 = "🎭 3D Avatar"; try { if (Live.avMode680 === "avatar") { var avCur687 = avModelById680(Live.avModel680); avRow687 += " · " + (avCur687 ? escHtml(avCur687.name) : "On"); } } catch (e) { } html += '<button type="button" class="btn-mini" id="lvMoreAvatar687">' + avRow687 + '</button>'; } // [RP-V7.687] in-live avatar rack — host only, and NO avatar row exists in a church live (V7.89 pattern)
         if (host) html += '<button type="button" class="btn-mini" id="lvMorePot">🪙 ' + rpT("pot_row_label") + (Live.pot && Live.pot.status === "open" ? rpTf("pot_row_suffix", { total: Live.pot.total || 0, n: Live.pot.entries || 0 }) : (liveAcctToken() ? "" : rpT("pot_row_signin"))) + "</button>"; // [RP-V7.41] host opens/manages the pot from the ••• tray // [RP-V7.48] guest hosts see the sign-in requirement on the row itself
         var lkGwRow389 = ""; try { if (typeof Lk389 !== "undefined" && Lk389.gw && Lk389.gw.status === "open") lkGwRow389 = rpTf("more_in_suffix", { n: Lk389.gw.entries || 0 }); } catch (e) { }
         html += '<button type="button" class="btn-mini" id="lvMoreGw389">' + rpT("more_giveaway") + lkGwRow389 + "</button>"; // [RP-V7.389] giveaways for everyone — hosts run them, viewers enter free
@@ -20151,6 +20347,7 @@
         wire("lvMoreRaid389", function () { closeSheet(); openLkRaidSheet389(); }); // [RP-V7.389]
         wire("lvMorePoll319", function () { closeSheet(); openPollSheet319(); }); // [RP-V7.319]
         wire("lvMoreSetup", function () { closeSheet(); openLiveSetup(); }); // [RP-V7.63]
+        wire("lvMoreAvatar687", function () { closeSheet(); openLiveAvatarSheet687(); }); // [RP-V7.687]
         wire("lvMoreEnd", function () { closeSheet(); liveEndMine(); });
         wire("lvMoreLeave", function () { closeSheet(); liveLeaveStage(); });
         wire("lvMoreLike", function (e) { closeSheet(); sendLiveHeart(e); }); // [RP-V7.340] the sheet row feeds back too
