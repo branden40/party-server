@@ -2308,7 +2308,7 @@ function publicAccount(u) {
   // [RP-V7.88] face rides along too: photo stays the EFFECTIVE face
   // (every surface already reads it); facePhoto is the member's own
   // uploaded photo, kept apart so switching back never loses it.
-  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
+  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
 }
 // [RP-V7.62] The gallery as the rest of the app sees it: the stored
 // array when the record has one. A legacy account that only ever set
@@ -4481,6 +4481,8 @@ app.post("/api/account/settings", (req, res) => {
   if ("liveBg691" in b) { // [RP-V7.691] live background pick rides the same record — only canon ids are stored
     if (BG691_SCENE_IDS.indexOf(b.liveBg691) < 0)
       return res.status(400).json({ ok: false, error: "That background isn't one of the Plaza's choices" });
+    if (BG692_LUXURY_IDS.indexOf(b.liveBg691) >= 0 && !prem692Active(ctx.user.id)) // [RP-V7.692] Luxury scenes are a Premium perk — a non-member cannot set one, even by API
+      return res.status(403).json({ ok: false, error: "premium-required", premiumPerk: "backgrounds" });
     nx.liveBg691 = b.liveBg691;
   }
   if ("liveBgPhoto691" in b) { // [RP-V7.691] the own-photo backdrop URL rides the same record; settingsOf re-validates on every read
@@ -6645,6 +6647,23 @@ const reelUpload = multer({
     },
   }),
   limits: { fileSize: 500 * 1024 * 1024 }, // [RP-V7.179] 500 MB max per reel — a full 5-min take at the camera's 12 Mbps top-HD rate (was 100 MB in V7.126)
+  fileFilter: (req, file, cb) => {
+    if (REEL_VIDEO_TYPES[file.mimetype]) cb(null, true);
+    else cb(new Error("Only MP4, WebM or MOV videos are allowed"));
+  },
+});
+// [RP-V7.692] The Premium reel uploader: identical storage/filter,
+// 1.5 GB cap (3x the free 500 MB). POST /api/reel picks between the
+// two from the caller's server-side Premium state before multer runs.
+const reelUploadPrem692 = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, REELS_DIR),
+    filename: (req, file, cb) => {
+      const ext = REEL_VIDEO_TYPES[file.mimetype] || "mp4";
+      cb(null, `${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`);
+    },
+  }),
+  limits: { fileSize: 1500 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (REEL_VIDEO_TYPES[file.mimetype]) cb(null, true);
     else cb(new Error("Only MP4, WebM or MOV videos are allowed"));
@@ -9045,9 +9064,10 @@ app.get("/api/templates549", (req, res) => {
 // rides with a fit-cut (the client clears it when fitStart is set).
 // ---------------------------------------------------------------------------
 const REEL_FIT_MAX_TRIM = 300; // seconds — the 5-minute cap (Branden's call Nov 18)
-function rpTrimCutFileTrim(srcPath, startSec, lenSec, outPath) {
+function rpTrimCutFileTrim(srcPath, startSec, lenSec, outPath, enc692) {
   return new Promise((resolve) => {
-    const args = ["-y", "-v", "error", "-ss", String(startSec), "-i", srcPath, "-t", String(lenSec), "-threads", "2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", outPath];
+    const enc = enc692 || { crf: "21", preset: "veryfast", bAudio: "160k" }; // [RP-V7.692] author's encode rung (Premium: crf 17 / medium / 256k)
+    const args = ["-y", "-v", "error", "-ss", String(startSec), "-i", srcPath, "-t", String(lenSec), "-threads", "2", "-c:v", "libx264", "-preset", enc.preset, "-crf", enc.crf, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", enc.bAudio, "-movflags", "+faststart", outPath];
     crExecFile286(crFfmpeg286, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, (e) => {
       if (e) { console.log("[reels] [RP-TRIM] cut failed:", e.message); return resolve(false); }
       try { resolve(fs.existsSync(outPath) && fs.statSync(outPath).size > 10240); } catch (e2) { resolve(false); }
@@ -9083,12 +9103,13 @@ const RP_VOICE549 = {
   chipmunk: "aresample=44100,asetrate=55125,atempo=0.8,aresample=44100",
   echo: "aecho=0.8:0.85:60:0.3",
 };
-function rpFxPass549(srcPath, outPath, vf, af) {
+function rpFxPass549(srcPath, outPath, vf, af, enc692) {
   return new Promise((resolve) => {
+    const enc = enc692 || { crf: "21", preset: "veryfast", bAudio: "160k" }; // [RP-V7.692] author's encode rung (Premium: crf 17 / medium / 256k)
     const args = ["-y", "-v", "error", "-i", srcPath, "-threads", "2"];
-    if (vf) args.push("-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p");
+    if (vf) args.push("-vf", vf, "-c:v", "libx264", "-preset", enc.preset, "-crf", enc.crf, "-pix_fmt", "yuv420p");
     else args.push("-c:v", "copy");
-    if (af) args.push("-af", af, "-c:a", "aac", "-b:a", "160k");
+    if (af) args.push("-af", af, "-c:a", "aac", "-b:a", enc.bAudio);
     else args.push("-c:a", "copy");
     args.push("-movflags", "+faststart", outPath);
     crExecFile286(crFfmpeg286, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, (e) => {
@@ -9177,7 +9198,7 @@ async function rpProcRun587(id) {
   // 1) Trim-to-fit cut — the stored file becomes the segment.
   if (proc.trim) {
     const tmpTrim = curPath + ".trim.mp4";
-    const okTrim = await rpTrimCutFileTrim(curPath, proc.trim.start, proc.trim.len, tmpTrim);
+    const okTrim = await rpTrimCutFileTrim(curPath, proc.trim.start, proc.trim.len, tmpTrim, prem692EncodeFor(entry.authorId)); // [RP-V7.692] author-tier encode rung
     const finalNameTrim = path.basename(curPath, path.extname(curPath)) + ".mp4";
     const finalPathTrim = path.join(REELS_DIR, finalNameTrim);
     let movedTrim = false;
@@ -9201,11 +9222,11 @@ async function rpProcRun587(id) {
   let fxVoice = proc.fx ? proc.fx.voice : null;
   if (proc.fx) {
     const tmpFx = curPath + ".fx.mp4";
-    fxOk = await rpFxPass549(curPath, tmpFx, proc.fx.look ? RP_LOOKS549[proc.fx.look] : null, fxVoice ? RP_VOICE549[fxVoice] : null);
+    fxOk = await rpFxPass549(curPath, tmpFx, proc.fx.look ? RP_LOOKS549[proc.fx.look] : null, fxVoice ? RP_VOICE549[fxVoice] : null, prem692EncodeFor(entry.authorId)); // [RP-V7.692]
     if (!fxOk && fxVoice) {
       fxVoice = null;
       try { fs.unlinkSync(tmpFx); } catch (e) { }
-      fxOk = await rpFxPass549(curPath, tmpFx, proc.fx.look ? RP_LOOKS549[proc.fx.look] : null, null);
+      fxOk = await rpFxPass549(curPath, tmpFx, proc.fx.look ? RP_LOOKS549[proc.fx.look] : null, null, prem692EncodeFor(entry.authorId)); // [RP-V7.692]
     }
     if (fxOk) {
       const finalNameFx = path.basename(curPath, path.extname(curPath)) + ".mp4";
@@ -9243,12 +9264,16 @@ async function rpProcRun587(id) {
 
 
 app.post("/api/reel", (req, res) => {
-  reelUpload.single("video")(req, res, async (err) => { // [RP-TRIM] async: the trim-to-fit cut is awaited before the record is built
+  // [RP-V7.692] The uploader is chosen from the caller's server-side
+  // Premium state: Premium -> 1.5 GB cap, free -> the 500 MB cap.
+  let prem692Reel = false;
+  try { const u692 = accountForToken(readAccounts(), req); prem692Reel = !!(u692 && prem692Active(u692.id)); } catch (e) { }
+  (prem692Reel ? reelUploadPrem692 : reelUpload).single("video")(req, res, async (err) => { // [RP-TRIM] async: the trim-to-fit cut is awaited before the record is built
     if (err) {
       const tooBig = err.code === "LIMIT_FILE_SIZE";
       return res.status(tooBig ? 413 : 400).json({
         ok: false,
-        error: tooBig ? "That video is over the 100 MB reel limit" : err.message, // [RP-V7.126]
+        error: tooBig ? (prem692Reel ? "That video is over the 1.5 GB Premium reel limit" : "That video is over the 500 MB reel limit") : err.message, // [RP-V7.126] (limit text corrected [RP-V7.692])
       });
     }
     if (!req.file)
@@ -9280,9 +9305,10 @@ app.post("/api/reel", (req, res) => {
         try { fs.unlink(srcPathTrim, () => {}); } catch (e) { }
         return res.status(400).json({ ok: false, error: "That video couldn't be read — please try a different file." });
       }
-      if (durTrim > REEL_FIT_MAX_TRIM + 0.6) {
+      const fitMax692 = prem692Reel ? PREM692_CAPS.premium.reelSec : REEL_FIT_MAX_TRIM; // [RP-V7.692] Premium reels run to 900 s; free stays at the 300 s cap
+      if (durTrim > fitMax692 + 0.6) {
         const startTrim = Math.min(cutStartTrim, Math.max(0, durTrim - 1));
-        const lenTrim = Math.min(REEL_FIT_MAX_TRIM, durTrim - startTrim);
+        const lenTrim = Math.min(fitMax692, durTrim - startTrim);
         if (!(lenTrim >= 1)) {
           try { fs.unlink(srcPathTrim, () => {}); } catch (e) { }
           return res.status(400).json({ ok: false, error: "That start point leaves less than a second of video — pick an earlier start." });
@@ -12889,6 +12915,7 @@ function reelPublicComments(r, nameOf313, opts497) {
       ts: (c && c.ts) || null,
       ...(glv338c ? { glv: glv338c } : {}),
       ...((c && c.uid && goldNameActive681(c.uid)) ? { gn681: 1 } : {}), // [RP-V7.681] Golden Name: the commenter's name renders gold
+      ...((c && c.uid && prem692Active(c.uid)) ? { prem692: 1 } : {}), // [RP-V7.692] Premium: badge + gold name on the comment
       cid: commentCid497(c), // [RP-V7.497]
       likes: likes497.length, // [RP-V7.497]
       myLike: !!(o.viewerId && likes497.includes(o.viewerId)), // [RP-V7.497]
@@ -20190,6 +20217,7 @@ app.get("/api/social/profile", (req, res) => {
     id: target.id,
     name: target.name,
     username: target.username || null,
+    prem692: prem692Active(target.id) ? 1 : 0, // [RP-V7.692] Premium stamp for the member profile
     profileType: profileTypeOf(target),
     profileTypeLabel: profileTypeLabel(target),
     // [RP-V7.50] the account's stored photo, live-player fallback
@@ -20922,6 +20950,10 @@ app.get("/api/profile-views/mine", (req, res) => {
   }
   viewers.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   const capped = viewers.slice(0, 200);
+  // [RP-V7.692] The viewer LIST is a Premium perk: non-members get
+  // the true count and the locked state, never the viewers.
+  if (!prem692Active(ctx.user.id))
+    return res.json({ ok: true, enabled: true, premiumRequired: true, viewers: [], count: capped.length });
   res.json({ ok: true, enabled: true, viewers: capped, count: capped.length });
 });
 
@@ -21401,7 +21433,7 @@ const storyUpload = multer({
       cb(null, `${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`);
     },
   }),
-  limits: { fileSize: STORY_VIDEO_MAX },
+  limits: { fileSize: 150 * 1024 * 1024 }, // [RP-V7.692] multer admits up to the Premium video cap; the handler enforces each tier exactly (free stays 50 MB)
   fileFilter: (req, file, cb) => {
     if (REEL_VIDEO_TYPES[file.mimetype] || STORY_IMAGE_TYPES.includes(file.mimetype)) cb(null, true);
     else cb(new Error("Stories take a video (MP4, WebM or MOV) or a photo (JPG, PNG, WebP or GIF)"));
@@ -21439,8 +21471,11 @@ app.post("/api/story/post",
     };
     if (!req.file) return fail(400, "No photo or video received");
     const isPhoto = STORY_IMAGE_TYPES.includes(req.file.mimetype);
-    if (isPhoto && req.file.size > STORY_PHOTO_MAX)
-      return fail(413, "That photo is too big — 10 MB max");
+    const caps692s = prem692CapsFor(ctx.user); // [RP-V7.692] per-tier caps (free: 10 MB photo / 50 MB video; Premium: 30 / 150 MB)
+    if (isPhoto && req.file.size > caps692s.storyPhoto)
+      return fail(413, "That photo is too big — " + (caps692s.storyPhoto / 1048576) + " MB max");
+    if (!isPhoto && req.file.size > caps692s.storyVideo)
+      return fail(413, "That video is too big — " + (caps692s.storyVideo / 1048576) + " MB max");
     const db = sweepStories();
     const mine = Object.values(db.stories).filter((s) => s && s.authorId === ctx.user.id);
     if (mine.length >= STORY_MAX_ACTIVE_PER_AUTHOR)
@@ -22085,7 +22120,7 @@ const feedUpload = multer({
       cb(null, `${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`);
     },
   }),
-  limits: { fileSize: FEED_VIDEO_MAX },
+  limits: { fileSize: 150 * 1024 * 1024 }, // [RP-V7.692] multer admits up to the Premium video cap; the handler enforces each tier exactly (free stays 50 MB)
   fileFilter: (req, file, cb) => {
     const m = file.mimetype || "";
     if (FEED_IMAGE_TYPES.includes(m) || REEL_VIDEO_TYPES[m]) cb(null, true);
@@ -22141,8 +22176,11 @@ app.post("/api/feed/post",
       let apprBand505feed = null; // [RP-V7.505] Hive borderline band for this upload's photo, if any
       if (req.file) {
         const isVideo = (req.file.mimetype || "").startsWith("video/");
-        if (!isVideo && req.file.size > FEED_PHOTO_MAX)
-          return fail(413, "That photo is too big — 10 MB max");
+        const caps692f = prem692CapsFor(ctx.user); // [RP-V7.692] per-tier caps (free: 10 MB photo / 50 MB video; Premium: 30 / 150 MB)
+        if (!isVideo && req.file.size > caps692f.feedPhoto)
+          return fail(413, "That photo is too big — " + (caps692f.feedPhoto / 1048576) + " MB max");
+        if (isVideo && req.file.size > caps692f.feedVideo)
+          return fail(413, "That video is too big — " + (caps692f.feedVideo / 1048576) + " MB max");
         if (!isVideo) {
           const publicUrl = `https://${req.get("host")}/photos/feed/${req.file.filename}`;
           const mod = await moderateImage(publicUrl);
@@ -22804,7 +22842,7 @@ const dmUpload = multer({
       cb(null, `${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`);
     },
   }),
-  limits: { fileSize: DM_VIDEO_MAX },
+  limits: { fileSize: 150 * 1024 * 1024 }, // [RP-V7.692] multer admits up to the Premium video cap; the handler enforces each tier exactly (free stays 50 MB)
   fileFilter: (req, file, cb) => {
     const m = file.mimetype || "";
     if (DM_IMAGE_TYPES.includes(m) || REEL_VIDEO_TYPES[m]) cb(null, true);
@@ -22964,6 +23002,7 @@ app.get("/api/dm/threads", (req, res) => {
       unread,
       startedByMe: t.startedBy === meId,
       gn681: goldNameActive681(otherId) ? 1 : 0, // [RP-V7.681] Golden Name: the other member's name renders gold in the inbox list
+      prem692: prem692Active(otherId) ? 1 : 0, // [RP-V7.692] Premium: badge + gold name in the inbox list
       theme: t.theme ? t.theme.key : "default", // [RP-V7.444] the pair's chat color (the inbox does not render it — the open thread does)
     };
     if (dmIsRequestFor(socialDb, t, meId)) requests.push(brief);
@@ -23167,8 +23206,11 @@ app.post("/api/dm/media",
       const dmPrivErrM = dmPrivacyError(db, ctx, other);
       if (dmPrivErrM) return fail(403, dmPrivErrM);
       const isVideo = (req.file.mimetype || "").startsWith("video/");
-      if (!isVideo && req.file.size > DM_PHOTO_MAX)
-        return fail(413, "That photo is too big — 10 MB max");
+      const caps692d = prem692CapsFor(ctx.user); // [RP-V7.692] per-tier caps (free: 10 MB photo / 50 MB video; Premium: 30 / 150 MB)
+      if (!isVideo && req.file.size > caps692d.dmPhoto)
+        return fail(413, "That photo is too big — " + (caps692d.dmPhoto / 1048576) + " MB max");
+      if (isVideo && req.file.size > caps692d.dmVideo)
+        return fail(413, "That video is too big — " + (caps692d.dmVideo / 1048576) + " MB max");
       const publicUrl = `https://${req.get("host")}/photos/dm/${req.file.filename}`;
       if (!isVideo) {
         const mod = await moderateImage(publicUrl);
@@ -24914,7 +24956,7 @@ function match666Photo(u, d) {
 function match666DatingCard(u) {
   const d = datingOf(u);
   return {
-    id: u.id, scope: "dating",
+    id: u.id, scope: "dating", prem692: prem692Active(u.id) ? 1 : 0, // [RP-V7.692] Premium stamp (badge + gold name on the card)
     name: (d && d.name) || u.name,
     photo: match666Photo(u, d),
     age: match666Age(u),
@@ -24936,7 +24978,7 @@ function match666FaithReady(u) {
 }
 function match666FaithCard(u, prof) {
   return {
-    id: u.id, scope: "faith",
+    id: u.id, scope: "faith", prem692: prem692Active(u.id) ? 1 : 0, // [RP-V7.692] Premium stamp (badge + gold name on the card)
     name: u.name,
     photo: u.photo || null,
     age: match666Age(u),
@@ -25016,9 +25058,10 @@ app.get("/api/match/deck", (req, res) => {
       if (dmEitherBlocked(dmDb, meId, other.id)) continue;
       rows.push(other);
     }
-    rows.sort((x, y) => (y.datingSavedAt || 0) - (x.datingSavedAt || 0));
+    rows.sort((x, y) => (prem692Active(y.id) ? 1 : 0) - (prem692Active(x.id) ? 1 : 0) || (y.datingSavedAt || 0) - (x.datingSavedAt || 0)); // [RP-V7.692] Premium members present first in the deck; recency order kept inside each tier
     for (const other of rows) cards.push(match666DatingCard(other));
   }
+  cards.sort((x, y) => (y.prem692 || 0) - (x.prem692 || 0)); // [RP-V7.692] stable: Premium cards first in the faith deck too, prior order preserved inside each tier
   res.json({ ok: true, ready: true, scope, cards: cards.slice(0, 50) });
 });
 app.post("/api/match/like", (req, res) => {
@@ -25372,7 +25415,7 @@ function mm677TryPair(scope, offererId) {
       .filter((e) => e.acctId !== offererId)
       .sort((x, y) => {
         const lx = mm677IsLive(x.acctId) ? 0 : 1, ly = mm677IsLive(y.acctId) ? 0 : 1;
-        return lx - ly || x.at - y.at;
+        return lx - ly || (prem692Active(x.acctId) ? 0 : 1) - (prem692Active(y.acctId) ? 0 : 1) || x.at - y.at; // [RP-V7.692] Premium members pair ahead inside the live tier
       });
     for (const o of others) {
       if (mm677Eligible(offererId, o.acctId, scope)) {
@@ -25386,7 +25429,7 @@ function mm677TryPair(scope, offererId) {
     // Live members are the priority pool; inside a tier, longest waiting first.
     const entries = [...q.values()].sort((x, y) => {
       const lx = mm677IsLive(x.acctId) ? 0 : 1, ly = mm677IsLive(y.acctId) ? 0 : 1;
-      return lx - ly || x.at - y.at;
+      return lx - ly || (prem692Active(x.acctId) ? 0 : 1) - (prem692Active(y.acctId) ? 0 : 1) || x.at - y.at; // [RP-V7.692] Premium members pair ahead inside the live tier
     });
     if (entries.length < 2) return;
     let pairedAny = false;
@@ -27881,7 +27924,7 @@ const MONEY_GIFT_TABLE = {
   heartburst: 60, thunderbolt: 75, fingerheart: 99, kiss: 100,
   fireworks: 200, motorcycle: 300, goldgloves: 450, sportscar: 500, worldtree: 510, // [RP-V7.199] +World Tree 500 ($5, Branden Nov 1, 2026) — catalog now 45 gifts
   loveballoon: 600, guardianpalm: 710, airplane: 800, moneygun: 999,
-  castle: 1000, ufobeam: 1100, volcano: 2000, foxshot: 2300, lion: 2500, rizzroar: 2500, plazaape: 2600, fattuesday: 2800, dragon: 3200, meteor: 4000, // [RP-V7.689] +Rizz Roar 2500 ($25, Branden Dec 7, 2026) // [RP-V7.197] +Plaza Ape 2500 ($25, Branden Nov 1, 2026) — catalog now 44 gifts // [RP-V7.221] +Fat Tuesday Frenzy 2500 ($25, Branden Nov 3, 2026) — catalog now 51 gifts
+  castle: 1000, goldencrown: 1000, ufobeam: 1100, volcano: 2000, foxshot: 2300, lion: 2500, rizzroar: 2500, plazaape: 2600, fattuesday: 2800, dragon: 3200, meteor: 4000, // [RP-V7.689] +Rizz Roar 2500 ($25, Branden Dec 7, 2026) // [RP-V7.197] +Plaza Ape 2500 ($25, Branden Nov 1, 2026) — catalog now 44 gifts // [RP-V7.221] +Fat Tuesday Frenzy 2500 ($25, Branden Nov 3, 2026) — catalog now 51 gifts
   whale: 4500, galaxy: 5000, titanclash: 5100, rizzuniverse: 5200, starsurge: 5500, diamonds: 6000,
   rocket: 7500, ferriswheel: 9900, jet: 10000, nebuladragon: 10500, trex: 3000, skystepper: 3500, yacht: 15000,
   phoenix: 25000, universe: 50000,
@@ -28069,6 +28112,7 @@ const MONEY_GIFT_INFO = {
   treasurechest: { name: "Treasure Chest", tier: "big" }, // [RP-V7.520]
   lion: { name: "Golden Lion", tier: "big" },
   rizzroar: { name: "Rizz Roar", tier: "big" }, // [RP-V7.689]
+  goldencrown: { name: "Golden Crown", tier: "big" }, // [RP-V7.692] Premium-only gift (server-gated below; hosts earn the standard 70%)
   plazaape: { name: "Plaza Ape", tier: "big" },
   fattuesday: { name: "Fat Tuesday Frenzy", tier: "big" },
   dragon: { name: "Dragon", tier: "big" },
@@ -29708,6 +29752,7 @@ function storePublicListing240(l, adb) {
     sellerId: l.sellerId,
     sellerName: name,
     sellerUsername: username,
+    prem692: prem692Active(l.sellerId) ? 1 : 0, // [RP-V7.692] seller's Premium stamp (badge + gold name on the listing)
     title: l.title,
     desc: l.desc || "",
     priceCents: l.priceCents,
@@ -31918,6 +31963,105 @@ function goldenTouchActive681(acctId) {
   const s = boost681StampMap().get(acctId);
   return !!(s && s.gt > Date.now());
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.692] PREMIUM CORE SET (Branden, Dec 8, 2026: "I need better
+// things on premium" — the approved core set; perk 8 as corrected by
+// Branden the same day: "Make the high quality and 3d hd premium" —
+// HD quality is the PREMIUM tier and free members publish / render /
+// post at the STANDARD tier; this supersedes the Oct 27
+// highest-pixels-for-everyone camera rule for the free tier by his
+// explicit order). Everything keys off the ONE existing membership
+// state — moneyPremiumState over db.premium (the Stripe subscription
+// rail) — no second membership system is invented here.
+//   1. Gold badge + gold name: prem692 stamps ride the same payloads
+//      the 681 gn681 stamp rides (comments, DM briefs, the live chat
+//      relay) plus publicAccount, marketplace listings and the
+//      matchmaking cards. Premium styling is distinct (badge + gold)
+//      and wins over a Golden Name boost on the same member; the
+//      boost itself is unchanged for non-members.
+//   2. The 691 Luxury background scenes are Premium-only: the
+//      settings save refuses them for non-members (below) and the
+//      picker locks their tiles.
+//   4. goldencrown — a Premium-only gift (1,000 charms, big tier);
+//      the send refuses non-members BEFORE any charge.
+//   5. Monthly 25,000 PLAY-charm drop for active Premium members
+//      (arcade store only — the PLAY seal is untouched; play charms
+//      never convert to cash at any hop).
+//   6. Matchmaking priority (Premium orders ahead in the 677 pairing
+//      sorts and the 666 deck presentation — real ordering only) and
+//      profile views: the viewer LIST is Premium-only; non-members
+//      receive the true viewer count and a locked state.
+//   7. Upload caps ~3x for Premium, enforced per route server-side.
+//   8. Quality tiers: live publish (camera ask + sender bitrate /
+//      framerate), 3D avatar render tier, and the post encode rung —
+//      the encode rung is enforced HERE (server ffmpeg passes); the
+//      live/avatar tiers ride the server-issued state below.
+// ---------------------------------------------------------------------------
+const BG692_LUXURY_IDS = ["yacht", "penthouse", "mansion", "jet", "casino", "limo", "rooftop", "winecellar"];
+const PREM692_GIFT_IDS = { goldencrown: 1 };
+const PREM692_DROP_PLAY = 25000;
+const PREM692_CAPS = {
+  free:    { reelSec: 300, reelBytes: 500 * 1024 * 1024, feedPhoto: 10 * 1024 * 1024, feedVideo: 50 * 1024 * 1024, storyPhoto: 10 * 1024 * 1024, storyVideo: 50 * 1024 * 1024, dmPhoto: 10 * 1024 * 1024, dmVideo: 50 * 1024 * 1024 },
+  premium: { reelSec: 900, reelBytes: 1500 * 1024 * 1024, feedPhoto: 30 * 1024 * 1024, feedVideo: 150 * 1024 * 1024, storyPhoto: 30 * 1024 * 1024, storyVideo: 150 * 1024 * 1024, dmPhoto: 30 * 1024 * 1024, dmVideo: 150 * 1024 * 1024 },
+};
+const PREM692_QUALITY = {
+  free:    { tier: "standard", camW: 1280, camH: 720, liveMaxBitrate: 2500000, liveMaxFramerate: 30, avatarTier: "standard", encCrf: "21", encPreset: "veryfast", encBAudio: "160k" },
+  premium: { tier: "hd", camW: 1920, camH: 1080, liveMaxBitrate: 8000000, liveMaxFramerate: 60, avatarTier: "hd", encCrf: "17", encPreset: "medium", encBAudio: "256k" },
+};
+// The Premium stamp map, cached briefly exactly like boost681StampMap
+// (the chat relay asks per message): acctId -> premium-until ms.
+const prem692StampCache = { at: 0, map: new Map() };
+function prem692StampMap() {
+  const now = Date.now();
+  if (now - prem692StampCache.at < 1000) return prem692StampCache.map;
+  const map = new Map();
+  try {
+    const mdb = readMoney();
+    for (const acctId of Object.keys(mdb.premium || {})) {
+      const st = moneyPremiumState(mdb, acctId);
+      if (st.active) map.set(acctId, st.until ? Date.parse(st.until) : Infinity);
+    }
+  } catch (e) { }
+  prem692StampCache.at = now;
+  prem692StampCache.map = map;
+  return map;
+}
+function prem692Active(acctId) {
+  if (!acctId) return false;
+  const u = prem692StampMap().get(acctId);
+  return u !== undefined && u > Date.now();
+}
+function prem692CapsFor(user) {
+  return user && prem692Active(user.id) ? PREM692_CAPS.premium : PREM692_CAPS.free;
+}
+function prem692QualityFor(user) {
+  return user && prem692Active(user.id) ? PREM692_QUALITY.premium : PREM692_QUALITY.free;
+}
+function prem692EncodeFor(acctId) {
+  const q = prem692Active(acctId) ? PREM692_QUALITY.premium : PREM692_QUALITY.free;
+  return { crf: q.encCrf, preset: q.encPreset, bAudio: q.encBAudio };
+}
+function prem692MonthKey(now) {
+  return etDayKey422(now || Date.now()).slice(0, 7); // ET "YYYY-MM"
+}
+// The server-issued entitlement state the client gates its rendering /
+// publish choices on (the AV680_ACCESS pattern): the client only ever
+// ASKS; every money/ledger/cap decision is re-checked server-side.
+app.get("/api/prem692/state", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const st = moneyPremiumState(readMoney(), ctx.user.id);
+  const q = st.active ? PREM692_QUALITY.premium : PREM692_QUALITY.free;
+  res.json({
+    ok: true,
+    premium: st.active,
+    until: st.until,
+    quality: { tier: q.tier, camW: q.camW, camH: q.camH, liveMaxBitrate: q.liveMaxBitrate, liveMaxFramerate: q.liveMaxFramerate, avatarTier: q.avatarTier },
+    caps: st.active ? PREM692_CAPS.premium : PREM692_CAPS.free,
+    luxuryBg: BG692_LUXURY_IDS,
+    dropPlay: PREM692_DROP_PLAY,
+  });
+});
 // Party state for one live instance (snapshot seam): the host's
 // party expiry when the record belongs to THIS live (key + start
 // match, so a later live never inherits a stale party), else 0.
@@ -32172,6 +32316,11 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
     if (myGifterLv338 < gateLv338)
       return res.status(403).json({ ok: false, error: "gifter-level-required", need: gateLv338, level: myGifterLv338 });
   }
+  // [RP-V7.692] PREMIUM-ONLY GIFTS: a non-member send is refused
+  // HERE — after the price resolves, before any charge, debit or
+  // ledger write — with the premium-required upsell response.
+  if (PREM692_GIFT_IDS[giftId] && !moneyPremiumState(readMoney(), ctx.user.id).active)
+    return res.status(403).json({ ok: false, error: "premium-required", premiumPerk: "gift", gift: giftId });
   const totalCost = cost * count; // [RP-V7.219] the batch's full price
   const sentCharms = Math.floor(Number(b.charms) || 0);
   if (sentCharms <= 0)
@@ -42189,6 +42338,7 @@ io.on("connection", (socket) => {
       at: now,
       glv: gifterLevelOf338(p.acctId || (socket.data && socket.data.accountId)), // [RP-V7.338] sender's gifter level rides the relay (0 = no badge)
       gn681: goldNameActive681(socket.data && socket.data.accountId) ? 1 : 0, // [RP-V7.681] Golden Name: the sender's name renders gold in this room
+      prem692: prem692Active(socket.data && socket.data.accountId) ? 1 : 0, // [RP-V7.692] Premium: badge + gold name in this room
       gt681: goldenTouchActive681(socket.data && socket.data.accountId) ? 1 : 0, // [RP-V7.681] Golden Touch: this sender's gifts play the BIG show in this room
       fx392: chatFx392(socket.data && socket.data.accountId), // [RP-V7.392] points-shop chat effect (name colour / one-message highlight)
       rcb393: rcBadge393(socket.data && socket.data.accountId, p), // [RP-V7.393] sender's rewards-club tier badge with this live's host (null when none / church live)
@@ -44374,6 +44524,7 @@ function emptyArcade643() {
     days: {}, // acctId -> { day (ET), wins, plays } — daily caps
     vault: {}, // acctId -> { effects: [], equipped, tokens, shoutouts, livefx: {}, perks: {}, calm }
     entrances: {}, // acctId -> { room, at } — entrance cooldown record
+    premDrop692: {}, // [RP-V7.692] acctId -> "YYYY-MM" (ET) — the month stamp of the last Premium play-charm drop
   };
 }
 function readArcade643() {
@@ -44389,6 +44540,7 @@ function readArcade643() {
   if (!d.days || typeof d.days !== "object" || Array.isArray(d.days)) d.days = {};
   if (!d.vault || typeof d.vault !== "object" || Array.isArray(d.vault)) d.vault = {};
   if (!d.entrances || typeof d.entrances !== "object" || Array.isArray(d.entrances)) d.entrances = {};
+  if (!d.premDrop692 || typeof d.premDrop692 !== "object" || Array.isArray(d.premDrop692)) d.premDrop692 = {}; // [RP-V7.692]
   return d;
 }
 function writeArcade643(db) { storeWriteJson(ARCADE_FILE643, db); }
@@ -44572,8 +44724,29 @@ app.get("/api/arcade/me", (req, res) => {
   const day = arcadeDayKey643();
   const drec = db.days[ctx.user.id] && db.days[ctx.user.id].day === day ? db.days[ctx.user.id] : { day, wins: 0, plays: 0 };
   const v = vaultRec643(db, ctx.user.id);
+  // [RP-V7.692] MONTHLY PREMIUM PLAY-CHARM DROP: an active Premium
+  // member loading the arcade in a new ET calendar month is credited
+  // 25,000 PLAY charms exactly once for that month — the per-account
+  // month stamp is written in the same synchronous block as the
+  // credit, so repeated loads can never double-credit. PLAY wallet
+  // only: this touches the arcade store, never the money ledger, and
+  // play charms never convert to cash at any hop.
+  let premDrop692 = null;
+  try {
+    if (moneyPremiumState(readMoney(), ctx.user.id).active) {
+      const mk692 = prem692MonthKey();
+      if (db.premDrop692[ctx.user.id] !== mk692) {
+        db.premDrop692[ctx.user.id] = mk692;
+        db.play[ctx.user.id] = playBal643(db, ctx.user.id) + PREM692_DROP_PLAY;
+        playTx643(db, { type: "premium-monthly-drop", to: ctx.user.id, charms: PREM692_DROP_PLAY, month: mk692 });
+        writeArcade643(db);
+        premDrop692 = { amount: PREM692_DROP_PLAY, month: mk692 };
+      }
+    }
+  } catch (e) { /* a drop hiccup never breaks the wallet read */ }
   res.json({
     ok: true,
+    premDrop692,
     play: playBal643(db, ctx.user.id),
     day: { wins: drec.wins, plays: drec.plays, winCap: ARCADE_WIN_CAP643, playCap: ARCADE_PLAY_CAP643 },
     vault: { effects: v.effects, equipped: v.equipped, tokens: v.tokens || 0, shoutouts: v.shoutouts || 0, livefx: v.livefx, perks: v.perks, calm: !!v.calm },
