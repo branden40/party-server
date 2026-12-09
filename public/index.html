@@ -19044,6 +19044,7 @@
           '<div id="av680Pick" style="display:' + (avatar ? "" : "none") + ';">' +
           '<p class="age-note" style="margin:8px 0 6px;">Your camera stays <b>on this device only</b> — it moves your avatar and is <b>never</b> broadcast. Viewers see the 3D you, with your real voice.</p>' +
           '<div id="av680Rack" style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; max-height:264px; overflow-y:auto; padding:2px;">' + avRackHTML680() + "</div>" +
+          '<button type="button" data-avstudio695="1" style="width:100%; margin-top:10px; padding:12px; border:none; border-radius:12px; background:linear-gradient(135deg,#e8b64c,#c98f1d); color:#161006; font-weight:900; font-size:14px; cursor:pointer;">🎨 Dress Up — Avatar Studio</button>' +
           '<label style="margin-top:10px; display:block;">Virtual stage</label>' +
           '<div class="lv-topics" id="av680Stages">' +
           AV680_STAGES.map(function (s) { return '<button type="button" class="lv-topic' + (Live.avStage680 === s.id ? " sel" : "") + '" data-avstage="' + s.id + '">' + s.name + "</button>"; }).join("") +
@@ -19079,6 +19080,8 @@
             avSave680(); avPaintSetup680(sheet); avApplyLive680(); bgApply691(); // [RP-V7.691] a mode switch hands the preview/broadcast to or from the background pipeline
             return;
           }
+          var studioBtn695 = t.closest("[data-avstudio695]");
+          if (studioBtn695) { openAvStudio695(); return; }
           var modelBtn = t.closest("[data-avmodel]");
           if (modelBtn) {
             var mid680 = modelBtn.getAttribute("data-avmodel");
@@ -19720,6 +19723,1162 @@
       /* ================= [/RP-V7.680 expansion] ================= */
 
       /* ================= [/RP-V7.680] ================= */
+      /* ================= [RP-V7.695] AVATAR STUDIO — BIGO-style build-your-own avatar =================
+         Branden (Dec 9, 2026, from his BIGO Live screen recording): "My
+         avatars should be setup like this exactly" — plus "different
+         shades of colors for avatar", hairstyles "from braids to weave
+         to urban looks", and "street wear too". The studio is built on
+         what the 680 assets TRULY support (full audit in the build
+         report): the engine (R2, unchanged) exposes engine.vrm, so the
+         studio works the loaded model directly —
+           · Rocketbox bases (38): face presets from the models' own
+             UNBOUND ARKit/FACS morphs (175 named targets, only ~24 are
+             expression-bound); skin shades, hair/beard shades and lip
+             color by repainting the head/body atlas textures through a
+             morph-derived face mask; their hair and clothes are painted
+             into the model, so hairstyles/outfit swaps are NOT faked
+             for them (the panels say so and offer what is real).
+           · VRoid bases (4): fully separable Face/Body/Hair with
+             per-part materials — skin/hair/brow/iris tints, per-category
+             outfit colorways (tops/bottoms/shoes), coordinated fits
+             (incl. the streetwear set), and the full procedural
+             hairstyle library (their own hair mesh hides; authored
+             geometry rides the head bone).
+           · Seed-san: hair/wear tints, hairstyles, named eye/mouth
+             style morphs.
+           · Polygonal Mind characters (29): single baked texture —
+             accessories + studio backgrounds only, stated plainly.
+         Accessories (snapback, halo, headband, glasses, shades) are
+         procedural geometry attached to the head bone on EVERY humanoid
+         base, so they follow face tracking. Studio backgrounds reuse
+         the 691 scene library: the pick is painted onto the engine
+         stage's backdrop plane (poster + live loop frames), with the
+         3 built-in stages still available. The whole configuration is
+         ONE sanitized object on the account settings record
+         (avStudio695, POST /api/account/settings — the 691 door), so
+         the saved avatar greets the member on any device. Church lives
+         never see the studio (the 687 gates stand). Rizz stays
+         Premium-locked through the existing rack/model-url gates. */
+      var AV695_CFG = null;          // working configuration (seeded from the saved one)
+      var AV695_HAD_SAVED = false;   // a studio configuration exists on the account (drives the first-run chooser)
+      var AV695_SEEDED = false;
+      var AV695_SKIN_SHADES = [null, "#ffdfc4", "#f1c27d", "#e0ac69", "#c68642", "#a0662c", "#8d5524", "#6f4218", "#4a2c14"];
+      var AV695_SKIN_NAMES = ["Original", "Porcelain", "Sand", "Honey", "Amber", "Bronze", "Chestnut", "Mahogany", "Espresso"];
+      var AV695_HAIR_COLORS = [null, "#17130f", "#2e1b10", "#5a3620", "#7c3a1e", "#c68e4e", "#e8dcc3", "#b9b9be", "#a62b1f", "#ff2d55", "#6c3bd4", "#0e7c86", "#f28bb4"];
+      var AV695_HAIR_NAMES = ["Original", "Jet Black", "Dark Brown", "Brown", "Auburn", "Honey Blonde", "Platinum", "Silver", "Red", "Plaza Red", "Violet", "Teal", "Pink"];
+      var AV695_LIP_COLORS = [null, "#b76e5d", "#d9a08c", "#c65b6c", "#b01e28", "#7c2145", "#5e2545", "#8a4b2a", "#e07856"];
+      var AV695_LIP_NAMES = ["Original", "Natural", "Nude", "Rose", "Classic Red", "Berry", "Plum", "Brown", "Coral"];
+      var AV695_CLOTH_COLORS = [null, "#f5f5f5", "#17181c", "#2b2f36", "#5c5546", "#2c4a7c", "#7c1f2b", "#c8102e", "#d4af37", "#4a6741", "#7fb2e0", "#f3c6d3", "#6c3bd4", "#e07856"];
+      var AV695_FITS = [
+        { id: "street-hoodie", name: "🧥 Hoodie Fit", lane: "Streetwear", tops: "#2b2f36", bottoms: "#17181c", shoes: "#f2f2f2" },
+        { id: "street-denim", name: "👖 Denim & White", lane: "Streetwear", tops: "#f5f5f5", bottoms: "#2c4a7c", shoes: "#c0272d" },
+        { id: "street-cargo", name: "🎒 Cargo Fit", lane: "Streetwear", tops: "#4a4a42", bottoms: "#5c5546", shoes: "#232323" },
+        { id: "street-varsity", name: "🏟️ Varsity", lane: "Streetwear", tops: "#7c1f2b", bottoms: "#1d1d22", shoes: "#f5f5f5" },
+        { id: "street-bomber", name: "🌃 Bomber Night", lane: "Streetwear", tops: "#20242c", bottoms: "#26262b", shoes: "#8a8f98" },
+        { id: "suit-noir", name: "🕴️ Suit Noir", lane: "Sets", tops: "#101014", bottoms: "#101014", shoes: "#0a0a0c" },
+        { id: "plaza-red", name: "🔴 Plaza Red", lane: "Sets", tops: "#c8102e", bottoms: "#141419", shoes: "#f5f5f5" },
+        { id: "gold-stage", name: "🌟 Gold Stage", lane: "Sets", tops: "#d4af37", bottoms: "#1c1c22", shoes: "#d4af37" },
+        { id: "pastel", name: "🍬 Pastel Set", lane: "Sets", tops: "#f3c6d3", bottoms: "#cfe0f2", shoes: "#ffffff" },
+        { id: "sky", name: "☁️ Sky Set", lane: "Sets", tops: "#7fb2e0", bottoms: "#f2f2f2", shoes: "#7fb2e0" }
+      ];
+      var AV695_HAIR_STYLES = [
+        { id: "original", name: "Original", lane: "" },
+        { id: "box-braids", name: "Box Braids", lane: "Braids" },
+        { id: "cornrows", name: "Cornrows", lane: "Braids" },
+        { id: "long-straight", name: "Long Straight", lane: "Weave" },
+        { id: "body-wave", name: "Body Wave", lane: "Weave" },
+        { id: "deep-curly", name: "Deep Curly", lane: "Weave" },
+        { id: "fade", name: "Fade", lane: "Urban" },
+        { id: "waves-360", name: "360 Waves", lane: "Urban" },
+        { id: "twists", name: "Twists", lane: "Urban" },
+        { id: "locs", name: "Locs", lane: "Urban" },
+        { id: "afro", name: "Afro", lane: "Urban" },
+        { id: "afro-puffs", name: "Afro Puffs", lane: "Urban" },
+        { id: "slicked-back", name: "Slicked Back", lane: "Urban" },
+        { id: "short-curly", name: "Short Curly", lane: "Basics" },
+        { id: "mohawk", name: "Mohawk", lane: "Basics" },
+        { id: "buzz", name: "Buzz Cut", lane: "Basics" }
+      ];
+      var AV695_FACE_PRESETS = {
+        shape: { label: "Face shape", opts: [["default", "Default"], ["full", "Fuller cheeks"], ["slim", "Slimmer"]],
+          map: { full: { "AU_13_L_CheekPuffer": 0.5, "AU_13_R_CheekPuffer": 0.5, "AK_06_CheekPuff": 0.35 }, slim: { "SR_03_Cheek_Suck": 0.45 } } },
+        eyes: { label: "Eye style", opts: [["default", "Default"], ["wide", "Wide"], ["relaxed", "Relaxed"], ["bright", "Bright"]],
+          map: { wide: { "AK_21_EyeWideLeft": 0.55, "AK_22_EyeWideRight": 0.55 }, relaxed: { "AK_19_EyeSquintLeft": 0.35, "AK_20_EyeSquintRight": 0.35 }, bright: { "AU_05_UpperLidRaiser": 0.45 } } },
+        brows: { label: "Brows", opts: [["default", "Default"], ["raised", "Raised"], ["strong", "Strong"], ["gentle", "Gentle"]],
+          map: { raised: { "AK_03_BrowInnerUp": 0.5, "AK_04_BrowOuterUpLeft": 0.35, "AK_05_BrowOuterUpRight": 0.35 }, strong: { "AK_01_BrowDownLeft": 0.5, "AK_02_BrowDownRight": 0.5 }, gentle: { "AU_01_InnerBrowRaiser": 0.3 } } },
+        nose: { label: "Nose", opts: [["default", "Default"], ["scrunched", "Scrunched"]],
+          map: { scrunched: { "AU_09_NoseWrinkler": 0.5, "AK_50_NoseSneerLeft": 0.35, "AK_51_NoseSneerRight": 0.35 } } },
+        lips: { label: "Lips", opts: [["default", "Default"], ["full", "Full"], ["pout", "Pout"], ["pressed", "Pressed"]],
+          map: { full: { "SR_38_Mouth_Upper_Overturn": 0.5, "SR_29_Mouth_Lower_Overturn": 0.5, "HB_06_MouthInflated": 0.3 }, pout: { "AK_38_MouthPucker": 0.4, "SR_31_Mouth_Pout": 0.45 }, pressed: { "AK_36_MouthPressLeft": 0.5, "AK_37_MouthPressRight": 0.5, "AU_23_LipTightener": 0.35 } } }
+      };
+      var AV695_SEED_EYES = { star: { "eye_star": 0.9 }, big: { "eye_black_big": 0.8 }, small: { "eye_black_small": 0.8 }, sleepy: { "eye_zitome": 0.85 } };
+      var AV695_SEED_MOUTH = { wide: { "mouth_wide": 0.7 }, short: { "mouth_short": 0.7 } };
+      function av695DefaultCfg() {
+        return { v: 1, base: Live.avModel680 || "", bg: { k: "stage", id: Live.avStage680 || "neon" }, skin: null, hairStyle: "original", hairColor: null,
+          face: { shape: "default", eyes: "default", brows: "default", nose: "default", lips: "default", lipColor: null, seedEye: "default", seedMouth: "default" },
+          tint: { tops: null, bottoms: null, shoes: null, wear: null, brow: null, iris: null }, fit: null,
+          acc: { hat: "none", hatColor: null, glasses: "none" } };
+      }
+      function avSeed695() {
+        if (AV695_SEEDED) return AV695_CFG;
+        AV695_SEEDED = true;
+        AV695_CFG = av695DefaultCfg();
+        try {
+          var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null");
+          var s = a && a.settings && a.settings.avStudio695;
+          if (s && typeof s === "object") {
+            AV695_HAD_SAVED = true;
+            var d = av695DefaultCfg();
+            AV695_CFG = { v: 1, base: typeof s.base === "string" ? s.base : d.base,
+              bg: (s.bg && (s.bg.k === "scene" || s.bg.k === "photo" || s.bg.k === "stage")) ? { k: s.bg.k, id: s.bg.id || "neon" } : d.bg,
+              skin: s.skin || null, hairStyle: s.hairStyle || "original", hairColor: s.hairColor || null,
+              face: Object.assign({}, d.face, s.face || {}), tint: Object.assign({}, d.tint, s.tint || {}),
+              fit: s.fit || null, acc: Object.assign({}, d.acc, s.acc || {}) };
+            if (AV695_CFG.base) Live.avModel680 = AV695_CFG.base; // the saved avatar greets the member
+            if (AV695_CFG.bg.k === "stage" && AV695_CFG.bg.id) Live.avStage680 = AV695_CFG.bg.id;
+          }
+        } catch (e) { }
+        return AV695_CFG;
+      }
+      function avCfg695() { return avSeed695(); }
+      function avTok695() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) || ""; } catch (e) { return ""; } }
+      function avSaveStudio695(cb) {
+        var cfg = avCfg695();
+        cfg.base = Live.avModel680 || cfg.base || "";
+        if (cfg.bg.k === "stage") Live.avStage680 = cfg.bg.id;
+        var tok = avTok695(); if (!tok) { if (cb) cb(false); return; }
+        fetch("/api/account/settings", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok }, body: JSON.stringify({ avStudio695: cfg }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (j && j.ok) {
+              AV695_HAD_SAVED = true;
+              if (j.user && window.rpAcctSyncUser) window.rpAcctSyncUser(j.user);
+              if (j.settings && window.rpApplyAccountSettings) window.rpApplyAccountSettings(j.settings);
+              if (cb) cb(true);
+            } else if (cb) cb(false, j);
+          }).catch(function () { if (cb) cb(false); });
+      }
+      /* ---------- family detection: what the loaded model honestly supports ---------- */
+      function avFam695(vrm) {
+        var mats = [], meshes = [];
+        vrm.scene.traverse(function (o) {
+          if ((o.isMesh || o.isSkinnedMesh) && o.name !== "av695Attach") {
+            meshes.push(o);
+            var ms = Array.isArray(o.material) ? o.material : [o.material];
+            ms.forEach(function (m) { if (m && mats.indexOf(m) < 0) mats.push(m); });
+          }
+        });
+        var names = mats.map(function (m) { return m.name || ""; });
+        var fam = { kind: "preset", mats: mats, meshes: meshes, names: names };
+        var rb = names.some(function (n) { return /^[fm]\d+_(body|head|opacity)$/i.test(n); }) ||
+          meshes.some(function (m) { return m.morphTargetDictionary && (m.morphTargetDictionary["AK_25_JawOpen"] !== undefined || m.morphTargetDictionary["AA_VI_10_aa"] !== undefined); });
+        if (rb) { fam.kind = "rocketbox"; return fam; }
+        if (names.some(function (n) { return /SKIN/i.test(n); }) && names.some(function (n) { return /CLOTH/i.test(n); })) { fam.kind = "vroid"; return fam; }
+        var hairMeshes = meshes.filter(function (m) { return /hair/i.test(m.name || ""); });
+        if (hairMeshes.length && names.indexOf("hair") >= 0) { fam.kind = "seed"; fam.hairMeshes = hairMeshes; return fam; }
+        return fam;
+      }
+      function avMatsBy695(fam, re) { return fam.mats.filter(function (m) { return re.test(m.name || ""); }); }
+      /* ---------- originals: capture before first touch so Reset/defaults restore exactly ---------- */
+      var AV695_ORIG = new WeakMap(); // vrm -> {mats: Map(uuid -> {color, map}), morphs: [{mesh, idx}], hairVis: [{mesh, vis}]}
+      function avOrig695(vrm, fam) {
+        var rec = AV695_ORIG.get(vrm);
+        if (rec) return rec;
+        rec = { mats: new Map(), morphs: [], hairVis: [] };
+        fam.mats.forEach(function (m) { rec.mats.set(m.uuid, { color: (m.color && m.color.getHex) ? m.color.getHex() : null, map: m.map || null }); });
+        AV695_ORIG.set(vrm, rec);
+        return rec;
+      }
+      function avRestoreOrig695(vrm, fam) {
+        var rec = avOrig695(vrm, fam);
+        fam.mats.forEach(function (m) {
+          var o = rec.mats.get(m.uuid); if (!o) return;
+          if (o.color !== null && m.color && m.color.setHex) m.color.setHex(o.color);
+          if (m.map !== o.map) { m.map = o.map; m.needsUpdate = true; }
+        });
+        rec.morphs.forEach(function (r) { if (r.mesh.morphTargetInfluences) r.mesh.morphTargetInfluences[r.idx] = 0; });
+        rec.morphs = [];
+        rec.hairVis.forEach(function (r) { r.mesh.visible = r.vis; });
+        rec.hairVis = [];
+      }
+      function avTint695(fam, mats, hex) {
+        mats.forEach(function (m) { if (m.color && m.color.set) m.color.set(hex); });
+      }
+      function avEsc695(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+      /* ---------- face morphs: only morphs NO VRM expression drives may be held ---------- */
+      function avBoundMorphs695(vrm) {
+        var bound = new Set();
+        try {
+          var em = vrm.expressionManager; if (!em) return bound;
+          var list = [];
+          if (em.expressions && em.expressions.length) list = em.expressions;
+          else if (em.expressionMap) list = Object.keys(em.expressionMap).map(function (k) { return em.expressionMap[k]; });
+          list.forEach(function (ex) {
+            var binds = (ex && (ex.morphTargetBinds || ex.binds)) || [];
+            binds.forEach(function (b) {
+              if (b && b.node && b.node.uuid !== undefined && typeof b.index === "number") bound.add(b.node.uuid + ":" + b.index);
+            });
+          });
+        } catch (e) { }
+        return bound;
+      }
+      function avMorphApply695(vrm, fam, weightMap) {
+        var rec = avOrig695(vrm, fam);
+        rec.morphs.forEach(function (r) { if (r.mesh.morphTargetInfluences) r.mesh.morphTargetInfluences[r.idx] = 0; });
+        rec.morphs = [];
+        if (!weightMap) return 0;
+        var bound = avBoundMorphs695(vrm);
+        var applied = 0;
+        fam.meshes.forEach(function (mesh) {
+          var dict = mesh.morphTargetDictionary, infl = mesh.morphTargetInfluences;
+          if (!dict || !infl) return;
+          Object.keys(weightMap).forEach(function (name) {
+            var idx = dict[name];
+            if (idx === undefined || bound.has(mesh.uuid + ":" + idx)) return;
+            infl[idx] = weightMap[name];
+            rec.morphs.push({ mesh: mesh, idx: idx });
+            applied++;
+          });
+        });
+        return applied;
+      }
+      function avFaceWeights695(cfg, fam) {
+        if (fam.kind === "rocketbox") {
+          var w = {};
+          ["shape", "eyes", "brows", "nose", "lips"].forEach(function (cat) {
+            var p = AV695_FACE_PRESETS[cat];
+            var pick = cfg.face[cat];
+            if (p && pick && pick !== "default" && p.map[pick]) Object.assign(w, p.map[pick]);
+          });
+          return Object.keys(w).length ? w : null;
+        }
+        if (fam.kind === "seed") {
+          var w2 = {};
+          if (cfg.face.seedEye !== "default" && AV695_SEED_EYES[cfg.face.seedEye]) Object.assign(w2, AV695_SEED_EYES[cfg.face.seedEye]);
+          if (cfg.face.seedMouth !== "default" && AV695_SEED_MOUTH[cfg.face.seedMouth]) Object.assign(w2, AV695_SEED_MOUTH[cfg.face.seedMouth]);
+          return Object.keys(w2).length ? w2 : null;
+        }
+        return null;
+      }
+      /* ---------- atlas repaint (Rocketbox): skin shades, hair/beard shades, lip color ----------
+         The face region of the head atlas is found from the model's own
+         geometry: vertices the face morphs move are face; rasterizing
+         their triangles in UV space gives the face mask. Everything in
+         the head islands outside that mask is hair (the eye/mouth
+         islands sit in the bottom-left corner and are excluded). The
+         body atlas has no morphs, so its skin (arms/hands/neck) is
+         found with a conservative skin-hue classifier. Shades remap
+         each pixel's luminance onto the target color, preserving the
+         painted shading — the same trick the offline rival repaints
+         used, done live. Repaints always start from the ORIGINAL
+         pixels and are cached per (model, shade combo). */
+      var AV695_REPAINT_CACHE = {};
+      function avShadePx695(px, i, target, refLum) {
+        var r = px[i], g = px[i + 1], b = px[i + 2];
+        var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        var ratio = refLum > 1 ? (lum / refLum) : 1;
+        var sr = Math.min(255, target[0] * ratio), sg = Math.min(255, target[1] * ratio), sb = Math.min(255, target[2] * ratio);
+        px[i] = sr * 0.78 + r * ratio * 0.22; px[i + 1] = sg * 0.78 + g * ratio * 0.22; px[i + 2] = sb * 0.78 + b * ratio * 0.22;
+      }
+      function avHexRgb695(hex) {
+        var n = parseInt(hex.slice(1), 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+      function avFaceMask695(mesh) {
+        /* returns {face: Uint8Array, island: Uint8Array, w, h, bbox} at 512px, or null */
+        try {
+          var geo = mesh.geometry; if (!geo || !geo.attributes.uv || !geo.morphAttributes || !geo.morphAttributes.position) return null;
+          var dict = mesh.morphTargetDictionary || {};
+          var faceMorphIdx = [];
+          Object.keys(dict).forEach(function (name) { if (/^(AA_VI|AK_|AU_|SR_|HB_)/.test(name)) faceMorphIdx.push(dict[name]); });
+          if (!faceMorphIdx.length) return null;
+          var pos = geo.attributes.position, uv = geo.attributes.uv, morphs = geo.morphAttributes.position;
+          var nv = pos.count;
+          var score = new Float32Array(nv);
+          faceMorphIdx.forEach(function (mi) {
+            var ma = morphs[mi]; if (!ma) return;
+            for (var v = 0; v < nv; v++) {
+              var dx = ma.getX(v), dy = ma.getY(v), dz = ma.getZ(v);
+              var d = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+              if (d > score[v]) score[v] = d;
+            }
+          });
+          var W = 512, H = 512;
+          var faceC = document.createElement("canvas"); faceC.width = W; faceC.height = H;
+          var islC = document.createElement("canvas"); islC.width = W; islC.height = H;
+          var fx = faceC.getContext("2d"), ix = islC.getContext("2d");
+          fx.fillStyle = "#fff"; ix.fillStyle = "#fff";
+          var idx = geo.index, i, a, b, c;
+          var tris = idx ? idx.count : nv;
+          function tri(ctx, va, vb, vc) {
+            ctx.beginPath();
+            ctx.moveTo(uv.getX(va) * W, uv.getY(va) * H);
+            ctx.lineTo(uv.getX(vb) * W, uv.getY(vb) * H);
+            ctx.lineTo(uv.getX(vc) * W, uv.getY(vc) * H);
+            ctx.closePath(); ctx.fill();
+          }
+          for (i = 0; i + 2 < tris; i += 3) {
+            a = idx ? idx.getX(i) : i; b = idx ? idx.getX(i + 1) : i + 1; c = idx ? idx.getX(i + 2) : i + 2;
+            tri(ix, a, b, c);
+            if (score[a] > 0.0012 || score[b] > 0.0012 || score[c] > 0.0012) tri(fx, a, b, c);
+          }
+          var faceData = fx.getImageData(0, 0, W, H).data, islData = ix.getImageData(0, 0, W, H).data;
+          var face = new Uint8Array(W * H), island = new Uint8Array(W * H);
+          var minx = W, miny = H, maxx = 0, maxy = 0;
+          for (i = 0; i < W * H; i++) {
+            face[i] = faceData[i * 4] > 127 ? 1 : 0;
+            island[i] = islData[i * 4] > 127 ? 1 : 0;
+            if (face[i]) { var x = i % W, y = (i / W) | 0; if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y; }
+          }
+          return { face: face, island: island, w: W, h: H, bbox: { minx: minx, miny: miny, maxx: maxx, maxy: maxy } };
+        } catch (e) { return null; }
+      }
+      function avDilate695(mask, W, H, rad) {
+        var out = new Uint8Array(mask), i, x, y, dx, dy;
+        for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+          if (!mask[y * W + x]) continue;
+          for (dy = -rad; dy <= rad; dy++) for (dx = -rad; dx <= rad; dx++) {
+            var nx = x + dx, ny = y + dy;
+            if (nx >= 0 && nx < W && ny >= 0 && ny < H) out[ny * W + nx] = 1;
+          }
+        }
+        return out;
+      }
+      function avAtlasOrigCanvas695(mat) {
+        var img = mat.map && mat.map.image;
+        if (!img || !(img.width > 0)) return null;
+        var c = document.createElement("canvas");
+        c.width = img.width; c.height = img.height;
+        c.getContext("2d").drawImage(img, 0, 0);
+        return c;
+      }
+      function avRepaintHead695(mat, mesh, cfg, origCanvas) {
+        var mask = avFaceMask695(mesh);
+        if (!mask || !origCanvas) return null;
+        var W = origCanvas.width, H = origCanvas.height;
+        var out = document.createElement("canvas"); out.width = W; out.height = H;
+        var ctx = out.getContext("2d");
+        ctx.drawImage(origCanvas, 0, 0);
+        var imgd = ctx.getImageData(0, 0, W, H), px = imgd.data;
+        var MW = mask.w, MH = mask.h;
+        var faceD = avDilate695(mask.face, MW, MH, 2);
+        function maskAt(m, x, y) { return m[(((y * MH / H) | 0) * MW) + ((x * MW / W) | 0)]; }
+        /* reference skin luminance from face pixels */
+        var lums = [];
+        for (var sy = 0; sy < H; sy += 7) for (var sx = 0; sx < W; sx += 7) {
+          if (!maskAt(mask.face, sx, sy)) continue;
+          var si = (sy * W + sx) * 4;
+          lums.push(0.2126 * px[si] + 0.7152 * px[si + 1] + 0.0722 * px[si + 2]);
+        }
+        if (lums.length < 40) return null;
+        lums.sort(function (p, q) { return p - q; });
+        var skinRef = lums[(lums.length / 2) | 0] || 180;
+        var bb = mask.bbox, bw = Math.max(1, (bb.maxx - bb.minx) * (W / MW)), bh = Math.max(1, (bb.maxy - bb.miny) * (H / MH));
+        var bx0 = bb.minx * (W / MW), by0 = bb.miny * (H / MH);
+        var skinT = cfg.skin ? avHexRgb695(cfg.skin) : null;
+        var hairT = cfg.hairColor ? avHexRgb695(cfg.hairColor) : null;
+        var lipT = cfg.face.lipColor ? avHexRgb695(cfg.face.lipColor) : null;
+        /* hair reference luminance: median of island-outside-face pixels */
+        var hairRef = 90;
+        if (hairT) {
+          var hl = [];
+          for (var hy = 0; hy < H; hy += 7) for (var hx = 0; hx < W; hx += 7) {
+            if (!maskAt(mask.island, hx, hy) || maskAt(faceD, hx, hy)) continue;
+            if (hx < W * 0.34 && hy > H * 0.62) continue; // eye/mouth island corner
+            var hi = (hy * W + hx) * 4;
+            hl.push(0.2126 * px[hi] + 0.7152 * px[hi + 1] + 0.0722 * px[hi + 2]);
+          }
+          if (hl.length > 30) { hl.sort(function (p, q) { return p - q; }); hairRef = hl[(hl.length / 2) | 0] || 90; }
+        }
+        for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+          var i4 = (y * W + x) * 4;
+          var inFace = maskAt(faceD, x, y), inIsl = maskAt(mask.island, x, y);
+          if (inFace) {
+            var r = px[i4], g = px[i4 + 1], b = px[i4 + 2];
+            var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            var fy = (y - by0) / bh, fxr = (x - bx0) / bw;
+            var isLip = lipT && fy > 0.52 && fy < 0.78 && fxr > 0.3 && fxr < 0.7 && r > g * 1.18 && r > b * 1.25 && lum > 40 && lum < 210;
+            var isBeard = hairT && !isLip && fy > 0.55 && lum < skinRef * 0.62 && lum > 12;
+            if (isLip) avShadePx695(px, i4, lipT, 120);
+            else if (isBeard) avShadePx695(px, i4, hairT, hairRef);
+            else if (skinT) avShadePx695(px, i4, skinT, skinRef);
+          } else if (inIsl && hairT) {
+            if (x < W * 0.34 && y > H * 0.62) continue; // eye/mouth islands keep their colors
+            avShadePx695(px, i4, hairT, hairRef);
+          }
+        }
+        ctx.putImageData(imgd, 0, 0);
+        return out;
+      }
+      function avRepaintBody695(mat, cfg, origCanvas) {
+        if (!origCanvas || !cfg.skin) return null;
+        var W = origCanvas.width, H = origCanvas.height;
+        var out = document.createElement("canvas"); out.width = W; out.height = H;
+        var ctx = out.getContext("2d");
+        ctx.drawImage(origCanvas, 0, 0);
+        var imgd = ctx.getImageData(0, 0, W, H), px = imgd.data;
+        var target = avHexRgb695(cfg.skin);
+        /* reference: median luminance of skin-classified pixels */
+        function skinTest(r, g, b) {
+          var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          if (mx === 0) return false;
+          var l = (mx + mn) / 2 / 255;
+          var hue;
+          if (mx === r) hue = ((g - b) / (mx - mn || 1)) % 6; else if (mx === g) hue = (b - r) / (mx - mn || 1) + 2; else hue = (r - g) / (mx - mn || 1) + 4;
+          hue *= 60; if (hue < 0) hue += 360;
+          var sat = (mx - mn) / (mx || 1);
+          return hue >= 4 && hue <= 42 && sat >= 0.16 && sat <= 0.72 && l >= 0.1 && l <= 0.94;
+        }
+        var lums = [];
+        for (var i = 0; i < px.length; i += 4 * 7) if (skinTest(px[i], px[i + 1], px[i + 2])) lums.push(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]);
+        if (lums.length < 60) return null;
+        lums.sort(function (p, q) { return p - q; });
+        var ref = lums[(lums.length / 2) | 0] || 180;
+        for (var j = 0; j < px.length; j += 4) if (skinTest(px[j], px[j + 1], px[j + 2])) avShadePx695(px, j, target, ref);
+        ctx.putImageData(imgd, 0, 0);
+        return out;
+      }
+      function avApplyRepaint695(vrm, fam, cfg) {
+        var modelId = (Live.av680 && Live.av680.modelId) || Live.avModel680 || "";
+        var key = modelId + "|" + (cfg.skin || "") + "|" + (cfg.hairColor || "") + "|" + (cfg.face.lipColor || "");
+        var headMat = avMatsBy695(fam, /_head$/i)[0] || null;
+        var bodyMat = avMatsBy695(fam, /_body$/i)[0] || null;
+        var rec = avOrig695(vrm, fam);
+        [headMat, bodyMat].forEach(function (m) {
+          if (!m) return;
+          var o = rec.mats.get(m.uuid);
+          if (o && m.map !== o.map) { m.map = o.map; m.needsUpdate = true; } // start from original
+        });
+        if (!cfg.skin && !cfg.hairColor && !cfg.face.lipColor) return;
+        var cached = AV695_REPAINT_CACHE[key];
+        if (!cached) {
+          cached = { head: null, body: null };
+          if (headMat && headMat.map) {
+            var mesh = fam.meshes.filter(function (m) { return (Array.isArray(m.material) ? m.material : [m.material]).indexOf(headMat) >= 0; })[0];
+            var oc = avAtlasOrigCanvas695(headMat);
+            if (mesh && oc) cached.head = avRepaintHead695(headMat, mesh, cfg, oc);
+          }
+          if (bodyMat && bodyMat.map && cfg.skin) {
+            var oc2 = avAtlasOrigCanvas695(bodyMat);
+            if (oc2) cached.body = avRepaintBody695(bodyMat, cfg, oc2);
+          }
+          AV695_REPAINT_CACHE[key] = cached;
+        }
+        [[headMat, cached.head], [bodyMat, cached.body]].forEach(function (pair) {
+          var m = pair[0], cnv = pair[1];
+          if (!m || !cnv || !m.map) return;
+          var nt = m.map.clone();
+          nt.image = cnv; nt.needsUpdate = true;
+          m.map = nt; m.needsUpdate = true;
+        });
+      }
+      /* ---------- procedural geometry (hair + accessories) ----------
+         THREE is bundled inside the engine and not global, so the
+         geometry/attribute constructors are harvested from objects the
+         engine already built. All hair/accessory geometry is authored
+         here (triangle soup in head-local units: origin at the head
+         bone, +Y up, +Z forward, head sphere ≈ centre (0,0.5,0),
+         radius 1) and attached to the normalized head bone, so it
+         follows face tracking exactly. */
+      var AV695_GEO = null;
+      function avHarvest695(anyMesh) {
+        if (AV695_GEO || !anyMesh || !anyMesh.geometry) return AV695_GEO;
+        var g = anyMesh.geometry;
+        AV695_GEO = { BG: g.constructor, BA: g.attributes.position.constructor, V3: anyMesh.position.constructor };
+        return AV695_GEO;
+      }
+      function avBuildGeo695(tris) {
+        var geo = new AV695_GEO.BG();
+        geo.setAttribute("position", new AV695_GEO.BA(new Float32Array(tris), 3));
+        geo.setAttribute("uv", new AV695_GEO.BA(new Float32Array((tris.length / 3) * 2), 2));
+        geo.computeVertexNormals();
+        return geo;
+      }
+      function avQuad695(t, a, b, c, d) { t.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]); }
+      function avSpherePoint695(cx, cy, cz, r, sx, sy, sz, th, ph, disp) {
+        var rr = r * (1 + (disp || 0));
+        return [cx + rr * sx * Math.sin(th) * Math.cos(ph), cy + rr * sy * Math.cos(th), cz + rr * sz * Math.sin(th) * Math.sin(ph)];
+      }
+      function avShell695(t, o) {
+        /* sphere shell patch: th polar from top (0..PI), ph around (0..2PI) */
+        var nt = o.nt || 14, np = o.np || 20, i, j;
+        for (i = 0; i < nt; i++) for (j = 0; j < np; j++) {
+          var th0 = o.th0 + (o.th1 - o.th0) * i / nt, th1 = o.th0 + (o.th1 - o.th0) * (i + 1) / nt;
+          var ph0 = o.ph0 + (o.ph1 - o.ph0) * j / np, ph1 = o.ph0 + (o.ph1 - o.ph0) * (j + 1) / np;
+          function P(th, ph) {
+            var d = 0;
+            if (o.noise) d = o.noise * Math.sin(ph * (o.nfreq || 7) + th * 3.1) * Math.sin(th * (o.nfreq || 7) * 0.7 + ph * 1.3);
+            if (o.rings) d = o.rings * Math.sin(th * 26);
+            return avSpherePoint695(o.cx, o.cy, o.cz, o.r * (1 + d), o.sx || 1, o.sy || 1, o.sz || 1, th, ph, 0);
+          }
+          avQuad695(t, P(th0, ph0), P(th0, ph1), P(th1, ph1), P(th1, ph0));
+        }
+      }
+      function avTube695(t, pts, radFn, radial, opt) {
+        opt = opt || {};
+        var n = pts.length, i, j;
+        function frame(k) {
+          var p = pts[k], pn = pts[Math.min(n - 1, k + 1)], pp = pts[Math.max(0, k - 1)];
+          var tx = pn[0] - pp[0], ty = pn[1] - pp[1], tz = pn[2] - pp[2];
+          var tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+          var nx = -tz, ny = 0, nz = tx; var nl = Math.hypot(nx, ny, nz);
+          if (nl < 0.05) { nx = 1; ny = 0; nz = 0; nl = 1; }
+          nx /= nl; nz /= nl;
+          return { t: [tx, ty, tz], n: [nx, ny, nz], b: [ty * nz - tz * ny, tz * nx - tx * nz, tx * ny - ty * nx] };
+        }
+        var rings = [];
+        for (i = 0; i < n; i++) {
+          var f = frame(i), ring = [], tt = i / (n - 1);
+          var rad = radFn(tt);
+          if (opt.bulge) rad *= 1 + opt.bulge * Math.sin(tt * Math.PI * (opt.bulgeFreq || 7));
+          for (j = 0; j < radial; j++) {
+            var a = (j / radial) * Math.PI * 2 + (opt.twist ? tt * opt.twist : 0);
+            var ca = Math.cos(a), sa = Math.sin(a);
+            ring.push([pts[i][0] + (f.n[0] * ca + f.b[0] * sa) * rad, pts[i][1] + (f.n[1] * ca + f.b[1] * sa) * rad, pts[i][2] + (f.n[2] * ca + f.b[2] * sa) * rad]);
+          }
+          rings.push(ring);
+        }
+        for (i = 0; i < n - 1; i++) for (j = 0; j < radial; j++) {
+          var j2 = (j + 1) % radial;
+          avQuad695(t, rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j]);
+        }
+        /* cap the end */
+        var cLast = pts[n - 1];
+        for (j = 0; j < radial; j++) { var j3 = (j + 1) % radial; t.push(rings[n - 1][j][0], rings[n - 1][j][1], rings[n - 1][j][2], rings[n - 1][j3][0], rings[n - 1][j3][1], rings[n - 1][j3][2], cLast[0], cLast[1], cLast[2]); }
+      }
+      function avStrandPts695(anchor, len, bow, back) {
+        var pts = [], segs = 6, i;
+        for (i = 0; i <= segs; i++) {
+          var tt = i / segs;
+          pts.push([anchor[0] * (1 + bow * Math.sin(tt * Math.PI * 0.6)), anchor[1] - len * tt, anchor[2] * (1 + bow * Math.sin(tt * Math.PI * 0.6)) - back * tt * tt]);
+        }
+        return pts;
+      }
+      function avCapAnchors695(count, thMax) {
+        /* fibonacci points over the scalp cap */
+        var out = [], i, ga = Math.PI * (3 - Math.sqrt(5));
+        for (i = 0; i < count; i++) {
+          var y = 1 - (i / Math.max(1, count - 1)) * (1 - Math.cos(thMax));
+          var rr = Math.sqrt(Math.max(0, 1 - y * y)), ph = ga * i;
+          out.push([Math.cos(ph) * rr, y, Math.sin(ph) * rr]);
+        }
+        return out;
+      }
+      function avHairGeo695(style) {
+        var t = [];
+        var C = [0, 0.5, 0]; // head sphere centre (head-local units)
+        function cap(r, th1, opt) {
+          avShell695(t, Object.assign({ cx: C[0], cy: C[1], cz: C[2], r: r, th0: 0, th1: th1, ph0: 0, ph1: Math.PI * 2, sx: 1.0, sy: 1.06, sz: 1.03 }, opt || {}));
+        }
+        function strands(count, len, rad, opt) {
+          opt = opt || {};
+          var anchors = avCapAnchors695(count, opt.thMax || 1.15);
+          anchors.forEach(function (an) {
+            var front = an[2] > 0.45;
+            var L = len * (front ? 0.55 : 1) * (0.9 + 0.2 * Math.abs(Math.sin(an[0] * 12.9)));
+            var start = [C[0] + an[0] * 1.04, C[1] + an[1] * 1.1, C[2] + an[2] * 1.06];
+            var pts = avStrandPts695([start[0] - C[0], start[1] - C[1], start[2] - C[2]], L, opt.bow || 0.16, opt.back || 0.1);
+            pts = pts.map(function (p) { return [p[0] + C[0], p[1] + C[1], p[2] + C[2]]; });
+            avTube695(t, pts, function (tt) { return rad * (1 - tt * (opt.taper || 0.25)); }, 6, opt);
+          });
+        }
+        function backShell(len, waveAmp, waveFreq, r) {
+          var nt = 12, np = 16, i, j;
+          for (i = 0; i < nt; i++) for (j = 0; j < np; j++) {
+            function BP(ii, jj) {
+              var ph = Math.PI * (0.92 + 1.16 * jj / np); // sides + back only: the gap stays centred on the face (+Z = ph PI/2)
+              var yy = 1.42 - len * ii / nt;
+              var wv = waveAmp ? waveAmp * Math.sin(ii * waveFreq + jj * 0.8) : 0;
+              var rr = (r || 1.07) + wv;
+              return [C[0] + rr * Math.cos(ph) * 1.0, yy, C[2] + rr * Math.sin(ph) * 1.03 - 0.06];
+            }
+            avQuad695(t, BP(i, j), BP(i, j + 1), BP(i + 1, j + 1), BP(i + 1, j));
+          }
+        }
+        switch (style) {
+          case "box-braids": cap(1.05, 1.25); strands(26, 2.7, 0.085, { bulge: 0.22, bulgeFreq: 9, taper: 0.15, bow: 0.1 }); break;
+          case "cornrows": cap(1.03, 1.3);
+            for (var ri = 0; ri < 9; ri++) {
+              var xo = -0.78 + ri * 0.195, row = [], rs;
+              for (rs = 0; rs <= 8; rs++) {
+                var th = 0.98 - (rs / 8) * 2.23; // front hairline -> crown -> back of head
+                var vx = xo, vy = 1.05 * Math.cos(th), vz = 1.05 * Math.sin(th);
+                var vl = Math.hypot(vx, vy, vz) || 1, rr2 = 1.07 / vl;
+                row.push([C[0] + vx * rr2, C[1] + vy * rr2, C[2] + vz * rr2]);
+              }
+              avTube695(t, row, function () { return 0.05; }, 5, {});
+            } break;
+          case "long-straight": cap(1.05, 1.2); backShell(3.1, 0, 0, 1.08); break;
+          case "body-wave": cap(1.05, 1.2); backShell(3.0, 0.05, 2.6, 1.09); break;
+          case "deep-curly": cap(1.08, 1.3, { noise: 0.06, nfreq: 11 }); backShell(2.7, 0.11, 6.5, 1.12); break;
+          case "fade": cap(1.03, 1.35); avShell695(t, { cx: C[0], cy: C[1] + 0.06, cz: C[2], r: 1.045, th0: 0, th1: 0.62, ph0: 0, ph1: Math.PI * 2, sx: 1.0, sy: 1.06, sz: 1.03 }); break;
+          case "waves-360": cap(1.04, 1.3, { rings: 0.018 }); break;
+          case "twists": cap(1.05, 1.25); strands(16, 1.6, 0.115, { twist: 5.5, taper: 0.2, bow: 0.12 }); break;
+          case "locs": cap(1.05, 1.25); strands(15, 2.5, 0.13, { taper: 0.35, bow: 0.14, bulge: 0.1, bulgeFreq: 5 }); break;
+          case "afro": avShell695(t, { cx: C[0], cy: C[1] + 0.18, cz: C[2] - 0.05, r: 1.42, th0: 0, th1: Math.PI * 0.94, ph0: 0, ph1: Math.PI * 2, noise: 0.1, nfreq: 9, sx: 1, sy: 1, sz: 1 }); break;
+          case "afro-puffs":
+            [[-0.66, 1.32, -0.04], [0.66, 1.32, -0.04]].forEach(function (pc) {
+              avShell695(t, { cx: pc[0], cy: pc[1], cz: pc[2], r: 0.6, th0: 0, th1: Math.PI, ph0: 0, ph1: Math.PI * 2, noise: 0.12, nfreq: 8 });
+            }); break;
+          case "slicked-back": avShell695(t, { cx: C[0], cy: C[1] + 0.02, cz: C[2] - 0.16, r: 1.05, th0: 0, th1: 1.5, ph0: 0, ph1: Math.PI * 2, sx: 1.0, sy: 0.88, sz: 1.22 }); break;
+          case "short-curly": cap(1.07, 1.3, { noise: 0.055, nfreq: 12 }); break;
+          case "mohawk": cap(1.02, 1.35);
+            for (var mi = 0; mi < 12; mi++) {
+              var mz0 = 0.95 - mi * 0.16, mz1 = 0.95 - (mi + 1) * 0.16, mh = 0.55 + 0.3 * Math.sin(mi * 1.3);
+              avQuad695(t, [-0.07, 1.32, mz0], [0.07, 1.32, mz0], [0.07, 1.32, mz1], [-0.07, 1.32, mz1]);
+              avQuad695(t, [-0.07, 1.32, mz0], [0, 1.32 + mh, (mz0 + mz1) / 2], [0, 1.32 + mh, (mz0 + mz1) / 2], [0.07, 1.32, mz0]);
+              avQuad695(t, [0.07, 1.32, mz1], [0, 1.32 + mh, (mz0 + mz1) / 2], [0, 1.32 + mh, (mz0 + mz1) / 2], [-0.07, 1.32, mz1]);
+            } break;
+          case "buzz": cap(1.02, 1.35); break;
+          default: break;
+        }
+        return t.length ? avBuildGeo695(t) : null;
+      }
+      function avAccGeo695(kind) {
+        var t = [];
+        if (kind === "snapback") {
+          avShell695(t, { cx: 0, cy: 0.52, cz: 0, r: 1.09, th0: 0, th1: 1.25, ph0: 0, ph1: Math.PI * 2, sx: 1, sy: 1.04, sz: 1.02 });
+          /* brim: forward half-disc */
+          var bi, bn = 12;
+          for (bi = 0; bi < bn; bi++) {
+            var a0 = Math.PI * (0.12 + 0.76 * bi / bn), a1 = Math.PI * (0.12 + 0.76 * (bi + 1) / bn);
+            t.push(0, 1.06, 0.35, Math.cos(a0) * 0.95, 1.04, 0.35 + Math.sin(a0) * 1.05, Math.cos(a1) * 0.95, 1.04, 0.35 + Math.sin(a1) * 1.05);
+          }
+        } else if (kind === "halo") {
+          var ring = [], hi;
+          for (hi = 0; hi <= 24; hi++) { var ha = hi / 24 * Math.PI * 2; ring.push([Math.cos(ha) * 0.78, 1.78, Math.sin(ha) * 0.78]); }
+          avTube695(t, ring, function () { return 0.055; }, 6, {});
+        } else if (kind === "headband") {
+          var band = [], bi2;
+          for (bi2 = 0; bi2 <= 24; bi2++) { var ba = bi2 / 24 * Math.PI * 2; band.push([Math.cos(ba) * 1.04, 0.98, Math.sin(ba) * 1.06]); }
+          avTube695(t, band, function () { return 0.11; }, 6, {});
+        } else if (kind === "round") {
+          [-0.37, 0.37].forEach(function (gx) {
+            var gring = [], gi;
+            for (gi = 0; gi <= 20; gi++) { var ga2 = gi / 20 * Math.PI * 2; gring.push([gx + Math.cos(ga2) * 0.335, 0.66 + Math.sin(ga2) * 0.335, 0.94]); }
+            avTube695(t, gring, function () { return 0.045; }, 6, {});
+            avTube695(t, [[gx + (gx < 0 ? -0.3 : 0.3), 0.78, 0.9], [gx + (gx < 0 ? -0.62 : 0.62), 0.8, 0.35], [gx + (gx < 0 ? -0.66 : 0.66), 0.8, -0.5]], function () { return 0.04; }, 5, {});
+          });
+          avTube695(t, [[-0.1, 0.72, 0.97], [0, 0.75, 1.0], [0.1, 0.72, 0.97]], function () { return 0.04; }, 5, {});
+        } else if (kind === "shades") {
+          [-0.37, 0.37].forEach(function (gx) {
+            var w = 0.34, h = 0.17, z = 0.95;
+            avQuad695(t, [gx - w, 0.66 - h, z], [gx + w, 0.66 - h, z], [gx + w, 0.66 + h, z], [gx - w, 0.66 + h, z]);
+            avQuad695(t, [gx + (gx < 0 ? -w : w), 0.72, z - 0.02], [gx + (gx < 0 ? -w - 0.3 : w + 0.3), 0.74, z - 0.6], [gx + (gx < 0 ? -w - 0.3 : w + 0.3), 0.74, z - 1.4], [gx + (gx < 0 ? -w : w), 0.72, z - 0.75]);
+          });
+          avQuad695(t, [-0.08, 0.7, 0.97], [0.08, 0.7, 0.97], [0.08, 0.76, 0.97], [-0.08, 0.76, 0.97]);
+        }
+        return t.length ? avBuildGeo695(t) : null;
+      }
+      function avStudioMat695(fam, hex, prefer) {
+        var src = null;
+        if (prefer) src = avMatsBy695(fam, prefer)[0] || null;
+        if (!src) src = avMatsBy695(fam, /hair/i)[0] || fam.mats[0];
+        if (!src) return null;
+        var m = src.clone();
+        m.map = null;
+        if (m.color && m.color.set) m.color.set(hex || "#17130f");
+        try { m.side = 2; } catch (e) { }
+        m.needsUpdate = true;
+        return m;
+      }
+      var AV695_ATTACH = null; // {vrm, group, headBone}
+      function avAttachClear695() {
+        if (AV695_ATTACH && AV695_ATTACH.group && AV695_ATTACH.group.parent) AV695_ATTACH.group.parent.remove(AV695_ATTACH.group);
+        AV695_ATTACH = null;
+      }
+      function avAttachApply695(vrm, fam, cfg) {
+        avAttachClear695();
+        var wantHair = cfg.hairStyle && cfg.hairStyle !== "original" && (fam.kind === "vroid" || fam.kind === "seed");
+        var wantHat = cfg.acc.hat && cfg.acc.hat !== "none";
+        var wantGlasses = cfg.acc.glasses && cfg.acc.glasses !== "none";
+        /* original-hair visibility for separable-hair families */
+        var rec = avOrig695(vrm, fam);
+        if (fam.kind === "vroid" || fam.kind === "seed") {
+          fam.meshes.forEach(function (m) {
+            if (!/hair/i.test(m.name || "")) return;
+            if (!rec.hairVis.some(function (r) { return r.mesh === m; })) rec.hairVis.push({ mesh: m, vis: m.visible });
+            m.visible = !wantHair;
+          });
+        }
+        if (!wantHair && !wantHat && !wantGlasses) return;
+        var head = null;
+        try { head = vrm.humanoid && vrm.humanoid.getNormalizedBoneNode && vrm.humanoid.getNormalizedBoneNode("head"); } catch (e) { }
+        if (!head) return;
+        var anyMesh = fam.meshes[0];
+        if (!avHarvest695(anyMesh)) return;
+        /* head size unit: neck->head distance, with a sane floor */
+        var u = 0.115;
+        try {
+          var neck = vrm.humanoid.getNormalizedBoneNode("neck");
+          if (neck) {
+            var V3 = AV695_GEO.V3;
+            var hp = new V3(), np = new V3();
+            head.getWorldPosition(hp); neck.getWorldPosition(np);
+            var d = hp.distanceTo(np);
+            if (d > 0.04 && d < 0.4) u = d;
+          }
+        } catch (e) { }
+        var GroupCtor = head.constructor;
+        var group = new GroupCtor();
+        group.name = "av695Attach";
+        var hairHex = cfg.hairColor || "#17130f";
+        function addMesh(geo, mat) {
+          if (!geo || !mat) return;
+          var MeshCtor = anyMesh.constructor;
+          var mm = new MeshCtor(geo, mat);
+          mm.frustumCulled = false;
+          group.add(mm);
+        }
+        if (wantHair) addMesh(avHairGeo695(cfg.hairStyle), avStudioMat695(fam, hairHex, /hair/i));
+        if (wantHat) addMesh(avAccGeo695(cfg.acc.hat), avStudioMat695(fam, cfg.acc.hatColor || (cfg.acc.hat === "halo" ? "#ffd75e" : "#c8102e"), null));
+        if (wantGlasses) addMesh(avAccGeo695(cfg.acc.glasses), avStudioMat695(fam, "#14141a", null));
+        group.scale.setScalar(u * 1.0);
+        head.add(group);
+        AV695_ATTACH = { vrm: vrm, group: group, headBone: head };
+      }
+      /* ---------- studio background: 691 scenes painted onto the engine stage backdrop ---------- */
+      var AV695_BG = null; // {eng, group, backdrop, origMap, origColor, hidden:[], canvas, ctx, tex, video, img, key}
+      function avBgRestore695() {
+        if (!AV695_BG) return;
+        var b = AV695_BG;
+        try {
+          if (b.backdrop && b.backdrop.material) { b.backdrop.material.map = b.origMap; if (b.backdrop.material.color && b.origColor !== null) b.backdrop.material.color.setHex(b.origColor); b.backdrop.material.needsUpdate = true; }
+          (b.hidden || []).forEach(function (o) { o.visible = true; });
+          if (b.video) { try { b.video.pause(); } catch (e) { } }
+        } catch (e) { }
+        AV695_BG = null;
+      }
+      function avBgApply695(eng, cfg) {
+        if (!eng || !eng.stage || !eng.stage.group) return;
+        var grp = eng.stage.group;
+        if (cfg.bg.k === "stage") {
+          avBgRestore695();
+          if (eng.stageId !== cfg.bg.id) { try { eng.setStage(cfg.bg.id); } catch (e) { } }
+          return;
+        }
+        if (eng.stageId !== "neon") { try { eng.setStage("neon"); } catch (e) { } grp = eng.stage.group; }
+        if (AV695_BG && AV695_BG.group === grp && AV695_BG.key === cfg.bg.k + ":" + cfg.bg.id) return;
+        avBgRestore695();
+        var backdrop = null, shadow = null;
+        grp.traverse(function (o) {
+          if (!o.isMesh) return;
+          var p = o.geometry && o.geometry.parameters;
+          if (p && p.width === 40) backdrop = o;
+          if (p && Math.abs(p.width - 3.4) < 0.01) shadow = o;
+        });
+        if (!backdrop || !backdrop.material || !backdrop.material.map) return;
+        var hidden = [];
+        grp.children.forEach(function (ch) {
+          if (ch !== backdrop && ch !== shadow && ch.visible) { ch.visible = false; hidden.push(ch); }
+        });
+        var canvas = document.createElement("canvas"); canvas.width = 640; canvas.height = 360;
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#0a0a12"; ctx.fillRect(0, 0, 640, 360);
+        var tex = backdrop.material.map.clone();
+        tex.image = canvas; tex.needsUpdate = true;
+        var rec = { eng: eng, group: grp, backdrop: backdrop, origMap: backdrop.material.map, origColor: (backdrop.material.color && backdrop.material.color.getHex) ? backdrop.material.color.getHex() : null, hidden: hidden, canvas: canvas, ctx: ctx, tex: tex, video: null, img: null, key: cfg.bg.k + ":" + cfg.bg.id };
+        backdrop.material.map = tex;
+        if (backdrop.material.color) backdrop.material.color.set("#ffffff");
+        backdrop.material.needsUpdate = true;
+        AV695_BG = rec;
+        if (cfg.bg.k === "photo") {
+          bgSeed691();
+          var url = Live.bgPhoto691;
+          if (url) {
+            var im = new Image(); im.crossOrigin = "anonymous";
+            im.onload = function () { if (AV695_BG === rec) { ctx.drawImage(im, 0, 0, 640, 360); tex.needsUpdate = true; } };
+            im.src = url; rec.img = im;
+          }
+          return;
+        }
+        var id = cfg.bg.id;
+        var poster = new Image(); poster.crossOrigin = "anonymous";
+        poster.onload = function () { if (AV695_BG === rec && !rec.video) { ctx.drawImage(poster, 0, 0, 640, 360); tex.needsUpdate = true; } };
+        poster.src = BG691_BASE + "scene-" + id + ".jpg";
+        rec.img = poster;
+        if (id.indexOf("still-") !== 0) {
+          var v = document.createElement("video");
+          v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.crossOrigin = "anonymous";
+          v.src = BG691_BASE + "scene-" + id + ".mp4";
+          var pr = v.play && v.play(); if (pr && pr.catch) pr.catch(function () { });
+          rec.video = v;
+        }
+      }
+      function avBgTick695() {
+        if (!AV695_BG || !AV695_BG.video) return;
+        var b = AV695_BG;
+        if (b.video.readyState >= 2) {
+          try { b.ctx.drawImage(b.video, 0, 0, 640, 360); b.tex.needsUpdate = true; } catch (e) { }
+        }
+      }
+      /* ---------- apply: one custodian keeps the saved look on the live model ---------- */
+      var AV695_APPLIED_KEY = "";
+      function avApplyStudio695() {
+        var cfg = avCfg695();
+        var eng = Live.av680 && Live.av680.engine;
+        if (!eng) { avBgRestore695(); AV695_APPLIED_KEY = ""; return; }
+        var vrm = eng.vrm;
+        if (!vrm || !vrm.scene) return;
+        if (cfg.bg.k === "stage") { avBgRestore695(); if (eng.stageId !== cfg.bg.id) { try { eng.setStage(cfg.bg.id); } catch (e) { } } }
+        else avBgApply695(eng, cfg);
+        var fam = avFam695(vrm);
+        var key = [cfg.base, cfg.skin || "", cfg.hairStyle, cfg.hairColor || "", cfg.face.shape, cfg.face.eyes, cfg.face.brows, cfg.face.nose, cfg.face.lips, cfg.face.lipColor || "", cfg.face.seedEye, cfg.face.seedMouth,
+          cfg.tint.tops || "", cfg.tint.bottoms || "", cfg.tint.shoes || "", cfg.tint.wear || "", cfg.tint.brow || "", cfg.tint.iris || "", cfg.acc.hat, cfg.acc.hatColor || "", cfg.acc.glasses].join("|");
+        if (AV695_APPLIED_KEY === key + "@" + (vrm.uuid || "")) return;
+        AV695_APPLIED_KEY = key + "@" + (vrm.uuid || "");
+        avRestoreOrig695(vrm, fam);
+        if (fam.kind === "rocketbox") {
+          avApplyRepaint695(vrm, fam, cfg);
+          avMorphApply695(vrm, fam, avFaceWeights695(cfg, fam));
+        } else if (fam.kind === "vroid") {
+          if (cfg.skin) avTint695(fam, avMatsBy695(fam, /SKIN/i), cfg.skin);
+          if (cfg.hairColor) avTint695(fam, avMatsBy695(fam, /HAIR/i), cfg.hairColor);
+          if (cfg.tint.brow) avTint695(fam, avMatsBy695(fam, /Brow/i), cfg.tint.brow);
+          if (cfg.tint.iris) avTint695(fam, avMatsBy695(fam, /Iris|EyeWhite/i), cfg.tint.iris);
+          if (cfg.tint.tops) avTint695(fam, fam.mats.filter(function (m) { return /Tops/i.test(m.name || "") && /CLOTH/i.test(m.name || ""); }), cfg.tint.tops);
+          if (cfg.tint.bottoms) avTint695(fam, fam.mats.filter(function (m) { return /Bottoms/i.test(m.name || "") && /CLOTH/i.test(m.name || ""); }), cfg.tint.bottoms);
+          if (cfg.tint.shoes) avTint695(fam, fam.mats.filter(function (m) { return /Shoes/i.test(m.name || "") && /CLOTH/i.test(m.name || ""); }), cfg.tint.shoes);
+        } else if (fam.kind === "seed") {
+          if (cfg.hairColor) avTint695(fam, avMatsBy695(fam, /^hair$/i), cfg.hairColor);
+          if (cfg.tint.wear) avTint695(fam, avMatsBy695(fam, /^wear$/i), cfg.tint.wear);
+          avMorphApply695(vrm, fam, avFaceWeights695(cfg, fam));
+        }
+        avAttachApply695(vrm, fam, cfg);
+      }
+      (function avCustodian695() {
+        setInterval(function () { try { if (Live.avMode680 === "avatar") avApplyStudio695(); } catch (e) { } }, 450);
+        (function tick() { try { avBgTick695(); if (Live.avMode680 === "avatar" && AV695_OPEN) avApplyStudio695(); } catch (e) { } requestAnimationFrame(tick); })();
+      })();
+      /* ---------- the studio UI (BIGO layout: back/reset/SAVE top bar, left rail, bottom sheet) ---------- */
+      var AV695_OPEN = false;
+      var AV695_PANEL = "style";
+      function avPickBase695(id) {
+        /* the rack's own pick sequence: set the pick, persist it, let the
+           687 pump swap the model in place */
+        Live.avModel680 = id;
+        try { avSave680(); } catch (e) { }
+        try { avApplyLive680(); } catch (e) { }
+      }
+      function avPrem695() {
+        /* the base app's own premium signals (692 state + 680 avatar access) */
+        return !!((window.Prem692 && window.Prem692.premium) || (typeof AV680_ACCESS !== "undefined" && AV680_ACCESS && AV680_ACCESS.premium));
+      }
+      function avPremUpsell695() {
+        if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+        else if (typeof openPremiumSheet === "function") openPremiumSheet();
+      }
+      function avStudioEl695() { return document.getElementById("avStudio695"); }
+      function avStudioFam695() {
+        var eng = Live.av680 && Live.av680.engine;
+        if (!eng || !eng.vrm) return null;
+        return avFam695(eng.vrm);
+      }
+      function openAvStudio695() {
+        if (avChurchBlocked687() || avChurchSetup687()) { toast("Avatars aren't used in church rooms 🙏"); return; }
+        var cfg = avCfg695();
+        if (Live.avMode680 !== "avatar") { try { avApplyLive680(); } catch (e) { } }
+        if (!AV695_HAD_SAVED) { openAvChoose695(); return; }
+        AV695_OPEN = true;
+        if (window.Prem692 && !window.Prem692.loaded && typeof window.prem692Load === "function") {
+          try { window.prem692Load(function () { if (AV695_OPEN) avRenderStudioBody695(); }); } catch (e) { }
+        }
+        var el = avStudioEl695();
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "avStudio695";
+          el.style.cssText = "position:fixed;inset:0;z-index:640;background:#050508;display:flex;flex-direction:column";
+          document.body.appendChild(el);
+        }
+        el.style.display = "flex";
+        avRenderStudio695();
+      }
+      function closeAvStudio695() {
+        AV695_OPEN = false;
+        var el = avStudioEl695(); if (el) el.style.display = "none";
+      }
+      function avStudioSet695(mut) {
+        var cfg = avCfg695();
+        mut(cfg);
+        AV695_APPLIED_KEY = "";
+        avApplyStudio695();
+        avRenderStudioBody695();
+      }
+      function avSwatchRow695(title, colors, names, current, dataAttr) {
+        var h = '<div style="font-size:11px;color:#9a9aa5;margin:8px 2px 5px">' + title + '</div><div style="display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px">';
+        colors.forEach(function (c, i) {
+          var sel = (current || null) === c;
+          h += '<button data-' + dataAttr + '="' + (c || "") + '" title="' + names[i] + '" style="flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:2px solid ' + (sel ? "#e8b64c" : "rgba(255,255,255,.25)") + ';background:' + (c || "linear-gradient(135deg,#3a3a44 45%,#15151c 55%)") + ';color:#fff;font-size:10px;cursor:pointer">' + (c ? "" : "✕") + '</button>';
+        });
+        return h + '</div>';
+      }
+      function avTile695(label, sel, dataAttr, val, extra) {
+        return '<button data-' + dataAttr + '="' + val + '" style="flex:0 0 auto;min-width:76px;padding:9px 8px;border-radius:12px;border:2px solid ' + (sel ? "#e8b64c" : "rgba(255,255,255,.14)") + ';background:' + (sel ? "rgba(232,182,76,.16)" : "rgba(255,255,255,.05)") + ';color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;text-align:center;' + (extra || "") + '">' + label + '</button>';
+      }
+      function avRenderStudio695() {
+        var el = avStudioEl695(); if (!el) return;
+        el.innerHTML =
+          '<div style="display:flex;align-items:center;gap:8px;padding:12px 12px 8px;background:rgba(10,10,16,.92);z-index:3">' +
+          '<button id="av695Back" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;padding:2px 6px">‹</button>' +
+          '<div style="flex:1;font-weight:900;font-size:16px;color:#fff">🎨 Avatar Studio</div>' +
+          '<button id="av695Reset" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:9px;padding:7px 12px;font-weight:800;cursor:pointer">Reset</button>' +
+          '<button id="av695Save" style="background:linear-gradient(135deg,#e8b64c,#c98f1d);border:none;color:#161006;border-radius:9px;padding:8px 16px;font-weight:900;cursor:pointer">SAVE</button></div>' +
+          '<div style="position:relative;flex:1;min-height:0;background:#000"><video id="av695Stage" autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>' +
+          '<div style="position:absolute;left:0;top:0;bottom:0;width:52px;display:flex;flex-direction:column;gap:6px;padding:10px 6px;background:rgba(8,8,12,.45)">' +
+          [["style", "🧍", "Style"], ["outfit", "👕", "Outfit"], ["face", "😊", "Face"], ["hair", "💇", "Hair"], ["bg", "🖼️", "Scene"]].map(function (p) {
+            var on = AV695_PANEL === p[0];
+            return '<button data-av695panel="' + p[0] + '" style="border:1px solid ' + (on ? "#e8b64c" : "rgba(255,255,255,.15)") + ';background:' + (on ? "rgba(232,182,76,.2)" : "rgba(255,255,255,.06)") + ';color:#fff;border-radius:11px;padding:8px 2px;font-size:16px;cursor:pointer"><div>' + p[1] + '</div><div style="font-size:9px;font-weight:800">' + p[2] + '</div></button>';
+          }).join("") + '</div></div>' +
+          '<div id="av695Sheet" style="background:rgba(12,12,18,.97);border-top:1px solid rgba(255,255,255,.12);max-height:46%;overflow-y:auto;padding:10px 12px calc(14px + env(safe-area-inset-bottom))"></div>';
+        var vid = document.getElementById("av695Stage");
+        if (vid && Live.av680 && Live.av680.stream) { try { vid.srcObject = Live.av680.stream; var p = vid.play(); if (p && p.catch) p.catch(function () { }); } catch (e) { } }
+        document.getElementById("av695Back").onclick = function () { closeAvStudio695(); };
+        document.getElementById("av695Reset").onclick = function () {
+          var base = avCfg695().base;
+          var fresh = av695DefaultCfg(); fresh.base = base;
+          AV695_CFG = fresh; AV695_APPLIED_KEY = ""; avApplyStudio695(); avRenderStudioBody695();
+          toast("Reset to the original look");
+        };
+        document.getElementById("av695Save").onclick = function () {
+          avSaveStudio695(function (ok) { toast(ok ? "Saved successfully ✓" : "Couldn't save — check your connection"); if (ok) closeAvStudio695(); });
+        };
+        el.querySelectorAll("[data-av695panel]").forEach(function (b) {
+          b.onclick = function () { AV695_PANEL = b.getAttribute("data-av695panel"); avRenderStudio695(); };
+        });
+        avRenderStudioBody695();
+      }
+      function avRenderStudioBody695() {
+        var sheet = document.getElementById("av695Sheet"); if (!sheet) return;
+        var cfg = avCfg695();
+        var fam = avStudioFam695();
+        var kind = fam ? fam.kind : "loading";
+        var h = "";
+        function note(txt) { return '<div style="font-size:11px;color:#b9a86a;background:rgba(232,182,76,.1);border:1px solid rgba(232,182,76,.3);border-radius:9px;padding:7px 9px;margin:6px 0">' + txt + '</div>'; }
+        function rowWrap(inner) { return '<div style="display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px">' + inner + '</div>'; }
+        if (AV695_PANEL === "style") {
+          h += '<div style="font-size:12px;font-weight:900;color:#fff;margin-bottom:6px">Choose the style — ' + avEsc695(Live.avModel680 || cfg.base || "") + '</div>';
+          h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;max-height:300px;overflow-y:auto">';
+          AV680_MODELS.forEach(function (m) {
+            var locked = m.premium && !avPrem695();
+            var sel = (Live.avModel680 === m.id);
+            h += '<button data-av695base="' + m.id + '" style="position:relative;border:2px solid ' + (sel ? "#e8b64c" : "rgba(255,255,255,.14)") + ';background:rgba(255,255,255,.05);border-radius:12px;padding:6px;cursor:pointer;color:#fff">' +
+              '<img src="' + AV680_BASE + "thumbs/" + m.id + '.jpg" alt="" style="width:100%;height:96px;object-fit:cover;border-radius:8px;display:block">' +
+              '<div style="font-size:11px;font-weight:800;margin-top:5px">' + avEsc695(m.name) + '</div>' +
+              (locked ? '<div style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.7);border-radius:7px;padding:2px 6px;font-size:10px">👑 Premium</div>' : "") +
+              (sel ? '<div style="position:absolute;top:8px;left:8px;background:#e8b64c;color:#161006;border-radius:50%;width:20px;height:20px;font-size:12px;font-weight:900;line-height:20px">✓</div>' : "") +
+              '</button>';
+          });
+          h += '</div><div style="font-size:11px;color:#9a9aa5;margin-top:6px">Your base style — everything else in the studio builds on it. Rizz the Tiger 👑 is Premium-only, like always.</div>';
+        } else if (AV695_PANEL === "outfit") {
+          if (kind === "loading") {
+            h += note("⏳ Your avatar is still loading onto the stage — the accessories below already apply and save.");
+            h += avAccRow695(cfg);
+          } else if (kind === "vroid") {
+            h += '<div style="font-size:12px;font-weight:900;color:#fff">👕 Full fits — one tap dresses the whole look</div>' + rowWrap(AV695_FITS.map(function (f) {
+              return avTile695(f.name + '<div style="font-size:9px;color:#9a9aa5;font-weight:700">' + f.lane + '</div>', cfg.fit === f.id, "av695fit", f.id);
+            }).join(""));
+            h += avSwatchRow695("👔 Tops color", AV695_CLOTH_COLORS, AV695_CLOTH_COLORS.map(function (c, i) { return i === 0 ? "Original" : "Shade " + i; }), cfg.tint.tops, "av695tops");
+            h += avSwatchRow695("👖 Bottoms color", AV695_CLOTH_COLORS, AV695_CLOTH_COLORS.map(function (c, i) { return i === 0 ? "Original" : "Shade " + i; }), cfg.tint.bottoms, "av695bottoms");
+            h += avSwatchRow695("👟 Shoes color", AV695_CLOTH_COLORS, AV695_CLOTH_COLORS.map(function (c, i) { return i === 0 ? "Original" : "Shade " + i; }), cfg.tint.shoes, "av695shoes");
+          } else if (kind === "seed") {
+            h += avSwatchRow695("🧥 Outfit color", AV695_CLOTH_COLORS, AV695_CLOTH_COLORS.map(function (c, i) { return i === 0 ? "Original" : "Shade " + i; }), cfg.tint.wear, "av695wear");
+            h += note("Seed-san wears one suit — its color is yours to set. Full outfit swaps need separable clothing, which this base doesn't have.");
+          } else if (kind === "rocketbox") {
+            h += note("This base's outfit is tailored into the model itself — it can't be swapped or recolored honestly. Pick a VRoid base (Style panel) for full outfits and fits, or wear accessories below — those work on every base.");
+            h += avAccRow695(cfg);
+          } else {
+            h += note("Preset characters wear their signature look — outfits aren't swappable on them. Accessories below work on every base.");
+            h += avAccRow695(cfg);
+          }
+          if (kind === "vroid" || kind === "seed") h += avAccRow695(cfg);
+        } else if (AV695_PANEL === "face") {
+          if (kind === "loading") {
+            h += note("⏳ Your avatar is still loading — the face panels unlock the moment it lands on stage.");
+          } else if (kind === "rocketbox") {
+            ["shape", "eyes", "brows", "nose", "lips"].forEach(function (cat) {
+              var p = AV695_FACE_PRESETS[cat];
+              h += '<div style="font-size:12px;font-weight:900;color:#fff;margin-top:4px">' + p.label + '</div>' + rowWrap(p.opts.map(function (o) {
+                return avTile695(o[1], cfg.face[cat] === o[0], "av695face-" + cat, o[0]);
+              }).join(""));
+            });
+            h += avSwatchRow695("🎨 Skin tone — 8 shades, light to deep", AV695_SKIN_SHADES, AV695_SKIN_NAMES, cfg.skin, "av695skin");
+            h += avSwatchRow695("👄 Lip color", AV695_LIP_COLORS, AV695_LIP_NAMES, cfg.face.lipColor, "av695lip");
+            h += '<div style="font-size:11px;color:#9a9aa5">Brows and beard take the Hair panel\'s color on this base — its brows are painted with the face.</div>';
+          } else if (kind === "vroid") {
+            h += avSwatchRow695("🎨 Skin tone — 8 shades, light to deep", AV695_SKIN_SHADES, AV695_SKIN_NAMES, cfg.skin, "av695skin");
+            h += avSwatchRow695("👁️ Eye color", AV695_CLOTH_COLORS, AV695_CLOTH_COLORS.map(function (c, i) { return i === 0 ? "Original" : "Shade " + i; }), cfg.tint.iris, "av695iris");
+            h += avSwatchRow695("🤨 Brow color", AV695_HAIR_COLORS, AV695_HAIR_NAMES, cfg.tint.brow, "av695brow");
+            h += note("Face-shape morphs on this base aren't named, so shape variants aren't offered rather than faked. Lip color is painted into this base's face and can't be re-shaded honestly.");
+          } else if (kind === "seed") {
+            h += '<div style="font-size:12px;font-weight:900;color:#fff">👀 Eye style</div>' + rowWrap([["default", "Default"], ["star", "Star"], ["big", "Big"], ["small", "Small"], ["sleepy", "Sleepy"]].map(function (o) {
+              return avTile695(o[1], cfg.face.seedEye === o[0], "av695seedeye", o[0]);
+            }).join(""));
+            h += '<div style="font-size:12px;font-weight:900;color:#fff">👄 Mouth style</div>' + rowWrap([["default", "Default"], ["wide", "Wide"], ["short", "Short"]].map(function (o) {
+              return avTile695(o[1], cfg.face.seedMouth === o[0], "av695seedmouth", o[0]);
+            }).join(""));
+          } else {
+            h += note("Preset characters keep their signature face — face variants live on the customizable bases (Style panel).");
+          }
+        } else if (AV695_PANEL === "hair") {
+          if (kind === "loading") {
+            h += note("⏳ Your avatar is still loading — hairstyles unlock the moment it lands. The color below already saves.");
+          } else if (kind === "vroid" || kind === "seed") {
+            var lanes = ["Braids", "Weave", "Urban", "Basics"];
+            lanes.forEach(function (lane) {
+              h += '<div style="font-size:12px;font-weight:900;color:#fff;margin-top:4px">' + (lane === "Braids" ? "🪮 " : lane === "Weave" ? "💁 " : lane === "Urban" ? "🏙️ " : "✂️ ") + lane + '</div>' + rowWrap(AV695_HAIR_STYLES.filter(function (s) { return s.lane === lane; }).map(function (s) {
+                return avTile695(s.name, cfg.hairStyle === s.id, "av695hairstyle", s.id);
+              }).join(""));
+            });
+            h += '<div style="font-size:12px;font-weight:900;color:#fff;margin-top:4px">Original</div>' + rowWrap(avTile695("Model's own hair", cfg.hairStyle === "original", "av695hairstyle", "original"));
+          } else if (kind === "rocketbox") {
+            h += note("This base's hair is sculpted into the model, so new hairstyles can't be fitted honestly — its color below is fully yours (it shades the beard too). Hairstyles live on the VRoid bases (Style panel).");
+          } else {
+            h += note("Preset characters keep their signature hair. Hairstyles live on the customizable bases (Style panel) — color below still applies where the base allows.");
+          }
+          if (kind !== "preset") h += avSwatchRow695("🎨 Hair color — shades apply to every style", AV695_HAIR_COLORS, AV695_HAIR_NAMES, cfg.hairColor, "av695haircolor");
+        } else if (AV695_PANEL === "bg") {
+          if (!BG691_SCENES && typeof bgManifest691 === "function") bgManifest691(function () { if (AV695_OPEN && AV695_PANEL === "bg") avRenderStudioBody695(); });
+          h += '<div style="font-size:12px;font-weight:900;color:#fff">Built-in stages</div>' + rowWrap(AV680_STAGES.map(function (s) {
+            return avTile695(s.name, cfg.bg.k === "stage" && cfg.bg.id === s.id, "av695bgstage", s.id);
+          }).join(""));
+          h += '<div style="font-size:12px;font-weight:900;color:#fff;margin-top:4px">🌆 Plaza scenes — your avatar\'s saved stage background</div>';
+          h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:280px;overflow-y:auto">';
+          bgScenes691().forEach(function (sc) {
+            var locked = (!!sc.luxury || sc.cat === "Luxury") && !avPrem695();
+            var sel = cfg.bg.k === "scene" && cfg.bg.id === sc.id;
+            h += '<button data-av695bgscene="' + sc.id + '" style="position:relative;border:2px solid ' + (sel ? "#e8b64c" : "rgba(255,255,255,.14)") + ';background:none;border-radius:11px;padding:0;overflow:hidden;cursor:pointer">' +
+              '<img src="' + BG691_BASE + "thumbs/" + sc.id + '.jpg" alt="" style="width:100%;height:64px;object-fit:cover;display:block">' +
+              '<div style="font-size:10px;font-weight:800;color:#fff;padding:4px 2px;background:rgba(0,0,0,.55)">' + avEsc695(sc.name) + (locked ? " 👑" : "") + '</div></button>';
+          });
+          h += '</div>';
+          h += '<div style="margin-top:8px">' + avTile695("🖼️ My own photo", cfg.bg.k === "photo", "av695bgphoto", "1", "width:100%") + '</div>';
+          h += '<div style="font-size:11px;color:#9a9aa5;margin-top:6px">👑 Luxury scenes are Premium. Your pick here is saved with your avatar and is what your Virtual Live opens on.</div>';
+        }
+        sheet.innerHTML = h;
+        avWireStudioBody695(sheet);
+      }
+      function avAccRow695(cfg) {
+        var h = '<div style="font-size:12px;font-weight:900;color:#fff;margin-top:6px">🧢 Hats & headwear — rides your head, follows your face</div>' +
+          '<div style="display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px">' +
+          [["none", "None"], ["snapback", "🧢 Snapback"], ["halo", "😇 Halo"], ["headband", "🎽 Headband"]].map(function (o) {
+            return avTile695(o[1], cfg.acc.hat === o[0], "av695hat", o[0]);
+          }).join("") + '</div>';
+        if (cfg.acc.hat === "snapback" || cfg.acc.hat === "headband") h += avSwatchRow695("Cap color", AV695_CLOTH_COLORS, AV695_CLOTH_COLORS.map(function (c, i) { return i === 0 ? "Plaza Red" : "Shade " + i; }), cfg.acc.hatColor, "av695hatcolor");
+        h += '<div style="font-size:12px;font-weight:900;color:#fff;margin-top:2px">👓 Glasses</div>' +
+          '<div style="display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px">' +
+          [["none", "None"], ["round", "👓 Round"], ["shades", "🕶️ Shades"]].map(function (o) {
+            return avTile695(o[1], cfg.acc.glasses === o[0], "av695glasses", o[0]);
+          }).join("") + '</div>';
+        return h;
+      }
+      function avWireStudioBody695(sheet) {
+        function wire(attr, fn) {
+          sheet.querySelectorAll("[data-" + attr + "]").forEach(function (b) {
+            b.onclick = function () { fn(b.getAttribute("data-" + attr) || ""); };
+          });
+        }
+        wire("av695base", function (id) {
+          var m = null;
+          AV680_MODELS.forEach(function (x) { if (x.id === id) m = x; });
+          if (!m) return;
+          if (m.premium && !avPrem695()) { avPremUpsell695(); return; }
+          avStudioSet695(function (cfg) { cfg.base = id; });
+          avPickBase695(id);
+        });
+        wire("av695fit", function (id) {
+          var f = null; AV695_FITS.forEach(function (x) { if (x.id === id) f = x; });
+          if (!f) return;
+          avStudioSet695(function (cfg) { cfg.fit = id; cfg.tint.tops = f.tops; cfg.tint.bottoms = f.bottoms; cfg.tint.shoes = f.shoes; });
+        });
+        wire("av695tops", function (v) { avStudioSet695(function (cfg) { cfg.fit = null; cfg.tint.tops = v || null; }); });
+        wire("av695bottoms", function (v) { avStudioSet695(function (cfg) { cfg.fit = null; cfg.tint.bottoms = v || null; }); });
+        wire("av695shoes", function (v) { avStudioSet695(function (cfg) { cfg.fit = null; cfg.tint.shoes = v || null; }); });
+        wire("av695wear", function (v) { avStudioSet695(function (cfg) { cfg.tint.wear = v || null; }); });
+        wire("av695skin", function (v) { avStudioSet695(function (cfg) { cfg.skin = v || null; }); });
+        wire("av695lip", function (v) { avStudioSet695(function (cfg) { cfg.face.lipColor = v || null; }); });
+        wire("av695iris", function (v) { avStudioSet695(function (cfg) { cfg.tint.iris = v || null; }); });
+        wire("av695brow", function (v) { avStudioSet695(function (cfg) { cfg.tint.brow = v || null; }); });
+        wire("av695haircolor", function (v) { avStudioSet695(function (cfg) { cfg.hairColor = v || null; }); });
+        wire("av695hairstyle", function (v) { avStudioSet695(function (cfg) { cfg.hairStyle = v; }); });
+        wire("av695hat", function (v) { avStudioSet695(function (cfg) { cfg.acc.hat = v; }); });
+        wire("av695hatcolor", function (v) { avStudioSet695(function (cfg) { cfg.acc.hatColor = v || null; }); });
+        wire("av695glasses", function (v) { avStudioSet695(function (cfg) { cfg.acc.glasses = v; }); });
+        wire("av695seedeye", function (v) { avStudioSet695(function (cfg) { cfg.face.seedEye = v; }); });
+        wire("av695seedmouth", function (v) { avStudioSet695(function (cfg) { cfg.face.seedMouth = v; }); });
+        ["shape", "eyes", "brows", "nose", "lips"].forEach(function (cat) {
+          wire("av695face-" + cat, function (v) { avStudioSet695(function (cfg) { cfg.face[cat] = v; }); });
+        });
+        wire("av695bgstage", function (v) { avStudioSet695(function (cfg) { cfg.bg = { k: "stage", id: v }; }); });
+        wire("av695bgscene", function (v) {
+          var sc695 = (typeof bgSceneById691 === "function") ? bgSceneById691(v) : null;
+          if (sc695 && (sc695.luxury || sc695.cat === "Luxury") && !avPrem695()) { avPremUpsell695(); return; }
+          avStudioSet695(function (cfg) { cfg.bg = { k: "scene", id: v }; });
+        });
+        wire("av695bgphoto", function () {
+          bgSeed691();
+          if (!Live.bgPhoto691) { toast("Add your photo in the 🎨 Backgrounds picker first"); return; }
+          avStudioSet695(function (cfg) { cfg.bg = { k: "photo", id: "" }; });
+        });
+      }
+      /* first run: BIGO's "Choose the style" sheet */
+      function openAvChoose695() {
+        var old = document.getElementById("avChoose695"); if (old) old.remove();
+        var el = document.createElement("div");
+        el.id = "avChoose695";
+        el.style.cssText = "position:fixed;inset:0;z-index:645;background:rgba(4,4,8,.82);display:flex;align-items:flex-end;justify-content:center";
+        var pick = Live.avModel680 || AV680_MODELS[0].id;
+        function draw() {
+          el.innerHTML = '<div style="background:#101018;border-radius:18px 18px 0 0;width:100%;max-width:520px;padding:16px 14px calc(16px + env(safe-area-inset-bottom));max-height:86%;overflow-y:auto">' +
+            '<div style="font-weight:900;font-size:16px;color:#fff">Choose the style</div>' +
+            '<div style="font-size:12px;color:#9a9aa5;margin:3px 0 12px">Pick your base style first — then create your own image in the studio.</div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">' +
+            AV680_MODELS.map(function (m) {
+              var locked = m.premium && !avPrem695();
+              var sel = pick === m.id;
+              return '<button data-av695choose="' + m.id + '" style="position:relative;border:2px solid ' + (sel ? "#e8b64c" : "rgba(255,255,255,.14)") + ';background:rgba(255,255,255,.05);border-radius:13px;padding:7px;cursor:pointer;color:#fff">' +
+                '<img src="' + AV680_BASE + "thumbs/" + m.id + '.jpg" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:9px" onerror="this.style.display=\'none\'">' +
+                '<div style="font-size:12px;font-weight:800;margin-top:6px">' + avEsc695(m.name) + '</div>' +
+                (locked ? '<div style="position:absolute;top:9px;right:9px;background:rgba(0,0,0,.7);border-radius:7px;padding:2px 6px;font-size:10px">👑 Premium</div>' : "") +
+                (sel ? '<div style="position:absolute;top:9px;left:9px;background:#e8b64c;color:#161006;border-radius:50%;width:22px;height:22px;font-size:13px;font-weight:900;line-height:22px;text-align:center">✓</div>' : "") +
+                '</button>';
+            }).join("") + '</div>' +
+            '<button id="av695ChooseBtn" style="width:100%;margin-top:14px;background:linear-gradient(135deg,#e8b64c,#c98f1d);border:none;color:#161006;border-radius:12px;padding:13px;font-weight:900;font-size:15px;cursor:pointer">Choose</button>' +
+            '<button id="av695ChooseX" style="width:100%;margin-top:8px;background:none;border:none;color:#9a9aa5;font-weight:800;padding:8px;cursor:pointer">Not now</button></div>';
+          el.querySelectorAll("[data-av695choose]").forEach(function (b) {
+            b.onclick = function () {
+              var id = b.getAttribute("data-av695choose");
+              var m = null; AV680_MODELS.forEach(function (x) { if (x.id === id) m = x; });
+              if (m && m.premium && !avPrem695()) { avPremUpsell695(); return; }
+              pick = id; draw();
+            };
+          });
+          document.getElementById("av695ChooseX").onclick = function () { el.remove(); };
+          document.getElementById("av695ChooseBtn").onclick = function () {
+            el.remove();
+            AV695_HAD_SAVED = true;
+            avStudioSet695(function (cfg) { cfg.base = pick; });
+            avPickBase695(pick);
+            setTimeout(function () { openAvStudio695(); }, 350);
+          };
+        }
+        document.body.appendChild(el);
+        draw();
+      }
+      window.openAvStudio695 = openAvStudio695;
+
+      /* [RP-V7.695] PROFILE PHOTO ROUND FIX (Branden, Dec 9, 2026): the hero
+         photo's only border-radius:50% rule was scoped to .profile-hero, but
+         the tk417 layout moves #pfPortrait into .tk417-head, so the member's
+         big profile photo rendered SQUARE. These unscoped rules restore the
+         circle (the story ring below it was already round). */
+      (function () {
+        var st = document.createElement("style");
+        st.id = "av695PfRound";
+        st.textContent = "#pfPortrait .pf-hero-ava, #pfPortrait .p-photo { border-radius: 50% !important; object-fit: cover !important; }\n#pfPortrait .pface { border-radius: 50% !important; }\n.pprof-avatar img.p-photo, .pcard-avatar img.p-photo { border-radius: 50% !important; object-fit: cover !important; }";
+        document.head.appendChild(st);
+      })();
+      /* ================= [/RP-V7.695] AVATAR STUDIO ================= */
+
 
       /* ---------- filter picker thumbnails ----------
          Each picker's swatch renders the effect's REAL artwork once into
