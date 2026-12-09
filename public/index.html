@@ -118995,5 +118995,280 @@ html.prem692-me #pfName::after { content: "⭐ PREMIUM"; display: inline-block; 
 })();
 </script>
 
+<!-- [RP-V7.693] RIZZ INTRO + ASK RIZZ (Branden, Dec 8, 2026): the approved intro film (public/rizz-intro.mp4 — Rizz walks up to the screen, introduces himself as the mascot of Rizz Plaza in his deep warm voice and invites questions) plays FULL SCREEN in two places, and whichever way it ends — played out or skipped — it opens the Ask Rizz chat:
+(1) NEW MEMBER FIRST OPEN — once per account. The server owns the truth (GET /api/intro693/state): only accounts created after this build deployed are pending, and POST /api/intro693/seen stamps the account the moment the film starts, so it never replays on later opens, other devices or reinstalls. Existing members never see it. Closing the chat lands the member on Home (the standing landing rule).
+(2) TAP RIZZ — the roaming Rizz is the app's tappable mascot; a tap on him (capture phase, mirroring the V7.573 sheet's own interception trick) now plays the intro instead of opening the old assistant sheet, then the same chat. His own earlier rule survives: the first tap on a nap still wakes him angry (the rpr-sleeping tap is never intercepted). Guests are never intercepted.
+PLAYER RULES: app-black full-screen overlay, sound on (autoplay is attempted with sound; if the platform refuses, a tap-to-play layer appears — the film never autoplays muted), a Skip control that is always visible and never traps, and reduced-motion members skip the film entirely and land straight in the chat. Nothing here touches the live stage queue.
+ASK RIZZ: POST /api/rizz/ask693 — the grounded Plaza knowledge set lives in the SERVER prompt; the client holds no key and invents nothing (a failure shows an in-character hiccup line). The conversation lives in this module's memory only — per session, never a DM thread. A 429 daily-cap answer flips the chat into the in-character "Rizz is recharging" state. Rizz's face in the header is his real face (the /rizz-wave.mp4 loop, the same art the V7.573 sheet uses) — never an emoji. -->
+<style id="rpIntro693Css">
+#rpIntro693 { position: fixed; inset: 0; z-index: 99997; background: #000; display: none; }
+#rpIntro693.ri-open { display: block; }
+#rpIntro693 video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+#rpIntroTap693 { position: absolute; inset: 0; z-index: 1; background: rgba(0,0,0,.35); color: #fff; border: 0; font-size: 19px; font-weight: 800; cursor: pointer; display: none; }
+#rpIntroTap693.on { display: block; }
+#rpIntroSkip693 { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 2; background: rgba(20,20,22,.85); color: #fff; border: 1px solid #3a3a40; border-radius: 999px; padding: 10px 18px; font-size: 15px; font-weight: 700; cursor: pointer; }
+#rpAsk693 { position: fixed; inset: 0; z-index: 99996; display: none; background: #0b0b0d; flex-direction: column; }
+#rpAsk693.ra-open { display: flex; }
+#rpAsk693 .ra93-head { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; background: #121214; border-bottom: 1px solid #232326; }
+#rpAsk693 .ra93-head video { width: 44px; height: 56px; object-fit: cover; border-radius: 10px; background: #000; }
+#rpAsk693 .ra93-head b { color: #fff; font-size: 16px; display: block; }
+#rpAsk693 .ra93-head span { color: #9a9aa2; font-size: 12px; }
+#rpAsk693 .ra93-x { margin-left: auto; background: #1d1d20; color: #fff; border: 1px solid #333; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; cursor: pointer; }
+#rpAsk693 .ra93-thread { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
+#rpAsk693 .ra93-msg { max-width: 86%; padding: 9px 12px; border-radius: 14px; font-size: 14.5px; line-height: 1.42; white-space: pre-wrap; word-break: break-word; }
+#rpAsk693 .ra93-rizz { align-self: flex-start; background: #1b1b1f; color: #f2f2f4; border: 1px solid #2b2b30; border-bottom-left-radius: 4px; }
+#rpAsk693 .ra93-me { align-self: flex-end; background: #e82127; color: #fff; border-bottom-right-radius: 4px; }
+#rpAsk693 .ra93-typing { align-self: flex-start; color: #9a9aa2; font-size: 13px; padding: 4px 6px; }
+#rpAsk693 .ra93-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px 2px; scrollbar-width: none; }
+#rpAsk693 .ra93-chips::-webkit-scrollbar { display: none; }
+#rpAsk693 .ra93-chip { flex: 0 0 auto; background: #17171a; color: #e8e8ea; border: 1px solid #2e2e33; padding: 7px 11px; border-radius: 999px; font-size: 13px; cursor: pointer; }
+#rpAsk693 .ra93-bar { display: flex; gap: 8px; padding: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); background: #121214; border-top: 1px solid #232326; }
+#rpAsk693 .ra93-in { flex: 1; background: #1b1b1f; border: 1px solid #2e2e33; color: #fff; border-radius: 999px; padding: 11px 14px; font-size: 16px; outline: none; }
+#rpAsk693 .ra93-in:disabled { opacity: .55; }
+#rpAsk693 .ra93-send { background: #e82127; color: #fff; border: none; border-radius: 999px; padding: 0 18px; font-size: 15px; font-weight: 700; cursor: pointer; }
+#rpAsk693 .ra93-send:disabled { opacity: .55; }
+</style>
+<div id="rpIntro693" aria-hidden="true">
+  <video id="rpIntroVid693" src="/rizz-intro.mp4" playsinline preload="auto"></video>
+  <button type="button" id="rpIntroTap693">Tap to meet Rizz</button>
+  <button type="button" id="rpIntroSkip693" aria-label="Skip the intro">Skip ✕</button>
+</div>
+<div id="rpAsk693" aria-hidden="true">
+  <div class="ra93-head">
+    <video src="/rizz-wave.mp4" autoplay loop muted playsinline></video>
+    <div><b>Rizz</b><span>Ask me anything about the Plaza</span></div>
+    <button type="button" class="ra93-x" id="rpAskX693" aria-label="Close Ask Rizz">✕</button>
+  </div>
+  <div class="ra93-thread" id="rpAskThread693"></div>
+  <div class="ra93-chips" id="rpAskChips693"></div>
+  <div class="ra93-bar">
+    <input class="ra93-in" id="rpAskIn693" type="text" placeholder="Ask Rizz about the Plaza…" autocomplete="off" />
+    <button type="button" class="ra93-send" id="rpAskSend693">Ask</button>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  /* [RP-V7.693] Rizz intro placements + Ask Rizz chat — see the build
+     comment above the style block. Self-contained: the token comes
+     from the rpAcct.v1 session record (the Prem692 lesson — the
+     app-scope api() helper is not global). */
+  var $ = function (id) { return document.getElementById(id); };
+  var introEl = null, vid = null, skipBtn = null, tapBtn = null;
+  var chatEl = null, thread = null, input = null, sendBtn = null, chipsEl = null;
+  var built = false;
+  var mode693 = "tap"; // "first" (new-member first open) | "tap" (tapped Rizz)
+  var introOpen = false, chatOpen = false;
+  var checkedFirst = false, watchTicks = 0, watchIv = 0;
+  var greeted = false, busy = false, recharging = false;
+  var hist693 = []; // per-session conversation — memory only, never stored, never a DM
+
+  function tok693() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) || ""; } catch (e) { return ""; } }
+  function reduced693() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+
+  function stampSeen693() {
+    var t = tok693(); if (!t) return;
+    try {
+      fetch("/api/intro693/seen", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + t }, body: "{}" }).catch(function () { });
+    } catch (e) { }
+  }
+
+  /* ---------------- the intro player ---------------- */
+  function openIntro693(m) {
+    if (introOpen || chatOpen) return;
+    mode693 = m;
+    build693();
+    if (reduced693()) { // reduced motion: no film — straight to the chat, the film's destination
+      if (m === "first") stampSeen693();
+      openChat693();
+      return;
+    }
+    if (!introEl || !vid) { openChat693(); return; }
+    introOpen = true;
+    introEl.classList.add("ri-open");
+    introEl.setAttribute("aria-hidden", "false");
+    if (m === "first") stampSeen693(); // stamped as the film starts — a crash mid-play never replays it
+    tapBtn.classList.remove("on");
+    try { vid.currentTime = 0; } catch (e) { }
+    var p = null;
+    try { p = vid.play(); } catch (e) { }
+    if (p && p.catch) p.catch(function () { tapBtn.classList.add("on"); }); // autoplay-with-sound refused: first tap starts it, with sound
+  }
+  function closeIntro693(toChat) {
+    if (!introOpen) return;
+    introOpen = false;
+    try { vid.pause(); } catch (e) { }
+    introEl.classList.remove("ri-open");
+    introEl.setAttribute("aria-hidden", "true");
+    if (toChat) openChat693();
+  }
+
+  /* ---------------- the Ask Rizz chat ---------------- */
+  function addMsg693(text, who) {
+    var d = document.createElement("div");
+    d.className = "ra93-msg " + (who === "me" ? "ra93-me" : "ra93-rizz");
+    d.textContent = text;
+    thread.appendChild(d);
+    thread.scrollTop = thread.scrollHeight;
+    return d;
+  }
+  function say693(text) { addMsg693(text, "rizz"); }
+  function openChat693() {
+    if (chatOpen) return;
+    build693();
+    if (!chatEl) return;
+    chatOpen = true;
+    chatEl.classList.add("ra-open");
+    chatEl.setAttribute("aria-hidden", "false");
+    if (!greeted) {
+      greeted = true;
+      say693("Hey! I'm Rizz — the mascot of Rizz Plaza. Ask me anything about the Plaza: gifts, going live, battles, Premium, cashing out… I'm all ears.");
+    }
+    setTimeout(function () { try { input.focus(); } catch (e) { } }, 150);
+  }
+  function closeChat693() {
+    if (!chatOpen) return;
+    chatOpen = false;
+    chatEl.classList.remove("ra-open");
+    chatEl.setAttribute("aria-hidden", "true");
+    if (mode693 === "first") {
+      // Standing landing rule: the first-open path lands on Home.
+      try {
+        var act = document.querySelector(".screen.active");
+        if (!act || act.id !== "screen-home243") {
+          var hb = document.querySelector('#tabbar .tab-btn[data-tab="home"]');
+          if (hb) hb.click();
+        }
+      } catch (e) { }
+    }
+    // "tap" mode: the member never left their screen — closing just lifts the overlay.
+  }
+  function send693() {
+    if (busy || recharging) return;
+    var v = (input.value || "").trim();
+    if (!v) return;
+    input.value = "";
+    addMsg693(v, "me");
+    busy = true;
+    var tp = document.createElement("div");
+    tp.className = "ra93-typing"; tp.textContent = "Rizz is thinking…";
+    thread.appendChild(tp); thread.scrollTop = thread.scrollHeight;
+    var t = tok693();
+    fetch("/api/rizz/ask693", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + t }, body: JSON.stringify({ q: v, history: hist693.slice(-6) }) })
+      .then(function (r) { return r.json().then(function (j) { return { status: r.status, json: j }; }); })
+      .then(function (out) {
+        tp.remove(); busy = false;
+        var j = out.json;
+        if (j && j.ok && j.answer) {
+          hist693.push({ role: "user", content: v.slice(0, 500) });
+          hist693.push({ role: "assistant", content: String(j.answer).slice(0, 500) });
+          if (hist693.length > 8) hist693 = hist693.slice(-8);
+          say693(String(j.answer).slice(0, 1500));
+        } else if (j && j.error === "daily-cap") {
+          recharging = true;
+          say693("Whew — I've answered a mountain of questions today and my brain needs to recharge. Ask me again tomorrow and I'm all yours. In the meantime the Plaza's all around you — go explore it!");
+          try { input.disabled = true; sendBtn.disabled = true; input.placeholder = "Rizz is recharging — back tomorrow"; } catch (e) { }
+        } else {
+          say693("My brain hiccuped on that one — give me a moment and ask me again.");
+        }
+      })
+      .catch(function () {
+        tp.remove(); busy = false;
+        say693("Can't reach my brain right now — check your connection and ask me again.");
+      });
+  }
+
+  /* ---------------- first-open check ---------------- */
+  function inApp693() {
+    if (!tok693()) return false;
+    if (!document.body.classList.contains("has-tabs")) return false; // the signed-in shell is up
+    var act = document.querySelector(".screen.active");
+    if (act && (act.id === "screen-signup" || act.id === "screen-agegate")) return false; // still on the wall / age gate
+    if (document.querySelector("#overlay.open")) return false; // a sheet (welcome-back, push ask, …) is up — the intro waits for a clear shell
+    return true;
+  }
+  function checkFirst693() {
+    if (checkedFirst) return;
+    if (!inApp693()) return;
+    checkedFirst = true;
+    if (watchIv) { clearInterval(watchIv); watchIv = 0; }
+    var t = tok693();
+    fetch("/api/intro693/state", { headers: { "Authorization": "Bearer " + t } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.ok && j.pending) openIntro693("first"); })
+      .catch(function () { });
+  }
+
+  /* ---------------- wiring ---------------- */
+  function build693() {
+    if (built) return;
+    built = true;
+    introEl = $("rpIntro693"); vid = $("rpIntroVid693"); skipBtn = $("rpIntroSkip693"); tapBtn = $("rpIntroTap693");
+    chatEl = $("rpAsk693"); thread = $("rpAskThread693"); input = $("rpAskIn693"); sendBtn = $("rpAskSend693"); chipsEl = $("rpAskChips693");
+    if (skipBtn) skipBtn.addEventListener("click", function () { closeIntro693(true); }); // skip goes straight to the chat
+    if (tapBtn) tapBtn.addEventListener("click", function () {
+      var p = null;
+      try { p = vid.play(); } catch (e) { }
+      if (p && p.then) p.then(function () { tapBtn.classList.remove("on"); }, function () { });
+      else tapBtn.classList.remove("on");
+    });
+    if (vid) {
+      vid.addEventListener("ended", function () { closeIntro693(true); });
+      vid.addEventListener("playing", function () { tapBtn.classList.remove("on"); });
+      vid.addEventListener("error", function () { if (introOpen) closeIntro693(true); }, true); // a film that cannot play never traps the member — the chat still opens
+    }
+    var x = $("rpAskX693");
+    if (x) x.addEventListener("click", closeChat693);
+    if (sendBtn) sendBtn.addEventListener("click", send693);
+    if (input) input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") send693(); });
+    if (chipsEl) {
+      ["How do gifts work?", "What is Premium?", "How do I cash out?", "What is the Gift Pass?", "How do battles work?"].forEach(function (qc) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "ra93-chip"; b.textContent = qc;
+        b.addEventListener("click", function () { if (!busy && !recharging) { input.value = qc; send693(); } });
+        chipsEl.appendChild(b);
+      });
+    }
+    /* Tap Rizz: the roaming mascot's canvas is the app's tappable Rizz.
+       Capture phase + stopPropagation, the V7.573 sheet's own trick —
+       the roamer's tap now runs the intro instead of the old sheet.
+       Never intercepted: a sleeping Rizz (his wake-angry rule), a
+       signed-out guest, and any tap while the intro/chat is open. */
+    document.addEventListener("click", function (ev) {
+      var box = $("rpRoam624");
+      if (!box || !ev.target) return;
+      var inside = false;
+      try { inside = box.contains(ev.target); } catch (e) { }
+      if (!inside) return;
+      if (introOpen || chatOpen) { ev.stopPropagation(); ev.preventDefault(); return; }
+      if (!box.classList.contains("rpr-on")) return;
+      if (box.classList.contains("rpr-sleeping")) return;
+      if (!tok693()) return;
+      ev.stopPropagation(); ev.preventDefault();
+      openIntro693("tap");
+    }, true);
+    /* First-open: watch for the signed-in shell (covers signup,
+       login, Google and saved-session restore uniformly), and also
+       ride the auth gate the account module calls on sign-in. */
+    watchIv = setInterval(function () {
+      watchTicks++;
+      checkFirst693();
+      if (checkedFirst || watchTicks > 200) { clearInterval(watchIv); watchIv = 0; }
+    }, 900);
+    try {
+      var origGate = window.rpAuthGatePass;
+      if (typeof origGate === "function" && !origGate.__rp693) {
+        var wrapped = function () { var r = origGate.apply(this, arguments); setTimeout(checkFirst693, 700); return r; };
+        wrapped.__rp693 = true;
+        window.rpAuthGatePass = wrapped;
+      }
+    } catch (e) { }
+  }
+  window.rpIntro693 = { open: function () { openIntro693("tap"); }, ask: function () { build693(); openChat693(); }, check: checkFirst693 };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build693);
+  else build693();
+})();
+</script>
+
 </body>
 </html>
