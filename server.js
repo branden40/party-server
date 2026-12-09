@@ -2097,8 +2097,8 @@ function accountForTokenRaw(db, req) {
 // locked out identically until the owner restores them after ID
 // proof through Help & Support.
 // ---------------------------------------------------------------------------
-const RP_AGE_LOCK_NOTICE_263 = "Rizz Plaza is now 18+ only, so this account can no longer sign in. Nothing has been deleted \u2014 if you believe this is a mistake, contact Help & Support (support@rizzplaza.com).";
-const RP_AGE_SUSPEND_NOTICE_263 = "Your account is paused while we verify your age \u2014 Rizz Plaza is 18+. If you are 18 or older, prove it with a photo ID through Help & Support (support@rizzplaza.com) and we will restore your account.";
+const RP_AGE_LOCK_NOTICE_263 = "Rizz Plaza is now 18+ only, so this account can no longer sign in. Nothing has been deleted \u2014 if you believe this is a mistake, contact Help & Support (Rizzplaza01@gmail.com).";
+const RP_AGE_SUSPEND_NOTICE_263 = "Your account is paused while we verify your age \u2014 Rizz Plaza is 18+. If you are 18 or older, prove it with a photo ID through Help & Support (Rizzplaza01@gmail.com) and we will restore your account.";
 function isOwnerTestAccount263(user) {
   return !!user && usernameKey(user.username) === "jesusisking"; // [RP-V7.396] renamed @Popstar -> @Jesusisking (Branden, Nov 16, 2026)
 }
@@ -24196,7 +24196,7 @@ const PUSH328_FILE =
 // posts / Live invites / Daily Pot toggles the Settings screen shows
 // never produced a phone push — members got those by email only.
 const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts" }; // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind
-const PUSH328_SUBJECT = "mailto:support@rizzplaza.com";
+const PUSH328_SUBJECT = "mailto:Rizzplaza01@gmail.com";
 function emptyPush328() {
   return { vapid: null, subs: {} };
 }
