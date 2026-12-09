@@ -14984,6 +14984,142 @@ app.post("/api/rizz/ask", async (req, res) => {
   return res.json({ ok: true, answer: answer.slice(0, 1500) });
 });
 
+// ---------------------------------------------------------------------------
+// [RP-V7.693] RIZZ INTRO PLACEMENTS + ASK RIZZ (Branden, Dec 8, 2026:
+// the approved intro film — Rizz walks up to the screen, introduces
+// himself as the mascot of Rizz Plaza and invites questions — plays
+// FULL SCREEN in two places, and then opens a chat with Rizz):
+//   1. NEW MEMBER FIRST OPEN — once per account, server-stamped on
+//      the account record (intro693SeenAt), so it never replays on
+//      later opens, other devices or reinstalls of the same account.
+//      Only accounts created AFTER this build deployed are eligible:
+//      the first 693 boot writes intro693-deploy.json beside the
+//      accounts file, and every account created before that stamp is
+//      treated as already-seen (existing members are never shown it
+//      retroactively). Guests never get it (both routes require an
+//      account session).
+//   2. TAP RIZZ — the client plays the same film whenever a member
+//      taps the mascot; no server state is involved.
+// The film itself is a static ship asset (public/rizz-intro.mp4,
+// served at /rizz-intro.mp4 by the normal static route).
+//
+// ASK RIZZ — POST /api/rizz/ask693 { q, history? }: a Plaza-only
+// chat with Rizz. The grounded knowledge set lives in the server
+// prompt below (RIZZ693_SYS) — the client never holds a key and
+// never invents an answer (on any failure the client shows an
+// in-character hiccup line, not a made-up answer). The provider
+// chain is the V7.574 brain's (rizzBrain574 — fal OpenRouter router
+// on FAL_KEY, any-llm fallback). Caps are this surface's own
+// counters (rizz-ask693-usage.json beside PHOTO_DIR): 30 questions
+// per member per day (env-overridable for rigs) + a 2,000/day
+// global budget brake; hitting the member cap returns 429
+// daily-cap and the client shows the in-character "Rizz is
+// recharging" state. The conversation is per-session only: the
+// client carries the last few turns in memory and sends them with
+// each ask; the server stores NOTHING of the conversation, and
+// nothing here touches the DM store — a Rizz chat never appears
+// in the member's DM list.
+// ---------------------------------------------------------------------------
+const INTRO693_MARKER = path.join(path.dirname(ACCOUNTS_FILE), "intro693-deploy.json");
+let intro693DeployCache = 0;
+function intro693DeployAt() {
+  if (intro693DeployCache) return intro693DeployCache;
+  try {
+    const d = JSON.parse(fs.readFileSync(INTRO693_MARKER, "utf8"));
+    if (d && typeof d.deployedAt === "number" && d.deployedAt > 0) { intro693DeployCache = d.deployedAt; return intro693DeployCache; }
+  } catch (e) { }
+  const now = Date.now();
+  try { fs.writeFileSync(INTRO693_MARKER, JSON.stringify({ deployedAt: now })); } catch (e) { }
+  intro693DeployCache = now;
+  return now;
+}
+try { intro693DeployAt(); } catch (e) { } // the deploy stamp lands at boot, before any account can be created under this build
+function intro693Pending(user) {
+  if (!user || user.intro693SeenAt) return false;
+  const created = Date.parse(user.createdAt || "") || 0;
+  if (!created) return false; // legacy records without a creation stamp count as existing members
+  return created >= intro693DeployAt();
+}
+app.get("/api/intro693/state", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  res.json({ ok: true, pending: intro693Pending(ctx.user), src: "/rizz-intro.mp4" });
+});
+app.post("/api/intro693/seen", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (!ctx.user.intro693SeenAt) {
+    ctx.user.intro693SeenAt = Date.now();
+    writeAccounts(ctx.db);
+  }
+  res.json({ ok: true, pending: false });
+});
+
+const RIZZ693_USER_CAP = Math.max(1, parseInt(process.env.RIZZ_ASK693_USER_CAP || "30", 10) || 30);
+const RIZZ693_GLOBAL_CAP = Math.max(1, parseInt(process.env.RIZZ_ASK693_GLOBAL_CAP || "2000", 10) || 2000);
+const RIZZ693_USAGE_FILE = path.join(path.dirname(PHOTO_DIR), "rizz-ask693-usage.json");
+const RIZZ693_SYS = [
+  "You are Rizz, the tiger mascot of Rizz Plaza, chatting with a member inside the app right after your intro video. Speak in first person: friendly, confident, plain-spoken host energy. Answer briefly — 1 to 4 short sentences, plain language, no lists unless asked. Never use an emoji in your answers.",
+  "Answer ONLY from the Plaza facts in this brief. If a question is not about Rizz Plaza, or the brief does not cover it, say so in character — \"That's beyond my jungle — ask me anything about the Plaza\" — and offer the closest Plaza thing you CAN help with. Never invent features, prices, dates or numbers, and never promise anyone earnings or income amounts.",
+  "GIFTING: Charms are the Plaza's currency — 100 charms = $1. Members buy charm packs and send gifts in lives and on posts, reels and stories. Hosts keep 70% of gift charms. There are 130+ gifts; the Golden Crown (1,000 charms) can only be sent by Premium members.",
+  "GOING LIVE: Any member can go live — open the live setup, pick a room, and you're on. Hosts can add a virtual background (71 scenes; the Luxury scenes are Premium-only, and members can upload their own photo) and can go live as a 3D avatar instead of their camera (Virtual Live — dozens of avatars; the Rizz the Tiger avatar is Premium-only). Avatars are off in the church rooms. Timed charm boosts exist: Live Spotlight, Golden Touch, Room Party Mode, Golden Name and Victory Lap.",
+  "BATTLES: Hosts face off inside lives and viewers' gifts fill the score. Battles are charms-only — Gift Pass gifts can never be used in a battle.",
+  "AUCTIONS: Live auctions run in auction-room lives; sellers keep 90%.",
+  "MARKETPLACE: Members list fixed-price items in the Marketplace; sellers keep 90%. Sales are local pickup, shipping, or both.",
+  "PREMIUM: $9.99/month or $59.99/year. Perks: a gold badge and gold name everywhere; the Luxury live backgrounds; Premium avatars including Rizz the Tiger; sending the Golden Crown gift; a monthly drop of 25,000 play charms; priority in matchmaking; seeing who viewed your profile; longer videos and bigger uploads (about 3x the free caps); and HD quality — HD live publishing, HD 3D avatars and the top upload encode — while free members get standard quality.",
+  "ARCADE AND PLAY CHARMS: The Arcade has 7 free games (Rock Paper Claws, Guess My Number, Charm Flip, Quick Paws, Rizz Trivia, Memory Match, Hide & Seek). Wins pay PLAY charms — a separate play wallet. Play charms spend on gifts, pots and Play Vault items inside the Plaza, and they NEVER convert to cash for anyone, at any point.",
+  "CASHING OUT: Real-money earnings (from gifts, auctions and Marketplace sales) cash out through Stripe Connect once a member reaches $20. Play charms never cash out.",
+  "GIFT PASS: A pass a member buys FOR one specific host — pass gifting only works in that host's lives. Passes run 5 minutes ($24), 10 minutes ($49), 15 minutes ($99), 20 minutes ($249), 25 minutes ($500), 30 minutes ($759) or 1 hour ($1,000). While a pass runs, the holder sends any gift priced up to the pass's own price for free; the host is paid a fixed cut out of the pass money, and a per-pass cap keeps it fair. Pass gifts cannot be used in battles.",
+  "CHURCH ROOMS: Christian Fellowship and the Prayer Room are always free — no selling and no auctions there, ever. Gifting, chat and hearts still work there.",
+  "MATCHMAKING: The heart tab opens live video matchmaking — face-to-face 60-second intros; a mutual like makes a match and unlocks DMs. Faith Match is the toggle inside it for faith-first matching. Dating profiles live only inside matchmaking.",
+  "THE PLAZA ITSELF: Rizz Plaza is an 18+ app — every member is an adult. It was built by RP. You are Rizz, its tiger mascot. You cannot spend a member's charms, buy anything, or change their account — if asked, tell them the tap to do it themselves (the gift panel in a live, the Store, Premium, the Arcade) and offer to point the way."
+].join(" ");
+function rizz693Day() { return new Date().toISOString().slice(0, 10); }
+function rizz693UsageLoad() {
+  try {
+    const u = JSON.parse(fs.readFileSync(RIZZ693_USAGE_FILE, "utf8"));
+    if (u && u.day === rizz693Day() && u.byUser) return u;
+  } catch (e) { }
+  return { day: rizz693Day(), total: 0, byUser: {} };
+}
+function rizz693UsageRecord(userId) {
+  const u = rizz693UsageLoad();
+  u.total += 1;
+  u.byUser[userId] = (u.byUser[userId] || 0) + 1;
+  try { fs.writeFileSync(RIZZ693_USAGE_FILE, JSON.stringify(u)); } catch (e) { }
+  return u;
+}
+app.post("/api/rizz/ask693", async (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "account-pending-deletion" });
+  const b = req.body || {};
+  const q = String(b.q || "").replace(/[<>&]/g, "").trim().slice(0, 500);
+  if (!q) return res.status(400).json({ ok: false, error: "question-required" });
+  const usage = rizz693UsageLoad();
+  if ((usage.byUser[ctx.user.id] || 0) >= RIZZ693_USER_CAP)
+    return res.status(429).json({ ok: false, error: "daily-cap", cap: RIZZ693_USER_CAP });
+  if (usage.total >= RIZZ693_GLOBAL_CAP)
+    return res.status(429).json({ ok: false, error: "global-cap" });
+  if (!AI_FAL_KEY245())
+    return res.status(503).json({ ok: false, error: "brain-not-configured" });
+  const messages = [{ role: "system", content: RIZZ693_SYS }];
+  if (Array.isArray(b.history)) {
+    b.history.slice(-6).forEach(function (h) {
+      if (!h || (h.role !== "user" && h.role !== "assistant")) return;
+      const c = String(h.content || "").replace(/[<>&]/g, "").trim().slice(0, 500);
+      if (c) messages.push({ role: h.role, content: c });
+    });
+  }
+  messages.push({ role: "user", content: q });
+  rizz693UsageRecord(ctx.user.id);
+  const answer = await rizzBrain574(messages);
+  if (!answer)
+    return res.status(502).json({ ok: false, error: "brain-unavailable" });
+  return res.json({ ok: true, answer: String(answer).slice(0, 1500) });
+});
+
 app.get("/api/ai/styles", (req, res) => {
   let remaining = null;
   let videoRemaining = null; // [RP-V7.562] the video sub-cap rides the same response
