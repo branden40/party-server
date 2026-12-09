@@ -2347,6 +2347,30 @@ function normLang499(v) {
   const s = String(v || "").trim().toLowerCase();
   return RP_LANGS_499.indexOf(s) >= 0 ? s : "en";
 }
+// [RP-V7.698] FOUNDER — the owner's unforgeable mark (Branden, Dec 9,
+// 2026: "RP profile should have founder on it in glowing gold letters
+// ... nobody can try to duplicate it"). The flag is derived ONLY from
+// the account id via rpOwnerUserId (the OWNER_ACCOUNT_ID env match
+// when set, else the earliest-created account — the same identity
+// every owner-only route in this file already trusts). It is NEVER
+// derived from a display name, a username, or any client-supplied
+// field, so no lookalike account can ever carry it.
+function founder698(u) {
+  if (!u || !u.id) return false;
+  try { return rpOwnerUserId(readAccounts()) === u.id; } catch (e) { return false; }
+}
+// [RP-V7.698] Reserved display names (Branden: "Make it where it can't
+// be duplicated"): a NON-owner may not wear a display name that is
+// exactly the owner's "RP" or that contains the word "FOUNDER"
+// (trimmed, case-insensitive). Returns true when the name must be
+// refused for this account. Fails closed: if the owner identity
+// cannot be resolved, a reserved-pattern name is refused.
+function reservedName698(name, userId, adb) {
+  const k = String(name || "").trim().toLowerCase();
+  if (!k) return false;
+  if (k !== "rp" && k.indexOf("founder") < 0) return false;
+  try { return rpOwnerUserId(adb || readAccounts()) !== userId; } catch (e) { return true; }
+}
 function publicAccount(u) {
   // [RP-V7.50] photo: the account record is the source of truth for the
   // profile photo — login / signup / /me all carry it back.
@@ -2361,7 +2385,7 @@ function publicAccount(u) {
   // [RP-V7.88] face rides along too: photo stays the EFFECTIVE face
   // (every surface already reads it); facePhoto is the member's own
   // uploaded photo, kept apart so switching back never loses it.
-  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
+  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, ...(founder698(u) ? { founder: true } : {}), bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
 }
 // [RP-V7.62] The gallery as the rest of the app sees it: the stored
 // array when the record has one. A legacy account that only ever set
@@ -2910,6 +2934,16 @@ app.post("/api/account/signup", (req, res) => {
     return res.status(409).json({
       ok: false,
       error: "That username is taken — try another",
+    });
+  // [RP-V7.698] a brand-new account is never the owner: the owner's
+  // display name, the founder title and founder-claiming usernames
+  // are reserved from birth.
+  if (reservedName698(name, null, db))
+    return res.status(400).json({ ok: false, error: "That name is reserved" });
+  if (usernameKey(username).indexOf("founder") >= 0)
+    return res.status(400).json({
+      ok: false,
+      error: "That username is reserved — try another",
     });
   // [RP-V7.35] strong sign-up: the same email or phone number can only
   // ever belong to ONE account — a second sign-up is refused outright and
@@ -4274,6 +4308,10 @@ app.post("/api/account/profile", (req, res) => {
   if (typeof b.name === "string") {
     const name = b.name.replace(/[<>&"']/g, "").trim().slice(0, 40);
     if (name && name !== ctx.user.name) {
+      // [RP-V7.698] reserved display names: only the owner account may
+      // wear "RP" or a name containing "FOUNDER".
+      if (reservedName698(name, ctx.user.id, ctx.db))
+        return res.status(400).json({ ok: false, error: "That name is reserved" });
       ctx.user.name = name;
       changed = true;
     }
@@ -4412,6 +4450,13 @@ app.post("/api/account/username", (req, res) => {
       ok: false,
       error: "That username is reserved — try another",
     });
+  // [RP-V7.698] founder-claiming usernames: any handle containing
+  // "founder" is the owner's alone to hold.
+  if (newKey.indexOf("founder") >= 0 && rpOwnerUserId(ctx.db) !== ctx.user.id)
+    return res.status(400).json({
+      ok: false,
+      error: "That username is reserved — try another",
+    });
   const oldName = ctx.user.username;
   ctx.user.username = raw;
   writeAccounts(ctx.db);
@@ -4434,6 +4479,10 @@ app.post("/api/account/dating", (req, res) => {
   const clean = datingClean276((req.body || {}).dating);
   if (!clean)
     return res.status(400).json({ ok: false, error: "That dating profile doesn't look right" });
+  // [RP-V7.698] the dating snapshot's name is a display name too —
+  // the same reserved-name guard covers it.
+  if (clean.name && reservedName698(clean.name, ctx.user.id, ctx.db))
+    return res.status(400).json({ ok: false, error: "That name is reserved" });
   if (JSON.stringify(clean).length > 120000)
     return res.status(413).json({ ok: false, error: "That dating profile is too large to save" });
   ctx.user.dating = clean;
@@ -20415,6 +20464,7 @@ app.get("/api/social/profile", (req, res) => {
     name: target.name,
     username: target.username || null,
     prem692: prem692Active(target.id) ? 1 : 0, // [RP-V7.692] Premium stamp for the member profile
+    ...(rpOwnerUserId(ctx.db) === target.id ? { founder: true } : {}), // [RP-V7.698] FOUNDER flag — the owner account id only, never a name or client field
     profileType: profileTypeOf(target),
     profileTypeLabel: profileTypeLabel(target),
     // [RP-V7.50] the account's stored photo, live-player fallback
