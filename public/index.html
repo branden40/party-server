@@ -11181,6 +11181,7 @@
           if (window.RPStories && j.id) window.RPStories.decorateHero(j.id, document.querySelector(".pprof-avatar"));
           var lv = $("pprofLive"); if (lv) lv.hidden = !j.liveNow;
           if (window.RP471) { window.RP471.paintDot(document.querySelector("#sheet .pprof-avatar"), j.presence, "big"); window.RP471.paintLine($("pprofPres471"), j.presence); } // [RP-V7.471]
+          if (j.founder) { var fn698p = document.querySelector("#sheet .pprof-name"); if (fn698p && !fn698p.querySelector(".founder698-badge")) { var fs698p = document.createElement("span"); fs698p.className = "founder698-badge"; fs698p.textContent = "FOUNDER & CEO"; fn698p.appendChild(fs698p); } } // [RP-V7.698] FOUNDER — server flag only, code-rendered, never an image
           var ptEl2 = $("pprofType"); if (ptEl2) { var ptB2 = rpTypeBadge(j.profileType); if (ptB2) { ptEl2.textContent = ptB2; ptEl2.hidden = false; } } // [RP-V7.39] star badge (streamer/creator) — the ONLY type display anywhere
           var fs296p = j.fanSub || null; // [RP-V7.296] paint the Subscribe button + the own-profile subscriber line from the server payload
           if (fs296p) {
@@ -83980,6 +83981,7 @@ button.rp72-chip{ cursor:pointer; }
       if (u && j.username) { u.textContent = "@" + j.username; u.hidden = false; }
       if (window.RP471) { window.RP471.paintDot(document.querySelector("#sheet .pprof-avatar"), j.presence, "big"); window.RP471.paintLine($("rpMpPres"), j.presence); } // [RP-V7.471]
       if (j.prem692) { var nm692 = document.querySelector("#sheet .pprof-name"); if (nm692) { nm692.classList.add("prem692-gold"); nm692.innerHTML += '<span class="prem692-badge">⭐ PREMIUM</span>'; } } // [RP-V7.692]
+      if (j.founder) { var fn698 = document.querySelector("#sheet .pprof-name"); if (fn698 && !fn698.querySelector(".founder698-badge")) { var fs698 = document.createElement("span"); fs698.className = "founder698-badge"; fs698.textContent = "FOUNDER & CEO"; fn698.appendChild(fs698); } } // [RP-V7.698] FOUNDER — server flag only (GET /api/social/profile), code-rendered, never an image
       var f1 = $("rpMpFollowing"); if (f1) f1.textContent = j.followingCount;
       var f2 = $("rpMpFollowers"); if (f2) f2.textContent = j.followersCount;
       var f3 = $("rpMpLikes"); if (f3) f3.textContent = j.likesTotal || 0; // [RP-V7.109] third stat is Likes, like every profile
@@ -119714,6 +119716,20 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 .prem692-badge { display: inline-block; background: linear-gradient(180deg,#ffd75e,#f5a921); color: #171106; font-size: 8.5px; font-weight: 900; padding: 1px 5px; border-radius: 99px; letter-spacing: .4px; margin-left: 5px; vertical-align: 2px; white-space: nowrap; }
 html.prem692-me #pfName { color: #ffcf3f !important; text-shadow: 0 0 8px rgba(255,160,0,.7); }
 html.prem692-me #pfName::after { content: "⭐ PREMIUM"; display: inline-block; background: linear-gradient(180deg,#ffd75e,#f5a921); color: #171106; font-size: 9px; font-weight: 900; padding: 2px 7px; border-radius: 99px; letter-spacing: .4px; margin-left: 8px; vertical-align: 3px; }
+/* [RP-V7.698] FOUNDER — the owner's living gold signature. Rendered
+   PURELY from code (CSS + DOM) when the server sends founder:true —
+   there is NO badge image file anywhere to lift or reuse. The gold
+   gradient sweeps continuously across the letters (founder698Shimmer):
+   the real badge is alive and moving, so a screenshot or an AI-copied
+   still sits static and dead by comparison. The glow is layered
+   drop-shadow (text-shadow cannot ride gradient-clipped text — it
+   would fill the glyphs with the shadow color). Letters only, no
+   emoji: an emoji inside background-clip:text can vanish under
+   -webkit-text-fill-color:transparent in some engines. */
+.founder698-badge, html.founder698-me #pfName::after { display: block; width: fit-content; margin: 5px auto 0; font-size: 11px; font-weight: 900; letter-spacing: 4px; text-indent: 4px; line-height: 1.5; white-space: nowrap; color: #ffcf3f; background: linear-gradient(100deg, #8a5a00 0%, #d99a16 22%, #ffe98a 50%, #d99a16 78%, #8a5a00 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 5px rgba(255,180,0,.65)) drop-shadow(0 0 13px rgba(255,140,0,.30)); animation: founder698Shimmer 3s linear infinite; }
+html.founder698-me #pfName::after { content: "FOUNDER & CEO"; }
+@keyframes founder698Shimmer { 0% { background-position: 110% 0; } 100% { background-position: -110% 0; } }
+@media (prefers-reduced-motion: reduce) { .founder698-badge, html.founder698-me #pfName::after { animation: none !important; } }
 .gift-cell.prem692-cell { position: relative; }
 .prem692-cellpill { position: absolute; top: 4px; right: 4px; background: linear-gradient(180deg,#ffd75e,#f5a921); color: #171106; font-size: 8px; font-weight: 900; padding: 1px 5px; border-radius: 99px; letter-spacing: .3px; }
 .live-now-row.spot681 { border: 1px solid rgba(255,183,0,.85) !important; box-shadow: 0 0 14px rgba(255,170,0,.45), inset 0 0 8px rgba(255,170,0,.18); }
@@ -120426,6 +120442,44 @@ ASK RIZZ: POST /api/rizz/ask693 — the grounded Plaza knowledge set lives in th
   window.rpIntro693 = { open: function () { openIntro693("tap"); }, ask: function () { build693(); openChat693(); }, check: checkFirst693 };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build693);
   else build693();
+})();
+</script>
+
+<script>
+/* ================= [RP-V7.698] FOUNDER — own-profile mark =================
+   The server derives founder:true from the account id alone (see
+   founder698 in server.js) and rides it on the account payloads.
+   This module only reflects that truth onto the owner's OWN profile
+   screen: when /api/account/me says the signed-in account is the
+   founder, <html> gains .founder698-me and the CSS above paints the
+   living gold FOUNDER line under #pfName. No client field can set
+   it, and the class is removed again if a later /me disagrees (an
+   account switch on the same device can never inherit the mark). */
+(function () {
+  "use strict";
+  var done698 = false;
+  function tok698() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return a && a.token ? a.token : null; } catch (e) { return null; } }
+  function check698() {
+    var t = tok698(); if (!t) return;
+    fetch("/api/account/me", { headers: { "Authorization": "Bearer " + t } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var on = !!(j && j.user && j.user.founder);
+        try { document.documentElement.classList.toggle("founder698-me", on); } catch (e) { }
+        if (on) done698 = true;
+      })
+      .catch(function () { });
+  }
+  check698();
+  setTimeout(check698, 1600);
+  try {
+    if (typeof window.showScreen === "function" && !window.showScreen.__founder698) {
+      var orig698 = window.showScreen;
+      var wrap698 = function (name) { var r = orig698.apply(this, arguments); if (name === "profile" && !done698) setTimeout(check698, 80); return r; };
+      wrap698.__founder698 = true;
+      window.showScreen = wrap698;
+    }
+  } catch (e) { }
 })();
 </script>
 
