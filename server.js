@@ -2233,6 +2233,58 @@ const LETTER_STYLE_IDS = ["default", "roman", "royal", "slab", "blackletter", "v
 const DM_PRIVACY_VALUES = ["everyone", "following", "noone"];
 const PUSH_ASK351_VALUES = ["", "granted", "declined", "pending-install"]; // [RP-V7.351] the one-time push-prompt decision (see settingsOf)
 const BG691_SCENE_IDS = ["none", "photo", "castle", "curtains", "citynight", "beachsunset", "neon", "cozy", "galaxy", "goldstage", "waterfall", "canyon", "mountain", "candlelit", "forest", "tropical", "desert", "snowpeaks", "lakedock", "jungle", "autumn", "cherry", "lavender", "aurora", "meadow", "bamboo", "paris", "santorini", "nyc", "tokyo", "london", "venice", "dubai", "swissalps", "hawaii", "savanna", "pyramids", "rome", "yacht", "penthouse", "mansion", "jet", "casino", "limo", "rooftop", "winecellar", "cabin", "library", "coffee", "christmas", "patio", "farmhouse", "concert", "redcarpet", "throne", "reef", "spacestation", "heaven", "castlerock", "stadium", "crystal", "cathedral", "chapel", "stainedglass", "still-lighthouse", "still-rainwindow", "still-brickloft", "still-gallery", "still-zen", "still-balloons", "still-icecave", "still-starrydesert", "still-lisbon"]; // [RP-V7.691] live-background picks: "none", "photo" (the member's own uploaded backdrop) or a preset scene id from the bg691 rack manifest — anything else reads as "none"
+/* [RP-V7.695] AVATAR STUDIO — the member's saved avatar configuration
+   (base model, studio background, skin/hair shades, hairstyles, face
+   presets, outfit colorways, accessories) rides the settings record as
+   ONE sanitized object: enum picks are whitelisted, colors must be
+   #rrggbb, and anything unrecognized reads back as the default config
+   (null = never customized). The client mirrors these same lists. */
+const AV695_HEX695 = /^#[0-9a-fA-F]{6}$/;
+const AV695_HAIR_STYLES695 = ["original", "box-braids", "cornrows", "long-straight", "body-wave", "deep-curly", "fade", "waves-360", "twists", "locs", "afro", "afro-puffs", "slicked-back", "short-curly", "mohawk", "buzz"];
+const AV695_FACE_SHAPES695 = ["default", "full", "slim"];
+const AV695_EYES695 = ["default", "wide", "relaxed", "bright"];
+const AV695_BROWS695 = ["default", "raised", "strong", "gentle"];
+const AV695_NOSE695 = ["default", "scrunched"];
+const AV695_LIPS695 = ["default", "full", "pout", "pressed"];
+const AV695_SEED_EYES695 = ["default", "star", "big", "small", "sleepy"];
+const AV695_SEED_MOUTH695 = ["default", "wide", "short"];
+const AV695_HATS695 = ["none", "snapback", "halo", "headband"];
+const AV695_GLASSES695 = ["none", "round", "shades"];
+const AV695_STAGES695 = ["neon", "cozy", "cosmic"];
+function av695Hex(v) { return (typeof v === "string" && AV695_HEX695.test(v)) ? v.toLowerCase() : null; }
+function av695Pick(v, list, dflt) { return list.indexOf(v) >= 0 ? v : dflt; }
+function sanitizeAvStudio695(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const bgIn = (v.bg && typeof v.bg === "object" && !Array.isArray(v.bg)) ? v.bg : {};
+  let bg;
+  if (bgIn.k === "scene" && BG691_SCENE_IDS.indexOf(bgIn.id) >= 0 && bgIn.id !== "none" && bgIn.id !== "photo") bg = { k: "scene", id: bgIn.id };
+  else if (bgIn.k === "photo") bg = { k: "photo" };
+  else bg = { k: "stage", id: av695Pick(bgIn.id, AV695_STAGES695, "neon") };
+  const f = (v.face && typeof v.face === "object" && !Array.isArray(v.face)) ? v.face : {};
+  const t = (v.tint && typeof v.tint === "object" && !Array.isArray(v.tint)) ? v.tint : {};
+  const a = (v.acc && typeof v.acc === "object" && !Array.isArray(v.acc)) ? v.acc : {};
+  return {
+    v: 1,
+    base: (typeof v.base === "string" && /^[a-z0-9-]{1,64}$/i.test(v.base)) ? v.base : "",
+    bg: bg,
+    skin: av695Hex(v.skin),
+    hairStyle: av695Pick(v.hairStyle, AV695_HAIR_STYLES695, "original"),
+    hairColor: av695Hex(v.hairColor),
+    face: {
+      shape: av695Pick(f.shape, AV695_FACE_SHAPES695, "default"),
+      eyes: av695Pick(f.eyes, AV695_EYES695, "default"),
+      brows: av695Pick(f.brows, AV695_BROWS695, "default"),
+      nose: av695Pick(f.nose, AV695_NOSE695, "default"),
+      lips: av695Pick(f.lips, AV695_LIPS695, "default"),
+      lipColor: av695Hex(f.lipColor),
+      seedEye: av695Pick(f.seedEye, AV695_SEED_EYES695, "default"),
+      seedMouth: av695Pick(f.seedMouth, AV695_SEED_MOUTH695, "default")
+    },
+    tint: { tops: av695Hex(t.tops), bottoms: av695Hex(t.bottoms), shoes: av695Hex(t.shoes), wear: av695Hex(t.wear), brow: av695Hex(t.brow), iris: av695Hex(t.iris) },
+    fit: (typeof v.fit === "string" && /^[a-z0-9-]{1,40}$/i.test(v.fit)) ? v.fit : null,
+    acc: { hat: av695Pick(a.hat, AV695_HATS695, "none"), hatColor: av695Hex(a.hatColor), glasses: av695Pick(a.glasses, AV695_GLASSES695, "none") }
+  };
+}
 function settingsOf(u) {
   const s = (u && u.settings && typeof u.settings === "object" && !Array.isArray(u.settings)) ? u.settings : {};
   const n = (s.notify && typeof s.notify === "object" && !Array.isArray(s.notify)) ? s.notify : {};
@@ -2245,6 +2297,7 @@ function settingsOf(u) {
     charmDrops: s.charmDrops !== false, // [RP-V7.523] the host's Charm Drops switch: DEFAULT ON; OFF means drop gifts addressed to this host settle plain at the full-price 70/30 (no carve, no pool) — server-enforced at settle time in the money/gift handler
     liveBg691: BG691_SCENE_IDS.indexOf(s.liveBg691) >= 0 ? s.liveBg691 : "none", // [RP-V7.691] the host's saved live background pick; follows the member across devices like every settings field
     liveBgPhoto691: (typeof s.liveBgPhoto691 === "string" && s.liveBgPhoto691.length <= 400 && /^https:\/\/[^\s]+\/photos\/[A-Za-z0-9_.-]+$/.test(s.liveBgPhoto691)) ? s.liveBgPhoto691 : "", // [RP-V7.691] the member's own background photo (an app-hosted /photos/ URL from /api/livebg691/photo); anything else reads as none
+    avStudio695: sanitizeAvStudio695(s.avStudio695), // [RP-V7.695] the member's saved Avatar Studio configuration (base, shades, hairstyle, face, outfit colorways, accessories, studio background); null until they save one
     showActive: s.showActive !== false, // [RP-V7.471] Facebook-style active status: DEFAULT ON; OFF hides the member's green dot + Active time from everyone else (presenceOf471) // [RP-V7.422] profile viewer history opt-in: DEFAULT OFF (TikTok parity) until the member turns it on from the Profile views page; rides the settings record so it follows the member across devices
     notify: {
       messages: n.messages !== false,
@@ -4473,7 +4526,7 @@ app.post("/api/account/settings", (req, res) => {
   if (!ctx) return;
   const b = req.body || {};
   const cur = settingsOf(ctx.user);
-  const nx = { letterStyle: cur.letterStyle, dmPrivacy: cur.dmPrivacy, dlDefault: cur.dlDefault, pushAsk: cur.pushAsk, viewerHistory: cur.viewerHistory, showActive: cur.showActive, charmDrops: cur.charmDrops, liveBg691: cur.liveBg691, liveBgPhoto691: cur.liveBgPhoto691, notify: { messages: cur.notify.messages, follows: cur.notify.follows, gifts: cur.notify.gifts, likes: cur.notify.likes, comments: cur.notify.comments, reposts: cur.notify.reposts, dailypot: cur.notify.dailypot, posts: cur.notify.posts, liveinvites: cur.notify.liveinvites, signups: cur.notify.signups, channels: { inapp: cur.notify.channels.inapp, email: cur.notify.channels.email, sms: cur.notify.channels.sms, push: cur.notify.channels.push } } }; // [RP-V7.328] push channel rides the same settings record
+  const nx = { letterStyle: cur.letterStyle, dmPrivacy: cur.dmPrivacy, dlDefault: cur.dlDefault, pushAsk: cur.pushAsk, viewerHistory: cur.viewerHistory, showActive: cur.showActive, charmDrops: cur.charmDrops, liveBg691: cur.liveBg691, liveBgPhoto691: cur.liveBgPhoto691, avStudio695: cur.avStudio695, notify: { messages: cur.notify.messages, follows: cur.notify.follows, gifts: cur.notify.gifts, likes: cur.notify.likes, comments: cur.notify.comments, reposts: cur.notify.reposts, dailypot: cur.notify.dailypot, posts: cur.notify.posts, liveinvites: cur.notify.liveinvites, signups: cur.notify.signups, channels: { inapp: cur.notify.channels.inapp, email: cur.notify.channels.email, sms: cur.notify.channels.sms, push: cur.notify.channels.push } } }; // [RP-V7.328] push channel rides the same settings record
   if ("dlDefault" in b && typeof b.dlDefault === "boolean") nx.dlDefault = b.dlDefault; // [RP-V7.316] downloads default for new video posts
   if ("viewerHistory" in b && typeof b.viewerHistory === "boolean") nx.viewerHistory = b.viewerHistory; // [RP-V7.422] viewer-history toggle rides the same record
   if ("showActive" in b && typeof b.showActive === "boolean") nx.showActive = b.showActive; // [RP-V7.471] active-status privacy toggle rides the same record
@@ -4484,6 +4537,14 @@ app.post("/api/account/settings", (req, res) => {
     if (BG692_LUXURY_IDS.indexOf(b.liveBg691) >= 0 && !prem692Active(ctx.user.id)) // [RP-V7.692] Luxury scenes are a Premium perk — a non-member cannot set one, even by API
       return res.status(403).json({ ok: false, error: "premium-required", premiumPerk: "backgrounds" });
     nx.liveBg691 = b.liveBg691;
+  }
+  if ("avStudio695" in b) { // [RP-V7.695] the Avatar Studio configuration rides the same record — sanitized to enums + hex colors; a Luxury studio background is Premium-gated exactly like the 691 pick
+    const sv695 = sanitizeAvStudio695(b.avStudio695);
+    if (b.avStudio695 !== null && !sv695)
+      return res.status(400).json({ ok: false, error: "That avatar setup isn't one of the Plaza's choices" });
+    if (sv695 && sv695.bg.k === "scene" && BG692_LUXURY_IDS.indexOf(sv695.bg.id) >= 0 && !prem692Active(ctx.user.id))
+      return res.status(403).json({ ok: false, error: "premium-required", premiumPerk: "backgrounds" });
+    nx.avStudio695 = sv695;
   }
   if ("liveBgPhoto691" in b) { // [RP-V7.691] the own-photo backdrop URL rides the same record; settingsOf re-validates on every read
     nx.liveBgPhoto691 = typeof b.liveBgPhoto691 === "string" ? b.liveBgPhoto691.slice(0, 400) : "";
