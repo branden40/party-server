@@ -632,7 +632,7 @@ function liveStartedReinvite274(socket, entry) {
         kind: "liveinvite",
         actorId: hostId,
         actorName: hostName,
-        text: "🔴 " + hostName + " invites you to watch their LIVE!", // [RP-V7.469] Branden's TikTok-style copy (Nov 20, 2026)
+        text: "🟢 " + hostName + " invites you to watch their LIVE!", // [RP-V7.469] Branden's TikTok-style copy (Nov 20, 2026)
         emailSubject: hostName + " invites you to watch their LIVE!",
         emailText: hostName + " just went live on Rizz Plaza — and you watched them before, so here is your invite back in.\n\nOpen the app to watch: https://rizzplaza.com\n\n— The Rizz Plaza team",
         go: { screen: "live", room: entry.room },
@@ -2524,7 +2524,7 @@ function seedWelcomeReminders(user) {
     {
       id: crypto.randomBytes(8).toString("hex"),
       kind: "profile",
-      text: "📸 Finish your profile — add a photo so people can find you",
+      text: "🖼️ Finish your profile — add a photo so people can find you",
       at: now,
       read: false,
     }
@@ -9573,7 +9573,7 @@ app.post("/api/reel", (req, res) => {
             authorUser,
             "reel",
             entry.id,
-            "\uD83E\uDD1D " +
+            "\uD83D\uDD17 " +
               (authorUser.name || "Someone") +
               " invited you to collaborate on their reel — accept and it lands on your profile too, with both names on it."
           );
@@ -12013,7 +12013,7 @@ function collabDoInvite453(ctx, kind, rec, save, target) {
     ctx.user,
     kind,
     rec.id,
-    "\uD83E\uDD1D " +
+    "\uD83D\uDD17 " +
       (ctx.user.name || "Someone") +
       " invited you to collaborate on their " +
       (kind === "reel" ? "reel" : "photo post") +
@@ -12117,7 +12117,7 @@ app.post("/api/collab/respond", (req, res) => {
       ctx.user,
       kind,
       L.rec.id,
-      "\uD83E\uDD1D " +
+      "\uD83D\uDD17 " +
         (ctx.user.name || "Someone") +
         " accepted your collab invite — the post now shows on both profiles, with both names on it."
     );
@@ -12158,12 +12158,12 @@ app.post("/api/collab/remove", (req, res) => {
         kind,
         L.rec.id,
         isAuthor
-          ? "\uD83E\uDD1D " +
+          ? "\uD83D\uDD17 " +
               (ctx.user.name || "Someone") +
               " removed the collaboration on their " +
               (kind === "reel" ? "reel" : "photo post") +
               " — it no longer shows on your profile."
-          : "\uD83E\uDD1D " +
+          : "\uD83D\uDD17 " +
               (ctx.user.name || "Someone") +
               " left the collaboration on your " +
               (kind === "reel" ? "reel" : "photo post") +
@@ -12477,7 +12477,7 @@ function channelNotifyPost455(ch, ownerUser, msg) {
     const db = readChannels455();
     const ids = Object.keys(channelMemberMap455(db, ch.id)).slice(0, 1000);
     if (!ids.length) return;
-    const excerpt = msg.kind === "photo" ? "📸 Photo" + (msg.text ? " · " + msg.text : "") : msg.text;
+    const excerpt = msg.kind === "photo" ? "🖼️ Photo" + (msg.text ? " · " + msg.text : "") : msg.text;
     for (const mid of ids) {
       notifyActivity({
         toId: mid,
@@ -13239,7 +13239,7 @@ app.post("/api/reel/comment/reel-reply", (req, res) => {
         kind: "comment",
         actorId: ctx.user.id,
         actorName: ctx.user.name,
-        text: "🎬 " + ctx.user.name + " replied to your comment with a reel",
+        text: "🎞️ " + ctx.user.name + " replied to your comment with a reel",
         emailSubject: ctx.user.name + " replied to your comment with a reel on Rizz Plaza",
         emailText: ctx.user.name + " replied to your comment with a reel on Rizz Plaza.\n\nSee it in the comment thread: https://rizzplaza.com\n\n— The Rizz Plaza team",
         go: r.kind === "reel" ? { screen: "moments", reelId: r.id } : r.kind === "photo" ? { screen: "moments", photoId: r.id } : { screen: "home" },
@@ -13438,7 +13438,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
           kind: "comment",
           actorId: ctx.user.id,
           actorName: ctx.user.name,
-          text: "↩️ " + ctx.user.name + " replied to your comment: \"" + String(cNote498).slice(0, 60) + "\"",
+          text: "💭 " + ctx.user.name + " replied to your comment: \"" + String(cNote498).slice(0, 60) + "\"",
           emailSubject: ctx.user.name + " replied to your comment on Rizz Plaza",
           emailText: ctx.user.name + " replied to your comment on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nSee it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
           go: { screen: "moments", photoId: id },
@@ -13450,7 +13450,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
           kind: "comment",
           actorId: ctx.user.id,
           actorName: ctx.user.name,
-          text: "✍️ " + ctx.user.name + (isTx278 ? " commented on your text post: \"" : " commented on your photo: \"") + String(cNote498).slice(0, 60) + "\"",
+          text: "💭 " + ctx.user.name + (isTx278 ? " commented on your text post: \"" : " commented on your photo: \"") + String(cNote498).slice(0, 60) + "\"",
           emailSubject: ctx.user.name + (isTx278 ? " commented on your text post on Rizz Plaza" : " commented on your photo on Rizz Plaza"),
           emailText: ctx.user.name + (isTx278 ? " commented on your text post on Rizz Plaza: \"" : " commented on your photo on Rizz Plaza: \"") + String(cNote498).slice(0, 140) + "\"\n\nSee it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
           go: isTx278 ? { screen: "home" } : { screen: "moments", photoId: id },
@@ -13490,7 +13490,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
         kind: "comment",
         actorId: ctx.user.id,
         actorName: ctx.user.name,
-        text: "↩️ " + ctx.user.name + " replied to your comment: \"" + String(cNote498).slice(0, 60) + "\"",
+        text: "💭 " + ctx.user.name + " replied to your comment: \"" + String(cNote498).slice(0, 60) + "\"",
         emailSubject: ctx.user.name + " replied to your comment on Rizz Plaza",
         emailText: ctx.user.name + " replied to your comment on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nWatch it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
         go: { screen: "moments", reelId: id },
@@ -13501,7 +13501,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
         kind: "comment",
         actorId: ctx.user.id,
         actorName: ctx.user.name,
-        text: "✍️ " + ctx.user.name + " commented on your reel: \"" + String(cNote498).slice(0, 60) + "\"",
+        text: "💭 " + ctx.user.name + " commented on your reel: \"" + String(cNote498).slice(0, 60) + "\"",
         emailSubject: ctx.user.name + " commented on your reel on Rizz Plaza",
         emailText: ctx.user.name + " commented on your reel on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nWatch it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
         go: { screen: "moments", reelId: id },
@@ -13602,7 +13602,7 @@ app.post("/api/reel/like", (req, res) => {
           kind: "like",
           actorId: ctx.user.id,
           actorName: ctx.user.name,
-          text: "❤️ " + ctx.user.name + " liked your reel",
+          text: "🔥 " + ctx.user.name + " liked your reel",
           emailSubject: ctx.user.name + " liked your reel on Rizz Plaza",
           emailText: ctx.user.name + " liked your reel on Rizz Plaza.\n\nWatch it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
           go: { screen: "moments", reelId: id },
@@ -13673,7 +13673,7 @@ app.post("/api/reel/repost", (req, res) => {
       kind: "repost",
       actorId: ctx.user.id,
       actorName: ctx.user.name,
-      text: "🔁 " + ctx.user.name + " reposted your reel",
+      text: "🔃 " + ctx.user.name + " reposted your reel",
       emailSubject: ctx.user.name + " reposted your reel on Rizz Plaza",
       emailText: ctx.user.name + " reposted your reel on Rizz Plaza — it is reaching new people.\n\nWatch it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "moments", reelId: id },
@@ -14152,7 +14152,7 @@ app.post("/api/photo/post", photoUploadSet(async (req, res) => {
             ctx.user,
             "photo",
             post.id,
-            "\uD83E\uDD1D " +
+            "\uD83D\uDD17 " +
               (ctx.user.name || "Someone") +
               " invited you to collaborate on their photo post — accept and it lands on your profile too, with both names on it."
           );
@@ -15817,7 +15817,7 @@ app.post("/api/photo/like", (req, res) => {
           kind: "like",
           actorId: ctx.user.id,
           actorName: ctx.user.name,
-          text: "❤️ " + ctx.user.name + (isTx278 ? " liked your text post" : " liked your photo"),
+          text: "🔥 " + ctx.user.name + (isTx278 ? " liked your text post" : " liked your photo"),
           emailSubject: ctx.user.name + (isTx278 ? " liked your text post on Rizz Plaza" : " liked your photo on Rizz Plaza"),
           emailText: ctx.user.name + (isTx278 ? " liked your text post on Rizz Plaza." : " liked your photo on Rizz Plaza.") + "\n\nSee it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
           go: isTx278 ? { screen: "home" } : { screen: "moments", photoId: id },
@@ -15892,7 +15892,7 @@ app.post("/api/photo/repost", (req, res) => {
       kind: "repost",
       actorId: ctx.user.id,
       actorName: ctx.user.name,
-      text: "🔁 " + ctx.user.name + " reposted your photo",
+      text: "🔃 " + ctx.user.name + " reposted your photo",
       emailSubject: ctx.user.name + " reposted your photo on Rizz Plaza",
       emailText: ctx.user.name + " reposted your photo on Rizz Plaza — it is reaching new people.\n\nSee it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "moments", photoId: id },
@@ -17587,8 +17587,8 @@ function gwSettleDraw389(gdb, gw, reason) {
     actorName: gw.hostName,
     text:
       gw.prizeType === "item"
-        ? "🎁 You won " + (gw.itemTitle || "a prize") + " in " + (gw.hostName || "a") + "'s giveaway — they'll ship it to you"
-        : "🎁🏆 You won " + (gw.charms || 0) + " charms in " + (gw.hostName || "a") + "'s giveaway!",
+        ? "🏆 You won " + (gw.itemTitle || "a prize") + " in " + (gw.hostName || "a") + "'s giveaway — they'll ship it to you"
+        : "🏆 You won " + (gw.charms || 0) + " charms in " + (gw.hostName || "a") + "'s giveaway!",
     go: { screen: "live", room: gw.room },
   });
   console.log("[giveaway389] drawn", gw.key, "winner", winnerId, "pool", pool.length, reason || "");
@@ -19074,10 +19074,10 @@ function dpRunBurst(db, rec) {
       kind: "potwin",
       actorId: null,
       actorName: "Rizz Plaza",
-      text: "🪙 You won " + w.amount + " charms in the " + potName + "! 🎉",
-      emailSubject: "You won the " + potName + "! 🪙",
+      text: "💸 You won " + w.amount + " charms in the " + potName + "! 🎉",
+      emailSubject: "You won the " + potName + "! 💸",
       emailText: "Hi " + w.name + " — you won " + w.amount + " charms in the " + potName + " on Rizz Plaza! 🎉\n\nYour charms are already in your balance. Open the Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
-      smsText: "Rizz Plaza 🪙 You won " + w.amount + " charms in the " + potName + "! Open https://rizzplaza.com",
+      smsText: "Rizz Plaza 💸 You won " + w.amount + " charms in the " + potName + "! Open https://rizzplaza.com",
       go: { screen: "plaza" },
     });
   }
@@ -21616,7 +21616,7 @@ function storyCdSweep450() {
         kind: "liveinvite", // rides the member's "Live invites" switch — the V7.385 show-reminder precedent; bell + push + email per channels, never SMS
         actorId: e.authorId,
         actorName: authorName,
-        text: "⏰ " + authorName + "’s countdown “" + title + "” is happening now",
+        text: "🔔 " + authorName + "’s countdown “" + title + "” is happening now",
       });
     }
   }
@@ -22581,7 +22581,7 @@ app.post("/api/feed/like", (req, res) => {
       kind: "like",
       actorId: ctx.user.id,
       actorName: ctx.user.name,
-      text: "❤️ " + ctx.user.name + " liked your post",
+      text: "🔥 " + ctx.user.name + " liked your post",
       emailSubject: ctx.user.name + " liked your post on Rizz Plaza",
       emailText: ctx.user.name + " liked your post on Rizz Plaza.\n\nSee it on Rizz Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "ownprofile" },
@@ -22694,7 +22694,7 @@ app.post("/api/feed/comment", photoUpload(async (req, res) => { // [RP-V7.498] t
       kind: "comment",
       actorId: ctx.user.id,
       actorName: ctx.user.name,
-      text: "↩️ " + ctx.user.name + " replied to your comment: \"" + String(cNote498).slice(0, 60) + "\"",
+      text: "💭 " + ctx.user.name + " replied to your comment: \"" + String(cNote498).slice(0, 60) + "\"",
       emailSubject: ctx.user.name + " replied to your comment on Rizz Plaza",
       emailText: ctx.user.name + " replied to your comment on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nRead it on Rizz Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "ownprofile" },
@@ -22705,7 +22705,7 @@ app.post("/api/feed/comment", photoUpload(async (req, res) => { // [RP-V7.498] t
       kind: "comment",
       actorId: ctx.user.id,
       actorName: ctx.user.name,
-      text: "✍️ " + ctx.user.name + " commented on your post: \"" + String(cNote498).slice(0, 60) + "\"",
+      text: "💭 " + ctx.user.name + " commented on your post: \"" + String(cNote498).slice(0, 60) + "\"",
       emailSubject: ctx.user.name + " commented on your post on Rizz Plaza",
       emailText: ctx.user.name + " commented on your post on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nRead it on Rizz Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "ownprofile" },
@@ -22775,7 +22775,7 @@ app.post("/api/feed/repost", (req, res) => {
       kind: "repost",
       actorId: ctx.user.id,
       actorName: ctx.user.name,
-      text: "🔁 " + ctx.user.name + " reposted your post",
+      text: "🔃 " + ctx.user.name + " reposted your post",
       emailSubject: ctx.user.name + " reposted your post on Rizz Plaza",
       emailText: ctx.user.name + " reposted your post on Rizz Plaza — it is reaching new people.\n\nSee it on Rizz Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "ownprofile" },
@@ -23137,7 +23137,7 @@ function dmDeliver(ctx, other, msg) {
     kind: "dm",
     actorId: ctx.user.id,
     actorName: ctx.user.name,
-    text: "💬 " + ctx.user.name + " sent you a message",
+    text: "💭 " + ctx.user.name + " sent you a message",
     go: { screen: "dm", id: ctx.user.id, name: ctx.user.name },
     inAppOnly: true,
     coalesceKey: "dm:" + ctx.user.id,
@@ -23866,10 +23866,10 @@ function notifyFollowersOfPost129(authorUser, what, contentId) { // [RP-V7.270] 
     const isReel = what === "reel";
     const isSet = what === "photos";
     const isText278 = what === "text"; // [RP-V7.278]
-    const text = isReel ? "\uD83C\uDFAC " + nm + " posted a new reel"
-      : isSet ? "\uD83D\uDCF8 " + nm + " posted new photos"
-      : isText278 ? "\u270D\uFE0F " + nm + " posted a text post"
-      : "\uD83D\uDCF8 " + nm + " posted a new photo";
+    const text = isReel ? "\uD83C\uDF9E\uFE0F " + nm + " posted a new reel"
+      : isSet ? "\uD83D\uDDBC\uFE0F " + nm + " posted new photos"
+      : isText278 ? "\uD83D\uDCDD " + nm + " posted a text post"
+      : "\uD83D\uDDBC\uFE0F " + nm + " posted a new photo";
     for (const fid of followers) {
       notifyActivity({
         toId: fid,
@@ -24078,7 +24078,7 @@ function notifyActivity(o) {
 // kind-appropriate label. Body: the activity's own text, unchanged —
 // the same line the bell row shows.
 function pushTitle405(o) {
-  if (o.kind === "potwin") return "\uD83E\uDE99 Daily Pot";
+  if (o.kind === "potwin") return "\uD83D\uDCB8 Daily Pot";
   const name = o.actorName ? String(o.actorName).slice(0, 60) : "";
   return name || "Rizz Plaza";
 }
@@ -33036,8 +33036,8 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
     kind: "gift",
     actorId: ctx.user.id,
     actorName: ctx.user.name,
-    text: "🎁 " + gCore250 + "!" + (receipt523 ? " " + receipt523 : ""), // [RP-V7.523] drop gifts append the host receipt split
-    emailSubject: "You got a gift on Rizz Plaza 🎁",
+    text: "💎 " + gCore250 + "!" + (receipt523 ? " " + receipt523 : ""), // [RP-V7.523] drop gifts append the host receipt split
+    emailSubject: "You got a gift on Rizz Plaza 💎",
     emailText: gCore250 + (receipt523 ? " " + receipt523 : "") + " on Rizz Plaza.\n\nOpen the Plaza to see it: https://rizzplaza.com\n\n— The Rizz Plaza team",
     // [RP-V7.270] a gift tied to a post opens that post (the V7.262
     // postKey carries its id); a live / gallery gift keeps the
@@ -33069,7 +33069,7 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
   // where the bell row has the detail. Gated by the same "gifts"
   // switch + push channel inside pushToUser328.
   pushToUser328(recipient.id, "gift", {
-    title: "🎁 You got a gift!",
+    title: "💎 You got a gift!",
     body: gCore250 + "!",
     url: postKey262 && postKey262.indexOf("reel:") === 0
       ? "/?reel=" + postKey262.slice(5)
@@ -33291,8 +33291,8 @@ app.post("/api/money/tip", lockedHandler("tip", (req, res) => {
     kind: "tip",
     actorId: ctx.user.id,
     actorName: ctx.user.name,
-    text: "💝 " + ctx.user.name + " tipped you " + charms.toLocaleString("en-US") + " charms!",
-    emailSubject: "You got a tip on Rizz Plaza 💝",
+    text: "💎 " + ctx.user.name + " tipped you " + charms.toLocaleString("en-US") + " charms!",
+    emailSubject: "You got a tip on Rizz Plaza 💎",
     emailText: ctx.user.name + " tipped you " + charms.toLocaleString("en-US") + " charms on Rizz Plaza.\n\nOpen the Plaza to see it: https://rizzplaza.com\n\n— The Rizz Plaza team",
     go: { screen: "ownprofile" },
   });
@@ -33607,8 +33607,8 @@ app.post("/api/fansub/subscribe", lockedHandler("fansub-subscribe", (req, res) =
     kind: "fansub",
     actorId: ctx.user.id,
     actorName: ctx.user.name,
-    text: "⭐ " + ctx.user.name + " subscribed to you — " + price.toLocaleString("en-US") + " charms/mo!",
-    emailSubject: "You have a new subscriber on Rizz Plaza ⭐",
+    text: "✨ " + ctx.user.name + " subscribed to you — " + price.toLocaleString("en-US") + " charms/mo!",
+    emailSubject: "You have a new subscriber on Rizz Plaza ✨",
     emailText: ctx.user.name + " subscribed to you on Rizz Plaza for " + price.toLocaleString("en-US") + " charms a month.\n\nOpen the Plaza to see it: https://rizzplaza.com\n\n— The Rizz Plaza team",
     go: { screen: "ownprofile" },
   });
@@ -36304,7 +36304,7 @@ function showOnLiveStart385(socket, entry) {
         bid,
         hostId,
         hostName,
-        "🔴 " + hostName + " is LIVE — " + pick.title,
+        "🟢 " + hostName + " is LIVE — " + pick.title,
         hostName + " is live on Rizz Plaza",
         { screen: "live", room: entry.room }
       );
@@ -36341,7 +36341,7 @@ function showSweep385() {
             bid,
             sh.hostId,
             hostName,
-            "⏰ “" + sh.title + "” with " + hostName + " starts in ~15 minutes",
+            "🔔 “" + sh.title + "” with " + hostName + " starts in ~15 minutes",
             "A show you bookmarked starts soon on Rizz Plaza",
             null
           );
@@ -36760,7 +36760,7 @@ function eventOnLiveStart554(socket, entry) {
       eventNotify554(
         rid,
         pick,
-        "🔴 " + hostName + " is LIVE — " + pick.title + " (the LIVE Event you registered for)",
+        "🟢 " + hostName + " is LIVE — " + pick.title + " (the LIVE Event you registered for)",
         hostName + " is live on Rizz Plaza"
       );
     }
@@ -36998,8 +36998,8 @@ function orderNotifyShipped386(o, count) {
   const hostName = o.hostName || "Your seller";
   const text =
     count && count > 1
-      ? "📦 " + hostName + " shipped your bundle of " + count + " orders"
-      : "📦 " + hostName + " shipped your order — " + o.itemTitle;
+      ? "🚚 " + hostName + " shipped your bundle of " + count + " orders"
+      : "🚚 " + hostName + " shipped your order — " + o.itemTitle;
   notifyActivity({
     toId: o.winnerId,
     kind: "order",
@@ -37357,7 +37357,7 @@ function orderRatePrompt387(o) {
     o.ratePromptedAt = Date.now();
     const hostName = o.hostName || "Your seller";
     const text =
-      "⭐ Rate your purchase from " + hostName + " — " + (o.itemTitle || "Auction win");
+      "✨ Rate your purchase from " + hostName + " — " + (o.itemTitle || "Auction win");
     notifyActivity({
       toId: o.winnerId,
       kind: "order",
@@ -37823,8 +37823,8 @@ app.post("/api/offers", (req, res) => {
     ctx.user.id,
     offer.buyerName,
     replaced
-      ? "💵 " + offer.buyerName + " updated their offer to $" + dollars + " on your “" + it.title + "”"
-      : "💵 " + offer.buyerName + " offered $" + dollars + " on your “" + it.title + "”",
+      ? "💸 " + offer.buyerName + " updated their offer to $" + dollars + " on your “" + it.title + "”"
+      : "💸 " + offer.buyerName + " offered $" + dollars + " on your “" + it.title + "”",
     "You have an offer on Rizz Plaza"
   );
   res.json({ ok: true, offer: offerPublic390(offer), replaced });
@@ -39439,7 +39439,7 @@ function rpCpSettleWeek(mondayKey, nowMs) {
     try {
       notifyActivity({
         toId: row.acctId, kind: "post", inAppOnly: true,
-        text: "👀 Creator Pool: you earned " + rpCpMoney(row.shareCents) + " from " + row.views.toLocaleString("en-US") + " views last week — it's in your Earn wallet now.",
+        text: "💸 Creator Pool: you earned " + rpCpMoney(row.shareCents) + " from " + row.views.toLocaleString("en-US") + " views last week — it's in your Earn wallet now.",
       });
     } catch (e) {}
   }
@@ -40274,8 +40274,8 @@ function refSettle392(adb, mdb, buyerId, sellerId, ref) {
       aB.buyerAt = new Date().toISOString();
       aB.buyerRef = String(ref || "");
       changed = true;
-      refNotify392(buyerId, "Rizz Plaza", "🎁 Welcome aboard — your referral bonus just landed: 500 charms for your first purchase!", "Your referral bonus landed");
-      refNotify392(referrer.id, buyer.name || "A new member", "🎁 " + (buyer.name || "A member you invited") + " made their first purchase — you earned a 500-charm referral bonus!", "You earned a referral bonus");
+      refNotify392(buyerId, "Rizz Plaza", "💎 Welcome aboard — your referral bonus just landed: 500 charms for your first purchase!", "Your referral bonus landed");
+      refNotify392(referrer.id, buyer.name || "A new member", "💎 " + (buyer.name || "A member you invited") + " made their first purchase — you earned a 500-charm referral bonus!", "You earned a referral bonus");
     }
   }
   const aS = rdb.attr[sellerId];
@@ -40289,7 +40289,7 @@ function refSettle392(adb, mdb, buyerId, sellerId, ref) {
       aS.sellerAt = new Date().toISOString();
       aS.sellerRef = String(ref || "");
       changed = true;
-      refNotify392(referrer.id, seller.name || "A new seller", "🎁 " + (seller.name || "A member you invited") + " made their first sale — you earned a 2,000-charm seller referral bonus!", "You earned a seller referral bonus");
+      refNotify392(referrer.id, seller.name || "A new seller", "💎 " + (seller.name || "A new seller") + " made their first sale — you earned a 2,000-charm seller referral bonus!", "You earned a seller referral bonus");
     }
   }
   if (changed) writeReferrals392(rdb);
@@ -42861,8 +42861,8 @@ io.on("connection", (socket) => {
         actorId: myId,
         actorName: inviterName,
         text: isHost
-          ? "🔴 " + hostName + " invites you to watch their LIVE!"
-          : "🔴 " + inviterName + " invites you to watch " + hostName + "’s LIVE!",
+          ? "🟢 " + hostName + " invites you to watch their LIVE!"
+          : "🟢 " + inviterName + " invites you to watch " + hostName + "’s LIVE!",
         emailSubject: isHost
           ? hostName + " invites you to watch their LIVE!"
           : inviterName + " invites you to watch " + hostName + "’s LIVE!",
