@@ -10292,14 +10292,14 @@
         var goBtn = $("btnRoomGoLive");
         if (goBtn) goBtn.hidden = !(eligible && (rpAdultOk())); // [RP-V7.75] a signed-in teen sees Go LIVE too — their live runs charms-only
       }
-      function addChatLine(name, text, mine, mid, fromId, glv338, fx392, rcb393, sub521, gn681) { // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge (server-stamped) // [RP-V7.338] glv338 = sender's gifter level (0/absent = no badge) // [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
+      function addChatLine(name, text, mine, mid, fromId, glv338, fx392, rcb393, sub521, gn681, prem692) { // [RP-V7.692] prem692 = Premium (server-stamped) // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge (server-stamped) // [RP-V7.338] glv338 = sender's gifter level (0/absent = no badge) // [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
         // [RP-V7.24] chat also lives in the LIVE overlay stream (and
         // the Teen Hangout's bubble stream) — feed those FIRST.
         // [RP-V7.47] the meet rooms' floating stream is fed the same
         // way, through the room stage module's hook (it renders only
         // while its room layout is up). Sender id rides along so a
         // report/mute can purge the sender's bubbles on screen.
-        try { if (typeof Live !== "undefined" && Live.active && typeof inLiveRoom === "function" && inLiveRoom()) pushLiveComment(name, text, "", glv338, fx392, rcb393, sub521, gn681); } catch (e) { } // [RP-V7.338] the badge rides into the live stream too // [RP-V7.392] the chat effect rides too // [RP-V7.393] the club badge rides too // [RP-V7.681] the gold name rides too
+        try { if (typeof Live !== "undefined" && Live.active && typeof inLiveRoom === "function" && inLiveRoom()) pushLiveComment(name, text, "", glv338, fx392, rcb393, sub521, gn681, prem692); } catch (e) { } // [RP-V7.338] the badge rides into the live stream too // [RP-V7.392] the chat effect rides too // [RP-V7.393] the club badge rides too // [RP-V7.681] the gold name rides too
         try { if (window.rpRoomBubble) window.rpRoomBubble(name, text, false, fromId || (mid ? String(mid).split(":")[0] : "")); } catch (e) { }
         var log = $("onlineChatLog"); if (!log) return;
         var isQ = chatIsQuestion(text);
@@ -10308,12 +10308,13 @@
         if (isQ) row.title = "Question — highlighted so hosts and mods spot it fast";
         if (mid) row.setAttribute("data-mid", mid);
         var who = document.createElement("span");
-        who.className = "who" + (fx392 && fx392.n === "gold" ? " fx392-gold" : fx392 && fx392.n === "rainbow" ? " fx392-rainbow" : "") + (gn681 ? " gn681-gold" : ""); // [RP-V7.392] // [RP-V7.681] Golden Name
+        who.className = "who" + (fx392 && fx392.n === "gold" ? " fx392-gold" : fx392 && fx392.n === "rainbow" ? " fx392-rainbow" : "") + (prem692 ? " prem692-gold" : gn681 ? " gn681-gold" : ""); // [RP-V7.692] Premium gold wins over the boost gold // [RP-V7.392] // [RP-V7.681] Golden Name
         who.textContent = name;
         row.appendChild(who);
         if (glv338 > 0) { var gb338 = document.createElement("span"); gb338.innerHTML = rpGifterBadge338(glv338); if (gb338.firstChild) row.appendChild(gb338.firstChild); } // [RP-V7.338] gifter badge beside the name
         if (rcb393) { var cb393 = document.createElement("span"); cb393.className = "rp393-badge"; cb393.textContent = rcb393; row.appendChild(cb393); }
-        if (sub521) { var sb521 = document.createElement("span"); sb521.className = "rp-sub521"; sb521.textContent = "SUB"; row.appendChild(sb521); } // [RP-V7.521] fan-club member of this room's host // [RP-V7.393] rewards-club tier badge with this room's seller
+        if (sub521) { var sb521 = document.createElement("span"); sb521.className = "rp-sub521"; sb521.textContent = "SUB"; row.appendChild(sb521); }
+        if (prem692) { var pb692 = document.createElement("span"); pb692.className = "prem692-badge"; pb692.textContent = "⭐ PREMIUM"; row.appendChild(pb692); } // [RP-V7.692] // [RP-V7.521] fan-club member of this room's host // [RP-V7.393] rewards-club tier badge with this room's seller
         if (isQ) { var qt = document.createElement("span"); qt.className = "q-text"; qt.textContent = text; row.appendChild(qt); }
         else row.appendChild(document.createTextNode(text));
         if (mid) {
@@ -10366,7 +10367,7 @@
         if (fromId) statBump("chat", fromId, name);
         // 🔥 a real comment in a live room counts toward that live's engagement score
         try { if (fromId && typeof Live !== "undefined" && Live.active && Live.hostId && typeof inLiveRoom === "function" && inLiveRoom()) engRecord(Live.hostId, fromId, "comment", 1); } catch (e) { }
-        addChatLine(name, text, fromId === Online.myId, mid, fromId, (d && d.glv) || 0, (d && d.fx392) || null, (d && d.rcb393) || null, (d && d.sub521) ? 1 : 0, (d && d.gn681) ? 1 : 0); // [RP-V7.681] the server's Golden Name stamp // [RP-V7.521] the server's SUB stamp // [RP-V7.338] [RP-V7.392] fx392 = points-shop chat effect // [RP-V7.393] rcb393 = rewards-club tier badge with this live's host
+        addChatLine(name, text, fromId === Online.myId, mid, fromId, (d && d.glv) || 0, (d && d.fx392) || null, (d && d.rcb393) || null, (d && d.sub521) ? 1 : 0, (d && d.gn681) ? 1 : 0, (d && d.prem692) ? 1 : 0); // [RP-V7.692] the server's Premium stamp // [RP-V7.681] the server's Golden Name stamp // [RP-V7.521] the server's SUB stamp // [RP-V7.338] [RP-V7.392] fx392 = points-shop chat effect // [RP-V7.393] rcb393 = rewards-club tier badge with this live's host
       }
       function onChatBlocked(d) {
         // If the spam cap caught a live-room signal (not a typed message),
@@ -11066,7 +11067,7 @@
           '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
           '<div class="pprof">' +
           '<div class="pprof-avatar">' + hero + '<span class="pprof-livebadge" id="pprofLive" hidden>● LIVE</span></div>' +
-          '<h3 class="pprof-name">' + escHtml(p.name) + '</h3>' +
+          '<h3 class="pprof-name' + (p.prem692 ? " prem692-gold" : "") + '">' + escHtml(p.name) + (p.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + '</h3>' + // [RP-V7.692]
           '<p class="pprof-username" id="pprofUser" hidden></p>' +
           '<p class="pprof-pres471" id="pprofPres471" hidden></p>' + // [RP-V7.471] Active line
           '<p class="pprof-type" id="pprofType" hidden></p>' +
@@ -13575,7 +13576,7 @@
         var out = liveOutStream();
         if (!out || rec.hasMyTracks) return;
         try {
-          out.getTracks().forEach(function (tr) { rec.pc.addTrack(tr, out); });
+          out.getTracks().forEach(function (tr) { var snd692 = rec.pc.addTrack(tr, out); if (tr.kind === "video" && window.q692ApplySender) window.q692ApplySender(snd692); }); // [RP-V7.692] tier sender ceilings (Premium HD 8 Mbps/60, free standard 2.5 Mbps/30)
           rec.hasMyTracks = true;
         } catch (e) { }
       }
@@ -18603,6 +18604,7 @@
           rec.pc.getSenders().forEach(function (s) {
             if (s.track && s.track.kind === "video" && s.track !== vt) {
               var p = s.replaceTrack(vt); if (p && p.catch) p.catch(function () { });
+              if (window.q692ApplySender) window.q692ApplySender(s); // [RP-V7.692] keep the tier ceilings on the swapped track
             }
           });
         });
@@ -18940,6 +18942,7 @@
             st.modelId = model.id; Live.avModel680 = model.id;
             window.RPAvatar680.createEngine({
               assetBase: AV680_BASE, stageId: Live.avStage680,
+              hd692: !!(window.Prem692 && window.Prem692.premium), quality692: (window.Prem692 && window.Prem692.premium) ? "hd" : "standard", // [RP-V7.692] 3D HD is the Premium tier; free renders the standard tier
               onStatus: function () { },
               onPerfFail: function () { avFail680(st, "slow"); }
             }).then(function (eng) {
@@ -19424,12 +19427,14 @@
         else if (Live.previewStream) bgPreviewSync691();
       }
       /* ---------- picker UI (setup field + mid-live sheet share it) ---------- */
-      function bgTile691(id, name, thumbSrc, sel) {
-        return '<button type="button" data-bgid="' + escHtml(id) + '" style="background:#141414; border:2px solid ' + (sel ? "#ff2d55" : "#2c2c2c") + '; border-radius:12px; padding:4px; color:#fff; cursor:pointer;">' +
+      function bgTile691(id, name, thumbSrc, sel, locked692) { // [RP-V7.692] locked692 = a Premium-only (Luxury) scene shown to a non-member
+        return '<button type="button" data-bgid="' + escHtml(id) + '"' + (locked692 ? ' data-bglocked="1"' : '') + ' style="position:relative; background:#141414; border:2px solid ' + (sel ? "#ff2d55" : "#2c2c2c") + '; border-radius:12px; padding:4px; color:#fff; cursor:pointer;">' +
           (thumbSrc
             ? '<img src="' + escHtml(thumbSrc) + '" alt="" loading="lazy" style="width:100%; aspect-ratio:9/16; object-fit:cover; border-radius:8px; display:block; background:#1d1d1d;" />'
             : '<span style="display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:9/16; border-radius:8px; background:#1d1d1d; font-size:26px;">🚫</span>') +
-          '<span style="display:block; font-size:11px; font-weight:700; margin-top:4px; line-height:1.15;">' + escHtml(name) + "</span></button>";
+          '<span style="display:block; font-size:11px; font-weight:700; margin-top:4px; line-height:1.15;">' + escHtml(name) + "</span>" +
+          (locked692 ? '<span style="position:absolute; top:6px; right:6px; background:linear-gradient(180deg,#ffd75e,#f5a921); color:#171106; font-size:8.5px; font-weight:900; padding:2px 6px; border-radius:99px; letter-spacing:.3px;">🔒 PREMIUM</span>' : "") + // [RP-V7.692] the 680 locked-tile treatment
+          "</button>";
       }
       function bgRackHTML691() {
         bgSeed691();
@@ -19445,7 +19450,7 @@
           if (!inCat.length) return;
           h += '<p class="age-note" style="margin:12px 0 6px; font-weight:800; letter-spacing:.4px;">' + escHtml(cat.toUpperCase()) + "</p>";
           h += '<div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">';
-          inCat.forEach(function (s) { h += bgTile691(s.id, s.name, BG691_BASE + "thumbs/" + s.id + ".jpg", cur === s.id); });
+          inCat.forEach(function (s) { h += bgTile691(s.id, s.name, BG691_BASE + "thumbs/" + s.id + ".jpg", cur === s.id, cat === "Luxury" && !(window.Prem692 && window.Prem692.premium)); }); // [RP-V7.692] Luxury scenes are Premium-only
           h += "</div>";
         });
         return h;
@@ -19503,6 +19508,12 @@
           if (up) { var fi = sheet.querySelector("#bg691File"); if (fi) fi.click(); return; }
           var btn = t.closest("[data-bgid]"); if (!btn) return;
           var id = btn.getAttribute("data-bgid");
+          if (btn.getAttribute("data-bglocked") === "1") { // [RP-V7.692] locked Luxury tile: upsell, never set (the server refuses the save too)
+            toast("⭐ That background is a Premium scene — join Premium to use it.");
+            if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+            else if (typeof openPremiumSheet === "function") openPremiumSheet();
+            return;
+          }
           if (id === "photo" && !Live.bgPhoto691) { var fi2 = sheet.querySelector("#bg691File"); if (fi2) fi2.click(); return; }
           Live.bgId691 = id;
           bgSave691();
@@ -20113,7 +20124,7 @@
            recording later posted as a reel) rode whatever default
            the browser picked. Ideal 1920x1080 = the closest the
            hardware offers, never a hard fail. */
-        var vcon256 = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+        var vcon256 = (window.Prem692 && window.Prem692.premium) ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1280 }, height: { ideal: 720 } }; // [RP-V7.692] HD publish is the Premium tier; free publishes at the standard tier (Branden, Dec 8, 2026 — supersedes the Oct 27 HD-for-everyone rule for the free tier)
         if (facing) vcon256.facingMode = facing;
         navigator.mediaDevices.getUserMedia({ video: vcon256, audio: true }).then(function (stream) {
           cb(stream);
@@ -20943,7 +20954,7 @@
         if (Online.room !== LIVE_ROOM_ID) switchOnlineRoom(LIVE_ROOM_ID);
       }
       /* ---------- TikTok-style live overlay: host chip, viewer row, comments, rail, host tools ---------- */
-      function pushLiveComment(name, text, kind, glv338, fx392, rcb393, sub521, gn681) { // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge // [RP-V7.338] [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
+      function pushLiveComment(name, text, kind, glv338, fx392, rcb393, sub521, gn681, prem692) { // [RP-V7.692] prem692 = Premium (server-stamped) // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge // [RP-V7.338] [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
         var box = $("liveComments"); if (!box || !Live.active) return;
         var row = document.createElement("div");
         row.className = "lv-comment" + (kind ? " " + kind : "");
@@ -20953,7 +20964,7 @@
           var cp2 = (typeof playerForName === "function") ? playerForName(name) : null;
           var cav = cp2 ? faceHTML(cp2, false) : personFace({ name: name || rpT("name_guest") });
           row.classList.add("chat");
-          row.innerHTML = '<span class="lv-cav">' + cav + '</span><span class="lv-cbody"><b' + (fx392 && fx392.n === "gold" ? ' class="fx392-gold"' : fx392 && fx392.n === "rainbow" ? ' class="fx392-rainbow"' : gn681 ? ' class="gn681-gold"' : "") + '>' + escHtml(name) + "</b>" + (glv338 ? rpGifterBadge338(glv338) : "") + (rcb393 ? ' <span class="rp393-badge">' + rcb393 + "</span>" : "") + (sub521 ? ' <span class="rp-sub521">SUB</span>' : "") + " " + escHtml(text) + "</span>"; // [RP-V7.392] // [RP-V7.393] club badge beside the name // [RP-V7.681] Golden Name paints the live comment name gold
+          row.innerHTML = '<span class="lv-cav">' + cav + '</span><span class="lv-cbody"><b' + (fx392 && fx392.n === "gold" ? ' class="fx392-gold"' : fx392 && fx392.n === "rainbow" ? ' class="fx392-rainbow"' : prem692 ? ' class="prem692-gold"' : gn681 ? ' class="gn681-gold"' : "") + '>' + escHtml(name) + "</b>" + (glv338 ? rpGifterBadge338(glv338) : "") + (rcb393 ? ' <span class="rp393-badge">' + rcb393 + "</span>" : "") + (sub521 ? ' <span class="rp-sub521">SUB</span>' : "") + (prem692 ? ' <span class="prem692-badge">⭐ PREMIUM</span>' : "") + " " + escHtml(text) + "</span>"; // [RP-V7.392] // [RP-V7.393] club badge beside the name // [RP-V7.681] Golden Name paints the live comment name gold
           if (fx392 && fx392.hl) row.classList.add("fx392-hl"); // [RP-V7.392]
           if (cp2) row.addEventListener("click", function () { openOnlinePlayerCard(cp2); });
         }
@@ -24707,8 +24718,8 @@
           Reels.pendingBlob = final589;
           Reels.pendingSecs = ss;
           Reels.pendingUrl = URL.createObjectURL(final589);
-          if (ss > REEL_MAX_SECS + 0.6) { // long live: open straight into the trimmer
-            Reels.mustTrim = true; Reels.trimOpen = true; Reels.trimStart = 0; Reels.trimEnd = REEL_MAX_SECS;
+          if (ss > ((window.Prem692 && window.Prem692.premium) ? 900 : REEL_MAX_SECS) + 0.6) { // long live: open straight into the trimmer // [RP-V7.692] Premium long-lives trim to 900 s
+            Reels.mustTrim = true; Reels.trimOpen = true; Reels.trimStart = 0; Reels.trimEnd = (window.Prem692 && window.Prem692.premium) ? 900 : REEL_MAX_SECS; // [RP-V7.692]
             toast("That live ran " + liveRecClock171(ss) + " — trim it to 5:00 or less with the ✂ Trim tool!", 4600);
           }
           Reels.stage = "preview";
@@ -27150,6 +27161,7 @@
         { id: "astropup", art: "img/gifts/astropup.webp", name: "Astro Pup", icon: "🐶", cents: 2100, tier: "big", fx: "rise", gifterLv: 20 }, // [RP-V7.339] gifterLv 20 — level-gate flag (data only; enforcement owned by the RP-V7.338 gifter-levels build)
         { id: "lion", art: "img/gifts/lion.webp", name: "Golden Lion", icon: "🦁", cents: 2500, tier: "big", fx: "lion" },
         { id: "rizzroar", art: "img/gifts/rizzroar.webp", name: "Rizz Roar", icon: "🐯", cents: 2500, tier: "big", fx: "float" }, // [RP-V7.689] +1 gift — Rizz Roar 2500 ($25, Branden Dec 7, 2026)
+        { id: "goldencrown", art: "img/gifts/goldencrown.webp", name: "Golden Crown", icon: "👑", cents: 1000, tier: "big", fx: "float", prem692: true }, // [RP-V7.692] +1 gift — the Premium-only gift (server-gated; catalog 132)
         { id: "plazaape", art: "plazaape", name: "Plaza Ape", icon: "🦍", cents: 2600, tier: "big", fx: "plazaape" }, // [RP-V7.197] +1 gift (Branden, Nov 1, 2026): Plaza Ape $25, after Golden Lion
         { id: "goldengoal", art: "img/gifts/goldengoal.webp", name: "Golden Goal", icon: "⚽", cents: 2700, tier: "big", fx: "burst" }, // [RP-V7.370] Golden Goal (Branden, Nov 14, 2026): NEW gift at $27 = 2700 charms — tier "big", the Lion band; its 10 s stadium film (camera inside the goal — the shot beats the diving goalie, smacks the viewer's screen and bounces off, real crowd erupting) plays FULL-SCENE on its own .goal370 stage (see pumpStage) WITH its crowd-cheering audio — Branden's per-gift exception to the silent catalog, the Sky Stepper pattern
         { id: "fattuesday", art: "img/gifts/fattuesday.webp", name: "Fat Tuesday Frenzy", icon: "🎭", cents: 2800, tier: "big", fx: "fattuesday" }, // [RP-V7.221] +1 gift (Branden, Nov 3, 2026): Fat Tuesday Frenzy $25 — Mardi Gras parade gone wild, after Plaza Ape
@@ -27330,7 +27342,7 @@
         function cell(g) {
           var cant = giftSpend < g.cents ? " cant" : "";
           var lk338 = (g.gifterLv && window.RpGifter338 && RpGifter338.myLevel() < g.gifterLv) ? " glock338" : ""; // [RP-V7.338] a level-gated gift shows locked until the sender's gifter level reaches it (no gift in the current catalog is gated)
-          return '<button class="gift-cell ' + g.tier + cant + lk338 + '" data-gid="' + g.id + '"><span class="gi">' + giftImgHTML(g) + '</span><b>' + escHtml(g.name) + '</b><span>' + giftPriceLabel(g.cents) + '</span><small>' + rpTf(g.cents === 1 ? "earn_charms_amt_one" : "earn_charms_amt", { n: g.cents.toLocaleString("en-US") }) + '</small>' + (lk338 ? '<span class="glock-tag338">🔒 Lv.' + g.gifterLv + '</span>' : "") + (g.drop && dropNoteOn523(targetId) ? '<small class="gdrop-note520">🧰 ' + g.drop + ' charms drop to the room</small>' : "") + '</button>'; // [RP-V7.520] the chest's drop disclosure rides its cell
+          return '<button class="gift-cell ' + g.tier + cant + lk338 + (g.prem692 ? " prem692-cell" : "") + '" data-gid="' + g.id + '"><span class="gi">' + giftImgHTML(g) + '</span><b>' + escHtml(g.name) + '</b><span>' + giftPriceLabel(g.cents) + '</span><small>' + rpTf(g.cents === 1 ? "earn_charms_amt_one" : "earn_charms_amt", { n: g.cents.toLocaleString("en-US") }) + '</small>' + (g.prem692 ? '<span class="prem692-cellpill">⭐ PREMIUM</span>' : "") + (lk338 ? '<span class="glock-tag338">🔒 Lv.' + g.gifterLv + '</span>' : "") // [RP-V7.692] + (g.drop && dropNoteOn523(targetId) ? '<small class="gdrop-note520">🧰 ' + g.drop + ' charms drop to the room</small>' : "") + '</button>'; // [RP-V7.520] the chest's drop disclosure rides its cell
         }
         // [RP-V7.522] the Charm Drop explainer (Branden: "it needs
         // explaining so they know how to do it") — tapping a gift's
@@ -27642,7 +27654,7 @@
         // batches land their full count; pill taps add one each).
         if (sent) { try { rpComboBump(targetId, targetName, g, cnt219); } catch (e) { } }
       }
-      function giftObserved(o, fromId, fromName, glv338, gt681, gn681) { // [RP-V7.681] gt681/gn681 = the sender's server-stamped boost states // [RP-V7.338]
+      function giftObserved(o, fromId, fromName, glv338, gt681, gn681, prem692) { // [RP-V7.692] prem692 rides the same envelope // [RP-V7.681] gt681/gn681 = the sender's server-stamped boost states // [RP-V7.338]
         // [RP-V7.219] a batch rides ONE proto (v = unit value, c =
         // count). Value counters downstream (No.1 gifter totals,
         // guest tile counters, battle score) credit the batch TOTAL,
@@ -27696,7 +27708,7 @@
           var gg0 = giftByName(o.g || "") || { id: "gift", name: o.g || rpT("name_gift_cap"), icon: o.ic || "🎁", cents: o.v, tier: o.v >= 2000 ? "big" : (o.v >= 200 ? "medium" : "small"), fx: o.v >= 2000 ? "burst" : "float" };
           var gg = (o.co || o.pl || cnt219 > 1 || gt681) ? Object.assign({}, gg0, o.co ? { __co: 1 } : null, o.pl ? { __play: 1 } : null, cnt219 > 1 ? { __cnt: cnt219 } : null, gt681 ? { __gt681: 1, tier: "big", fx: "burst" } : null) : gg0; // [RP-V7.681] Golden Touch: the sender's stamp promotes the show copy to the big lane (the catalog entry itself is never mutated) // [RP-V7.643] play copies keep their currency mark // [RP-V7.217] the charms-only marker rides a copy — the shared catalog entry is never mutated — [RP-V7.219] the batch count (__cnt) rides the same copy into the show layer
           var toNm = o.to === Online.myId ? (Online.name || "You") : (o.tn || liveName(o.to));
-          liveGiftFeedShow(fromName, toNm, gg, o.v * cnt219, glv338, gn681); // [RP-V7.681] the sender's gold name rides into the feed line // [RP-V7.338]
+          liveGiftFeedShow(fromName, toNm, gg, o.v * cnt219, glv338, gn681, prem692); // [RP-V7.692] // [RP-V7.681] the sender's gold name rides into the feed line // [RP-V7.338]
           if (o.to === Live.hostId || o.to === Online.myId) playGiftFx(gg, fromName, toNm);
         }
       }
@@ -27945,7 +27957,7 @@
         else if (o.k === "matched") {
           if (o.to === Online.myId && fromId && fromId !== Online.myId) declareMatch(fromId, fromName);
         }
-        else if (o.k === "gift") giftObserved(o, fromId, fromName, (d && d.glv) || 0, (d && d.gt681) || 0, (d && d.gn681) || 0); // [RP-V7.681] sender's Golden Touch + Golden Name stamps ride the chat envelope // [RP-V7.338] sender's gifter level rides the chat envelope
+        else if (o.k === "gift") giftObserved(o, fromId, fromName, (d && d.glv) || 0, (d && d.gt681) || 0, (d && d.gn681) || 0, (d && d.prem692) || 0); // [RP-V7.692] // [RP-V7.681] sender's Golden Touch + Golden Name stamps ride the chat envelope // [RP-V7.338] sender's gifter level rides the chat envelope
         else if (o.k === "giftc262") { try { if (window.rpGiftCount262) window.rpGiftCount262.bumpFromProto(o, fromId); } catch (e) { } } // [RP-V7.262] post gift counts update in place
         else if (o.k === "bat-view") liveProto(o, fromId, fromName); // [RP-V7.533] was unreachable dead code: the router dispatched only bat/bat-end/live-*/auc-*/shop-*, so "bat-view" never reached liveProto's case, Live.batOpp was never set, and the V7.174 viewer split could never engage from its own signal (rig-proven)
         else if (o.k === "bat" || o.k === "bat-end") { try { if (window.rpBatProto) window.rpBatProto(o); } catch (e) { } }
@@ -29423,7 +29435,7 @@
       }
       /* ---------- live gift feed & session totals ---------- */
       var LiveGifts = { total: 0, count: 0, bySender: {} };
-      function liveGiftFeedShow(fromName, toName, g, v, glv338, gn681) { // [RP-V7.681] gn681 = sender's Golden Name (server-stamped) // [RP-V7.338]
+      function liveGiftFeedShow(fromName, toName, g, v, glv338, gn681, prem692) { // [RP-V7.692] prem692 = sender's Premium stamp // [RP-V7.681] gn681 = sender's Golden Name (server-stamped) // [RP-V7.338]
         // [RP-V7.643] two lines, never summed: play gifts accrue to
         // their own counter and NEVER touch LiveGifts.total (the
         // money figure the host sees) or the top-sender board.
@@ -29437,7 +29449,7 @@
           var row = document.createElement("div");
           row.className = "lgf-row";
           var gv217 = (g && g.__play) ? (window.rpFrostLabel643 ? window.rpFrostLabel643(v) : (v || 0).toLocaleString("en-US") + " play charms · PLAY") : (g && g.__co) ? (v || 0).toLocaleString("en-US") + " charms · charms-only" : giftPriceLabel(v); // [RP-V7.643] frost line for play gifts // [RP-V7.217] the feed line reads charms for a charms-only gift
-          row.innerHTML = '<span class="gi">' + (g.icon || "🎁") + '</span><span><b' + (gn681 ? ' class="gn681-gold"' : "") + '>' + escHtml(fromName || "Someone") + '</b>' + (glv338 ? rpGifterBadge338(glv338) : "") + ' sent <b>' + escHtml(toName || "the host") + '</b> a ' + escHtml(g.name || "gift") + '</span><span class="gv">' + gv217 + '</span>'; // [RP-V7.338] gifter badge beside the sender // [RP-V7.681] Golden Name paints the sender gold on the gift line
+          row.innerHTML = '<span class="gi">' + (g.icon || "🎁") + '</span><span><b' + (prem692 ? ' class="prem692-gold"' : gn681 ? ' class="gn681-gold"' : "") + '>' + escHtml(fromName || "Someone") + '</b>' + (glv338 ? rpGifterBadge338(glv338) : "") + (prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + ' sent <b>' + escHtml(toName || "the host") + '</b> a ' + escHtml(g.name || "gift") + '</span><span class="gv">' + gv217 + '</span>'; // [RP-V7.338] gifter badge beside the sender // [RP-V7.681] Golden Name paints the sender gold on the gift line
           feed.insertBefore(row, feed.firstChild);
           while (feed.children.length > 30) feed.removeChild(feed.lastChild);
           try { pushLiveComment("", "🎁 " + (fromName || "Someone") + " sent " + (toName || "the host") + " a " + (g.icon || "🎁") + " " + (g.name || "gift") + " · " + gv217, "gift"); } catch (e) { }
@@ -34430,7 +34442,7 @@
         var h = '<div class="cmt497-row' + (sub ? " sub" : "") + '">' +
           '<span class="cmt497-ava"' + (st.cfg.ctx604 && cid ? ' data-cmt604-ava="' + escHtml(cid) + '"' : '') + '>' + personFace({ name: c.name || rpT("name_someone"), photo: c.avatar || null }, "cmt497-face") + '</span>' +
           '<div class="cmt497-main">' +
-          '<div class="cmt497-name' + (c.gn681 ? " gn681-gold" : "") + '">' + escHtml(c.name || rpT("name_someone")) + (c.glv ? rpGifterBadge338(c.glv) : "") + (c.byAuthor ? '<span class="cmt497-creator">' + rpT("cmt_creator") + '</span>' : "") + '</div>' + // [RP-V7.681] Golden Name paints the commenter's name gold
+          '<div class="cmt497-name' + (c.prem692 ? " prem692-gold" : c.gn681 ? " gn681-gold" : "") + '">' + escHtml(c.name || rpT("name_someone")) + (c.glv ? rpGifterBadge338(c.glv) : "") + (c.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + (c.byAuthor ? '<span class="cmt497-creator">' + rpT("cmt_creator") + '</span>' : "") + '</div>' + // [RP-V7.681] Golden Name paints the commenter's name gold
           (c.text ? '<p class="cmt497-text">' + rpLinkifyRaw259(c.text, st.cfg.linkMode || "reels") + '</p>' : "") +
           (c.photo ? '<img class="cmt497-photo" src="' + escHtml(c.photo) + '" alt="" loading="lazy" data-cmt497-img="' + escHtml(c.photo) + '"/>' : "") +
           '<div class="cmt497-meta"><span class="cmt497-when">' + escHtml(reelWhen(c.ts)) + '</span>' +
@@ -36229,6 +36241,7 @@
               '<button class="reel-len' + (Reels.maxSecs === 60 ? " on" : "") + '" id="btnReelLen60" type="button">60s</button>' +
               '<button class="reel-len' + (Reels.maxSecs === 180 ? " on" : "") + '" id="btnReelLen180" type="button">3min</button>' + // [RP-V7.178]
               '<button class="reel-len' + (Reels.maxSecs === 300 ? " on" : "") + '" id="btnReelLen300" type="button">5min</button>' + // [RP-V7.179]
+              ((window.Prem692 && window.Prem692.premium) ? '<button class="reel-len' + (Reels.maxSecs === 900 ? " on" : "") + '" id="btnReelLen900" type="button">15min ⭐</button>' : "") + // [RP-V7.692] the 15-minute recorder length is a Premium tier
               '<button class="reel-len' + (Reels.countdown ? " on" : "") + '" id="btnReelCountTgl" type="button">' + rpT("rc_timer") + '</button>' +
             "</div>" +
             '<div class="reel-recbar" id="reelRecBar"><i></i></div>';
@@ -36311,6 +36324,7 @@
           $("btnReelLen60").addEventListener("click", function () { Reels.maxSecs = 60; openReelComposer(); });
           $("btnReelLen180").addEventListener("click", function () { Reels.maxSecs = 180; openReelComposer(); }); // [RP-V7.178]
           $("btnReelLen300").addEventListener("click", function () { Reels.maxSecs = 300; openReelComposer(); }); // [RP-V7.179]
+          var bl900 = $("btnReelLen900"); if (bl900) bl900.addEventListener("click", function () { Reels.maxSecs = 900; openReelComposer(); }); // [RP-V7.692]
           $("btnReelCountTgl").addEventListener("click", function () { Reels.countdown = !Reels.countdown; openReelComposer(); });
         } else if (stage === "preview" && Reels.fitTrim) {
           // [RP-TRIM] Trim-to-fit wiring: moving the start re-labels the
@@ -36521,7 +36535,7 @@
              when Use was tapped. */
           var w552 = reelTrimWin169();
           var len552 = w552 ? (w552.e - w552.s) : (Reels.pendingSecs || 0);
-          if (len552 > REEL_MAX_SECS + 0.6) {
+          if (len552 > ((window.Prem692 && window.Prem692.premium) ? 900 : REEL_MAX_SECS) + 0.6) { // [RP-V7.692] Premium uploads run to 900 s
             ed549State.panel = "edit"; ed549State.open = true; ed549RenderPanel();
             toast(rpTf("reel_cut", { len: reelTrimClock169(len552) }), 3600);
             return;
@@ -39460,7 +39474,7 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
      batches; any gift whose film file isn't there yet falls back to
      its animated WebP art, and a film that fails swaps back the same
      way — never a broken show. */
-  var GIFT_FILM_IDS = { goldengoal: 1, skystepper: 1, clocktea: 1, foxshot: 1, ufobeam: 1, musicnote: 1, guitarpick: 1, maraca: 1, cloverpop: 1, foamfinger: 1, confettipop: 1, micdrop: 1, saxsolo: 1, parrotdj: 1, keycascade: 1, tacofiesta: 1, drumroll: 1, laurelcrown: 1, kraken: 1, lowrider: 1, astropup: 1, moonunicorn: 1, starcruiser: 1, cometcrown: 1, dragonthrone: 1, fireflyjar: 1, seahorse: 1, skylanterns: 1, crystalfox: 1, celestialstag: 1, honeybee: 1, bubblewand: 1, carousel: 1, emeraldelephant: 1, worldtree: 1, rizzuniverse: 1, plazaape: 1, titanclash: 1, nebuladragon: 1, heart: 1, rose: 1, coffee: 1, icecream: 1, donut: 1, clap: 1, fingerheart: 1, kiss: 1, fireworks: 1, motorcycle: 1, sportscar: 1, loveballoon: 1, airplane: 1, moneygun: 1, castle: 1, volcano: 1, lion: 1, rizzroar: 1, dragon: 1, meteor: 1, whale: 1, galaxy: 1, diamonds: 1, rocket: 1, ferriswheel: 1, jet: 1, yacht: 1, phoenix: 1, universe: 1, thunderbolt: 1, heartburst: 1, guardianpalm: 1, goldgloves: 1, starsurge: 1, supernova: 1, crownjewel: 1, plazadiamond: 1, goldeneagle: 1, pegasus: 1, auroracrown: 1, ascension: 1, fattuesday: 1, cometkite: 1, jellybloom: 1, rainbowfalls: 1, clockworkowl: 1, prismleviathan: 1, swagmouse: 1, showdog: 1, monkeycrew: 1, scarecrowpirate: 1, shuriken: 1, meteorrun: 1, royalcrest: 1, loveyousomuch: 1, poppal: 1, dolphinleap: 1, heartpuff: 1, redglovepunch: 1, welcomemarquee: 1, peeklemur: 1, handheart: 1, hanginglights: 1, bigbow: 1, lovepainting: 1, bubblegum: 1, hatandmustache: 1, stargoggles: 1, heartbuddy: 1, pinkcowboy: 1, goldmedal: 1, crystalcrown: 1, nameinlights: 1, singingmushroom: 1, holyyeah: 1, rockstarset: 1, lanternturtle: 1, discosnail: 1, tornadodancer: 1, crystaloctopus: 1, wingedlion: 1, shellsensei: 1, auraclash: 1, treasurechest: 1, mermaidkiss: 1, pandapop: 1, rainbowkoi: 1, velvetviolin: 1, sapphireharp: 1, obsidianstallion: 1, biggbell: 1 }; // [RP-V7.594] +5 film ids // [RP-V7.520] +1 film id // [RP-V7.490] +2 film ids // [RP-V7.489] +5 film ids // [RP-V7.395] +5 film ids // [RP-V7.434] +9 film ids // [RP-V7.446] +6 film ids // [RP-V7.447] +6 film ids // [RP-V7.448] +6 film ids // [RP-V7.449] +4 film ids
+  var GIFT_FILM_IDS = { goldencrown: 1, goldengoal: 1, skystepper: 1, clocktea: 1, foxshot: 1, ufobeam: 1, musicnote: 1, guitarpick: 1, maraca: 1, cloverpop: 1, foamfinger: 1, confettipop: 1, micdrop: 1, saxsolo: 1, parrotdj: 1, keycascade: 1, tacofiesta: 1, drumroll: 1, laurelcrown: 1, kraken: 1, lowrider: 1, astropup: 1, moonunicorn: 1, starcruiser: 1, cometcrown: 1, dragonthrone: 1, fireflyjar: 1, seahorse: 1, skylanterns: 1, crystalfox: 1, celestialstag: 1, honeybee: 1, bubblewand: 1, carousel: 1, emeraldelephant: 1, worldtree: 1, rizzuniverse: 1, plazaape: 1, titanclash: 1, nebuladragon: 1, heart: 1, rose: 1, coffee: 1, icecream: 1, donut: 1, clap: 1, fingerheart: 1, kiss: 1, fireworks: 1, motorcycle: 1, sportscar: 1, loveballoon: 1, airplane: 1, moneygun: 1, castle: 1, volcano: 1, lion: 1, rizzroar: 1, dragon: 1, meteor: 1, whale: 1, galaxy: 1, diamonds: 1, rocket: 1, ferriswheel: 1, jet: 1, yacht: 1, phoenix: 1, universe: 1, thunderbolt: 1, heartburst: 1, guardianpalm: 1, goldgloves: 1, starsurge: 1, supernova: 1, crownjewel: 1, plazadiamond: 1, goldeneagle: 1, pegasus: 1, auroracrown: 1, ascension: 1, fattuesday: 1, cometkite: 1, jellybloom: 1, rainbowfalls: 1, clockworkowl: 1, prismleviathan: 1, swagmouse: 1, showdog: 1, monkeycrew: 1, scarecrowpirate: 1, shuriken: 1, meteorrun: 1, royalcrest: 1, loveyousomuch: 1, poppal: 1, dolphinleap: 1, heartpuff: 1, redglovepunch: 1, welcomemarquee: 1, peeklemur: 1, handheart: 1, hanginglights: 1, bigbow: 1, lovepainting: 1, bubblegum: 1, hatandmustache: 1, stargoggles: 1, heartbuddy: 1, pinkcowboy: 1, goldmedal: 1, crystalcrown: 1, nameinlights: 1, singingmushroom: 1, holyyeah: 1, rockstarset: 1, lanternturtle: 1, discosnail: 1, tornadodancer: 1, crystaloctopus: 1, wingedlion: 1, shellsensei: 1, auraclash: 1, treasurechest: 1, mermaidkiss: 1, pandapop: 1, rainbowkoi: 1, velvetviolin: 1, sapphireharp: 1, obsidianstallion: 1, biggbell: 1 }; // [RP-V7.594] +5 film ids // [RP-V7.520] +1 film id // [RP-V7.490] +2 film ids // [RP-V7.489] +5 film ids // [RP-V7.395] +5 film ids // [RP-V7.434] +9 film ids // [RP-V7.446] +6 film ids // [RP-V7.447] +6 film ids // [RP-V7.448] +6 film ids // [RP-V7.449] +4 film ids
   /* [RP-V7.337] DIM-MASTER gifts: measured against the keyer's own
      alpha curve (V7.337 audit), these gifts' ART keys to almost
      nothing (subject coverage at alpha>=0.5: fireflyjar 0.14,
@@ -40204,7 +40218,7 @@ window.RpShowDur = rpDurFor;
 /* Portrait-raster stage films (720x1280): the stage box takes the
    film's own aspect instead of the 16/9 landscape box. nebuladragon
    is scene-class (cover), so only titanclash needs the class. */
-var RP_PORTRAIT_FILMS = { rizzroar: 1, titanclash: 1, plazaape: 1, foxshot: 1, ufobeam: 1, auraclash: 1, shellsensei: 1, worldtree: 1, clocktea: 1, carousel: 1, emeraldelephant: 1, swagmouse: 1, showdog: 1, monkeycrew: 1, scarecrowpirate: 1, shuriken: 1, meteorrun: 1, royalcrest: 1, loveyousomuch: 1, poppal: 1, dolphinleap: 1, heartpuff: 1, redglovepunch: 1, welcomemarquee: 1, peeklemur: 1, hanginglights: 1, bigbow: 1, lovepainting: 1, bubblegum: 1, hatandmustache: 1, stargoggles: 1, heartbuddy: 1, pinkcowboy: 1, goldmedal: 1, crystalcrown: 1, nameinlights: 1, singingmushroom: 1, holyyeah: 1, rockstarset: 1, handheart: 1, treasurechest: 1 }; // [RP-V7.520] +1: the chest film is a 720x1280 portrait cutout — registered so the stage seat starts at the film's own aspect // [RP-V7.494] +35: the catalog audit found these 720x1280 portrait cutouts were NEVER registered — they took the 16:9 keyed seat (cropped/squashed, or rescued only by the fragile loadedmetadata path); registered, the seat starts at the film's own portrait aspect. // [RP-V7.492] +auraclash +shellsensei: both 720x1280 portrait films were unregistered — auraclash (big tier) reached the stage seat only via the fragile loadedmetadata rescue, shellsensei (medium) the lane equivalent; registered, the seat starts at the catalog aspect. [RP-V7.360] +foxshot +ufobeam: their 1440x2160 portrait films were never registered, so the stage squashed them into the 16:9 band (whole-scene defect) /* [RP-V7.241] +plazaape — Plaza Ape film gets the portrait treatment (Branden, Nov 4: "Fix the Ape") */
+var RP_PORTRAIT_FILMS = { goldencrown: 1, rizzroar: 1, titanclash: 1, plazaape: 1, foxshot: 1, ufobeam: 1, auraclash: 1, shellsensei: 1, worldtree: 1, clocktea: 1, carousel: 1, emeraldelephant: 1, swagmouse: 1, showdog: 1, monkeycrew: 1, scarecrowpirate: 1, shuriken: 1, meteorrun: 1, royalcrest: 1, loveyousomuch: 1, poppal: 1, dolphinleap: 1, heartpuff: 1, redglovepunch: 1, welcomemarquee: 1, peeklemur: 1, hanginglights: 1, bigbow: 1, lovepainting: 1, bubblegum: 1, hatandmustache: 1, stargoggles: 1, heartbuddy: 1, pinkcowboy: 1, goldmedal: 1, crystalcrown: 1, nameinlights: 1, singingmushroom: 1, holyyeah: 1, rockstarset: 1, handheart: 1, treasurechest: 1 }; // [RP-V7.520] +1: the chest film is a 720x1280 portrait cutout — registered so the stage seat starts at the film's own aspect // [RP-V7.494] +35: the catalog audit found these 720x1280 portrait cutouts were NEVER registered — they took the 16:9 keyed seat (cropped/squashed, or rescued only by the fragile loadedmetadata path); registered, the seat starts at the film's own portrait aspect. // [RP-V7.492] +auraclash +shellsensei: both 720x1280 portrait films were unregistered — auraclash (big tier) reached the stage seat only via the fragile loadedmetadata rescue, shellsensei (medium) the lane equivalent; registered, the seat starts at the catalog aspect. [RP-V7.360] +foxshot +ufobeam: their 1440x2160 portrait films were never registered, so the stage squashed them into the 16:9 band (whole-scene defect) /* [RP-V7.241] +plazaape — Plaza Ape film gets the portrait treatment (Branden, Nov 4: "Fix the Ape") */
 /* [RP-V7.492] BAND-SCENE routing (diagnosis C1): full-bleed SCENE films
    whose content is wall-to-wall colour (measured: subject bbox = the
    whole frame, corners up to (233,164,192)). Routed through the luma
@@ -81693,7 +81707,7 @@ button.rp72-chip{ cursor:pointer; }
         : rpTf("dm_say_hi", { name: t.user.name });
       var row = '<button type="button" class="rpdm-row' + (t.unread ? " unread" : "") + '" data-dmopen="' + esc(t.user.id) + '" data-dmname="' + esc(t.user.name) + '">' +
         '<div class="rpdm-avawrap249">' + avaHtml(t.user.name, t.user.deleted) + (liveMap249[String(t.user.name || "").trim().toLowerCase()] ? '<span class="rpdm-livebadge249">' + RP249_BARS + "</span>" : "") + (window.RP471 ? window.RP471.dot(t.user.presence) : "") + "</div>" + // [RP-V7.471] online dot on the row avatar // [RP-V7.249] LIVE badge on the avatar (informational here — the row tap still opens the thread)
-        '<span class="rpdm-main"><span class="rpdm-name' + (t.gn681 ? " gn681-gold" : "") + '">' + esc(t.user.name) + '</span>' + // [RP-V7.681] Golden Name paints the name gold in the inbox list
+        '<span class="rpdm-main"><span class="rpdm-name' + (t.prem692 ? " prem692-gold" : t.gn681 ? " gn681-gold" : "") + '">' + esc(t.user.name) + '</span>' + (t.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : '') + // [RP-V7.692] // [RP-V7.681] Golden Name paints the name gold in the inbox list
         '<span class="rpdm-prev">' + esc(prev111) + "</span></span>";
       if (inboxTab === "requests") {
         row += '<span class="rpdm-reqbtns">' +
@@ -82806,6 +82820,7 @@ button.rp72-chip{ cursor:pointer; }
       var u = $("rpMpUser");
       if (u && j.username) { u.textContent = "@" + j.username; u.hidden = false; }
       if (window.RP471) { window.RP471.paintDot(document.querySelector("#sheet .pprof-avatar"), j.presence, "big"); window.RP471.paintLine($("rpMpPres"), j.presence); } // [RP-V7.471]
+      if (j.prem692) { var nm692 = document.querySelector("#sheet .pprof-name"); if (nm692) { nm692.classList.add("prem692-gold"); nm692.innerHTML += '<span class="prem692-badge">⭐ PREMIUM</span>'; } } // [RP-V7.692]
       var f1 = $("rpMpFollowing"); if (f1) f1.textContent = j.followingCount;
       var f2 = $("rpMpFollowers"); if (f2) f2.textContent = j.followersCount;
       var f3 = $("rpMpLikes"); if (f3) f3.textContent = j.likesTotal || 0; // [RP-V7.109] third stat is Likes, like every profile
@@ -83980,7 +83995,7 @@ button.rp72-chip{ cursor:pointer; }
       '<div class="rpm666-card" id="rpm666Card">' +
       '<div class="rpm666-stamp like">LIKE</div><div class="rpm666-stamp nope">PASS</div>' +
       avaHtml(c.photo, c.name, "rpm666-photo") +
-      '<div class="rpm666-info"><h3>' + esc(c.name) + (c.age ? ", " + c.age : "") + "</h3>" +
+      '<div class="rpm666-info"><h3' + (c.prem692 ? ' class="prem692-gold"' : "") + '>' + esc(c.name) + (c.age ? ", " + c.age : "") + (c.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + "</h3>" + // [RP-V7.692]
       (cardSub(c) ? '<p class="rpm666-sub">' + esc(cardSub(c)) + "</p>" : "") +
       (loc ? '<p class="rpm666-loc">📍 ' + esc(loc) + "</p>" : "") +
       (c.bio ? '<p class="rpm666-bio">' + esc(c.bio) + "</p>" : "") +
@@ -86520,6 +86535,14 @@ button.rp72-chip{ cursor:pointer; }
         if (typeof window.rpGiftNotEnough === "function") window.rpGiftNotEnough(g); // [RP-V7.26.1] stay on the gift list — no charm-shop bounce
         return;
       }
+      if (r.json && r.json.error === "premium-required") {
+        // [RP-V7.692] A Premium-only gift from a non-member: the
+        // server refused before any charge — upsell, never retry.
+        toast2("👑 The Golden Crown is a Premium gift — join Premium to send it.", 3600);
+        if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+        else if (typeof openPremiumSheet === "function") openPremiumSheet();
+        return;
+      }
       if (r.json && r.json.error === "recipient-not-found") {
         // That person has no Plaza account to bank earnings in — the
         // gift runs device-local, exactly as it always has.
@@ -86589,7 +86612,15 @@ button.rp72-chip{ cursor:pointer; }
             }
             return;
           }
-          if (r.json && r.json.error === "recipient-not-found") { toast2(rpT("toast_tip_notfound"), 3200); return; }
+          if (r.json && r.json.error === "premium-required") {
+        // [RP-V7.692] A Premium-only gift from a non-member: the
+        // server refused before any charge — upsell, never retry.
+        toast2("👑 The Golden Crown is a Premium gift — join Premium to send it.", 3600);
+        if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+        else if (typeof openPremiumSheet === "function") openPremiumSheet();
+        return;
+      }
+      if (r.json && r.json.error === "recipient-not-found") { toast2(rpT("toast_tip_notfound"), 3200); return; }
           if (!r.json) { offlineToast(); return; }
           toast2(rpTf("toast_tip_fail", { err: r.json.error || rpT("money_try_again") }), 3200);
         });
@@ -86732,6 +86763,14 @@ button.rp72-chip{ cursor:pointer; }
         return;
       }
       if (r.json && r.json.error === "already-subscribed") { toast2(rpTf("toast_sub_already", { name: creatorName }), 3000); return; }
+      if (r.json && r.json.error === "premium-required") {
+        // [RP-V7.692] A Premium-only gift from a non-member: the
+        // server refused before any charge — upsell, never retry.
+        toast2("👑 The Golden Crown is a Premium gift — join Premium to send it.", 3600);
+        if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+        else if (typeof openPremiumSheet === "function") openPremiumSheet();
+        return;
+      }
       if (r.json && r.json.error === "recipient-not-found") { toast2(rpT("toast_sub_notfound"), 3200); return; }
       if (!r.json) { offlineToast(); return; }
       toast2(rpTf("toast_sub_fail", { err: r.json.error || rpT("money_try_again") }), 3200);
@@ -87019,6 +87058,14 @@ button.rp72-chip{ cursor:pointer; }
       }
       if (r.json && r.json.error === "already-member") { toast2(rpTf("toast_club_already", { name: creatorName }), 3000); return; }
       if (r.json && r.json.error === "club-not-found") { toast2(rpTf("toast_club_notfound", { name: creatorName }), 3200); return; }
+      if (r.json && r.json.error === "premium-required") {
+        // [RP-V7.692] A Premium-only gift from a non-member: the
+        // server refused before any charge — upsell, never retry.
+        toast2("👑 The Golden Crown is a Premium gift — join Premium to send it.", 3600);
+        if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+        else if (typeof openPremiumSheet === "function") openPremiumSheet();
+        return;
+      }
       if (r.json && r.json.error === "recipient-not-found") { toast2(rpT("toast_club_cant"), 3200); return; }
       if (!r.json) { offlineToast(); return; }
       toast2(rpTf("toast_club_fail", { err: r.json.error || rpT("money_try_again") }), 3200);
@@ -96033,7 +96080,7 @@ html, body { overflow-x: clip; }
       '<span class="tt">' + esc(l.title) + (l.promoted ? '<span class="mkt-promobadge">Promoted</span>' : '') + '</span>' + // [RP-V7.640]
       '<span class="tc">' + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + '</span>' +
       '<span class="td">' + esc(mktBadge636(l)) + '</span>' +
-      '<span class="ts">' + rpT("sto_by") + ' ' + esc(l.sellerName || "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + '</span>' +
+      '<span class="ts">' + rpT("sto_by") + ' ' + esc(l.sellerName || "") + (l.prem692 ? ' <span class="prem692-badge">⭐ PREMIUM</span>' : "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + '</span>' + // [RP-V7.692]
       (l.qty > 0 ? '<span class="ts">' + rpTf("sto_avail", { n: l.qty }) + '</span>' : '<span class="ts soldout">' + rpT("sto_soldout") + '</span>') +
       '</button>';
   }
@@ -96182,7 +96229,7 @@ html, body { overflow-x: clip; }
         (photos.length > 1 ? '<div class="store-thumbs">' + photos.map(function (p) { return '<img src="' + esc(p) + '" data-thumb alt=""/>'; }).join("") + '</div>' : '') +
         '<h3>' + esc(l.title) + '</h3>' +
         '<div class="store-price">' + fmt$(l.priceCents) + '</div>' +
-        '<p class="store-seller">' + rpT("sto_sold_by") + ' ' + esc(l.sellerName || "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + (l.source && l.source !== "manual" ? rpTf("sto_imported", { src: esc(l.source) }) : "") + '</p>' +
+        '<p class="store-seller">' + rpT("sto_sold_by") + ' ' + esc(l.sellerName || "") + (l.prem692 ? ' <span class="prem692-badge">⭐ PREMIUM</span>' : "") + (l.sellerUsername ? " (@" + esc(l.sellerUsername) + ")" : "") + (l.source && l.source !== "manual" ? rpTf("sto_imported", { src: esc(l.source) }) : "") + '</p>' +
         '<p class="mkt-condline">' + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + '</p>' + // [RP-V7.632]
         '<p class="mkt-condline">' + esc(mktBadge636(l)) + '</p>' + // [RP-V7.636] delivery + pickup place, right under condition/category
         (l.promoted ? '<p class="mkt-condline"><span class="mkt-promobadge" style="margin-left:0;">Promoted</span></p>' : '') + // [RP-V7.640]
@@ -98719,6 +98766,7 @@ html, body { overflow-x: clip; }
       if (!$("rp422Body")) return;
       if (!j || !j.ok) { body.innerHTML = '<p class="rp422-muted">Profile views couldn\'t load right now — try again in a moment.</p>'; return; }
       if (!j.enabled) { renderViewsOff422(body); return; }
+      if (j.premiumRequired) { if (window.renderViewsLocked692) window.renderViewsLocked692(body, j.count || 0); return; } // [RP-V7.692] the list is Premium-only; the count is real
       renderViewsList422(body, j.viewers || []);
     });
   }
@@ -114411,7 +114459,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   window.rpPlayRefresh643 = function () {
     if (!isMember()) return Promise.resolve(null);
     return api("/api/arcade/me").then(function (r) {
-      if (r.j && r.j.ok) { S.me = r.j; S.play = r.j.play || 0; renderWallets(); renderVault(); }
+      if (r.j && r.j.ok) { S.me = r.j; S.play = r.j.play || 0; if (r.j.premDrop692) { S.premDrop692 = r.j.premDrop692; try { toast643("⭐ Premium bonus: +" + fmt(r.j.premDrop692.amount) + " play charms just landed in your Play wallet!"); } catch (e) { } } renderWallets(); renderVault(); } // [RP-V7.692] monthly Premium play-charm drop
       return r.j;
     }).catch(function () { return null; });
   };
@@ -114513,6 +114561,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     p.innerHTML = "";
     var sp = document.createElement("span"); sp.innerHTML = frostCoin(20) + " " + fmt(S.play); p.appendChild(sp);
     if (S.me.day) c.textContent = "Today: " + S.me.day.plays + " plays \u00B7 " + S.me.day.wins + " of " + S.me.day.winCap + " paid wins used \u00B7 Pot of Gold Jackpot: " + fmt(S.me.jackpot) + " play charms on every play";
+    if (c && S.premDrop692) c.textContent += " · ⭐ Premium monthly drop: +" + fmt(S.premDrop692.amount) + " play charms"; // [RP-V7.692]
   }
   // ---- Explainer (Branden's settled copy — do not reword) ----
   function openExplainer() {
@@ -118501,6 +118550,13 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
    Plaza chrome law: near-black glass, white text, true-red accent;
    a button glows only while its boost is actually running. */
 .gn681-gold { color: #ffd75e !important; text-shadow: 0 0 6px rgba(255,180,0,.55); }
+/* [RP-V7.692] Premium gold + badge: a deeper gold with a stronger glow, and the badge pill is what tells a Premium member apart from a Golden Name boost (gold text only, never a badge). Where both apply, Premium styling wins. */
+.prem692-gold { color: #ffcf3f !important; text-shadow: 0 0 8px rgba(255,160,0,.7); }
+.prem692-badge { display: inline-block; background: linear-gradient(180deg,#ffd75e,#f5a921); color: #171106; font-size: 8.5px; font-weight: 900; padding: 1px 5px; border-radius: 99px; letter-spacing: .4px; margin-left: 5px; vertical-align: 2px; white-space: nowrap; }
+html.prem692-me #pfName { color: #ffcf3f !important; text-shadow: 0 0 8px rgba(255,160,0,.7); }
+html.prem692-me #pfName::after { content: "⭐ PREMIUM"; display: inline-block; background: linear-gradient(180deg,#ffd75e,#f5a921); color: #171106; font-size: 9px; font-weight: 900; padding: 2px 7px; border-radius: 99px; letter-spacing: .4px; margin-left: 8px; vertical-align: 3px; }
+.gift-cell.prem692-cell { position: relative; }
+.prem692-cellpill { position: absolute; top: 4px; right: 4px; background: linear-gradient(180deg,#ffd75e,#f5a921); color: #171106; font-size: 8px; font-weight: 900; padding: 1px 5px; border-radius: 99px; letter-spacing: .3px; }
 .live-now-row.spot681 { border: 1px solid rgba(255,183,0,.85) !important; box-shadow: 0 0 14px rgba(255,170,0,.45), inset 0 0 8px rgba(255,170,0,.18); }
 .lnr-follow.spot681-tag { background: rgba(255,183,0,.16); color: #ffd75e; border: 1px solid rgba(255,183,0,.6); }
 .bst681-open { font-family: inherit; cursor: pointer; }
@@ -118865,6 +118921,77 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   setInterval(refresh, 30000);
   wireEntries(); bindSock681(); refresh();
   window.rpBoost681 = { open: openSheet, refresh: refresh, state: function () { return S.me; }, party: function () { return { exp: S.partyExp, byRoom: S.partyByRoom }; } };
+})();
+</script>
+
+<script>
+/* [RP-V7.692] PREMIUM CORE SET — the client's entitlement state.
+   The server is the only authority: this module ASKS
+   /api/prem692/state once per session (the AV680_ACCESS pattern) and
+   caches the answer on window.Prem692. Every money / cap / ledger
+   decision is re-checked server-side; this state only drives
+   presentation (locked Luxury tiles, the gift pill, quality tiers,
+   the signed-in member's own gold profile name). */
+(function () {
+  var P = null, PP = null;
+  window.Prem692 = { premium: false, quality: null, caps: null, until: null, loaded: false };
+  function prem692Fetch() {
+    var tok = null;
+    try { var rec = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); tok = rec && rec.token; } catch (e) { }
+    var headers = {};
+    if (tok) headers["Authorization"] = "Bearer " + tok;
+    return fetch("/api/prem692/state", { headers: headers }).then(function (r) { return r.json().catch(function () { return null; }); });
+  }
+  window.prem692Load = function (cb) {
+    if (P) { if (cb) cb(P); return Promise.resolve(P); }
+    if (!PP) {
+      PP = prem692Fetch().then(function (j) {
+        if (!j || !j.ok) j = { premium: false };
+        P = j;
+        window.Prem692 = { premium: !!j.premium, quality: j.quality || null, caps: j.caps || null, until: j.until || null, loaded: true };
+        if (window.Prem692.premium) { try { document.documentElement.classList.add("prem692-me"); } catch (e) { } }
+        try { window.dispatchEvent(new CustomEvent("prem692-ready", { detail: window.Prem692 })); } catch (e) { }
+        return P;
+      }).catch(function () { P = { premium: false }; window.Prem692.loaded = true; return P; });
+    }
+    if (cb) PP.then(function (p) { cb(p); });
+    return PP;
+  };
+  /* The WebRTC sender tuning for the quality tier (perk 8, as
+     corrected by Branden Dec 8, 2026): Premium publishes HD
+     (8 Mbps / 60 fps ceilings, resolution held), free publishes at
+     the standard tier (2.5 Mbps / 30 fps). Applied whenever the live
+     pipeline attaches or swaps the video sender. */
+  window.q692ApplySender = function (sender) {
+    try {
+      if (!sender || !sender.getParameters || !sender.setParameters) return;
+      var prem = !!(window.Prem692 && window.Prem692.premium);
+      var q = (window.Prem692 && window.Prem692.quality) || (prem ? { liveMaxBitrate: 8000000, liveMaxFramerate: 60 } : { liveMaxBitrate: 2500000, liveMaxFramerate: 30 });
+      var p = sender.getParameters() || {};
+      if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      p.encodings[0].maxBitrate = q.liveMaxBitrate;
+      p.encodings[0].maxFramerate = q.liveMaxFramerate;
+      p.degradationPreference = prem ? "maintain-resolution" : "balanced";
+      var pr = sender.setParameters(p); if (pr && pr.catch) pr.catch(function () { });
+    } catch (e) { }
+  };
+  /* "Who viewed your profile" locked state for non-members
+     (perk 6b): the true count shows; the list itself is
+     Premium-only, and the button opens the Premium sheet. */
+  window.renderViewsLocked692 = function (body, count) {
+    body.innerHTML =
+      '<div class="rp422-eye">👁️</div>' +
+      '<p class="rp422-muted" style="text-align:center;font-size:15px;color:#f2f2f5;font-weight:700">' + (count > 0 ? count + (count === 1 ? " person" : " people") + " viewed your profile" : "See who viewed your profile") + '</p>' +
+      '<p class="rp422-muted">Premium members see exactly who viewed their profile. Join Premium to unlock your viewer list.</p>' +
+      '<button type="button" class="rp422-bigbtn" id="rp692ViewsBtn">⭐ See who viewed me — Premium</button>';
+    var b = document.getElementById("rp692ViewsBtn");
+    if (b) b.addEventListener("click", function () {
+      if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium();
+      else if (typeof openPremiumSheet === "function") openPremiumSheet();
+    });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { window.prem692Load(); });
+  else window.prem692Load();
 })();
 </script>
 
