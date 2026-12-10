@@ -92954,6 +92954,8 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       row(rpT("own_auctions"), st.auctionsVolumeCents) +
       row(rpT("own_bizads_row"), st.bizadsCents == null ? null : st.bizadsCents,
         (typeof st.bizadsActive === "number") ? '<div class="rp-os-note" style="margin-top:2px">' + rpTf("own_bizads_note", { n: st.bizadsActive, s: st.bizadsActive === 1 ? "" : "s" }) + "</div>" : "") +
+      row("🎟️ Gift Pass sales", st.giftPassCents714 == null ? null : st.giftPassCents714,
+        '<div class="rp-os-note" style="margin-top:2px">' + Number(st.giftPassCount714 || 0).toLocaleString("en-US") + " sold · " + money(st.giftPassPayoutCents714 || 0) + " paid to hosts from pass pools · " + Number(st.giftPassActive714 || 0).toLocaleString("en-US") + " live now</div>") + /* [RP-V7.714] plain-English label like the RP-V7.553 filter row — the pass figures ride /api/owner/sales */
       row(rpT("own_store_row"), st.plazaStoreSalesCents == null ? null : st.plazaStoreSalesCents,
         ((typeof st.plazaStoreListings === "number") ? '<div class="rp-os-note" style="margin-top:2px">' + rpTf("own_store_note", { n: st.plazaStoreListings, s: st.plazaStoreListings === 1 ? "" : "s", cut: money(st.plazaStoreCutCents || 0) }) + "</div>" : "") +
         ((typeof st.plazaStoreReports === "number" && st.plazaStoreReports > 0) ? '<div class="rp-os-note" style="margin-top:2px">' + rpTf("own_store_reports", { n: st.plazaStoreReports, s: st.plazaStoreReports === 1 ? "" : "s" }) + "</div>" : "")) +
@@ -120718,6 +120720,209 @@ ASK RIZZ: POST /api/rizz/ask693 — the grounded Plaza knowledge set lives in th
       window.showScreen = wrap698;
     }
   } catch (e) { }
+})();
+</script>
+
+<style>
+/* ================= RP-V7.714: Gift Pass ================= */
+.gp714-box{margin:10px 2px 2px;background:#0b0b10;border:1px solid #2a2a33;border-radius:12px;padding:10px 12px}
+.gp714-head{font-weight:900;font-size:13.5px;color:#fff;letter-spacing:.03em}
+.gp714-note{font-size:12px;color:#b9b9c7;line-height:1.45;margin-top:4px}
+.gp714-strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.gp714-pill{background:#161616;border:1px solid #e10600;color:#fff;border-radius:999px;padding:6px 12px;font-weight:800;font-size:12.5px;box-shadow:0 0 10px rgba(225,6,0,.45)}
+.gp714-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #1d1d24}
+.gp714-row .t{font-size:13px;color:#fff;font-weight:700}
+.gp714-row .s{font-size:11.5px;color:#9a9aad}
+.gp714-buy{background:#e10600;color:#fff;border:none;border-radius:999px;padding:7px 16px;font-weight:800;cursor:pointer;font-size:13px}
+.gp714-buy:disabled{opacity:.5;cursor:default}
+.gp714-left{font-size:12px;color:#ffd7d4}
+</style>
+<script>
+/* ================= RP-V7.714: GIFT PASS =================
+   The gift sheet's third way to pay, beside Charms and Play Charms
+   (the RP-V7.643 pattern: this module wraps window.openGiftSheet /
+   window.sendGift the same way, and replays a settled pass send
+   through the previous send path with __srv so the room show is the
+   ordinary one). The rules live on the SERVER (/api/money/gift with
+   pay:"pass" — host-locked, band, pool, daily cap and the battle ban
+   are all enforced there); this module only renders what
+   /api/money/giftpass/me reports and names the server's refusals.
+   In a battle live the pass door closes entirely (RP-V7.306's
+   rpBattleId306 is the signal) — battles stay pure charm gifting.
+   Style: black sheet furniture, true-red accent, the active toggle
+   glows red like the Charms toggle's .on. */
+(function () {
+  "use strict";
+  var TIERS714 = [
+    { id: "gp5", minutes: 5, priceCents: 2400 }, { id: "gp10", minutes: 10, priceCents: 4900 },
+    { id: "gp15", minutes: 15, priceCents: 9900 }, { id: "gp20", minutes: 20, priceCents: 24900 },
+    { id: "gp25", minutes: 25, priceCents: 50000 }, { id: "gp30", minutes: 30, priceCents: 75900 },
+    { id: "gp60", minutes: 60, priceCents: 100000 }
+  ];
+  var myPasses714 = [];
+  var passMode714 = false;
+  function esc714(s) { try { return esc(s); } catch (e) { return String(s == null ? "" : s).replace(/[<>&"]/g, ""); } }
+  function toast714(msg, ms) { try { toast2(msg, ms || 3600); } catch (e) { } }
+  function headers714() { var a = null; try { a = acct(); } catch (e) { } return { "Content-Type": "application/json", Authorization: a ? "Bearer " + a.token : "" }; }
+  function dollars714(cents) { var c = Math.round(Number(cents) || 0); var frac = c % 100 ? 2 : 0; return "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: frac, maximumFractionDigits: frac }); }
+  function battleOn714() { try { return !!(window.rpBattleId306 && window.rpBattleId306()); } catch (e) { return false; } }
+  function member714() { try { return isMember(); } catch (e) { return false; } }
+  function mmss714(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+  function activePassFor714(name) {
+    var now = Date.now();
+    for (var i = 0; i < myPasses714.length; i++) {
+      var p = myPasses714[i];
+      if (p && p.hostName === name && p.active && Date.parse(p.expiresAt) > now) return p;
+    }
+    return null;
+  }
+  function fetchPasses714() {
+    return fetch("/api/money/giftpass/me", { headers: headers714() }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok) { myPasses714 = j.passes || []; if (j.tiers && j.tiers.length) TIERS714 = j.tiers; }
+      return j;
+    }).catch(function () { return null; });
+  }
+  function passBtnOff714() {
+    passMode714 = false;
+    var pb = document.getElementById("gp714PassBtn");
+    if (pb) pb.className = "";
+  }
+  function buyPass714(tierId, hostName) {
+    if (!member714()) { if (typeof window.rpGuestJoin641 === "function") window.rpGuestJoin641(); return Promise.resolve(null); }
+    toast714("Opening secure checkout\u2026", 2000);
+    return fetch("/api/money/giftpass/checkout", { method: "POST", headers: headers714(), body: JSON.stringify({ tier: tierId, hostName: hostName }) }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok && j.url) { location.href = j.url; return j; }
+      if (j && j.error === "payments-not-configured") { toast714("Payments are being switched on \u2014 Gift Passes aren't on sale yet.", 4200); return j; }
+      if (j && j.error === "host-not-found") { toast714("Couldn't find that host's account \u2014 nothing was charged.", 4200); return j; }
+      if (j && j.error === "pass-host-under-18") { toast714("Gift Passes can't be bought for under-18 hosts.", 4200); return j; }
+      toast714("Checkout hit a snag \u2014 nothing was charged.", 3600);
+      return j;
+    }).catch(function () { toast714("Network hiccup \u2014 nothing was charged."); return null; });
+  }
+  // A pass send rides the SAME server gift endpoint with pay:"pass";
+  // on success it replays through the normal local send path with
+  // __srv + __pass so the show is identical and no local charm debit
+  // happens (the server moved no charms — the pool paid the host).
+  function sendGiftPass714(targetId, targetName, gift, count, opts, prevSend) {
+    var pass = activePassFor714(targetName);
+    if (!pass) { passBtnOff714(); return prevSend(targetId, targetName, gift, opts); }
+    count = Math.max(1, Math.min(1000, Math.floor(Number(count) || 1)));
+    var body = { toName: targetName, giftId: gift.id, count: count, pay: "pass", passId: pass.id, charms: (gift.price || gift.cents || 0) * count, idem: "pass" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), src: "live" };
+    return fetch("/api/money/gift", { method: "POST", headers: headers714(), body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) {
+        var e = (j && j.error) || "error";
+        var msg =
+          e === "pass-not-in-battles" ? "\u{1F39F}\u{FE0F} Gift Passes can't be used in battles \u2014 battles are charms only." :
+          e === "pass-wrong-host" ? "\u{1F39F}\u{FE0F} This pass is for " + ((j && j.hostName) || "another host") + " only." :
+          e === "pass-expired" ? "\u{1F39F}\u{FE0F} Your Gift Pass has expired." :
+          e === "pass-pool-exhausted" ? "\u{1F39F}\u{FE0F} Your pass pool is used up \u2014 the host has been paid everything this pass covers." :
+          e === "pass-band-exceeded" ? "\u{1F39F}\u{FE0F} That gift is above your pass's " + dollars714((j && j.bandCharms) || pass.bandCharms) + " band \u2014 it stays charms-only." :
+          e === "pass-daily-cap" ? "\u{1F39F}\u{FE0F} Daily pass-gift limit reached \u2014 it resets tomorrow." :
+          e === "pass-host-not-live" ? "\u{1F39F}\u{FE0F} " + targetName + " isn't live right now \u2014 a pass only works in their lives." :
+          e === "pass-live-only" ? "\u{1F39F}\u{FE0F} Pass gifts only work inside " + targetName + "'s lives." :
+          e === "pass-not-found" ? "\u{1F39F}\u{FE0F} That pass isn't active anymore." :
+          "Couldn't send: " + e;
+        toast714(msg, 4200);
+        if (e === "pass-expired" || e === "pass-not-found" || e === "pass-pool-exhausted") { passBtnOff714(); fetchPasses714(); }
+        return j;
+      }
+      pass.poolLeftCents = j.passPoolLeftCents;
+      try {
+        var g2 = {}; for (var k in gift) g2[k] = gift[k]; g2.__pass = 1;
+        var p = prevSend(targetId, targetName, g2, Object.assign({}, opts || {}, { __srv: true, __pass: true, count: count }));
+        if (p && p.catch) p.catch(function () { });
+        if (typeof window.rpWalletHardSync === "function") window.rpWalletHardSync(j.balance);
+      } catch (e2) { }
+      return j;
+    }).catch(function () { toast714("Network hiccup \u2014 gift not sent"); return null; });
+  }
+  function inject714(tid, tname, opts, prevSend) {
+    var sheet = document.querySelector(".sheet-card") || document.body;
+    var grid = sheet.querySelector(".gift-grid");
+    if (!grid || sheet.querySelector(".gp714-box")) return;
+    fetchPasses714().then(function () {
+      if (!document.body.contains(grid) || sheet.querySelector(".gp714-box")) return;
+      var battle = battleOn714();
+      var pass = activePassFor714(tname);
+      if (!pass) passMode714 = false;
+      var box = document.createElement("div");
+      box.className = "gp714-box";
+      var h = '<div class="gp714-head">\u{1F39F}\u{FE0F} GIFT PASS</div>';
+      if (battle) {
+        h += '<div class="gp714-note">Passes can\'t be used in battles \u2014 battles stay charms only.</div>';
+      } else if (pass) {
+        h += '<div class="gp714-note">Your pass for <b>' + esc714(tname) + '</b> is running. Send gifts up to <b>' + dollars714(pass.bandCharms) + '</b> free \u2014 ' + esc714(tname) + ' still gets paid, out of the pass.</div>'
+          + '<div class="gp714-strip"><span class="gp714-pill">\u{1F39F}\u{FE0F} PASS ACTIVE</span><span class="gp714-left" data-gp714-left></span></div>';
+      } else {
+        h += '<div class="gp714-note">Buy a pass for <b>' + esc714(tname) + '</b> and every gift up to the pass price is free while it runs \u2014 ' + esc714(tname) + ' still gets paid. Works only in their lives, never in battles.</div>';
+        TIERS714.forEach(function (t) {
+          h += '<div class="gp714-row"><span><span class="t">' + t.minutes + ' min \u2014 ' + dollars714(t.priceCents) + '</span><br><span class="s">covers gifts up to ' + dollars714(t.priceCents) + '</span></span><button type="button" class="gp714-buy" data-gp714-tier="' + t.id + '">Buy</button></div>';
+        });
+      }
+      box.innerHTML = h;
+      grid.parentNode.insertBefore(box, grid);
+      Array.prototype.forEach.call(box.querySelectorAll("[data-gp714-tier]"), function (btn) {
+        btn.addEventListener("click", function () {
+          btn.disabled = true;
+          buyPass714(btn.getAttribute("data-gp714-tier"), tname).then(function () { btn.disabled = false; });
+        });
+      });
+      // The Pass toggle joins the sheet's "Paying with:" bar (the
+      // RP-V7.643 bar): tapping it first flips that bar back to the
+      // Charms view (so the real gift grid is on screen), then arms
+      // pass mode; tapping Charms / Play Charms disarms it.
+      var bar = sheet.querySelector(".gs643-toggle");
+      if (bar && pass && !battle) {
+        var bPass = document.createElement("button");
+        bPass.type = "button"; bPass.id = "gp714PassBtn"; bPass.textContent = "\u{1F39F}\u{FE0F} Pass";
+        bPass.className = passMode714 ? "on" : "";
+        bPass.addEventListener("click", function () {
+          var bGold = bar.querySelector("button");
+          if (bGold && bGold !== bPass) bGold.click();
+          passMode714 = true; bPass.className = "on";
+        });
+        bar.appendChild(bPass);
+        Array.prototype.forEach.call(bar.querySelectorAll("button"), function (b2) {
+          if (b2 === bPass) return;
+          b2.addEventListener("click", function () { passBtnOff714(); });
+        });
+      }
+      var leftEl = box.querySelector("[data-gp714-left]");
+      if (leftEl && pass) {
+        var iv714 = setInterval(function () {
+          if (!document.body.contains(box)) { clearInterval(iv714); return; }
+          var left = Date.parse(pass.expiresAt) - Date.now();
+          if (left <= 0) { leftEl.textContent = "Pass expired"; passBtnOff714(); clearInterval(iv714); return; }
+          leftEl.textContent = mmss714(left) + " left \u00B7 pool " + dollars714(pass.poolLeftCents) + " left";
+        }, 1000);
+        leftEl.textContent = mmss714(Date.parse(pass.expiresAt) - Date.now()) + " left \u00B7 pool " + dollars714(pass.poolLeftCents) + " left";
+      }
+    });
+  }
+  function install714() {
+    if (typeof window.openGiftSheet !== "function" || typeof window.sendGift !== "function") return false;
+    var prevOpen = window.openGiftSheet;
+    var prevSend = window.sendGift;
+    window.openGiftSheet = function (tid, tname, opts) {
+      var r = prevOpen.apply(this, arguments);
+      try { setTimeout(function () { inject714(tid, tname, opts, prevSend); }, 200); } catch (e) { }
+      return r;
+    };
+    window.sendGift = function (targetId, targetName, gift, opts) {
+      if (passMode714 && gift && !battleOn714()) {
+        if (!member714()) { if (typeof window.rpGuestJoin641 === "function") window.rpGuestJoin641(); return Promise.resolve(null); }
+        var cnt = (opts && opts.count) || (typeof window.__giftQty === "function" ? window.__giftQty() : 1) || 1;
+        return sendGiftPass714(targetId, targetName, gift, cnt, opts || {}, prevSend);
+      }
+      return prevSend.apply(this, arguments);
+    };
+    return true;
+  }
+  var tries714 = 0;
+  var ivInstall714 = setInterval(function () {
+    tries714++;
+    if (install714() || tries714 > 40) clearInterval(ivInstall714);
+  }, 500);
 })();
 </script>
 
