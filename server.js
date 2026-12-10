@@ -1703,7 +1703,7 @@ app.get("/.well-known/assetlinks.json", (req, res) => {
    braces. Registered immediately before the static mount so it
    covers every gift film the mount serves. */
 app.use(function (req, res, next) {
-  if (/^\/(giftfx-[^\/]+\.mp4|trex-roar5\.mp4)$/.test(req.path)) res.setHeader("Cache-Control", "no-cache");
+  if (/^\/(giftfx-[^\/]+\.mp4|trex-roar5\.mp4|trex-roar6\.mp4)$/.test(req.path)) res.setHeader("Cache-Control", "no-cache"); // [RP-V7.705] +trex-roar6.mp4: the SHARPNESS BATCH 2 T-Rex remake (rpTrexUrl now points at it) gets the same no-cache revalidation roar5 has here, so a future in-place swap of the roar6 file is picked up on the next show instead of riding express.static's heuristic cache
   next();
 });
 
