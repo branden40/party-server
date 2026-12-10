@@ -40724,7 +40724,19 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
   var rpEventSlug = null;
   function rpFilmBase() { return window.GIFTFX_BASE || "/"; }
   var RP_FILM_V464 = "?v=7494"; // [RP-V7.494] token bumped 7492 -> 7494 so phones fetch the catalog sweep's 75 re-encoded films (the AUDIT.md ship manifest) fresh instead of the cached heavy masters. [RP-V7.492] token bumped 7464 -> 7492 so phones fetch this build's re-encoded films (F1/F2: bitrate-capped + faststart) instead of the cached heavy masters. [RP-V7.464] per-build film version token: a same-URL film swap (the V7.459 file-drop redo) left phones playing the cached OLD film — the versioned URL is a fresh cache key every build; the server also answers gift films with Cache-Control: no-cache (build-7464 server.js) so asset-only swaps land too
-  window.rpStdFilmUrl = function (id) { return rpFilmBase() + "giftfx-" + id + ".mp4" + RP_FILM_V464; };
+  /* [RP-V7.704] SHARPNESS BATCH 1 (Branden, Dec 9, 2026 — "Ship the
+     films to. If they not correct we remake them"): these six gifts'
+     films were re-made razor-sharp and ship under NEW -s2 file names
+     (giftfx-<id>-s2.mp4) — a brand-new URL, so no phone or CDN cache
+     can serve the old soft master. Only the standard-film NAME moves
+     for these six ids: ids, art, prices, durations and every registry
+     keyed by id are untouched, and every other gift's URL stays
+     byte-identical (the RP_FILM_V464 token is NOT bumped — the -s2
+     name is itself the fresh cache key). If an -s2 file ever fails,
+     rpFilmStepDown drops to the gift's original giftfx-<id>.mp4,
+     which stays on the server. */
+  var RP_FILM_S2_704 = { ascension: 1, nebuladragon: 1, emeraldelephant: 1, dragonthrone: 1, rizzuniverse: 1, titanclash: 1 };
+  window.rpStdFilmUrl = function (id) { return rpFilmBase() + "giftfx-" + id + (RP_FILM_S2_704[id] ? "-s2" : "") + ".mp4" + RP_FILM_V464; };
   window.rpEventFilmUrl = function (id) { return rpEventSlug ? rpFilmBase() + "giftfx-" + id + "-" + rpEventSlug + ".mp4" + RP_FILM_V464 : window.rpStdFilmUrl(id); };
   /* [RP-V7.464] EVENT-FILM SESSION PROBE: an event film is handed to
      a hero ONLY after this session has proven it exists (one HEAD
@@ -40782,6 +40794,16 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
         if (!gid) return false;
         v.setAttribute("data-evfb", "1");
         v.src = window.rpStdFilmUrl(gid);
+        return true;
+      }
+      /* [RP-V7.704] an -s2 sharpness film that fails steps down to the
+         gift's original standard film, which stays on the server —
+         same shape as the thanksgiving step-down below. */
+      if (src.indexOf("-s2.mp4") >= 0) {
+        var gid704 = v.getAttribute("data-gid");
+        if (!gid704 || !RP_FILM_S2_704[gid704]) return false;
+        v.setAttribute("data-evfb", "1");
+        v.src = src.replace("-s2.mp4", ".mp4");
         return true;
       }
       /* [RP-V7.529] a standing thanksgiving film that fails outside the
