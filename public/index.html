@@ -115655,6 +115655,131 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 </script>
 
 <script>
+/* ================= [RP-V7.703] GUEST LOOK-FIRST FRONT DOOR =================
+   Branden (Dec 9, 2026): "Let them be able to look first" — the
+   hand-out cards were stalling: a signed-out visitor met a form
+   before any Plaza. The V7.641/642 guest stack underneath is
+   complete (preview screens, action guards, function wraps,
+   guest live-watching), but its door opened on the neutral
+   birth-date screen, so the first thing a card visitor saw was
+   still paperwork. This module changes ONLY the ordering:
+
+   1. THE DOOR — a signed-out visit is guest-confirmed for the
+      session from the first paint: the flag below is the V7.641
+      module's own session key (its only reader is that module),
+      set here, before its DOMContentLoaded boot runs. Its router
+      therefore lands the visitor straight on Home, its tab and
+      action guards arm, and guest live-watching works — exactly
+      as if the visitor had tapped through the age screen. The
+      age screen itself is NOT deleted: it still serves the 18+
+      door-resume flows it always served, and sign-up's own
+      date-of-birth step is unchanged and still enforced
+      server-side — no account exists without it, and guests hold
+      no account, no member surface and no write path (every
+      member action still answers with the V7.641 join prompt,
+      and every write route still 401s for a guest server-side).
+      If sessionStorage is unavailable in the visitor's browser,
+      the set below no-ops and the visitor gets exactly the old
+      V7.641 age-screen-first flow — never a broken door.
+   2. THE GUEST BAR — a slim bar under the Home header says what
+      mode the visitor is in and carries the Join door (the
+      V7.641 join prompt). Dismissible for the session. Black bar,
+      true-red Join button, no standing glow (glow is for the
+      active state only). Members never see it: every line below
+      stands down the moment an account token exists, and the
+      show() wrap sweeps the bar away on the first navigation
+      after a sign-in.
+
+   Client-only. No server change: the guest payloads this door
+   opens (/api/reels, /api/photo/posts, /api/guest/*) were
+   already public, audience-filtered reads. */
+(function () {
+  "use strict";
+  var SS_KEY = "rpGuest641";     // the V7.641 session flag — read only by that module
+  var BAR_KEY = "rpGuestBar703"; // "1" once the guest bar is dismissed this session
+
+  function signedIn703() { try { return !!window.rpAcctSignedIn(); } catch (e) { return false; } }
+  function guestOn703() { try { return !!window.rpGuestOn641(); } catch (e) { return false; } }
+
+  /* ---------- 1. the door ---------- */
+  if (!signedIn703()) {
+    try { sessionStorage.setItem(SS_KEY, "1"); } catch (e) { }
+  }
+
+  /* ---------- 2. the guest bar ---------- */
+  function barStyles703() {
+    if (document.getElementById("rpGuestBarCss703")) return;
+    var st = document.createElement("style");
+    st.id = "rpGuestBarCss703";
+    st.textContent =
+      "#rpGuestBar703{display:flex;align-items:center;gap:10px;background:#101016;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:9px 12px;margin:10px 2px 2px;}" +
+      "#rpGuestBar703 .rgb703-txt{flex:1;min-width:0;color:#d7d7e0;font-size:13.5px;line-height:1.35;}" +
+      "#rpGuestBar703 .rgb703-join{flex:none;background:#d90429;color:#fff;border:0;border-radius:999px;padding:8px 15px;font-size:13.5px;font-weight:800;cursor:pointer;}" +
+      "#rpGuestBar703 .rgb703-x{flex:none;background:none;border:0;color:#8a8a99;font-size:15px;line-height:1;padding:4px 2px;cursor:pointer;}";
+    document.head.appendChild(st);
+  }
+  function join703() {
+    if (typeof window.rpGuestJoin641 === "function") { window.rpGuestJoin641(); return; }
+    try { window.show("screen-signup"); } catch (e) { }
+  }
+  function sweepBar703() {
+    var bar = document.getElementById("rpGuestBar703");
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+  }
+  function mountBar703() {
+    if (signedIn703()) { sweepBar703(); return true; } // a member never carries the bar
+    if (!guestOn703()) return true;                    // 641 hook absent — nothing to dress
+    if (document.getElementById("rpGuestBar703")) return true;
+    var dismissed = false;
+    try { dismissed = sessionStorage.getItem(BAR_KEY) === "1"; } catch (e) { }
+    if (dismissed) return true;
+    var home = document.getElementById("screen-home243");
+    if (!home) return false; // not parsed yet — the retry below keeps trying
+    var top = home.querySelector(".fbhome243-top");
+    if (!top || !top.parentNode) return false;
+    barStyles703();
+    var bar = document.createElement("div");
+    bar.id = "rpGuestBar703";
+    bar.innerHTML =
+      '<span class="rgb703-txt">👀 You\'re looking around as a <b>guest</b> — join free to like, comment, gift, message and go live.</span>' +
+      '<button type="button" class="rgb703-join" id="rpGuestBarJoin703">Join free</button>' +
+      '<button type="button" class="rgb703-x" id="rpGuestBarX703" aria-label="Dismiss">✕</button>';
+    top.parentNode.insertBefore(bar, top.nextSibling);
+    var jb = document.getElementById("rpGuestBarJoin703");
+    if (jb) jb.addEventListener("click", join703);
+    var xb = document.getElementById("rpGuestBarX703");
+    if (xb) xb.addEventListener("click", function () {
+      try { sessionStorage.setItem(BAR_KEY, "1"); } catch (e) { }
+      sweepBar703();
+    });
+    return true;
+  }
+  // keep the bar honest across navigation: gone the moment an
+  // account exists, present while browsing as a guest. The wrap
+  // only ever adds/removes the guest bar itself; navigation is
+  // the original function's, untouched.
+  if (typeof window.show === "function" && !window.show.__rp703) {
+    var origShow703 = window.show;
+    var wrappedShow703 = function () {
+      var r = origShow703.apply(this, arguments);
+      try { if (signedIn703()) sweepBar703(); else mountBar703(); } catch (e) { }
+      return r;
+    };
+    wrappedShow703.__rp703 = true;
+    window.show = wrappedShow703;
+  }
+  if (!mountBar703()) {
+    var tries703 = 0;
+    var iv703 = setInterval(function () {
+      tries703++;
+      if (mountBar703() || tries703 > 40) clearInterval(iv703);
+    }, 500);
+  }
+})();
+/* ================= [/RP-V7.703] ================= */
+</script>
+
+<script>
 /* ============================================================
    [RP-V7.643] THE ARCADE — Rizz Games + Play Charms + Play Vault.
    Play charms are a SEALED second currency: this module talks only
