@@ -28173,6 +28173,108 @@ const BIZADS_PLAN = { priceCents: 1999, interval: "month", label: "Business Ads 
 const BIZADS_NAME_MAX = 60;   // business name cap
 const BIZADS_BLURB_MAX = 140; // the Plaza's caption cap (feed/reel/comment text)
 const BIZADS_LINK_MAX = 300;  // the profile-link cap (pfLinkInput)
+// ---------------------------------------------------------------------------
+// [RP-V7.714] GIFT PASS (Branden's design, settled Dec 8, 2026 — built
+// Dec 10, 2026). A member buys a timed pass FOR ONE HOST with real
+// money (Stripe Checkout, mode "payment", on the same rail as charm
+// packs); while the pass runs, the holder sends catalog gifts to that
+// host for free — in that host's lives only — and the host is paid
+// the standard 70% gift cut out of the pass's pool. The settled rules:
+//   LADDER: 5 min $24 · 10 min $49 · 15 min $99 · 20 min $249 ·
+//     25 min $500 · 30 min $759 · 60 min $1,000 (the $1k hour is the
+//     sole exception to the 30-minute cap — Branden's direct call).
+//   BAND: a pass covers catalog gifts priced from 1 charm up to the
+//     pass's own price (a $99 pass -> gifts up to 9,900 charms; the
+//     band in charms equals the price in cents because 1 charm = 1c).
+//     Anything above the band stays charm-only, even mid-pass.
+//   POOL: every pass carries a payout pool equal to its price. Each
+//     pass gift pays the host floor(price x 70%) out of the pool;
+//     when the pool cannot cover a send's payout the send is refused
+//     whole — the Plaza can never pay out more than a pass took in.
+//   HOST-LOCKED: the pass names ONE host account at purchase; pass
+//     sends resolve only to that account, and only while that host
+//     is actually live (the livesSnapshot proof the chest drops use).
+//   BATTLES: pass gifts can NEVER be used in a battle — refused
+//     server-side when the recipient is a part of any live battle
+//     record (or the send names a live battle), never trusted to the
+//     client, which also hides the pass door in battle lives.
+//   FARM-PROOFING: a per-buyer daily cap on pass-gift units (below),
+//     zero gifter XP on pass sends (the RP-V7.321 promo rule), and
+//     none of the live hooks (league / star ladder / goals / chest
+//     drops) fire for a pass settle — the branch returns before them,
+//     exactly like the RP-V7.643 play branch.
+//   MONEY: the purchase is real Stripe money, so host payouts are
+//     real earnings (the large-gift hold applies as usual) — the
+//     test-funds promo guardrail does NOT reroute them: it guards
+//     charm-denominated payments from inflated test balances, and a
+//     pass pool is backed dollar-for-dollar by a settled checkout.
+//     A refunded pass purchase reverses on the board AND revokes
+//     the pass (charge.refunded, below). Pass revenue reports into
+//     the owner board via rpSalesStreams ("giftpass714" tx).
+// Store (money db): giftPasses714 { passId -> record },
+// giftPassDaily714 { "buyerId:YYYY-MM-DD" (UTC) -> units sent }.
+// ---------------------------------------------------------------------------
+const GIFTPASS_TIERS714 = {
+  gp5: { minutes: 5, priceCents: 2400, label: "5-minute Gift Pass" },
+  gp10: { minutes: 10, priceCents: 4900, label: "10-minute Gift Pass" },
+  gp15: { minutes: 15, priceCents: 9900, label: "15-minute Gift Pass" },
+  gp20: { minutes: 20, priceCents: 24900, label: "20-minute Gift Pass" },
+  gp25: { minutes: 25, priceCents: 50000, label: "25-minute Gift Pass" },
+  gp30: { minutes: 30, priceCents: 75900, label: "30-minute Gift Pass" },
+  gp60: { minutes: 60, priceCents: 100000, label: "1-hour Gift Pass" },
+};
+const GIFTPASS_DAILY_CAP714 = 500; // pass-gift units per buyer per UTC day
+// One unit's host payout out of the pool — the standard gift split,
+// computed exactly as the /api/money/gift settlement loop computes it.
+function giftPassUnitPayout714(costCharms) {
+  const v = Math.floor(Number(costCharms) || 0) * CHARM_CENT_VALUE;
+  return Math.floor((v * GIFT_HOST_PCT) / 100);
+}
+function giftPassActive714(p, now) {
+  return !!(p && !p.revoked && Date.parse(p.expiresAt) > now);
+}
+function giftPassPoolLeft714(p) {
+  if (!p) return 0;
+  return Math.max(0, Math.floor(Number(p.poolCents) || 0) - Math.floor(Number(p.poolSpentCents) || 0));
+}
+function giftPassPublic714(p, now) {
+  return {
+    id: p.id, hostId: p.hostId, hostName: p.hostName, tier: p.tier,
+    minutes: p.minutes, priceCents: p.priceCents, bandCharms: p.bandCharms,
+    poolLeftCents: giftPassPoolLeft714(p),
+    purchasedAt: p.purchasedAt, expiresAt: p.expiresAt,
+    active: giftPassActive714(p, now),
+    secondsLeft: Math.max(0, Math.floor((Date.parse(p.expiresAt) - now) / 1000)),
+  };
+}
+function giftPassDailyUsed714(db, buyerId, now) {
+  const map = (db && db.giftPassDaily714) || {};
+  const n = map[buyerId + ":" + new Date(now).toISOString().slice(0, 10)];
+  return typeof n === "number" && isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+// The battle ban, server-side: the recipient stands in ANY live
+// battle record, or the send itself names a live battle. The
+// battles306 map is the authority (RP-V7.306) — a client that omits
+// or forges a battle id gains nothing.
+function giftPassInBattle714(recipientId, battleId) {
+  try {
+    if (battleId) {
+      const bb = battles306.get(String(battleId));
+      if (bb && !bb.ended) return true;
+    }
+    for (const b of battles306.values()) {
+      if (b && !b.ended && b.parts && b.parts.some((pt) => pt && pt.acct === recipientId)) return true;
+    }
+  } catch (e) { }
+  return false;
+}
+// "In that host's lives" — the same livesSnapshot proof the RP-V7.520
+// chest-drop decision uses: the recipient is hosting right now.
+function giftPassHostLive714(recipientId) {
+  try {
+    return livesSnapshot().some((e) => e && e.hostAccountId && e.hostAccountId === recipientId);
+  } catch (e) { return false; }
+}
 // Mirror of the game client's GIFT_SHOP catalog (id -> charm cost). The
 // server charges the CATALOG cost — a client-sent amount is never
 // trusted for ledger math.
@@ -28601,6 +28703,8 @@ function emptyMoney() {
     shoutoutOffers: {}, // [RP-V7.300] paid shoutouts: creatorId -> { on, priceCharms, updatedAt }
     shoutouts: {}, // [RP-V7.300] shoutout requests: requestId -> { id, buyerId, buyerName, creatorId, creatorName, priceCharms, note, status (requested|fulfilled|declined|expired), paidFrom, charmsOnly, createdAt, expiresAt, postId, postKind, settledAt, refundedAt, shareCents, cutCents }
     shoutoutIdem: {}, // [RP-V7.300] shoutout-request idempotency keys -> original responses
+    giftPasses714: {}, // [RP-V7.714] gift pass records by pass id — see the RP-V7.714 block at GIFTPASS_TIERS714
+    giftPassDaily714: {}, // [RP-V7.714] per-buyer daily pass-gift unit counts ("buyerId:YYYY-MM-DD" UTC -> units)
     giftBals: {}, // [RP-V7.74] under-18 earned/won gift balance (charms) — see giftBalMirrorWin
     postGifts: {}, // [RP-V7.262] gift counts per post ("reel:<id>" / "photo:<id>") -> gift UNITS received; written only by the gift handler, in the same write as the settlement it counts
     postGiftDetail: {}, // [RP-V7.325] per-gift breakdown per post ("reel:<id>" / "photo:<id>") -> { <giftId>: { n: units, name } }; written by the gift handler in the SAME write as postGifts, from this build onward — posts gifted before it have totals only, never an invented breakdown
@@ -28669,6 +28773,10 @@ function readMoney() {
     d.auctionSettlements = {};
   if (!d.bizads || typeof d.bizads !== "object" || Array.isArray(d.bizads))
     d.bizads = {}; // [RP-V7.224]
+  if (!d.giftPasses714 || typeof d.giftPasses714 !== "object" || Array.isArray(d.giftPasses714))
+    d.giftPasses714 = {}; // [RP-V7.714]
+  if (!d.giftPassDaily714 || typeof d.giftPassDaily714 !== "object" || Array.isArray(d.giftPassDaily714))
+    d.giftPassDaily714 = {}; // [RP-V7.714]
   // [RP-V7.81] owner sales board: the pushed Magniphiscents store total
   // ({ storeCents, at } from POST /api/owner/store-sales) or null until
   // the first push lands — never a fabricated number.
@@ -29112,6 +29220,93 @@ app.post("/api/money/checkout", async (req, res) => {
     console.error("[money] checkout failed", e.message);
     res.status(502).json({ ok: false, error: "stripe-error" });
   }
+});
+// [RP-V7.714] GIFT PASS checkout — the charm-pack checkout cloned:
+// same 18+ server gate BEFORE the tier lookup, the host resolution
+// and any Stripe call; same inline price_data; same success/cancel
+// URLs. The host is named by display name and resolved with the
+// /api/money/gift rule (unique exact name, else a unique cleanName()
+// match — the RP-V7.701 fallback); the pass itself is created by the
+// webhook on checkout.session.completed (kind "giftpass"), never
+// here, so an unpaid session can never mint a pass.
+app.post("/api/money/giftpass/checkout", async (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (ageFromDob(ctx.user.dob) < 18)
+    return res.status(403).json({ ok: false, error: "Gift Pass is 18+" });
+  const tierId = String((req.body || {}).tier || "");
+  const tier = GIFTPASS_TIERS714[tierId];
+  if (!tier)
+    return res.status(400).json({ ok: false, error: "Unknown gift pass" });
+  const hostName = String((req.body || {}).hostName || "").trim().slice(0, 40);
+  if (!hostName)
+    return res.status(400).json({ ok: false, error: "Missing host" });
+  let hm = ctx.db.users.filter((u) => u.name === hostName && u.id !== ctx.user.id);
+  if (hm.length === 0) {
+    const tm = ctx.db.users.filter((u) => u.id !== ctx.user.id && cleanName(u.name) === hostName);
+    if (tm.length === 1) hm = tm;
+  }
+  if (hm.length !== 1)
+    return res.status(404).json({ ok: false, resolved: false, error: "host-not-found" });
+  const host = hm[0];
+  if (accountLockedOut(host))
+    return res.status(404).json({ ok: false, resolved: false, error: "host-not-found" });
+  // A pass pays its host REAL earnings; an under-18 host settles
+  // charms-only everywhere else on the Plaza, so a pass can never be
+  // sold for one (the gift branch re-checks at send time as well).
+  if (ageFromDob(host.dob) < 18)
+    return res.status(400).json({ ok: false, error: "pass-host-under-18" });
+  if (!stripeConfigured()) return stripeNotConfigured(res);
+  try {
+    const origin = siteOrigin(req);
+    const session = await stripeApi("POST", "/checkout/sessions", {
+      mode: "payment",
+      success_url: origin + "/?money=ok",
+      cancel_url: origin + "/?money=cancel",
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: tier.priceCents,
+            product_data: { name: "Rizz Plaza " + tier.label + " — for " + host.name },
+          },
+        },
+      ],
+      metadata: {
+        kind: "giftpass",
+        acctId: ctx.user.id,
+        tier: tierId,
+        hostId: host.id,
+        priceCents: String(tier.priceCents),
+      },
+    });
+    res.json({ ok: true, url: session.url });
+  } catch (e) {
+    console.error("[money] giftpass checkout failed", e.message);
+    res.status(502).json({ ok: false, error: "stripe-error" });
+  }
+});
+// [RP-V7.714] The buyer's own passes (soonest-expiring first) + the
+// ladder — the gift sheet's pass section renders from this alone.
+app.get("/api/money/giftpass/me", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const db = readMoney();
+  const now = Date.now();
+  const passes = Object.values(db.giftPasses714 || {})
+    .filter((p) => p && p.buyerId === ctx.user.id && !p.revoked)
+    .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt))
+    .map((p) => giftPassPublic714(p, now));
+  res.json({
+    ok: true,
+    passes,
+    tiers: Object.keys(GIFTPASS_TIERS714).map((k) => ({
+      id: k, minutes: GIFTPASS_TIERS714[k].minutes,
+      priceCents: GIFTPASS_TIERS714[k].priceCents,
+      bandCharms: GIFTPASS_TIERS714[k].priceCents, // 1 charm = 1c: the band in charms IS the price in cents
+    })),
+  });
 });
 app.post("/api/money/subscribe", async (req, res) => {
   const ctx = requireAccount(req, res);
@@ -31337,6 +31532,38 @@ function handleStripeEvent(event) {
         cents: BIZADS_PLAN.priceCents, cut: 0, ref: obj.id,
       });
       console.log("[money] business ads on for", user.name);
+    } else if (md.kind === "giftpass") {
+      // [RP-V7.714] GIFT PASS on: the pass record is minted HERE, on
+      // Stripe's settled word — tier terms are recomputed from the
+      // server's own table (metadata prices are never trusted), the
+      // window opens now, and the pool starts full at the tier price.
+      const tier714 = GIFTPASS_TIERS714[String(md.tier || "")];
+      const host714 = readAccounts().users.find((u) => u.id === String(md.hostId || ""));
+      if (!tier714 || !host714) return; // unknown tier/host — do not mark processed
+      const now714 = Date.now();
+      if (!db.giftPasses714 || typeof db.giftPasses714 !== "object" || Array.isArray(db.giftPasses714)) db.giftPasses714 = {};
+      const pass714 = {
+        id: "gp" + crypto.randomBytes(8).toString("hex"),
+        buyerId: acctId, buyerName: user.name || "",
+        hostId: host714.id, hostName: host714.name || "",
+        tier: String(md.tier || ""), minutes: tier714.minutes,
+        priceCents: tier714.priceCents, bandCharms: tier714.priceCents,
+        poolCents: tier714.priceCents, poolSpentCents: 0,
+        purchasedAt: new Date(now714).toISOString(),
+        expiresAt: new Date(now714 + tier714.minutes * 60000).toISOString(),
+        sessionRef: obj.id, revoked: false,
+      };
+      db.giftPasses714[pass714.id] = pass714;
+      moneyTx(db, {
+        type: "giftpass714", from: null, to: acctId, charms: 0,
+        cents: tier714.priceCents, cut: 0, ref: obj.id,
+        pi: obj.payment_intent || null, // refund resolution (the RP-V7.293 pattern)
+        hostId: host714.id, tier: pass714.tier,
+      });
+      console.log("[money] gift pass on for", user.name, "->", host714.name, pass714.tier);
+      try {
+        notifyActivity({ toId: host714.id, actorId: acctId, kind: "gift", inAppOnly: true, text: "\u{1F39F}\u{FE0F} " + (user.name || "A member") + " bought a " + tier714.label + " for your lives — gifts they send you on this pass pay you as usual." });
+      } catch (e) { }
     } else if (md.kind === "store") {
       // [RP-V7.240] Plaza Store sale: settle against the pending
       // order recorded at checkout (found by session id inside
@@ -31465,7 +31692,7 @@ function handleStripeEvent(event) {
     const refundedTotal = Math.round(Number(obj.amount_refunded) || 0);
     if (!chargeId || refundedTotal <= 0) return;
     const db = readMoney();
-    const poolTypes = ["purchase", "premium", "premium-renew"];
+    const poolTypes = ["purchase", "premium", "premium-renew", "giftpass714"]; // [RP-V7.714] gift pass sales reverse on refund like the other pool sales
     const saleTxs = (db.txlog || []).filter(
       (t) => t && poolTypes.indexOf(t.type) >= 0 && !(Math.round(Number(t.cents) || 0) < 0) && !t.refundOf
     );
@@ -31477,6 +31704,7 @@ function handleStripeEvent(event) {
     if (!orig && obj.metadata && obj.metadata.acctId) {
       const kinds =
         obj.metadata.kind === "charms" ? ["purchase"] :
+        obj.metadata.kind === "giftpass" ? ["giftpass714"] : // [RP-V7.714]
         obj.metadata.kind === "premium" ? ["premium", "premium-renew"] : poolTypes;
       orig =
         saleTxs.find(
@@ -31500,6 +31728,16 @@ function handleStripeEvent(event) {
       type: orig.type, from: null, to: orig.to, charms: 0,
       cents: -delta, cut: 0, ref: chargeId, refundOf: orig.ref, refund: true,
     });
+    // [RP-V7.714] A refunded Gift Pass dies with its sale: revoke the
+    // pass record minted by that checkout session, so a refunded
+    // pass can never send again (the reversal above already took
+    // the revenue back off the board).
+    if (orig.type === "giftpass714" && db.giftPasses714) {
+      for (const pid714 of Object.keys(db.giftPasses714)) {
+        const p714 = db.giftPasses714[pid714];
+        if (p714 && p714.sessionRef === orig.ref) p714.revoked = true;
+      }
+    }
     writeMoney(db);
     console.log("[creator-pool] refund reversal:", orig.type, -delta, "of", orig.ref, "charge", chargeId);
     return;
@@ -32684,6 +32922,96 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
   // idempotency record ride ONE money write (bookkeeping only; no
   // money figure moves), so a retried play send dedupes exactly
   // like a regular one.
+  // [RP-V7.714] GIFT PASS SETTLEMENT — pay:"pass" + b.passId. The
+  // sender pays NOTHING at send time (the pass was prepaid through
+  // Stripe); the host earns the standard 70% split out of the pass's
+  // pool, into real earnings (large-gift hold included), and the
+  // ledger pair is marked pass714 so Earn history and the owner
+  // board can tell a pass settle from a charm settle. Every refusal
+  // lands BEFORE any mutation, and the branch returns before the
+  // battle / league / goal / chest hooks — a pass gift can score
+  // nothing, drop nothing and earn no gifter XP (the RP-V7.321
+  // farm-proofing rule), exactly like the play branch below.
+  if (b.pay === "pass") {
+    const now714 = Date.now();
+    const mdb714 = readMoney();
+    const pass714 = (mdb714.giftPasses714 || {})[String(b.passId || "")] || null;
+    if (!pass714 || pass714.buyerId !== ctx.user.id || pass714.revoked)
+      return res.status(404).json({ ok: false, error: "pass-not-found" });
+    if (!giftPassActive714(pass714, now714))
+      return res.status(400).json({ ok: false, error: "pass-expired", expiresAt: pass714.expiresAt });
+    if (pass714.hostId !== recipient.id)
+      return res.status(403).json({ ok: false, error: "pass-wrong-host", hostName: pass714.hostName });
+    // Real earnings move on this rail, so the charms-only teen rule
+    // (RP-V7.74) bars it outright for an under-18 on either side.
+    if (ageFromDob(ctx.user.dob) < 18 || ageFromDob(recipient.dob) < 18)
+      return res.status(403).json({ ok: false, error: "pass-adults-only" });
+    if (postKey262)
+      return res.status(400).json({ ok: false, error: "pass-live-only" });
+    // HARD RULE (Branden, Dec 8, 2026): no pass gifts in battles —
+    // checked against the server's own battle records, never the
+    // client's word.
+    if (giftPassInBattle714(recipient.id, b.battleId))
+      return res.status(403).json({ ok: false, error: "pass-not-in-battles" });
+    if (!giftPassHostLive714(recipient.id))
+      return res.status(400).json({ ok: false, error: "pass-host-not-live" });
+    if (cost > pass714.bandCharms)
+      return res.status(400).json({ ok: false, error: "pass-band-exceeded", bandCharms: pass714.bandCharms, giftCharms: cost });
+    const unitPayout714 = giftPassUnitPayout714(cost);
+    const totalPayout714 = unitPayout714 * count;
+    const poolLeft714 = giftPassPoolLeft714(pass714);
+    if (totalPayout714 > poolLeft714)
+      return res.status(400).json({ ok: false, error: "pass-pool-exhausted", poolLeftCents: poolLeft714 });
+    const usedToday714 = giftPassDailyUsed714(mdb714, ctx.user.id, now714);
+    if (usedToday714 + count > GIFTPASS_DAILY_CAP714)
+      return res.status(400).json({ ok: false, error: "pass-daily-cap", cap: GIFTPASS_DAILY_CAP714, usedToday: usedToday714 });
+    // Settle: the host's 70% lands in earnings (held when the gift
+    // itself is at/above the large-gift hold, as on the charm rail).
+    const earn714 = moneyEarningsFor(mdb714, recipient.id);
+    const uValue714 = cost * CHARM_CENT_VALUE;
+    const uCut714 = uValue714 - unitPayout714;
+    let held714 = false;
+    if (uValue714 >= LARGE_GIFT_HOLD_CENTS) {
+      earn714.held.push({ cents: totalPayout714, unlockAt: new Date(now714 + HOLD_DAYS * 24 * 3600 * 1000).toISOString(), reason: "large-gift" });
+      held714 = true;
+    } else {
+      earn714.availableCents += totalPayout714;
+    }
+    earn714.totalEarnedCents += totalPayout714;
+    pass714.poolSpentCents = (Math.floor(Number(pass714.poolSpentCents) || 0)) + totalPayout714;
+    if (!mdb714.giftPassDaily714 || typeof mdb714.giftPassDaily714 !== "object" || Array.isArray(mdb714.giftPassDaily714)) mdb714.giftPassDaily714 = {};
+    mdb714.giftPassDaily714[ctx.user.id + ":" + new Date(now714).toISOString().slice(0, 10)] = usedToday714 + count;
+    // Prune daily counters older than two days in the same write.
+    const dayFloor714 = new Date(now714 - 2 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+    for (const dk714 of Object.keys(mdb714.giftPassDaily714)) {
+      const dpart714 = dk714.slice(dk714.lastIndexOf(":") + 1);
+      if (dpart714 && dpart714 < dayFloor714) delete mdb714.giftPassDaily714[dk714];
+    }
+    for (let u714 = 0; u714 < count; u714++) {
+      const txb714 = { from: ctx.user.id, to: recipient.id, charms: cost, ref: giftId, pass714: true, passId: pass714.id };
+      if (giftSrc233) txb714.src = giftSrc233;
+      moneyTx(mdb714, Object.assign({}, txb714, { type: "gift-sent", cents: uValue714, cut: uCut714 }));
+      moneyTx(mdb714, Object.assign({}, txb714, { type: "gift-received", cents: unitPayout714, cut: uCut714, charmsOnly: false }));
+    }
+    const resp714 = {
+      ok: true, pass: true, passFunds: true,
+      balance: mdb714.balances[ctx.user.id] || 0, // the sender's charm balance — untouched by a pass send
+      charged: cost, units: count,
+      recipient: { id: recipient.id, name: recipient.name },
+      hostShareCents: totalPayout714, held: held714, charmsOnly: false,
+      passId: pass714.id, passPoolLeftCents: giftPassPoolLeft714(pass714), passExpiresAt: pass714.expiresAt,
+    };
+    if (idemStoreKey) {
+      mdb714.giftIdem[idemStoreKey] = { at: new Date().toISOString(), response: resp714 };
+      const keys714 = Object.keys(mdb714.giftIdem);
+      if (keys714.length > 400) {
+        keys714.sort((a, b2) => String(mdb714.giftIdem[a].at).localeCompare(String(mdb714.giftIdem[b2].at)));
+        for (let i714 = 0; i714 < keys714.length - 400; i714++) delete mdb714.giftIdem[keys714[i714]];
+      }
+    }
+    writeMoney(mdb714);
+    return res.json(resp714);
+  }
   if (b.pay === "play") {
     const totalPlay643 = cost * count;
     const adb643 = readArcade643();
@@ -38418,6 +38746,7 @@ function rpOwnerUserId(adb) {
 function rpSalesStreams(mdb) {
   let charmPacksCents = 0, premiumSubsCents = 0, giftsVolumeCents = 0, auctionsVolumeCents = 0, bizadsCents = 0, plazaStoreSalesCents = 0, plazaStoreCutCents = 0; // [RP-V7.240] plazaStore* = the member Plaza Store ("store-sale" tx: cents = gross sale, cut = the Plaza's 10%)
   let plazaStorePromoteCents = 0;
+  let giftPassCents714 = 0, giftPassPayoutCents714 = 0, giftPassCount714 = 0, giftPassActiveCount714 = 0; // [RP-V7.714] gift pass revenue ("giftpass714" tx) + host payouts (pass714 "gift-received" rows) + passes sold + passes live now
   let plazaAdsBoostCents = 0; // [RP-V7.673] Rizz Ads boost fees, net of removal refunds // [RP-V7.640] Marketplace Promote fees ("store-promote" tx: cents = the whole fee — 100% Plaza revenue, no seller split)
   let avatarPowerupsCents = 0, avatarPowerupsCharms = 0; // [RP-V7.680 expansion] avatar power-up fees ("avatar-powerup-680" tx: 50 main charms per rival power state / MUSCLE MODE — 100% Plaza revenue)
   let timedBoostsCents681 = 0; // [RP-V7.681] Timed Boosts total fee stream ("boost681" tx: cents = the charm price at 100 = $1, cut = the whole fee)
@@ -38454,6 +38783,8 @@ function rpSalesStreams(mdb) {
     if (tx.type === "purchase") charmPacksCents += c;
     else if (tx.type === "premium" || tx.type === "premium-renew") premiumSubsCents += c;
     else if (tx.type === "gift-sent") giftsVolumeCents += c;
+    else if (tx.type === "giftpass714") { giftPassCents714 += c; if (c > 0) giftPassCount714++; } // [RP-V7.714] pass sales — refund reversals ride the same type negative and net out; only a positive row counts as a sale
+    else if (tx.type === "gift-received" && tx.pass714) giftPassPayoutCents714 += c; // [RP-V7.714] what hosts have been paid out of pass pools
     else if (tx.type === "auction-paid") auctionsVolumeCents += c;
     else if (tx.type === "bizads" || tx.type === "bizads-renew") bizadsCents += c; // [RP-V7.224]
     else if (tx.type === "store-sale") { plazaStoreSalesCents += c; plazaStoreCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.240]
@@ -38476,7 +38807,10 @@ function rpSalesStreams(mdb) {
     else if (tx.type === "live-ticket") { ticketsCreatorCents += c; ticketsCutCents += Math.round(Number(tx.cut) || 0); } // [RP-V7.299]
     else if (tx.type === "shoutout") { shoutoutsCreatorCents += c; shoutoutsCutCents += Math.round(Number(tx.cut) || 0); shoutoutsVolumeCents += c + Math.round(Number(tx.cut) || 0); shoutoutsCharms += Math.round(Number(tx.charms) || 0); } // [RP-V7.300] settled shoutouts only — escrow never reaches this row type
   }
-  return { charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents, timedBoostsCents681, timedBoosts681, avatarPowerupsCents, avatarPowerupsCharms }; // [RP-V7.681] Timed Boosts stream + per-kind breakdown ride the streams object // [RP-V7.680 expansion] + avatar power-up fees // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
+  // [RP-V7.714] passes live right now (window open, not revoked) —
+  // read off the pass records, never the ledger.
+  { const now714s = Date.now(); for (const pid714s of Object.keys(mdb.giftPasses714 || {})) { const p714s = (mdb.giftPasses714 || {})[pid714s]; if (p714s && !p714s.revoked && Date.parse(p714s.expiresAt) > now714s) giftPassActiveCount714++; } }
+  return { giftPassCents714, giftPassPayoutCents714, giftPassCount714, giftPassActive714: giftPassActiveCount714, charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents, timedBoostsCents681, timedBoosts681, avatarPowerupsCents, avatarPowerupsCharms }; // [RP-V7.681] Timed Boosts stream + per-kind breakdown ride the streams object // [RP-V7.680 expansion] + avatar power-up fees // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
 }
 // [RP-V7.224] How many Business Ads subscriptions are active right now
 // (state-checked, so a lapsed sub never counts).
@@ -39126,7 +39460,7 @@ app.get("/api/owner/sales", (req, res) => {
   const s = rpSalesStreams(mdb);
   const storeCents = mdb.ownerStore && isFinite(Number(mdb.ownerStore.storeCents)) ? Math.round(Number(mdb.ownerStore.storeCents)) : null;
   const storeAsOf = storeCents === null ? null : (mdb.ownerStore.at || null);
-  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + s.plazaAdsBoostCents + s.timedBoostsCents681 + s.avatarPowerupsCents + (storeCents || 0); // [RP-V7.680 expansion] avatar power-up fees count in the Plaza total // [RP-V7.681] Timed Boosts fees count in the Plaza total // [RP-V7.673] Rizz Ads fees count in the Plaza total // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
+  const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + s.plazaAdsBoostCents + s.timedBoostsCents681 + s.avatarPowerupsCents + s.giftPassCents714 + (storeCents || 0); // [RP-V7.680 expansion] avatar power-up fees count in the Plaza total // [RP-V7.681] Timed Boosts fees count in the Plaza total // [RP-V7.673] Rizz Ads fees count in the Plaza total // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
   // [RP-V7.300] Shoutout escrow state: fulfilled count + what is
   // held in escrow right now (records still "requested") — read off
   // the request records, never the ledger, so an unsettled hold can
@@ -39181,6 +39515,10 @@ app.get("/api/owner/sales", (req, res) => {
       auctionsVolumeCents: s.auctionsVolumeCents,
       bizadsCents: s.bizadsCents, // [RP-V7.224]
       bizadsActive: rpBizAdsActiveCount(mdb), // [RP-V7.224]
+      giftPassCents714: s.giftPassCents714, // [RP-V7.714] Gift Pass sales, all time (net of refunds)
+      giftPassPayoutCents714: s.giftPassPayoutCents714, // [RP-V7.714] paid out to hosts from pass pools, all time
+      giftPassCount714: s.giftPassCount714, // [RP-V7.714] passes sold, all time
+      giftPassActive714: s.giftPassActive714, // [RP-V7.714] passes live right now
       plazaStoreSalesCents: s.plazaStoreSalesCents, // [RP-V7.240]
       plazaStoreCutCents: s.plazaStoreCutCents, // [RP-V7.240]
       plazaStorePromoteCents: s.plazaStorePromoteCents, // [RP-V7.640] Marketplace Promote fees, all time
