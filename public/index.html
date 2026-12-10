@@ -43031,10 +43031,43 @@ function stageStreakBump(key, add) {
      room itself. This opener runs the exact sheet the floating button
      opened; the socket binder + heartbeat below are unchanged. */
   function rpBatOpenSheet() {
-    try { window.openSheet('<h3 style="margin:4px 0">' + esc(rpT("bat_title")) + '</h3><p class="age-note">' + esc(rpT("bat_body")) + '</p><div id="rpBatList"><p class="age-note">' + esc(rpT("bat_finding")) + '</p></div>'); } catch (e) { }
+    try { window.openSheet('<h3 style="margin:4px 0">' + esc(rpT("bat_title")) + '</h3><p class="age-note">' + esc(rpT("bat_body")) + '</p><div id="rpMyBoost719"></div><div id="rpBatList"><p class="age-note">' + esc(rpT("bat_finding")) + '</p></div>'); } catch (e) { }
     var s = sock(); if (s) s.emit("battle", { t: "who" });
+    try { rpMyBoost719(); } catch (e) { }
   }
   window.rpBattleOpen = rpBatOpenSheet;
+  /* [RP-V7.719] "My Boosters" stock line on the battle lobby: the member's
+     earned booster stock (GET /api/battle/boosters, the same Bearer auth
+     every other client API call uses) rendered in the in-battle tray's own
+     chip strip above the host pick list, so the stock is visible BEFORE a
+     battle starts. Guest (no saved token) -> label + sign-in note, no
+     counts. Fetch failure -> the row stays empty: unknown stock is never
+     shown as zeros. Guarded writes only (V7.226 law). */
+  function rpMyBoost719() {
+    var host719 = document.getElementById("rpMyBoost719");
+    if (!host719) return;
+    var tok719 = "";
+    try { var a719 = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); tok719 = (a719 && a719.token) || ""; } catch (e) { }
+    if (!tok719) {
+      host719.innerHTML = '<div class="bt-strip540" style="margin:10px 0 2px"><span class="bt-lab540">\u2694\uFE0F MY BOOSTERS \u00B7 EARNED, NEVER SOLD</span><span class="age-note" style="align-self:center">Sign in to see your boosters</span></div>';
+      return;
+    }
+    fetch("/api/battle/boosters", { headers: { "Authorization": "Bearer " + tok719 } })
+      .then(function (r719) { return r719.json(); })
+      .then(function (j719) {
+        var el719 = document.getElementById("rpMyBoost719");
+        if (!el719 || !j719 || !j719.ok || !j719.stock) return;
+        var st719 = j719.stock;
+        var items719 = [["mist", "\uD83C\uDF2B\uFE0F Mist"], ["gloves", "\uD83E\uDD4A Gloves"], ["boost2", "\u26A1 \u00D72"], ["boost3", "\u26A1 \u00D73"], ["hammer", "\uD83D\uDD28 Hammer"], ["timer", "\u23F1\uFE0F +30s"]];
+        var html719 = '<div class="bt-strip540" style="margin:10px 0 2px"><span class="bt-lab540">\u2694\uFE0F MY BOOSTERS \u00B7 EARNED, NEVER SOLD</span>';
+        items719.forEach(function (it719) {
+          var n719 = parseInt(st719[it719[0]], 10) || 0;
+          html719 += '<span class="bt-chip540"' + (n719 > 0 ? "" : ' style="opacity:.38"') + ">" + it719[1] + '<span class="n">\u00D7' + n719 + "</span></span>";
+        });
+        el719.innerHTML = html719 + "</div>";
+      })
+      .catch(function () { });
+  }
   /* socket binder + heartbeat (unchanged from RP-V5) */
   setInterval(function () {
     var s = sock();
