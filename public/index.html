@@ -40735,7 +40735,7 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
      name is itself the fresh cache key). If an -s2 file ever fails,
      rpFilmStepDown drops to the gift's original giftfx-<id>.mp4,
      which stays on the server. */
-  var RP_FILM_S2_704 = { ascension: 1, nebuladragon: 1, emeraldelephant: 1, dragonthrone: 1, rizzuniverse: 1, titanclash: 1 };
+  var RP_FILM_S2_704 = { ascension: 1, nebuladragon: 1, emeraldelephant: 1, dragonthrone: 1, rizzuniverse: 1, titanclash: 1, cometcrown: 1, royalcrest: 1, moonunicorn: 1, fattuesday: 1, goldengoal: 1 }; // [RP-V7.705] +5 SHARPNESS BATCH 2 ids — same -s2 mechanism and the same rpFilmStepDown step-down to the original film (registry membership is the step-down's gate, so the five inherit it)
   window.rpStdFilmUrl = function (id) { return rpFilmBase() + "giftfx-" + id + (RP_FILM_S2_704[id] ? "-s2" : "") + ".mp4" + RP_FILM_V464; };
   window.rpEventFilmUrl = function (id) { return rpEventSlug ? rpFilmBase() + "giftfx-" + id + "-" + rpEventSlug + ".mp4" + RP_FILM_V464 : window.rpStdFilmUrl(id); };
   /* [RP-V7.464] EVENT-FILM SESSION PROBE: an event film is handed to
@@ -40824,7 +40824,7 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
       fetch("/api/event-now").then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) window.rpSetEventSlug(j.slug); }).catch(function () { });
     }
   } catch (e) { }
-  window.rpTrexUrl = function () { return rpFilmBase() + "trex-roar5.mp4" + RP_FILM_V464; }; // [RP-V7.464] versioned like every gift film
+  window.rpTrexUrl = function () { return rpFilmBase() + "trex-roar6.mp4" + RP_FILM_V464; }; // [RP-V7.464] versioned like every gift film · [RP-V7.705] roar6 = the SHARPNESS BATCH 2 T-Rex remake under a NEW file name, so no phone or CDN cache can serve roar5 in its place; rpTrexErr353 (below) steps a failed/stalled roar6 show down to roar5 in place before falling back
   /* The T-Rex file is missing (not yet uploaded) or stalled: remember
      it for the session and swap THIS stage show back to the gift's
      normal big-stage film/art path, invisibly. */
@@ -40848,6 +40848,26 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
      stageTeardown219): the V7.219 stage timer keeps ownership of this
      show's duration and tears it down on schedule. */
   window.rpTrexErr353 = function (v) {
+    /* [RP-V7.705] ROAR6 STEP-DOWN: the sharpness remake failed or
+       stalled — retry THIS show ONCE, in place, with the roar5 film
+       (which stays on the server) before giving up to the band path
+       below. One-shot per video element (data-roar6fb705);
+       __rpTrexBad is NOT set for a roar6-only failure, so the next
+       T-Rex send still gets the full trex stage and its own roar6
+       attempt. If roar5 also fails or stalls, this handler runs
+       again with the one-shot spent and the original band fallback
+       below takes the show, exactly as before. */
+    try {
+      if (v && !v.getAttribute("data-roar6fb705")) {
+        var src705 = v.getAttribute("src") || "";
+        if (src705.indexOf("trex-roar6.mp4") >= 0) {
+          v.setAttribute("data-roar6fb705", "1");
+          v.src = src705.replace("trex-roar6.mp4", "trex-roar5.mp4");
+          if (v.play) { var p705 = v.play(); if (p705 && p705.catch) p705.catch(function () { }); }
+          return;
+        }
+      }
+    } catch (e) { }
     window.__rpTrexBad = true;
     try {
       var ov = $("rpStage"); if (!ov) return;
