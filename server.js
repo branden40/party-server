@@ -20006,9 +20006,19 @@ app.post("/api/social/follow-name", (req, res) => {
   if (!ctx) return;
   const name = String((req.body || {}).name || "").trim().slice(0, 40);
   if (!name) return res.json({ ok: false, resolved: false });
-  const matches = ctx.db.users.filter(
+  let matches = ctx.db.users.filter(
     (u) => u.name === name && u.id !== ctx.user.id
   );
+  // [RP-V7.701] LONG-NAME HOST FIX (follow path): the live directory publishes
+  // the 16-char cleanName() form, so a >16-char host's follow-by-name arrives
+  // truncated and the exact match misses. Fall back to a UNIQUE account whose
+  // cleanName() equals the sent name — same rule as /api/money/gift.
+  if (matches.length === 0) {
+    const truncMatches701f = ctx.db.users.filter(
+      (u) => u.id !== ctx.user.id && cleanName(u.name) === name
+    );
+    if (truncMatches701f.length === 1) matches = truncMatches701f;
+  }
   if (matches.length !== 1) return res.json({ ok: false, resolved: false });
   const db = readSocial();
   const followChanged = socialSetFollow(db, ctx.user.id, matches[0].id, true);
@@ -28228,7 +28238,7 @@ const MONEY_GIFT_TABLE = {
   cometkite: 40, jellybloom: 90, rainbowfalls: 240, clockworkowl: 640, prismleviathan: 3400,
   // [RP-V7.434] +9 gifts (Nov 18, 2026) — ids + prices mirror the client's GIFT_SHOP exactly; catalog now 95 gifts.
   swagmouse: 45, showdog: 115, monkeycrew: 260, scarecrowpirate: 550, shuriken: 900,
-  meteorrun: 2400, royalcrest: 3300, theruler: 4400,
+  meteorrun: 2400, royalcrest: 3300, // [RP-V7.701] theruler (The Ruler, 4400) settle entry REMOVED: RP-V7.618 (Dec 2, 2026) delisted the gift client-side and recorded this server entry as deleted with it, but the entry survived in the live server, so the gift stayed API-sendable. No settle entry now — sends fail cleanly as an unknown gift (the RP-V7.360 peacock precedent). Its MONEY_GIFT_INFO entry below STAYS so past sends keep their name in notices/history.
   // [RP-V7.446] +6 gifts (Nov 19, 2026) — batch 1 of the Boosie-video slate; ids + prices mirror the client's GIFT_SHOP exactly; catalog now 101 gifts.
   loveyousomuch: 35, poppal: 125, dolphinleap: 140, heartpuff: 150, redglovepunch: 160, welcomemarquee: 170, biggbell: 180, // [RP-V7.662] +Bigg Bell (Branden approved Dec 6, 2026) — id + price mirror the client GIFT_SHOP exactly; catalog now 130 gifts
   // [RP-V7.447] +6 gifts (Nov 19, 2026) — batch 2 of the Boosie-video slate; ids + prices mirror the client's GIFT_SHOP exactly; catalog now 107 gifts.
@@ -32578,9 +32588,28 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
   const toName = String(b.toName || "").trim().slice(0, 40);
   if (!toName)
     return res.status(400).json({ ok: false, error: "Missing recipient" });
-  const matches = ctx.db.users.filter(
+  let matches = ctx.db.users.filter(
     (u) => u.name === toName && u.id !== ctx.user.id
   );
+  // [RP-V7.701] LONG-NAME HOST FIX: account display names run to
+  // 40 chars (signup + /api/account/profile both slice at 40), but
+  // the LIVE player name is cleanName()-truncated to 16 chars and
+  // the live directory (liveRegistry) publishes that truncated
+  // name — so a viewer gifting a host whose name runs past 16
+  // chars sends the 16-char form, the exact match above finds
+  // nobody, and the send 404s as recipient-not-found (the client
+  // then runs the gift device-local: it renders as sent and never
+  // settles). When the exact match finds nobody, fall back to the
+  // server's own truncated form: a UNIQUE account whose
+  // cleanName() equals the sent name resolves. An ambiguous
+  // prefix (two accounts sharing their first 16 chars) still
+  // resolves to nobody, exactly like duplicate full names today.
+  if (matches.length === 0) {
+    const truncMatches701 = ctx.db.users.filter(
+      (u) => u.id !== ctx.user.id && cleanName(u.name) === toName
+    );
+    if (truncMatches701.length === 1) matches = truncMatches701;
+  }
   if (matches.length !== 1) {
     if (toName === ctx.user.name && matches.length === 0)
       return res
