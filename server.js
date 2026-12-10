@@ -1703,7 +1703,7 @@ app.get("/.well-known/assetlinks.json", (req, res) => {
    braces. Registered immediately before the static mount so it
    covers every gift film the mount serves. */
 app.use(function (req, res, next) {
-  if (/^\/(giftfx-[^\/]+\.mp4|trex-roar5\.mp4|trex-roar6\.mp4)$/.test(req.path)) res.setHeader("Cache-Control", "no-cache"); // [RP-V7.705] +trex-roar6.mp4: the SHARPNESS BATCH 2 T-Rex remake (rpTrexUrl now points at it) gets the same no-cache revalidation roar5 has here, so a future in-place swap of the roar6 file is picked up on the next show instead of riding express.static's heuristic cache
+  if (/^\/(giftfx-[^\/]+\.mp4|trex-roar5\.mp4)$/.test(req.path)) res.setHeader("Cache-Control", "no-cache");
   next();
 });
 
@@ -28257,6 +28257,8 @@ const MONEY_GIFT_TABLE = {
   pandapop: 38, rainbowkoi: 92, velvetviolin: 340, sapphireharp: 780, obsidianstallion: 3900,
   // [RP-V7.702] +5 weekly gifts (Dec 7 batch, re-based Dec 9, 2026) — ids + prices mirror the client's GIFT_SHOP exactly; catalog now 137 gifts.
   bubbleotter: 48, glowgecko: 118, sambamacaw: 590, velvetstingray: 880, auroramammoth: 3100,
+  // [RP-V7.715] +1 gift (Dec 10, 2026) — Golden Fury 4800 (id saiyan; mirrors the client GIFT_SHOP); catalog 137 -> 138.
+  saiyan: 4800, // [RP-V7.715] Golden Fury
   treasurechest: 1900, // [RP-V7.520] Treasure Chest $19 — free price in the premium band (nearest used: 1800 tidalwave / 2000 volcano); the 200-charm drop pool needs the headroom
   // [RP-V7.168] +1 gift (Branden, Oct 31, 2026): Titan Clash $50
   // — id + price mirror the client's GIFT_SHOP exactly (in the
@@ -28373,6 +28375,7 @@ const MONEY_GIFT_INFO = {
   sambamacaw: { name: "Samba Macaw", tier: "medium" },
   velvetstingray: { name: "Velvet Stingray", tier: "medium" },
   auroramammoth: { name: "Aurora Mammoth", tier: "big" }, // [RP-V7.702] +5 weekly gifts Dec 7, 2026 (re-based Dec 9)
+  saiyan: { name: "Golden Fury", tier: "prestige" }, // [RP-V7.715] +1 gift Dec 10, 2026 — Golden Fury (name + price set by B on Branden's delegation)
   treasurechest: { name: "Treasure Chest", tier: "big" }, // [RP-V7.520]
   lion: { name: "Golden Lion", tier: "big" },
   rizzroar: { name: "Rizz Roar", tier: "big" }, // [RP-V7.689]
