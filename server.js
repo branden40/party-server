@@ -28255,6 +28255,8 @@ const MONEY_GIFT_TABLE = {
   mermaidkiss: 650,
   // [RP-V7.594] +5 weekly gifts (Nov 30, 2026) — ids + prices mirror the client's GIFT_SHOP exactly; catalog now 130 gifts.
   pandapop: 38, rainbowkoi: 92, velvetviolin: 340, sapphireharp: 780, obsidianstallion: 3900,
+  // [RP-V7.702] +5 weekly gifts (Dec 7 batch, re-based Dec 9, 2026) — ids + prices mirror the client's GIFT_SHOP exactly; catalog now 137 gifts.
+  bubbleotter: 48, glowgecko: 118, sambamacaw: 590, velvetstingray: 880, auroramammoth: 3100,
   treasurechest: 1900, // [RP-V7.520] Treasure Chest $19 — free price in the premium band (nearest used: 1800 tidalwave / 2000 volcano); the 200-charm drop pool needs the headroom
   // [RP-V7.168] +1 gift (Branden, Oct 31, 2026): Titan Clash $50
   // — id + price mirror the client's GIFT_SHOP exactly (in the
@@ -28366,6 +28368,11 @@ const MONEY_GIFT_INFO = {
   velvetviolin: { name: "Velvet Violin", tier: "medium" },
   sapphireharp: { name: "Sapphire Harp", tier: "medium" },
   obsidianstallion: { name: "Obsidian Stallion", tier: "big" }, // [RP-V7.594] +5 weekly gifts Nov 30, 2026
+  bubbleotter: { name: "Bubble Otter", tier: "small" },
+  glowgecko: { name: "Glow Gecko", tier: "small" },
+  sambamacaw: { name: "Samba Macaw", tier: "medium" },
+  velvetstingray: { name: "Velvet Stingray", tier: "medium" },
+  auroramammoth: { name: "Aurora Mammoth", tier: "big" }, // [RP-V7.702] +5 weekly gifts Dec 7, 2026 (re-based Dec 9)
   treasurechest: { name: "Treasure Chest", tier: "big" }, // [RP-V7.520]
   lion: { name: "Golden Lion", tier: "big" },
   rizzroar: { name: "Rizz Roar", tier: "big" }, // [RP-V7.689]
