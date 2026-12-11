@@ -22069,7 +22069,7 @@
         if (host) { var bgRow691 = "🖼️ Background"; try { bgSeed691(); if (Live.bgId691 === "photo") bgRow691 += " · Your photo"; else if (Live.bgId691 !== "none") { var bgSc691 = bgSceneById691(Live.bgId691); bgRow691 += " · " + (bgSc691 ? escHtml(bgSc691.name) : "On"); } } catch (e) { } html += '<button type="button" class="btn-mini" id="lvMoreBg691">' + bgRow691 + '</button>'; } // [RP-V7.691] in-live background rack — host only, EVERY room incl. church (cosmetic; the church ban is avatars + commerce)
         if (host) html += '<button type="button" class="btn-mini" id="lvMorePot">🪙 ' + rpT("pot_row_label") + (Live.pot && Live.pot.status === "open" ? rpTf("pot_row_suffix", { total: Live.pot.total || 0, n: Live.pot.entries || 0 }) : (liveAcctToken() ? "" : rpT("pot_row_signin"))) + "</button>"; // [RP-V7.41] host opens/manages the pot from the ••• tray // [RP-V7.48] guest hosts see the sign-in requirement on the row itself
         var lkGwRow389 = ""; try { if (typeof Lk389 !== "undefined" && Lk389.gw && Lk389.gw.status === "open") lkGwRow389 = rpTf("more_in_suffix", { n: Lk389.gw.entries || 0 }); } catch (e) { }
-        html += '<button type="button" class="btn-mini" id="lvMoreGw389">' + rpT("more_giveaway") + lkGwRow389 + "</button>"; // [RP-V7.389] giveaways for everyone — hosts run them, viewers enter free
+        if (aucCtx) html += '<button type="button" class="btn-mini" id="lvMoreGw389">' + rpT("more_giveaway") + lkGwRow389 + "</button>"; // [RP-V7.389] giveaways for everyone — hosts run them, viewers enter free // [RP-V7.722] Branden, Dec 10, 2026: "giveaway should only be with auction not regular live" — the row rides auction shows only now
         if (host) html += '<button type="button" class="btn-mini" id="lvMoreNote389">' + rpT("more_note") + (typeof Lk389 !== "undefined" && Lk389.note ? rpT("more_pinned_suffix") : "") + "</button>"; // [RP-V7.389] host pins a show note
         if (host) html += '<button type="button" class="btn-mini" id="lvMoreLabel490">' + rpT("more_label") + (typeof Deco490 !== "undefined" && Deco490.label ? rpT("more_on_suffix") : "") + "</button>"; // [RP-V7.490] host's banner label on the live
         if (host) html += '<button type="button" class="btn-mini" id="lvMoreStickers490">' + rpT("more_stickers") + (typeof Deco490 !== "undefined" && Deco490.stickers.length ? rpTf("more_n_on_suffix", { n: Deco490.stickers.length }) : "") + "</button>"; // [RP-V7.490] glyph + Instagram-style card stickers
@@ -24411,6 +24411,9 @@
       function lkGwRender389() {
         var chip = $("lkGwChip389");
         if (!chip) return;
+        // [RP-V7.722] Branden, Dec 10, 2026: giveaways run with auctions only — no chip outside an auction show.
+        var auc722 = false; try { auc722 = (typeof liveAucCtx === "function") && !!liveAucCtx(); } catch (e) { }
+        if (!auc722) { if (!chip.hidden) chip.hidden = true; return; }
         if (chip.__lkWired389 !== true) {
           chip.__lkWired389 = true;
           chip.addEventListener("click", function () { openLkGwSheet389(); });
@@ -24946,6 +24949,8 @@
           toast(rpT("toast_nobody_live"));
           return;
         }
+        // [RP-V7.722] Branden, Dec 10, 2026: giveaways only with auctions — the sheet won't open in a regular live.
+        if (!liveAucCtx()) { toast("🎁 Giveaways run with auctions — start an auction in this live first."); return; }
         openSheet(
           '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="game-box" id="lkGwSheetBody389"><h3>' + escHtml(rpT("lk_gw_title")) + '</h3><p class="pot-sub">' + escHtml(rpT("lk_gw_loading")) + '</p></div>'
         );
