@@ -101376,7 +101376,11 @@ html, body { overflow-x: clip; }
 /* ================= RP-V7.306: battle boosters =================
    Chips row + host tray + centre callouts for the server-run battle.
    Lives are always dark by design; accent is the app red (V7.295). */
-#rpBoostChips306{ position:fixed; top:118px; left:50%; transform:translateX(-50%); width:min(620px,96vw); z-index:49; /* [RP-V7.539] battle HUD band */ display:flex; gap:6px; flex-wrap:wrap; justify-content:center; pointer-events:none; }
+#rpBoostChips306{ position:fixed; top:118px; left:0; right:0; width:auto; transform:none; z-index:49; /* [RP-V7.539] battle HUD band */ display:flex; gap:6px; flex-wrap:nowrap; justify-content:space-between; align-items:flex-start; pointer-events:none; } /* [RP-V7.723] Branden, Dec 10, 2026 (circled battle screenshot): the pills split by side — each battler's pills sit over their own half of the screen, nothing of theirs in the middle; was one centered bar. The bar itself is nowrap (the zones wrap their own pills internally): rig-measured with wrap, at phone width the right zone dropped to a second line at the LEFT edge whenever both sides carried pills */
+#rpBoostChips306 .bz-side{ display:flex; flex-wrap:wrap; gap:6px; max-width:49%; } /* [RP-V7.723] per-side pill zone */
+#rpBoostChips306 .bz-side.bz-l{ justify-content:flex-start; } /* [RP-V7.723] side a hugs the left edge */
+#rpBoostChips306 .bz-side.bz-r{ justify-content:flex-end; } /* [RP-V7.723] side b hugs the right edge */
+#rpBoostChips306 .bz-mid{ display:flex; justify-content:center; flex:1; } /* [RP-V7.723] center zone: the battle-wide mission chip only */
 #rpBoostChips306 .bchip{ display:inline-flex; align-items:center; gap:5px; background:rgba(8,8,14,.85); border:1px solid rgba(255,255,255,.22); color:#fff; border-radius:99px; padding:3px 10px; font-size:11.5px; font-weight:800; backdrop-filter:blur(10px); }
 #rpBoostChips306 .bchip .cd{ color:#ffb3b3; font-variant-numeric:tabular-nums; }
 #rpBoostChips306 .bchip.mine{ border-color:#fe2c2c; box-shadow:0 0 10px rgba(254,44,44,.45); }
@@ -101487,7 +101491,7 @@ body:not(.live-fs) #rpBoostChips306, body:not(.live-fs) #rpBoostTray306{ display
     if (!chips) { chips = document.createElement("div"); chips.id = "rpBoostChips306"; document.body.appendChild(chips); }
     if (chips.style.display !== "flex") chips.style.display = "flex"; // [RP-V7.308] guarded write
     if (!document.body.classList.contains("rp-battle671")) document.body.classList.add("rp-battle671"); // [RP-V7.671] mission banner takes its battle seat under the chips row
-    var now = Date.now(), html = "";
+    var now = Date.now(), zone723 = { a: "", mid: "", b: "" }; // [RP-V7.723] pills are built per side into zones (a = left, b = right, mid = battle-wide mission only) — Branden, Dec 10, 2026: each side's pills over its own half of the screen
     // [RP-LEAGUE] WIN streak + league pills per side, directly under
     // the battle bar, rendered from the server payload's values.
     ["a", "b"].forEach(function (side) {
@@ -101495,22 +101499,23 @@ body:not(.live-fs) #rpBoostChips306, body:not(.live-fs) #rpBoostTray306{ display
       var lg = side === "a" ? B.aLeague : B.bLeague;
       var nm = esc(sideName(side));
       var mine = B.youSide === side;
-      html += '<span class="bchip winlg' + (mine ? " mine" : "") + '">🏆 ' + nm + ' · WIN ×' + (st || 0) + "</span>";
-      if (lg && lg.label) html += '<span class="bchip lgpill' + (mine ? " mine" : "") + '">' + esc(lg.label) + "</span>";
+      zone723[side] += '<span class="bchip winlg' + (mine ? " mine" : "") + '">🏆 ' + nm + ' · WIN ×' + (st || 0) + "</span>";
+      if (lg && lg.label) zone723[side] += '<span class="bchip lgpill' + (mine ? " mine" : "") + '">' + esc(lg.label) + "</span>";
     });
     ["a", "b"].forEach(function (side) {
       var e = B.effects && B.effects[side]; if (!e) return;
       var nm = esc(sideName(side));
       var mine = B.youSide === side;
-      if (e.mist > 0) html += '<span class="bchip' + (mine ? " mine" : "") + '">🌫️ ' + nm + ' · Mist <span class="cd">' + fmtCd(e.mist) + "</span></span>";
-      if (e.gloves > 0) html += '<span class="bchip' + (mine ? " mine" : "") + '">🥊 ' + nm + ' · Gloves <span class="cd">' + fmtCd(e.gloves) + "</span></span>";
-      if (e.booster > 0) html += '<span class="bchip' + (mine ? " mine" : "") + '">⚡ ' + nm + ' · ×' + (e.boosterMult || 2) + ' <span class="cd">' + fmtCd(e.booster) + "</span></span>";
-      if (e.freeze > 0) html += '<span class="bchip frozen">🔨 ' + nm + ' · Frozen <span class="cd">' + fmtCd(e.freeze) + "</span></span>";
+      if (e.mist > 0) zone723[side] += '<span class="bchip' + (mine ? " mine" : "") + '">🌫️ ' + nm + ' · Mist <span class="cd">' + fmtCd(e.mist) + "</span></span>";
+      if (e.gloves > 0) zone723[side] += '<span class="bchip' + (mine ? " mine" : "") + '">🥊 ' + nm + ' · Gloves <span class="cd">' + fmtCd(e.gloves) + "</span></span>";
+      if (e.booster > 0) zone723[side] += '<span class="bchip' + (mine ? " mine" : "") + '">⚡ ' + nm + ' · ×' + (e.boosterMult || 2) + ' <span class="cd">' + fmtCd(e.booster) + "</span></span>";
+      if (e.freeze > 0) zone723[side] += '<span class="bchip frozen">🔨 ' + nm + ' · Frozen <span class="cd">' + fmtCd(e.freeze) + "</span></span>";
     });
     if (B.mission && B.mission.kind !== "gifters") { // [RP-V7.519] the gifter-target variant renders its banner/pill/ticker in the 519 layer instead
-      if (B.mission.active) html += '<span class="bchip mission">🎁 Bonus Mission · First Gift ×3 <span class="cd">' + fmtCd(B.mission.endsAt - now) + "</span></span>";
-      else if (B.mission.opensAt > now && B.mission.opensAt < B.endsAt) html += '<span class="bchip mission">🎁 Bonus Mission soon…</span>';
+      if (B.mission.active) zone723.mid += '<span class="bchip mission">🎁 Bonus Mission · First Gift ×3 <span class="cd">' + fmtCd(B.mission.endsAt - now) + "</span></span>";
+      else if (B.mission.opensAt > now && B.mission.opensAt < B.endsAt) zone723.mid += '<span class="bchip mission">🎁 Bonus Mission soon…</span>';
     }
+    var html = '<div class="bz-side bz-l">' + zone723.a + '</div><div class="bz-mid">' + zone723.mid + '</div><div class="bz-side bz-r">' + zone723.b + "</div>"; // [RP-V7.723] A-zone, mid-zone, B-zone concatenated in that order, so the 516 rotation's querySelectorAll pairing (.winlg/.lgpill index 0 = side a, 1 = side b) is unchanged
     if (chips.__sig308 !== html) { chips.__sig308 = html; chips.innerHTML = html; } // [RP-V7.308] signature guard: the 600ms battle tick rebuilt the chips every tick even when nothing changed
     // host tray
     var tray = $("rpBoostTray306");
