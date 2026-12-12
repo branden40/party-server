@@ -4331,6 +4331,7 @@
             </div>
             <div class="profile-hero" id="pfHero">
               <div id="pfPortrait"></div>
+              <div id="pfPortraitEdit729"></div>
               <h2 id="pfName" data-i18n="prof_your_profile">Your profile</h2>
               <p id="pfSub"></p>
             </div>
@@ -8400,6 +8401,8 @@
         } else {
           box.innerHTML = personFace(me, "avatar-big");
         }
+        var ebox729 = $("pfPortraitEdit729"); // [RP-V7.729] edit-page twin portrait
+        if (ebox729) ebox729.innerHTML = box.innerHTML;
         var grid = $("pfPhotoGrid");
         if (grid) {
           grid.innerHTML = "";
@@ -97028,6 +97031,12 @@ html, body { overflow-x: clip; }
 #screen-profile .profile-hero { position: relative; overflow: hidden; background: transparent !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 16px 16px !important; color: #e4e6eb; }
 #screen-profile .profile-hero::before { content: ""; display: block; height: 116px; margin: 0 -16px; background: linear-gradient(120deg, #3d1440, #7a1f3d 55%, #205a7a); }
 #screen-profile #pfPortrait { position: relative; z-index: 1; margin-top: -54px; }
+/* [RP-V7.729] The edit page's own portrait: the tk417 layout moves #pfPortrait
+   into the view page's head, which left the edit page's cover band empty.
+   This twin circle sits in the hero where the portrait used to be. */
+#screen-profile #pfPortraitEdit729 { position: relative; z-index: 1; margin-top: -54px; text-align: center; }
+#screen-profile #pfPortraitEdit729 .pf-hero-ava, #screen-profile #pfPortraitEdit729 .p-photo { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto; border: 4px solid #000; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+#screen-profile #pfPortraitEdit729 .pface { width: 112px; height: 112px; border-radius: 50%; border: 4px solid #000; font-size: 44px; }
 #screen-profile #pfPortrait .pf-hero-ava, #screen-profile #pfPortrait .p-photo { width: 112px; height: 112px; border: 4px solid #000; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
 #screen-profile #pfPortrait .pface { border: 4px solid #000; }
 /* his V7.124 story-ring glow still wins on the hero avatar when it is lit */
@@ -121070,5 +121079,26 @@ ASK RIZZ: POST /api/rizz/ask693 — the grounded Plaza knowledge set lives in th
 })();
 </script>
 
+<script>
+/* [RP-V7.729] EDIT-PAGE PORTRAIT (Branden, Dec 12, 2026 — circled screenshot of
+   A1Thrills' edit page: the cover band sat empty and he asked what goes there).
+   Root cause: the tk417 profile layout MOVES #pfPortrait into the view page's
+   head, so the edit page's hero kept the band + name but lost the picture.
+   Fix: the hero carries a twin circle (#pfPortraitEdit729) that renderPfMedia
+   paints with the same main photo / face; tapping it opens the very same
+   picker the V7.688 door built for the main circle. */
+(function () {
+  var box = document.getElementById("pfPortraitEdit729");
+  if (!box || box.dataset.avtap729) return;
+  box.dataset.avtap729 = "1";
+  box.style.cursor = "pointer";
+  box.setAttribute("role", "button");
+  box.setAttribute("aria-label", "Change your profile picture");
+  box.addEventListener("click", function () {
+    var inp = document.getElementById("pfAvatarTapInput688");
+    if (inp) inp.click();
+  });
+})();
+</script>
 </body>
 </html>
