@@ -97467,7 +97467,7 @@ html, body { overflow-x: clip; }
   }
   function tileHtml636(l) { // [RP-V7.636] one tile builder for the Shop and Local grids: the V7.632 FB shape plus the delivery badge line
     var ph = (l.photos && l.photos[0]) || "";
-    return '<button class="store-tile" type="button" data-listing="' + esc(l.id) + '">' +
+    return '<button class="store-tile" type="button" data-listing="' + esc(l.id) + '"' + (l.playOk === false ? ' data-playok="0"' : '') + '>' + // [RP-V7.726] money-only listings mark their tile
       (ph ? '<img src="' + esc(ph) + '" alt=""/>' : '<img alt=""/>') +
       '<span class="tp">' + fmt$(l.priceCents) + '</span>' +
       '<span class="tt">' + esc(l.title) + (l.promoted ? '<span class="mkt-promobadge">Promoted</span>' : '') + '</span>' + // [RP-V7.640]
@@ -97771,6 +97771,7 @@ html, body { overflow-x: clip; }
       '<label>Category <select id="storeSellCat632">' + MKT_CATS632.slice(1).map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + "</option>"; }).join("") + '</select></label>' + // [RP-V7.632]
       '<label>Condition <select id="storeSellCond632">' + MKT_CONDS632.map(function (c) { return '<option value="' + esc(c) + '"' + (c === "Good" ? " selected" : "") + '>' + esc(c) + "</option>"; }).join("") + '</select></label>' + // [RP-V7.632]
       '<label>Delivery <select id="storeSellDeliv636"><option value="ship">Shipping</option><option value="pickup">Local pickup</option><option value="both">Pickup or shipping</option></select></label>' + // [RP-V7.636]
+      '<div class="store-genuine"><input type="checkbox" id="storeSellPlay726" checked/><span>Accept play charms \u2014 buyers may pay you in play charms. Play charms are not money and never cash out. Uncheck to take money only.</span></div>' + // [RP-V7.726] the seller's play-charms switch, honest on the form
       '<div id="storeSellLoc636" hidden>' + // [RP-V7.636] the pickup place — shown only when pickup is part of the deal
       '<label>Pickup city <input type="text" id="storeSellCity636" maxlength="60" placeholder="e.g. Daytona Beach" autocomplete="off"/></label>' +
       '<label>Pickup state <input type="text" id="storeSellState636" maxlength="30" placeholder="e.g. FL" autocomplete="off"/></label>' +
@@ -97829,7 +97830,7 @@ html, body { overflow-x: clip; }
       var locState636 = (($("storeSellState636") || {}).value || "").trim();
       if ((delivery636 === "pickup" || delivery636 === "both") && (!locCity636 || !locState636)) { toast2("Add the pickup city and state — buyers need to know where pickup is.", 3800); return; }
       go.disabled = true; go.textContent = rpT("sto_listing");
-      api("/api/store/listings", "POST", { title: title, desc: desc, priceCents: Math.round(dollars * 100), qty: qty, photos: S.sellPhotos, genuine: true, category: ($("storeSellCat632") || {}).value || "Other", condition: ($("storeSellCond632") || {}).value || "Good", delivery: delivery636, location: (locCity636 && locState636) ? { city: locCity636, state: locState636 } : null }, 30000).then(function (r) { // [RP-V7.636] delivery + pickup place ride along
+      api("/api/store/listings", "POST", { title: title, desc: desc, priceCents: Math.round(dollars * 100), qty: qty, photos: S.sellPhotos, genuine: true, category: ($("storeSellCat632") || {}).value || "Other", condition: ($("storeSellCond632") || {}).value || "Good", delivery: delivery636, location: (locCity636 && locState636) ? { city: locCity636, state: locState636 } : null, playOk: ($("storeSellPlay726") || {}).checked !== false }, 30000).then(function (r) { // [RP-V7.636] delivery + pickup place ride along
         go.disabled = false; go.textContent = rpT("sto_list_btn");
         if (gateBounce(r)) return;
         if (r.json && r.json.ok) { toast2("Listed 🛍️ — your item is live in the Plaza Store.", 4200); renderBrowse(); return; }
@@ -97860,6 +97861,7 @@ html, body { overflow-x: clip; }
               '<input type="number" step="1" min="0" value="' + l.qty + '" data-qty="' + esc(l.id) + '" aria-label="' + rpT("sto_qty_al") + '" style="width:64px;"/>' +
               '<button class="btn-mini" type="button" data-save="' + esc(l.id) + '">' + rpT("act_save") + '</button>' +
               '<button class="btn-mini" type="button" data-sold632="' + esc(l.id) + '">Mark sold</button>' +
+              '<button class="btn-mini" type="button" data-play726="' + esc(l.id) + '">Play charms: ' + (l.playOk === false ? "OFF" : "ON") + '</button>' + // [RP-V7.726] flip the switch any time
               '<button class="btn-mini" type="button" data-remove="' + esc(l.id) + '">' + rpT("cedit_remove") + '</button>' +
               (l.promoted
                 ? '<button class="btn-mini" type="button" data-promoteend640="' + esc(l.id) + '">End promotion</button>'
@@ -97894,6 +97896,19 @@ html, body { overflow-x: clip; }
             b.disabled = false;
             if (r2.json && r2.json.ok) toast2("Saved ✓", 2400);
             else toast2((r2.json && r2.json.error) || "That didn't save — try again.", 3400);
+          });
+        });
+      });
+      el.querySelectorAll("[data-play726]").forEach(function (b) { // [RP-V7.726] the seller's play-charms switch
+        b.addEventListener("click", function () {
+          var id = b.getAttribute("data-play726");
+          var l726 = (d.listings || []).find(function (x) { return x.id === id; });
+          var next726 = !!(l726 && l726.playOk === false);
+          b.disabled = true;
+          api("/api/store/listings/update", "POST", { id: id, playOk: next726 }).then(function (r2) {
+            b.disabled = false;
+            if (r2.json && r2.json.ok) { toast2(next726 ? "Play charms ON \u2014 buyers can pay you in play charms." : "Play charms OFF \u2014 money only on this listing.", 3200); renderMine(); }
+            else toast2((r2.json && r2.json.error) || "That didn't save \u2014 try again.", 3400);
           });
         });
       });
@@ -116986,13 +117001,16 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   // product page paints (never on own listings / pickup-only, where
   // the store shows no Buy button at all).
   var lastListing643 = null;
+  var lastListingPlayOk643 = true; // [RP-V7.726] false when that seller takes money only
   document.addEventListener("click", function (e) {
     var t = e.target && e.target.closest ? e.target.closest("[data-listing]") : null;
-    if (t) lastListing643 = t.getAttribute("data-listing");
+    if (t) { lastListing643 = t.getAttribute("data-listing"); lastListingPlayOk643 = t.getAttribute("data-playok") !== "0"; }
   }, true);
   setInterval(function () {
     var buy = $("storeBuyBtn");
-    if (!buy || $("storeBuyPlay643") || !lastListing643) return;
+    if (!buy || !lastListing643) return;
+    if (!lastListingPlayOk643) { var old726 = $("storeBuyPlay643"); if (old726) old726.remove(); return; } // [RP-V7.726] money only — no play button
+    if ($("storeBuyPlay643")) return;
     var b = document.createElement("button");
     b.id = "storeBuyPlay643"; b.type = "button"; b.className = "btn-primary";
     b.style.cssText = "width:auto;padding:12px 22px;background:#31517a;border:1px solid #5b84b8;margin-left:8px";
