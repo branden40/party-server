@@ -84147,6 +84147,8 @@ button.rp72-chip{ cursor:pointer; }
       '<p class="pprof-bio" id="rpMpBio" hidden></p>' +
       '<a class="pprof-link" id="rpMpLink" href="#" target="_blank" rel="noopener" hidden></a>' +
       '<p class="age-note" id="rpMpExtra" hidden></p>' +
+      '<p class="age-note" id="rpMpJoined" hidden></p>' + // [RP-V7.725] "Joined <Month Year>" — server-computed month/year only
+      '<div class="pprof-stats" id="rpMpRecords" hidden></div>' + // [RP-V7.725] records row — levels + win counts only, never charm/dollar totals
       '<div class="pprof-actions" id="rpMpActions"></div>' +
       '<h4 class="pprof-gridtitle">' + rpT("prof_posts_title") + '</h4>' +
       '<div class="rpmedia-grid bleed" id="rpMpGrid"></div>' +
@@ -84200,6 +84202,20 @@ button.rp72-chip{ cursor:pointer; }
         // [RP-V7.415] the line opens the same full tile view.
         extra.style.cursor = "pointer";
         extra.addEventListener("click", function () { if (window.rpOpenGiftGallery415) window.rpOpenGiftGallery415(name, j.gallery); });
+      }
+      // [RP-V7.725] Joined line + records row — both painted only
+      // from the payload's joined725 / records725 blocks (server-
+      // computed; records carry levels + win counts, never charm
+      // or dollar totals). Absent blocks (older server) stay hidden.
+      var jn725 = $("rpMpJoined");
+      if (jn725 && j.joined725 && j.joined725.month && j.joined725.year) { jn725.textContent = "Joined " + j.joined725.month + " " + j.joined725.year; jn725.hidden = false; }
+      var rc725 = $("rpMpRecords");
+      if (rc725 && j.records725) {
+        var cells725 = "";
+        if (typeof j.records725.gifterLevel === "number") cells725 += '<div class="pprof-stat"><b>Lv. ' + j.records725.gifterLevel + '</b><small>Gifter level</small></div>';
+        if (typeof j.records725.battleWins === "number") cells725 += '<div class="pprof-stat"><b>' + j.records725.battleWins + '</b><small>Battle wins</small></div>';
+        if (typeof j.records725.auctionWins === "number") cells725 += '<div class="pprof-stat"><b>' + j.records725.auctionWins + '</b><small>Auction wins</small></div>';
+        if (cells725) { rc725.innerHTML = cells725; rc725.hidden = false; }
       }
       // [RP-V7.64] the same Facebook-style tile grid as the profile
       // page: photos + reels, 👁 counts bottom-left, tiles touch.
@@ -93076,6 +93092,22 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     // [RP-V7.263] UNDERAGE — priority: open "Under 18" reports
     // + the one-tap suspend (a bare report never suspends anyone;
     // this tap is the act) and restore after ID proof.
+    // [RP-V7.725] NEW SIGNUPS — total members + joined today /
+    // last 7 days + the newest members, rendered only from the
+    // signups725 block on the /api/owner/sales payload (counted
+    // server-side, owner-gated like the rest of this board). No
+    // block (an older server) renders nothing extra.
+    var su725 = d.signups725 || null;
+    if (su725) {
+      h += '<div class="rp-os-rows" style="margin-top:12px"><div class="rp-os-row"><span>\uD83C\uDD95 New signups</span><b>' + Number(su725.total || 0).toLocaleString("en-US") + ' members</b></div>' +
+        '<div class="rp-os-row"><span>Joined today</span><b>' + Number(su725.today || 0).toLocaleString("en-US") + '</b></div>' +
+        '<div class="rp-os-row"><span>Joined last 7 days</span><b>' + Number(su725.last7 || 0).toLocaleString("en-US") + '</b></div></div>';
+      (su725.newest || []).forEach(function (nu725) {
+        var when725 = '';
+        if (nu725.createdAt) { var dt725 = new Date(nu725.createdAt); if (!isNaN(dt725.getTime())) when725 = dt725.toLocaleString("en-US"); }
+        h += '<div class="rp-os-note" style="opacity:.95">\uD83C\uDD95 <b>' + esc2(nu725.name || '?') + '</b>' + (nu725.username ? ' (@' + esc2(nu725.username) + ')' : '') + (when725 ? ' \u00B7 ' + esc2(when725) : '') + '</div>';
+      });
+    }
     var ar263 = d.ageReports || { count: 0, items: [] };
     var susp263 = d.ageSuspendedAccounts || [];
     h += '<div class="rp-os-rows" style="margin-top:12px"><div class="rp-os-row"><span>' + rpT("own_underage_head") + '</span><b>' + rpTf("own_open_n", { n: ar263.count || 0 }) + '</b></div></div>';
