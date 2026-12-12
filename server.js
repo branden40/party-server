@@ -30262,6 +30262,7 @@ function storePublicListing240(l, adb) {
     views: l.views || 0, // [RP-V7.632]
     inquiries: l.inquiries || 0, // [RP-V7.632]
     delivery: mktDeliveryOf636(l), // [RP-V7.636] read-time default "ship" for pre-V7.636 listings
+    playOk: l.playOk !== false, // [RP-V7.726] the seller's play-charms switch — read-time default ON for pre-V7.726 listings
     location: mktLocationOf636(l), // [RP-V7.636] {city, state} or null
     promoted: mktPromoted640(l), // [RP-V7.640] derived from promotedUntil at read time — an expired boost reads false
     promotedUntil: mktPromoted640(l) ? l.promotedUntil : null, // [RP-V7.640]
@@ -30436,6 +30437,7 @@ app.post("/api/store/listings", lockedHandler("store-create", (req, res) => {
     title, desc, priceCents, qty, photos,
     category: mktCategory632(b.category), condition: mktCondition632(b.condition), // [RP-V7.632]
     delivery: delivery636, location: location636, // [RP-V7.636]
+    playOk: b.playOk !== false, // [RP-V7.726] accept play charms (default) or money only — the seller's call
     views: 0, inquiries: 0, // [RP-V7.632]
     source: "manual", extId: null,
     status: "active", genuine: true,
@@ -30476,6 +30478,7 @@ app.post("/api/store/listings/update", lockedHandler("store-update", (req, res) 
   }
   if (b.category !== undefined) l.category = mktCategory632(b.category); // [RP-V7.632]
   if (b.condition !== undefined) l.condition = mktCondition632(b.condition); // [RP-V7.632]
+  if (b.playOk !== undefined) l.playOk = b.playOk !== false; // [RP-V7.726] the seller's play-charms switch
   if (b.delivery !== undefined) l.delivery = mktDelivery636(b.delivery); // [RP-V7.636]
   if (b.location !== undefined) l.location = mktLocation636(b.location); // [RP-V7.636]
   // [RP-V7.636] the RESULTING listing must satisfy the pickup rule:
@@ -45733,6 +45736,8 @@ app.post("/api/store/checkout-play", lockedHandler("store-checkout-play643", (re
     return res.status(400).json({ ok: false, error: "That's your own listing" });
   if (mktDeliveryOf636(l) === "pickup")
     return res.status(400).json({ ok: false, error: "pickup-only — message the seller to arrange pickup" });
+  if (l.playOk === false) // [RP-V7.726] the seller takes money only on this listing — the play rail refuses, the money rail is untouched
+    return res.status(400).json({ ok: false, error: "This seller takes money only on this listing" });
   const qty = Math.floor(Number(b.qty)) || 1;
   if (qty < 1) return res.status(400).json({ ok: false, error: "Quantity must be at least 1" });
   if (qty > l.qty)
