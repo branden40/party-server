@@ -47629,6 +47629,7 @@ function stageStreakBump(key, add) {
     dm_people_empty: "No one matches that — try another name.",
     dm_people_fail: "Couldn't load people right now — check your connection and try again. 💬",
     dm_people_note: "Message anyone here anytime — even when they're offline. It'll be waiting in their inbox. 💬",
+    dm_people_count728: "{n} members · newest first",
     dm_people_search_ph: "Search by name or @username…",
     dm_reason_0: "Nudity / sexual content",
     dm_reason_1: "Rude or hurtful chat",
@@ -84055,14 +84056,16 @@ button.rp72-chip{ cursor:pointer; }
     }
   }
   function loadPeople() {
-    api("/api/members?q=" + encodeURIComponent(peopleQuery) + "&limit=30", "GET").then(function (r) {
+    api("/api/members?q=" + encodeURIComponent(peopleQuery) + "&limit=500", "GET").then(function (r) { // [RP-V7.728] EVERY member, not 30
       var box = $("rpPlRows");
       if (!box) return; /* sheet moved on */
       if (!(r.json && r.json.ok)) {
         box.innerHTML = '<div class="rpdm-empty">' + esc(rpT("dm_people_fail")) + '</div>';
         return;
       }
-      renderPeopleRows(r.json.members || []);
+      var mem728 = r.json.members || [];
+      if (!peopleQuery) mem728 = mem728.slice().sort(function (a, b) { return (Date.parse(b.joined || "") || 0) - (Date.parse(a.joined || "") || 0); }); // [RP-V7.728] browsing = newest signups first, so a new join is right on top
+      renderPeopleRows(mem728);
     });
   }
   function plAvaHtml(m) {
@@ -84082,7 +84085,7 @@ button.rp72-chip{ cursor:pointer; }
       box.innerHTML = '<div class="rpdm-empty">' + esc(rpT("dm_people_empty")) + '</div>';
       return;
     }
-    box.innerHTML = members.map(function (m) {
+    box.innerHTML = (!peopleQuery && members.length ? '<div class="rppl-count728" style="padding:2px 2px 8px;font-size:12.5px;opacity:.75">' + esc(rpTf("dm_people_count728", { n: members.length })) + "</div>" : "") + members.map(function (m) { // [RP-V7.728] count line on the browse list
       var right = m.isSelf
         ? '<span class="rppl-you">' + esc(rpT("dm_you")) + '</span>'
         : '<span class="' + (m.iFollow ? "rppl-follow on" : "rppl-follow") + '" data-plfollow="' + esc(m.accountId) + '">' + (m.iFollow ? rpT("follow_btn_following") : rpT("follow_btn_follow")) + "</span>";
