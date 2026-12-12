@@ -20207,6 +20207,41 @@ function profileTileForPost(kind, id, vdb, likesDb, commentsDb, repostsDb, uid) 
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// [RP-V7.725] PROFILE JOINED + RECORDS (Branden-approved scope added
+// to this build): the public profile (GET /api/social/profile)
+// carries two new blocks —
+//   joined725:  { month, year } the member joined, computed here
+//               from the account's createdAt. Month/year granularity
+//               ONLY: the exact signup instant never leaves the
+//               server. America/New_York, like every other Plaza
+//               calendar read. null when createdAt is unparseable.
+//   records725: { gifterLevel } — Plaza records as LEVELS + WIN
+//               COUNTS, never charm or dollar totals. gifterLevel
+//               is the member's level on the V7.338 gifter curve
+//               (gifterLevel338) over the persistent gifter338 XP
+//               ledger in the money db (1 XP per charm gifted on
+//               the real gift rails, settle-credited, never pruned;
+//               a zero-XP member is Lv.1 on the curve). Battle wins
+//               and auction wins are deliberately NOT carried: no
+//               reliable lifetime counter exists for either (the
+//               audit is in this build's BUILD-NOTES.md).
+// ---------------------------------------------------------------------------
+const RP_JOINED_FMT_725 = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  month: "long", year: "numeric",
+});
+function rpJoined725(u) {
+  const t = Date.parse(u && u.createdAt);
+  if (!isFinite(t)) return null;
+  const parts = RP_JOINED_FMT_725.formatToParts(new Date(t));
+  let month = "", year = 0;
+  for (const p of parts) {
+    if (p.type === "month") month = p.value;
+    else if (p.type === "year") year = Number(p.value);
+  }
+  return month && year ? { month, year } : null;
+}
 app.get("/api/social/profile", (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
@@ -20484,6 +20519,8 @@ app.get("/api/social/profile", (req, res) => {
     followingCount: socialFollowingIds(sdb, target.id).length,
     iFollow: socialFollowingIds(sdb, ctx.user.id).includes(target.id),
     dailyRank, dailyCharms,
+    joined725: rpJoined725(target), // [RP-V7.725] { month, year } joined — month/year only, never the exact instant
+    records725: { gifterLevel: gifterLevel338(gifterXpOf338(target.id)) }, // [RP-V7.725] Plaza records: levels + win counts only, never charm/dollar totals (battle/auction wins omitted — no reliable lifetime counter, see BUILD-NOTES)
     gifter: { level: rpLevelFor(sentCharms), charms: sentCharms },
     host: { level: rpLevelFor(receivedCharms), charms: receivedCharms },
     // [RP-V7.415] gallery.items: the per-gift detail behind the full
@@ -39451,6 +39488,58 @@ function rpLogTeenInventory263() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// [RP-V7.725] NEW SIGNUPS — the owner board's member-growth readout
+// (Branden, Dec 11, 2026: "build it" — the New signups section; his
+// follow-up "give a notification for every sign up" was audited in
+// this build and found ALREADY SHIPPED as V7.307's
+// notifyOwnerOfSignup307, wired at both account-creation points —
+// see BUILD-NOTES.md in the build workdir. This helper is the board
+// half: it rides the /api/owner/sales payload like every other
+// board block, behind the same owner gate).
+// Counting rule = the member directory's rule (/api/members): an
+// account counts when it has no pending deletion (deletionAt) and
+// is not locked out (accountLockedOut). "Today" / "last 7 days"
+// are America/New_York calendar days by createdAt: today = joined
+// on the current NY day; last7 = the current NY day plus the 6 NY
+// days before it. newest = the 50 most recent by createdAt.
+// nowMs is a test seam only; the route calls with no second arg.
+// ---------------------------------------------------------------------------
+const RP_NY_DAY_FMT_725 = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  year: "numeric", month: "numeric", day: "numeric",
+});
+function rpSignupsDaySerial725(ms) {
+  const parts = RP_NY_DAY_FMT_725.formatToParts(new Date(ms));
+  let y = 0, m = 0, d = 0;
+  for (const p of parts) {
+    if (p.type === "year") y = Number(p.value);
+    else if (p.type === "month") m = Number(p.value);
+    else if (p.type === "day") d = Number(p.value);
+  }
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+}
+function rpSignupsBoard725(adb, nowMs) {
+  const now = isFinite(nowMs) ? Number(nowMs) : Date.now();
+  const todaySerial = rpSignupsDaySerial725(now);
+  let total = 0, today = 0, last7 = 0;
+  const rows = [];
+  for (const u of (adb && adb.users) || []) {
+    if (!u || u.deletionAt || accountLockedOut(u)) continue;
+    total++;
+    const t = Date.parse(u.createdAt);
+    const tt = isFinite(t) ? t : 0;
+    if (isFinite(t)) {
+      const diff = todaySerial - rpSignupsDaySerial725(t);
+      if (diff === 0) today++;
+      if (diff >= 0 && diff <= 6) last7++;
+    }
+    rows.push({ name: u.name || "", username: u.username || "", createdAt: u.createdAt || null, _t: tt });
+  }
+  rows.sort((a, b) => b._t - a._t);
+  const newest = rows.slice(0, 50).map((r) => ({ name: r.name, username: r.username, createdAt: r.createdAt }));
+  return { total, today, last7, newest };
+}
 app.get("/api/owner/sales", (req, res) => {
   const adb = readAccounts();
   const user = accountForToken(adb, req);
@@ -39551,6 +39640,7 @@ app.get("/api/owner/sales", (req, res) => {
     boost394: bstBoard394(), // [RP-V7.394] Community Boost summary (Branden's every-stream-reports rule) // [RP-V7.393] rewards-club summary (Branden's every-stream-reports rule) // [RP-V7.392] referrals + points + coupons summary (Branden's every-stream-reports rule) // [OWNER-DELETE] owner-scheduled deletions in their 30-day recovery window
     ladder531: rpLadderBoard531(), // [RP-V7.531] Star Ladder: earners, SP issued, heads per tier (the ladder moves no money; its issuance still reports here per the every-stream rule)
     fxshop553: rpFxShopBoard553(), // [RP-V7.553] Premium filter sales: gross charms + count, test-account sales excluded (counted separately on the payload)
+    signups725: rpSignupsBoard725(adb), // [RP-V7.725] New signups readout: total members + joined today / last 7 days (America/New_York) + the newest 50
   });
 });
 // ---------------------------------------------------------------------------
