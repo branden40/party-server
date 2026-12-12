@@ -23810,7 +23810,7 @@ app.get("/api/members", (req, res) => {
   const qn = q.replace(/^@+/, ""); // [RP-V7.248] linked handles are stored without the @
   let limit = parseInt(req.query.limit, 10);
   if (!Number.isFinite(limit) || limit < 1) limit = 25;
-  if (limit > 50) limit = 50;
+  if (limit > 500) limit = 500; // [RP-V7.728] was 50 — the directory must be able to return EVERY member (Branden, Dec 12, 2026: "I can't see everybody")
   const sdb = readSocial();
   const myFollowing = socialFollowingIds(sdb, ctx.user.id);
   const photoByName = {};
@@ -23913,6 +23913,7 @@ app.get("/api/members", (req, res) => {
       isSelf: u.id === ctx.user.id,
       presence: presenceOf471(u, ctx.user.id), // [RP-V7.471]
       boosted: adsProfMap673.has(u.id) || adsOwnProf673.has(u.id), // [RP-V7.673] the Boosted flag rides the payload
+      joined: u.createdAt || null, // [RP-V7.728] join time — Find people sorts the browse list newest-first with it
     };
   });
   res.json({ ok: true, members });
