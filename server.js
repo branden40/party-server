@@ -27500,6 +27500,116 @@ function chestDrop520Sweep() {
     }
   } catch (e) { }
 }
+// ---- [RP-V7.727] THE CHARM TRAIN (Branden, Dec 11, 2026: "Have that
+// train come in real life on through the live across the screen in 3d
+// hd... spill charms to people randomly" — settled design the same
+// night: a long graffiti train pulled by locomotives with their
+// lights on crosses a live for over a minute (67 s film) with a real K5LA horn + track
+// sounds; it arrives RANDOMLY (nobody knows when) and can enter from
+// ANY angle of the screen; while it passes it spills PLAY charms to
+// RANDOM members of that specific live — auto-awarded by the server,
+// never a tap race, never the host, never real charms: play charms
+// only, credited on the V7.643 arcade ledger, so they can never
+// become cash at any hop. Church lives are skipped (commerce-free
+// rooms keep no spectacles either), battle rooms are skipped (the
+// battle stage stays pure), private lives are skipped. Caps keep it
+// a surprise, not a faucet: per-live cooldown + daily caps. The
+// client only renders the server payload (angle + winners + times).
+const TRAIN_POOL727 = 10000;              // play charms spilled per pass
+const TRAIN_TICK_MS727 = 20000;           // scheduler heartbeat
+const TRAIN_CHANCE727 = 0.02;             // per-tick chance per eligible live
+const TRAIN_COOLDOWN727 = 15 * 60 * 1000; // per-live quiet time after a pass
+const TRAIN_LIVE_CAP727 = 6;              // passes per live per ET day
+const TRAIN_DAY_CAP727 = 40;              // passes platform-wide per ET day
+const TRAIN_SPEEDS727 = [ // [RP-V7.727] Branden: "real fast sometimes and sometimes medium" — one is picked per pass; the medium film opens with the railroad crossing (gates + blinking lights), then the one-angle train
+  { id: "medium", dur: 30458, film: "rizz-potwalk727.mp4", snd: "rizz-potwalk-sound727.m4a" },
+  { id: "fast", dur: 19042, film: "rizz-potwalk-fast727.mp4", snd: "rizz-potwalk-sound-fast727.m4a" },
+];
+const TRAIN_MIN_AGE727 = 3 * 60 * 1000;   // a live must be 3 min old
+const TRAIN_MIN_VIEWERS727 = 3;           // member viewers, host excluded
+const TRAIN_AMT_CAP727 = 1000;            // per-winner cap
+const TRAIN_AMT_FLOOR727 = 50;            // per-winner floor
+const trainState727 = { day: "", dayCount: 0, byLive: new Map() }; // liveKey -> {count, lastAt}
+function trainInBattle727(room) {
+  try {
+    for (const b of battles306.values()) {
+      if (!b || b.ended) continue;
+      for (const pt of b.parts || []) if (pt && pt.room === room) return true;
+    }
+  } catch (e) { }
+  return false;
+}
+function trainPass727(snap) {
+  const seen = new Map(); // acctId -> display name (members only, host excluded)
+  for (const p of players.values()) {
+    if (!p || p.room !== snap.room || !p.acctId) continue;
+    if (snap.hostAccountId && p.acctId === snap.hostAccountId) continue;
+    if (!seen.has(p.acctId)) seen.set(p.acctId, p.name || "Member");
+  }
+  const pool = [...seen.entries()];
+  if (pool.length < TRAIN_MIN_VIEWERS727) return false;
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  const n = Math.min(pool.length, 15 + Math.floor(Math.random() * 11)); // 15..25 winners across the long pass
+  const winners = pool.slice(0, n);
+  const spd727 = TRAIN_SPEEDS727[Math.floor(Math.random() * TRAIN_SPEEDS727.length)];
+  const base727 = spd727.id === "fast" ? 3400 : 5100; // winner names start once the coaster is rolling and the charms are flying
+  const span727 = spd727.dur - base727 - 5500;
+  const ws = winners.map(() => 0.3 + Math.random() * 0.7);
+  const wSum = ws.reduce((a, b) => a + b, 0) || 1;
+  const amts = ws.map((w) => Math.max(TRAIN_AMT_FLOOR727, Math.min(TRAIN_AMT_CAP727, Math.round(TRAIN_POOL727 * w / wSum))));
+  let total = amts.reduce((a, b) => a + b, 0);
+  while (total > TRAIN_POOL727) { // trim the largest until the pool is respected
+    let mi = 0; for (let i = 1; i < amts.length; i++) if (amts[i] > amts[mi]) mi = i;
+    const cut = Math.min(total - TRAIN_POOL727, amts[mi] - TRAIN_AMT_FLOOR727);
+    if (cut <= 0) break;
+    amts[mi] -= cut; total -= cut;
+  }
+  const adb = readArcade643();
+  const out = [];
+  winners.forEach((w, i) => {
+    const amt = amts[i];
+    adb.play[w[0]] = playBal643(adb, w[0]) + amt;
+    playTx643(adb, { type: "train727", to: w[0], play: amt, room: snap.room, hostId: snap.hostAccountId || null });
+    out.push({ name: w[1], amount: amt, atMs: Math.max(base727 - 1200, Math.min(spd727.dur - 4500, Math.round(base727 + (i + 0.5) * (span727 / n) + (Math.random() * 2400 - 1200)))) });
+  });
+  writeArcade643(adb);
+  out.sort((a, b) => a.atMs - b.atMs);
+  const angles = ["lr", "lr", "rl", "rl", "diagD", "diagU", "drop"];
+  const payload = { ev: "pass", angle: angles[Math.floor(Math.random() * angles.length)], total: total, winners: out, hostName: snap.name || "", durMs: spd727.dur, speed: spd727.id, film: spd727.film, snd: spd727.snd };
+  try { io.to(snap.room).emit("charm-train727", payload); } catch (e) { }
+  try { io.to(snap.room).emit("chat-message", { id: "", name: "", text: "\u2728 Rizz is strolling through this live with the Plaza Pot \u2014 play charms are spilling to random members!", sys: true, at: Date.now() }); } catch (e) { }
+  const room727 = snap.room, total727 = total, count727 = out.length;
+  setTimeout(() => { try { io.to(room727).emit("chat-message", { id: "", name: "", text: "\u2728 Rizz tossed out " + total727 + " play charms to " + count727 + " members in this live!", sys: true, at: Date.now() }); } catch (e) { } }, spd727.dur + 1500);
+  console.log("[train727] pass in", snap.room, "host", snap.hostAccountId || "?", "winners", count727, "total", total727, "angle", payload.angle, "speed", payload.speed);
+  return true;
+}
+function trainTick727() {
+  try {
+    const day = arcadeDayKey643();
+    if (trainState727.day !== day) { trainState727.day = day; trainState727.dayCount = 0; trainState727.byLive.clear(); }
+    if (trainState727.dayCount >= TRAIN_DAY_CAP727) return;
+    const now = Date.now();
+    for (const s of livesSnapshot()) {
+      if (!s || s.priv || !s.room || !s.key) continue;
+      if (now - (s.startedAt || 0) < TRAIN_MIN_AGE727) continue;
+      if ((s.watchers || 0) < TRAIN_MIN_VIEWERS727 + 1) continue;
+      let org = ""; try { org = liveOrg391(s); } catch (e) { }
+      if (org === "faith") continue;
+      if (trainInBattle727(s.room)) continue;
+      const st = trainState727.byLive.get(s.key) || { count: 0, lastAt: 0 };
+      if (st.count >= TRAIN_LIVE_CAP727) continue;
+      if (now - st.lastAt < TRAIN_COOLDOWN727) continue;
+      if (Math.random() >= TRAIN_CHANCE727) continue;
+      if (trainPass727(s)) {
+        st.count++; st.lastAt = Date.now(); trainState727.byLive.set(s.key, st); trainState727.dayCount++;
+        if (trainState727.dayCount >= TRAIN_DAY_CAP727) break;
+      }
+    }
+  } catch (e) { }
+}
+const trainTimer727 = setInterval(trainTick727, TRAIN_TICK_MS727);
+if (trainTimer727 && trainTimer727.unref) trainTimer727.unref();
+
 // ---- Plaza Spark (earned only; zero value; boosters.json pattern) ----
 const SPARKS_FILE519 =
   process.env.SPARKS_FILE || path.join(path.dirname(PHOTO_DIR), "sparks519.json");
