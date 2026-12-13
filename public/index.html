@@ -121099,5 +121099,156 @@ ASK RIZZ: POST /api/rizz/ask693 — the grounded Plaza knowledge set lives in th
   });
 })();
 </script>
+<style>
+/* [RP-V7.727] THE CHARM TRAIN — overlay layer (renders only the
+   server's charm-train727 payload; credits are already landed) */
+#rpTrain727{ position:fixed; inset:0; pointer-events:none; z-index:205; overflow:hidden; }
+body:not(.live-fs) #rpTrain727{ display:none; }
+#rpTrain727 .rp-train-rot{ position:absolute; left:50%; top:42%; width:230vw; height:64vh; transform:translate(-50%,-50%); display:flex; align-items:center; }
+#rpTrain727 .rp-train-strip{ flex:0 0 auto; width:118vw; will-change:transform; }
+#rpTrain727 .rp-train-strip video{ width:100%; display:block; mix-blend-mode:screen; }
+#rpTrain727 .rp-train-flip video{ transform:scaleX(-1); }
+#rpTrain727 .rp-train-spark{ position:absolute; color:#ffd23c; text-shadow:0 0 8px rgba(255,210,60,.85); animation:rpTrainSpark727 1s ease-out forwards; line-height:1; }
+@keyframes rpTrainSpark727{ 0%{ transform:translateY(0) scale(.6); opacity:0; } 18%{ opacity:1; } 100%{ transform:translateY(120px) scale(1.15); opacity:0; } }
+#rpTrain727 .rp-train-chip{ position:absolute; transform:translate(-50%,-50%); background:rgba(10,10,12,.88); border:1.5px solid #ffd23c; color:#fff; border-radius:99px; padding:5px 12px; font-weight:900; font-size:13px; white-space:nowrap; animation:rpTrainChip727 2.4s ease-out forwards; }
+#rpTrain727 .rp-train-chip b{ color:#ffd23c; }
+@keyframes rpTrainChip727{ 0%{ opacity:0; margin-top:10px; } 15%{ opacity:1; margin-top:0; } 78%{ opacity:1; } 100%{ opacity:0; margin-top:-16px; } }
+#rpTrain727 .rp-train-end{ position:absolute; left:50%; top:16%; transform:translateX(-50%); background:rgba(10,10,12,.9); border:1.5px solid #fe2c2c; color:#fff; border-radius:14px; padding:10px 18px; font-weight:900; font-size:16px; white-space:nowrap; animation:rpTrainChip727 2.6s ease-out forwards; }
+#rpTrain727 .rp-train-end b{ color:#ffd23c; }
+</style>
+<script>
+/* ================= RP-V7.727: THE CHARM TRAIN (client) =================
+   Renders the server's charm-train727 pass: a long graffiti train
+   (locomotives, lights on) crosses the live for ~10 s from a random
+   angle while play charms pop out of it and the server's chosen
+   winners' names collect them. The server picked the winners and
+   credited their PLAY balances before this event arrived — the
+   client tallies nothing and invents nothing. */
+(function () {
+  "use strict";
+  var VID727 = "rizz-potwalk727.mp4";
+  var SND727 = "rizz-potwalk-sound727.m4a";
+  function sock727() { try { return window.rpSocket ? window.rpSocket() : null; } catch (e) { return null; } }
+  function onLive727() { return !!(document.body && document.body.classList.contains("live-fs")); }
+  var boundSock727 = null, running727 = false, queued727 = null, warmed727 = false;
+
+  function warm727() {
+    if (warmed727) return; warmed727 = true;
+    try { var v = document.createElement("video"); v.preload = "auto"; v.src = VID727; } catch (e) { }
+    try { var a = new Audio(); a.preload = "auto"; a.src = SND727; } catch (e) { }
+    try { var v2 = document.createElement("video"); v2.preload = "auto"; v2.src = "rizz-potwalk-fast727.mp4"; } catch (e) { }
+    try { var a2 = new Audio(); a2.preload = "auto"; a2.src = "rizz-potwalk-sound-fast727.m4a"; } catch (e) { }
+  }
+  function bind727() {
+    var s = sock727();
+    if (s && boundSock727 !== s) { boundSock727 = s; try { s.on("charm-train727", onTrain727); } catch (e) { } }
+    if (onLive727()) warm727();
+  }
+  function onTrain727(d) {
+    if (!d || d.ev !== "pass" || !Array.isArray(d.winners)) return;
+    if (!onLive727()) return;
+    if (running727) { queued727 = d; return; }
+    runTrain727(d);
+  }
+  function stageBusy727() { try { return (window.rpStageCount ? window.rpStageCount() : 0) > 0; } catch (e) { return false; } }
+
+  function runTrain727(d) {
+    running727 = true;
+    var waited = 0;
+    (function waitStage() {
+      if (stageBusy727() && waited < 8000) { waited += 400; setTimeout(waitStage, 400); return; }
+      playTrain727(d);
+    })();
+  }
+
+  function playTrain727(d) {
+    var layer = document.getElementById("rpTrain727");
+    if (layer) layer.remove();
+    layer = document.createElement("div");
+    layer.id = "rpTrain727";
+    document.body.appendChild(layer);
+
+    var angle = d.angle || "lr";
+    var rotDeg = angle === "diagD" ? 16 : angle === "diagU" ? -16 : angle === "drop" ? 90 : 0;
+    var rot = document.createElement("div");
+    rot.className = "rp-train-rot";
+    rot.style.transform = "translate(-50%,-50%) rotate(" + rotDeg + "deg)";
+    var strip = document.createElement("div");
+    strip.className = "rp-train-strip" + (angle === "rl" ? " rp-train-flip" : "");
+    var vid = document.createElement("video");
+    vid.src = (d && d.film) || VID727; vid.muted = true; vid.playsInline = true; vid.setAttribute("playsinline", ""); vid.preload = "auto";
+    strip.appendChild(vid);
+    rot.appendChild(strip);
+    layer.appendChild(rot);
+
+    var snd = null;
+    try { snd = new Audio((d && d.snd) || SND727); snd.volume = 0.9; var pr = snd.play(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { }
+    try { var pv = vid.play(); if (pv && pv.catch) pv.catch(function () { }); } catch (e) { }
+
+    var W = rot.clientWidth || (window.innerWidth * 2.3);
+    var stripW = strip.clientWidth || (window.innerWidth * 1.18);
+    var DUR = (d && d.durMs) || 10000, t0 = performance.now();
+    var fromX, toX;
+    if (DUR > 20000) { var baseX727 = (W - stripW) / 2; fromX = baseX727 - Math.round(W * 0.04); toX = baseX727 + Math.round(W * 0.04); } // [RP-V7.727] the long pass: the FILM carries the crossing; the strip only drifts
+    else if (angle === "rl") { fromX = W + 80; toX = -stripW - 80; }
+    else { fromX = -stripW - 80; toX = W + 80; }
+    var sparkIv = null;
+
+    function spawnSpark727() {
+      var r = strip.getBoundingClientRect();
+      if (!r.width) return;
+      var s = document.createElement("span");
+      s.className = "rp-train-spark";
+      s.textContent = "\u2605";
+      s.style.left = (r.left + Math.random() * r.width) + "px";
+      s.style.top = (r.top + r.height * (0.25 + Math.random() * 0.6)) + "px";
+      s.style.fontSize = (10 + Math.random() * 14) + "px";
+      layer.appendChild(s);
+      setTimeout(function () { try { s.remove(); } catch (e) { } }, 1100);
+    }
+    sparkIv = setInterval(spawnSpark727, DUR > 20000 ? 170 : 130);
+
+    (d.winners || []).forEach(function (w) {
+      setTimeout(function () {
+        var r = strip.getBoundingClientRect();
+        if (!r.width) return;
+        var chip = document.createElement("div");
+        chip.className = "rp-train-chip";
+        chip.style.left = (r.left + r.width * (0.2 + Math.random() * 0.6)) + "px";
+        chip.style.top = (r.top - 6 - Math.random() * 30) + "px";
+        var nm = document.createElement("span"); nm.textContent = "@" + (w.name || "Member") + " ";
+        var am = document.createElement("b"); am.textContent = "+" + (w.amount || 0);
+        chip.appendChild(nm); chip.appendChild(am);
+        layer.appendChild(chip);
+        setTimeout(function () { try { chip.remove(); } catch (e) { } }, 2500);
+      }, Math.max(0, w.atMs || 1000));
+    });
+
+    (function frame(now) {
+      var p = Math.min(1, ((now || performance.now()) - t0) / DUR);
+      strip.style.transform = "translateX(" + (fromX + (toX - fromX) * p) + "px)";
+      if (p < 1) { requestAnimationFrame(frame); return; }
+      if (sparkIv) clearInterval(sparkIv);
+      var end = document.createElement("div");
+      end.className = "rp-train-end";
+      var t1 = document.createElement("span"); t1.textContent = "\u2728 Rizz's Pot Walk! ";
+      var t2 = document.createElement("b"); t2.textContent = (d.total || 0) + " play charms";
+      var t3 = document.createElement("span"); t3.textContent = " spilled to this live!";
+      end.appendChild(t1); end.appendChild(t2); end.appendChild(t3);
+      layer.appendChild(end);
+      setTimeout(function () {
+        try { layer.remove(); } catch (e) { }
+        try { if (snd) { snd.pause(); snd = null; } } catch (e) { }
+        running727 = false;
+        if (queued727) { var q = queued727; queued727 = null; runTrain727(q); }
+      }, 2700);
+    })(performance.now());
+  }
+
+  setInterval(bind727, 1500);
+  bind727();
+})();
+</script>
+
 </body>
 </html>
