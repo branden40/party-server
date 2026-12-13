@@ -27521,9 +27521,10 @@ const TRAIN_CHANCE727 = 0.02;             // per-tick chance per eligible live
 const TRAIN_COOLDOWN727 = 15 * 60 * 1000; // per-live quiet time after a pass
 const TRAIN_LIVE_CAP727 = 6;              // passes per live per ET day
 const TRAIN_DAY_CAP727 = 40;              // passes platform-wide per ET day
+// [RP-V7.733] V6 film: Blaze flies in before the power-up (+3.0s); media renamed to the 728 names (cache-bust) and durations updated to 33458/20917.
 const TRAIN_SPEEDS727 = [ // [RP-V7.727] Branden: "real fast sometimes and sometimes medium" — one is picked per pass; the medium film opens with the railroad crossing (gates + blinking lights), then the one-angle train
-  { id: "medium", dur: 30458, film: "rizz-potwalk727.mp4", snd: "rizz-potwalk-sound727.m4a" },
-  { id: "fast", dur: 19042, film: "rizz-potwalk-fast727.mp4", snd: "rizz-potwalk-sound-fast727.m4a" },
+  { id: "medium", dur: 33458, film: "rizz-potwalk728.mp4", snd: "rizz-potwalk-sound728.m4a" },
+  { id: "fast", dur: 20917, film: "rizz-potwalk-fast728.mp4", snd: "rizz-potwalk-sound-fast728.m4a" },
 ];
 const TRAIN_MIN_AGE727 = 3 * 60 * 1000;   // a live must be 3 min old
 const TRAIN_MIN_VIEWERS727 = 3;           // member viewers, host excluded
