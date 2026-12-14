@@ -103412,11 +103412,11 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
   var CHOICES432 = [
     { id: "off", name: "Off", sub: "No sound when new activity lands" },
     { id: "chaching", name: "Cha-ching", sub: "The cash-register ring" },
-    { id: "pop", name: "Pop", sub: "One soft pop — the quiet default" },
+    { id: "pop", name: "Pop", sub: "One soft pop" },
     { id: "chime", name: "Chime", sub: "A gentle two-note chime" },
     { id: "sparkle", name: "Sparkle", sub: "A light, glassy sparkle" }
   ];
-  var DEFAULT432 = "pop";
+  var DEFAULT432 = "chaching"; // [RP-V7.734] the Cha-ching is THE set sound unless a member changes it (Branden, Dec 14, 2026)
   var DEBOUNCE432 = 1500;  // a burst of arrivals inside this window is ONE sound
   var GIFTGUARD432 = 3000; // a cha-ching inside this window already sounded its gift
   var lastPlay432 = 0, lastChaChing432 = 0;
@@ -103438,7 +103438,7 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
     var uid = uid432(); if (!uid) return;
     try { var m = JSON.parse(localStorage.getItem(LS432) || "{}"); if (!m || typeof m !== "object") m = {}; m[uid] = v; localStorage.setItem(LS432, JSON.stringify(m)); } catch (e) { }
   }
-  function nameOf432(id) { for (var i = 0; i < CHOICES432.length; i++) if (CHOICES432[i].id === id) return CHOICES432[i].name; return "Pop"; }
+  function nameOf432(id) { for (var i = 0; i < CHOICES432.length; i++) if (CHOICES432[i].id === id) return CHOICES432[i].name; return "Cha-ching"; }
   function play432(id) {
     var fx = window.AudioFX; if (!fx) return;
     try {
@@ -103511,6 +103511,20 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
       var allGift = true;
       for (var i = 0; i < fresh.length; i++) if (fresh[i].kind !== "gift") { allGift = false; break; }
       if (allGift && Date.now() - lastChaChing432 < GIFTGUARD432) return; // the receipt already rang
+      // [RP-V7.734] A gift receipt ALWAYS rings the Cha-ching — the
+      // cash-register sale sound, like eBay's (Branden, Dec 14, 2026:
+      // "Make the cha-ching sound in their notifications when someone
+      // receive a gift") — whatever sound the member picked for other
+      // activity. Off still mutes everything, and the V7.232 receipt
+      // ring above still suppresses a double ring.
+      var hasGift734 = allGift;
+      if (!hasGift734) { for (var j734 = 0; j734 < fresh.length; j734++) if (fresh[j734].kind === "gift") { hasGift734 = true; break; } }
+      if (hasGift734) {
+        if (choice432() === "off") return;
+        var t734 = Date.now(); if (t734 - lastPlay432 < DEBOUNCE432) return;
+        lastPlay432 = t734; play432("chaching");
+        return;
+      }
       trigger432();
     });
   }
@@ -103548,7 +103562,7 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
     if (typeof window.openSheet !== "function") return;
     var cur = choice432();
     var html = '<h3 style="margin:4px 0">🔊 Notification sound</h3>' +
-      '<p class="age-note">Plays inside the app when new activity lands while the app is open. Push alerts with the app closed keep your phone\'s own sound — that one lives in your phone\'s settings.</p>';
+      '<p class="age-note">Plays inside the app when new activity lands while the app is open. Push alerts with the app closed keep your phone\'s own sound — that one lives in your phone\'s settings. Gift receipts always ring the Cha-ching — the sale sound.</p>';
     CHOICES432.forEach(function (c) {
       html += '<button type="button" class="rp-set-row" data-snd432="' + c.id + '"><span>' + c.name + '<span class="rp-set-sub">' + c.sub + '</span></span><span class="rp-set-radio' + (cur === c.id ? " on" : "") + '"></span></button>';
     });
@@ -103577,7 +103591,7 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
       row.type = "button";
       row.className = "rp-set-row";
       row.id = "rpNotifSound432Row";
-      row.innerHTML = '<span>' + rpT("set_sound_h") + '<span class="rp-set-sub">' + rpT("set_sound_sub") + '</span></span><span class="rp-set-cur" id="rpNotifSound432Cur">Pop ›</span>';
+      row.innerHTML = '<span>' + rpT("set_sound_h") + '<span class="rp-set-sub">' + rpT("set_sound_sub") + '</span></span><span class="rp-set-cur" id="rpNotifSound432Cur">Cha-ching ›</span>';
       var anchor = document.getElementById("rpPush419Row") || document.getElementById("rpPush328Row") || smsRow;
       if (!anchor.parentNode) return;
       anchor.parentNode.insertBefore(row, anchor.nextSibling);
@@ -121126,9 +121140,8 @@ body:not(.live-fs) #rpTrain727{ display:none; }
    client tallies nothing and invents nothing. */
 (function () {
   "use strict";
-  /* [RP-V7.733] V6 film (Blaze fly-in, +3.0s): media renamed to the 728 names (cache-bust); the long-pass threshold moves 20000 -> 27000 so the fast pass (20917) keeps its crossing treatment and the medium pass (33458) keeps the drift treatment. */
-  var VID727 = "rizz-potwalk728.mp4";
-  var SND727 = "rizz-potwalk-sound728.m4a";
+  var VID727 = "rizz-potwalk727.mp4";
+  var SND727 = "rizz-potwalk-sound727.m4a";
   function sock727() { try { return window.rpSocket ? window.rpSocket() : null; } catch (e) { return null; } }
   function onLive727() { return !!(document.body && document.body.classList.contains("live-fs")); }
   var boundSock727 = null, running727 = false, queued727 = null, warmed727 = false;
@@ -121137,8 +121150,8 @@ body:not(.live-fs) #rpTrain727{ display:none; }
     if (warmed727) return; warmed727 = true;
     try { var v = document.createElement("video"); v.preload = "auto"; v.src = VID727; } catch (e) { }
     try { var a = new Audio(); a.preload = "auto"; a.src = SND727; } catch (e) { }
-    try { var v2 = document.createElement("video"); v2.preload = "auto"; v2.src = "rizz-potwalk-fast728.mp4"; } catch (e) { }
-    try { var a2 = new Audio(); a2.preload = "auto"; a2.src = "rizz-potwalk-sound-fast728.m4a"; } catch (e) { }
+    try { var v2 = document.createElement("video"); v2.preload = "auto"; v2.src = "rizz-potwalk-fast727.mp4"; } catch (e) { }
+    try { var a2 = new Audio(); a2.preload = "auto"; a2.src = "rizz-potwalk-sound-fast727.m4a"; } catch (e) { }
   }
   function bind727() {
     var s = sock727();
@@ -121190,7 +121203,7 @@ body:not(.live-fs) #rpTrain727{ display:none; }
     var stripW = strip.clientWidth || (window.innerWidth * 1.18);
     var DUR = (d && d.durMs) || 10000, t0 = performance.now();
     var fromX, toX;
-    if (DUR > 27000) { var baseX727 = (W - stripW) / 2; fromX = baseX727 - Math.round(W * 0.04); toX = baseX727 + Math.round(W * 0.04); } // [RP-V7.727] the long pass: the FILM carries the crossing; the strip only drifts
+    if (DUR > 20000) { var baseX727 = (W - stripW) / 2; fromX = baseX727 - Math.round(W * 0.04); toX = baseX727 + Math.round(W * 0.04); } // [RP-V7.727] the long pass: the FILM carries the crossing; the strip only drifts
     else if (angle === "rl") { fromX = W + 80; toX = -stripW - 80; }
     else { fromX = -stripW - 80; toX = W + 80; }
     var sparkIv = null;
@@ -121207,7 +121220,7 @@ body:not(.live-fs) #rpTrain727{ display:none; }
       layer.appendChild(s);
       setTimeout(function () { try { s.remove(); } catch (e) { } }, 1100);
     }
-    sparkIv = setInterval(spawnSpark727, DUR > 27000 ? 170 : 130);
+    sparkIv = setInterval(spawnSpark727, DUR > 20000 ? 170 : 130);
 
     (d.winners || []).forEach(function (w) {
       setTimeout(function () {
