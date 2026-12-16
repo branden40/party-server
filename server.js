@@ -385,7 +385,7 @@ setInterval(() => {
   const now = Date.now();
   let changed = false;
   for (const [k, e] of [...liveRegistry]) {
-    if (now - (e.lastBeat || 0) > LIVE_BEAT_STALE_MS) { liveRegistry.delete(k); changed = true; potLiveEnded(k); pollLiveEnded319(k); ticketLiveEnded299(k); gwLiveEnded389(k); bstLiveEnded394(k); liveGoal519Ended(("live-" + k).slice(0, 40)); lobby527LiveEnded(k); } // [RP-V7.527] a stale live is an ended live — its team lobby dies with it // [RP-V7.394] the boost pool dies with the live; the narrow refund runs // [RP-V7.519] goal + gallery die with the stale live too // [RP-V7.389] giveaway settles with the live // [RP-V7.41] a stale live is an ended live — settle its pot // [RP-V7.299] and run the ticket refund rule
+    if (now - (e.lastBeat || 0) > LIVE_BEAT_STALE_MS) { liveRegistry.delete(k); changed = true; potLiveEnded(k); pollLiveEnded319(k); ticketLiveEnded299(k); gwLiveEnded389(k); bstLiveEnded394(k); liveGoal519Ended(("live-" + k).slice(0, 40)); lobby527LiveEnded(k); boardLiveEnded740(k); } // [RP-V7.527] a stale live is an ended live — its team lobby dies with it // [RP-V7.740] the ended live posts its live_end bulletin // [RP-V7.394] the boost pool dies with the live; the narrow refund runs // [RP-V7.519] goal + gallery die with the stale live too // [RP-V7.389] giveaway settles with the live // [RP-V7.41] a stale live is an ended live — settle its pot // [RP-V7.299] and run the ticket refund rule
   }
   for (const k of [...liveAccess138.keys()]) if (!liveRegistry.has(k) && changed) endLiveAccess138(k); // [RP-V7.138] access state dies with its live
   if (changed) broadcastLives();
@@ -12919,6 +12919,391 @@ app.post("/api/channels/:id/report", (req, res) => {
 });
 
 
+// ---------------------------------------------------------------------------
+// [RP-V7.740] HOST BULLETIN BOARD (Branden, Dec 16, 2026 — modeled on
+// TikTok's bulletin board, the one he saw on creator Deeman's
+// profile): a board lives on EVERY member's profile. The host posts
+// bulletins (text, optional photo); other members JOIN the board and
+// are notified of new bulletins through the existing activity system
+// (notifyActivity, kind "boardpost", riding the member's "posts"
+// switch; never SMS — the kind is not in NOTIFY_SMS_KINDS). Going
+// live and ending a live append AUTO bulletins (live_start /
+// live_end) through boardLiveStarted740 / boardLiveEnded740, hooked
+// into the real live lifecycle beside the V7.274/385/554 start hooks
+// and the *LiveEnded chains. Private lives never touch the board
+// (the V7.274 rule: a private live is invisible to audience systems).
+//   DATA — boards.json beside the other stores, following the
+//     storeReadJson/storeWriteJson pattern:
+//     { boards: { "<hostUsernameKey>": {
+//         posts:   [{ id, ts, text, photo, auto }],
+//         members: ["<usernameKey>", ...] } } }
+//     Keys and members are canonical usernameKeys (usernameKey()).
+//     The board is IMPLICIT — every member with a username has one,
+//     no creation step. Posts are append-ordered in storage and
+//     returned newest-first, kept to the latest BOARD_POSTS_KEEP740.
+//     (A username change starts the member's board fresh under the
+//     new key — the trade the username keying makes.)
+//   POSTING — the owner only, to their OWN board (POST
+//     /api/board/post names no host: you post to your own board, so
+//     a non-owner post to someone else's board is impossible by
+//     construction). Text (≤500 chars) is required unless a photo is
+//     attached; a photo rides the SAME upload pipeline as channel
+//     posts (the shared photoUpload into PHOTO_DIR, the
+//     moderateImage gate, the /photos/ URL shape).
+//   MEMBERS — join / leave freely; you cannot join your own board.
+//     A blocked pair cannot see or join the board (the standing
+//     mutual-block invisibility rule). The owner is never a member
+//     of their own board and is never notified of their own posts.
+//   LIVE ALERTS — at a public live start, joined members get the
+//     live alert through this same board path, DEDUPED against the
+//     V7.274 past-viewer fan-out through the shared V7.469 per-live
+//     ledger: a member the fan-out already invited to THIS live is
+//     skipped here (and marked, so a later manual invite to this
+//     live is a no-op for them too) — one live alert per member.
+// ---------------------------------------------------------------------------
+const BOARDS_FILE740 =
+  process.env.BOARDS_FILE ||
+  path.join(path.dirname(PHOTO_DIR), "boards.json");
+const BOARD_POSTS_KEEP740 = 200;
+const BOARD_TEXT_MAX740 = 500;
+const BOARD_NOTIFY_CAP740 = 1000;
+function readBoards740() {
+  return storeReadJson(
+    BOARDS_FILE740,
+    (d) => !!(d && d.boards && typeof d.boards === "object" && !Array.isArray(d.boards)),
+    { boards: {} },
+    "boards"
+  );
+}
+function writeBoards740(db) {
+  storeWriteJson(BOARDS_FILE740, db);
+}
+function boardText740(v) {
+  return String(v == null ? "" : v)
+    .replace(/[<>&"]/g, "")
+    .trim()
+    .slice(0, BOARD_TEXT_MAX740);
+}
+function boardOf740(db, hostKey) {
+  let b = db.boards[hostKey];
+  if (!b || typeof b !== "object") b = { posts: [], members: [] };
+  if (!Array.isArray(b.posts)) b.posts = [];
+  if (!Array.isArray(b.members)) b.members = [];
+  db.boards[hostKey] = b;
+  return b;
+}
+function boardUserByKey740(adb, key) {
+  return (
+    (adb.users || []).find((u) => u && usernameKey(u.username) === key) || null
+  );
+}
+// Shared route context for board routes that name a host: the
+// signed-in member + the host account (or the honest refusal).
+// Returns null after answering.
+function boardCtx740(req, res, hostUsername) {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return null;
+  if (isPendingDeletion(ctx.user)) {
+    res
+      .status(403)
+      .json({ ok: false, error: "This account is scheduled for deletion" });
+    return null;
+  }
+  const hostKey = usernameKey(hostUsername || "");
+  const host = hostKey ? boardUserByKey740(ctx.db, hostKey) : null;
+  if (!host || host.deletionAt || accountLockedOut(host)) {
+    res.status(404).json({ ok: false, error: "Board not found" });
+    return null;
+  }
+  // A blocked pair cannot see the board (the standing mutual-block
+  // invisibility rule — the owner always sees their own).
+  if (ctx.user.id !== host.id && dmEitherBlocked(readDms(), ctx.user.id, host.id)) {
+    res.status(404).json({ ok: false, error: "Board not found" });
+    return null;
+  }
+  return { ctx, host, hostKey };
+}
+function boardPublic740(db, host, viewer) {
+  const b = boardOf740(db, usernameKey(host.username));
+  const viewerKey = usernameKey(viewer && viewer.username);
+  const isOwner = !!viewer && viewer.id === host.id;
+  return {
+    host: {
+      name: host.name || "",
+      username: host.username || "",
+      photo: host.photo || null,
+    },
+    posts: b.posts.slice(-BOARD_POSTS_KEEP740).slice().reverse(),
+    memberCount: b.members.length,
+    joined: isOwner ? false : b.members.indexOf(viewerKey) >= 0,
+    isOwner,
+  };
+}
+function boardAppend740(db, hostKey, post) {
+  const b = boardOf740(db, hostKey);
+  b.posts.push(post);
+  if (b.posts.length > BOARD_POSTS_KEEP740)
+    b.posts = b.posts.slice(-BOARD_POSTS_KEEP740);
+  writeBoards740(db);
+  return post;
+}
+function boardNewPost740(text, photo, auto) {
+  return {
+    id: "bp" + Date.now().toString(36) + crypto.randomBytes(3).toString("hex"),
+    ts: new Date().toISOString(),
+    text: text || "",
+    photo: photo || null,
+    auto: auto || null,
+  };
+}
+// Notify every joined member of a new bulletin (never the owner —
+// the owner is not in the member list, and notifyActivity never
+// notifies the actor anyway). When liveEntry is set (a live start),
+// the alert is deduped through the shared V7.469 per-live ledger.
+function boardNotify740(host, hostKey, text, liveEntry) {
+  try {
+    const db = readBoards740();
+    const b = boardOf740(db, hostKey);
+    const keys = b.members.slice(0, BOARD_NOTIFY_CAP740);
+    if (!keys.length) return;
+    const adb = readAccounts();
+    for (const mk of keys) {
+      const m = boardUserByKey740(adb, mk);
+      if (!m || m.deletionAt) continue;
+      if (liveEntry) {
+        // [RP-V7.740] one live alert per member per live: the ledger
+        // already holds everyone the V7.274 fan-out invited to THIS
+        // live (it runs earlier in the same start chain and marks
+        // its recipients) — they are not alerted a second time here.
+        if (liveInviteSeen469(liveEntry, m.id)) continue;
+        liveInviteMark469(liveEntry, m.id);
+      }
+      notifyActivity({
+        toId: m.id,
+        kind: "boardpost",
+        actorId: host.id,
+        actorName: host.name,
+        text,
+        emailSubject: text,
+        emailText:
+          text +
+          "\n\nOpen Rizz Plaza to see it: https://rizzplaza.com\n\n— The Rizz Plaza team",
+        go: { screen: "board", username: host.username },
+        coalesceKey: "boardpost:" + hostKey,
+      });
+    }
+  } catch (e) { /* a notification must never break a post */ }
+}
+app.get("/api/board/:username", (req, res) => {
+  const got = boardCtx740(req, res, req.params.username);
+  if (!got) return;
+  const db = readBoards740();
+  res.json({ ok: true, board: boardPublic740(db, got.host, got.ctx.user) });
+});
+function boardPostText740(req, res) {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res
+      .status(403)
+      .json({ ok: false, error: "This account is scheduled for deletion" });
+  const hostKey = usernameKey(ctx.user.username);
+  if (!hostKey)
+    return res
+      .status(400)
+      .json({ ok: false, error: "Set a username before posting to your board" });
+  // [RP-V7.740] a caller naming someone else's board is refused
+  // outright — you post to your own board only.
+  const wantHost740 = usernameKey((req.body || {}).host);
+  if (wantHost740 && wantHost740 !== hostKey)
+    return res
+      .status(403)
+      .json({ ok: false, error: "You can only post to your own board" });
+  const text = boardText740((req.body || {}).text);
+  if (!text)
+    return res.status(400).json({ ok: false, error: "Write something first" });
+  const db = readBoards740();
+  const post = boardAppend740(db, hostKey, boardNewPost740(text, null, null));
+  boardNotify740(
+    ctx.user,
+    hostKey,
+    "📋 " + (ctx.user.name || "Someone") + " posted on their board: " + text.slice(0, 90),
+    null
+  );
+  res.json({ ok: true, post });
+}
+const boardPostPhoto740 = photoUpload(async (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) {
+    if (req.file) fs.unlink(path.join(PHOTO_DIR, req.file.filename), () => {});
+    return;
+  }
+  if (isPendingDeletion(ctx.user)) {
+    if (req.file) fs.unlink(path.join(PHOTO_DIR, req.file.filename), () => {});
+    return res
+      .status(403)
+      .json({ ok: false, error: "This account is scheduled for deletion" });
+  }
+  const hostKey = usernameKey(ctx.user.username);
+  if (!hostKey) {
+    if (req.file) fs.unlink(path.join(PHOTO_DIR, req.file.filename), () => {});
+    return res
+      .status(400)
+      .json({ ok: false, error: "Set a username before posting to your board" });
+  }
+  // [RP-V7.740] same owner-only rule on the photo door.
+  const wantHostP740 = usernameKey((req.body || {}).host);
+  if (wantHostP740 && wantHostP740 !== hostKey) {
+    if (req.file) fs.unlink(path.join(PHOTO_DIR, req.file.filename), () => {});
+    return res
+      .status(403)
+      .json({ ok: false, error: "You can only post to your own board" });
+  }
+  if (!req.file)
+    return res.status(400).json({ ok: false, error: "Pick a photo first" });
+  const url = `https://${req.get("host")}/photos/${req.file.filename}`;
+  const mod = await moderateImage(url);
+  if (!mod.ok) {
+    fs.unlink(path.join(PHOTO_DIR, req.file.filename), () => {});
+    console.log("BOARD PHOTO REJECTED:", ctx.user.id, mod.reason);
+    return res.status(422).json({
+      ok: false,
+      error: "That photo didn't pass our safety check. Please try a different one.",
+    });
+  }
+  const text = boardText740((req.body || {}).text);
+  const db = readBoards740();
+  const post = boardAppend740(db, hostKey, boardNewPost740(text, url, null));
+  boardNotify740(
+    ctx.user,
+    hostKey,
+    "📋 " +
+      (ctx.user.name || "Someone") +
+      " posted on their board: " +
+      (text ? text.slice(0, 90) : "🖼️ Photo"),
+    null
+  );
+  res.json({ ok: true, post });
+});
+app.post("/api/board/post", (req, res) => {
+  const ct = String(req.headers["content-type"] || "");
+  if (ct.indexOf("multipart/form-data") === 0) return boardPostPhoto740(req, res);
+  return boardPostText740(req, res);
+});
+app.post("/api/board/join", (req, res) => {
+  const got = boardCtx740(req, res, (req.body || {}).host);
+  if (!got) return;
+  const { ctx, host, hostKey } = got;
+  if (ctx.user.id === host.id)
+    return res.status(400).json({ ok: false, error: "This is your board" });
+  const db = readBoards740();
+  const b = boardOf740(db, hostKey);
+  const meKey = usernameKey(ctx.user.username);
+  if (!meKey)
+    return res
+      .status(400)
+      .json({ ok: false, error: "Set a username before joining a board" });
+  const already = b.members.indexOf(meKey) >= 0;
+  if (!already) {
+    b.members.push(meKey);
+    writeBoards740(db);
+  }
+  res.json({
+    ok: true,
+    joined: true,
+    already,
+    memberCount: b.members.length,
+    board: boardPublic740(db, host, ctx.user),
+  });
+});
+app.post("/api/board/leave", (req, res) => {
+  const got = boardCtx740(req, res, (req.body || {}).host);
+  if (!got) return;
+  const { ctx, host, hostKey } = got;
+  if (ctx.user.id === host.id)
+    return res.status(400).json({ ok: false, error: "This is your board" });
+  const db = readBoards740();
+  const b = boardOf740(db, hostKey);
+  const meKey = usernameKey(ctx.user.username);
+  const ix = b.members.indexOf(meKey);
+  if (ix >= 0) {
+    b.members.splice(ix, 1);
+    writeBoards740(db);
+  }
+  res.json({
+    ok: true,
+    joined: false,
+    memberCount: b.members.length,
+    board: boardPublic740(db, host, ctx.user),
+  });
+});
+app.post("/api/board/delete", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res
+      .status(403)
+      .json({ ok: false, error: "This account is scheduled for deletion" });
+  const hostKey = usernameKey(ctx.user.username);
+  const id = String((req.body || {}).id || "");
+  const db = readBoards740();
+  const b = boardOf740(db, hostKey);
+  const ix = b.posts.findIndex((p) => p && String(p.id) === id);
+  if (ix < 0)
+    return res.status(404).json({ ok: false, error: "Bulletin not found" });
+  const gone = b.posts[ix];
+  b.posts.splice(ix, 1);
+  writeBoards740(db);
+  if (gone.photo) {
+    const fn = String(gone.photo).split("/photos/")[1];
+    if (fn) fs.unlink(path.join(PHOTO_DIR, fn), () => {});
+  }
+  res.json({ ok: true });
+});
+// --- Live lifecycle hooks: called from the live-register creation
+// chain, the live-beat heal creation, and every *LiveEnded chain
+// (live-unregister, the staleness sweep, the walk-out switch, the
+// raid end, the host-disconnect teardown). boardLiveHosts740 is the
+// in-memory devKey -> host record for the live in flight; the live
+// registry itself is memory-only too, so the two never disagree
+// across a restart (a restart ends every live). ---
+const boardLiveHosts740 = new Map(); // devKey -> { hostId, hostKey, startedAt }
+function boardLiveStarted740(socket, entry) {
+  try {
+    if (!entry || entry.priv) return; // public lives only (the V7.274 rule)
+    const hostId = socket && socket.data && socket.data.accountId;
+    if (!hostId) return; // guest host: no account, no board
+    const prev740 = boardLiveHosts740.get(entry.key);
+    if (prev740 && prev740.startedAt === entry.startedAt) return; // once per live
+    const adb = readAccounts();
+    const host = (adb.users || []).find((u) => u && u.id === hostId);
+    if (!host || !host.username) return;
+    const hostKey = usernameKey(host.username);
+    boardLiveHosts740.set(entry.key, {
+      hostId,
+      hostKey,
+      startedAt: entry.startedAt,
+    });
+    const db = readBoards740();
+    boardAppend740(db, hostKey, boardNewPost740("", null, "live_start"));
+    boardNotify740(
+      host,
+      hostKey,
+      "🔴 " + (host.name || "Someone") + " is LIVE now",
+      entry
+    );
+  } catch (e) { /* a board hook must never break a live start */ }
+}
+function boardLiveEnded740(devKey) {
+  try {
+    const rec = boardLiveHosts740.get(devKey);
+    if (!rec) return;
+    boardLiveHosts740.delete(devKey);
+    const db = readBoards740();
+    boardAppend740(db, rec.hostKey, boardNewPost740("", null, "live_end"));
+  } catch (e) { /* a board hook must never break a live end */ }
+}
+
 // [RP-V7.84] FIX-3 + FIX-4 — reel comments and heart-likes become
 // ACCOUNT state (brain-train batch 2, sweep G3/G4). Through V7.83 a
 // comment lived only in the writing device's localStorage
@@ -23946,7 +24331,7 @@ app.get("/api/members", (req, res) => {
 // must not break the action that caused it.
 // ---------------------------------------------------------------------------
 const NOTIFY_SETTING_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", // [RP-V7.390] offer + saved-search alerts ride the "gifts" switch like order, never SMS // [RP-V7.386] order updates ride the "gifts" switch like tips, never SMS // [RP-V7.298] fanclub rides "gifts" like fansub/tip, never SMS // [RP-V7.299] ticket rides "gifts" the same way, never SMS // [RP-V7.300] shoutout rides "gifts" the same way, never SMS
- like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts" }; // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
+ like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts" }; // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
 const NOTIFY_SMS_KINDS = { dm: true, potwin: true, signup: true }; // [RP-V7.307] signup alerts text too — the kind only ever targets the owner, and only once Twilio is configured (notifySmsReady)
 const NOTIFY_COOLDOWN_MS = 15 * 60 * 1000;
 // [RP-V7.129] NEW-POST ALERTS: when a member posts, every follower gets
@@ -24293,7 +24678,7 @@ const PUSH328_FILE =
 // gift through the door, so the Likes / Comments / Reposts / New
 // posts / Live invites / Daily Pot toggles the Settings screen shows
 // never produced a phone push — members got those by email only.
-const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts" }; // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind
+const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts" }; // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind // [RP-V7.740] boardpost mirror
 const PUSH328_SUBJECT = "mailto:Rizzplaza01@gmail.com";
 function emptyPush328() {
   return { vapid: null, subs: {} };
@@ -43210,7 +43595,7 @@ io.on("connection", (socket) => {
     const swKey = clientKeys.get(socket.id);
     if (swKey) {
       const reg = liveRegistry.get(swKey);
-      if (reg && reg.room !== room) { liveRegistry.delete(swKey); endLiveAccess138(swKey); broadcastLives(); potLiveEnded(swKey); pollLiveEnded319(swKey); ticketLiveEnded299(swKey); gwLiveEnded389(swKey); bstLiveEnded394(swKey); lobby527LiveEnded(swKey); } // [RP-V7.527] walking out ends the live — its team lobby dies with it // [RP-V7.394] boost pool ends too // [RP-V7.41] walking out ends the live — settle its pot; [RP-V7.138] its access state ends too // [RP-V7.299] ticket refunds run too
+      if (reg && reg.room !== room) { liveRegistry.delete(swKey); endLiveAccess138(swKey); broadcastLives(); potLiveEnded(swKey); pollLiveEnded319(swKey); ticketLiveEnded299(swKey); gwLiveEnded389(swKey); bstLiveEnded394(swKey); lobby527LiveEnded(swKey); boardLiveEnded740(swKey); } // [RP-V7.527] walking out ends the live — its team lobby dies with it // [RP-V7.394] boost pool ends too // [RP-V7.41] walking out ends the live — settle its pot; [RP-V7.138] its access state ends too // [RP-V7.299] ticket refunds run too
     }
     socket.to(room).emit("player-joined", Object.assign({}, p, { glv: p.acctId ? gifterLevelOf338(p.acctId) : 0, spark519: p.acctId ? sparkStock519(p.acctId) : 0 })); // [RP-V7.517] gifter level rides the seat // [RP-V7.519] Plaza Spark stock rides it too
     recordLiveView274(socket, room); // [RP-V7.274] remember the view if this is a public live
@@ -43286,6 +43671,7 @@ io.on("connection", (socket) => {
     if (!prev) liveStartedReinvite274(socket, liveRegistry.get(devKey)); // [RP-V7.274] a NEW live invites the host's remembered viewers (public only — the helper refuses private)
     if (!prev) showOnLiveStart385(socket, liveRegistry.get(devKey)); // [RP-V7.385] flip a matching scheduled show live + notify its bookmarkers
     if (!prev) eventOnLiveStart554(socket, liveRegistry.get(devKey)); // [RP-V7.554] claim a due LIVE Event + notify its registrants exactly once
+    if (!prev) boardLiveStarted740(socket, liveRegistry.get(devKey)); // [RP-V7.740] a NEW live posts its live_start bulletin + alerts board members
     broadcastLives();
     emitLiveAccess138(socket, devKey);
     // [RP-V7.537] battle discovery rides the directory's proof of
@@ -43337,6 +43723,7 @@ io.on("connection", (socket) => {
       liveStartedReinvite274(socket, liveRegistry.get(devKey)); // [RP-V7.274] a beat-healed creation is still a new live — invite past viewers (public only)
       showOnLiveStart385(socket, liveRegistry.get(devKey)); // [RP-V7.385] a beat-healed creation flips a matching scheduled show live too
       eventOnLiveStart554(socket, liveRegistry.get(devKey)); // [RP-V7.554] a beat-healed creation claims a due LIVE Event too
+      boardLiveStarted740(socket, liveRegistry.get(devKey)); // [RP-V7.740] a beat-healed creation posts its live_start bulletin too
       broadcastLives();
       return;
     }
@@ -43351,7 +43738,7 @@ io.on("connection", (socket) => {
     if (!devKey) return;
     const unregEntry469 = liveRegistry.get(devKey); // [RP-V7.469] the invite ledger dies with the live
     if (unregEntry469) liveInvited469.delete(unregEntry469.room);
-    if (liveRegistry.delete(devKey)) { endLiveAccess138(devKey); broadcastLives(); potLiveEnded(devKey); pollLiveEnded319(devKey); ticketLiveEnded299(devKey); gwLiveEnded389(devKey); bstLiveEnded394(devKey); liveGoal519Ended(("live-" + devKey).slice(0, 40)); lobby527LiveEnded(devKey); } // [RP-V7.527] the ended live's team lobby dies with it // [RP-V7.394] boost pool ends too // [RP-V7.519] goal + gallery end too // [RP-V7.41] settle the pot of the ended live; [RP-V7.138] access state ends with it // [RP-V7.299] ticket refunds run too
+    if (liveRegistry.delete(devKey)) { endLiveAccess138(devKey); broadcastLives(); potLiveEnded(devKey); pollLiveEnded319(devKey); ticketLiveEnded299(devKey); gwLiveEnded389(devKey); bstLiveEnded394(devKey); liveGoal519Ended(("live-" + devKey).slice(0, 40)); lobby527LiveEnded(devKey); boardLiveEnded740(devKey); } // [RP-V7.527] the ended live's team lobby dies with it // [RP-V7.394] boost pool ends too // [RP-V7.519] goal + gallery end too // [RP-V7.41] settle the pot of the ended live; [RP-V7.138] access state ends with it // [RP-V7.299] ticket refunds run too
   });
 
   // [RP-V7.138] PRIVATE LIVE controls — invite / un-invite / link
@@ -44576,6 +44963,7 @@ io.on("connection", (socket) => {
       potLiveEnded(ctx.key);
       pollLiveEnded319(ctx.key);
       ticketLiveEnded299(ctx.key);
+      boardLiveEnded740(ctx.key); // [RP-V7.740] the raided-out live posts its live_end bulletin
     }
     gwLiveEnded389(ctx.key);
     bstLiveEnded394(ctx.key); // [RP-V7.394] the raider's boost pool dies with their live
@@ -44672,6 +45060,7 @@ io.on("connection", (socket) => {
         ticketLiveEnded299(discKey); // [RP-V7.299] ticket refunds run too
         gwLiveEnded389(discKey); // [RP-V7.389] giveaway settles with the live
         bstLiveEnded394(discKey); // [RP-V7.394] host disconnect teardown — the boost pool dies with the live here too (this is the path a closed tab takes)
+        boardLiveEnded740(discKey); // [RP-V7.740] the ended live posts its live_end bulletin
       }
     }
     // [RP-V7.52] Stage-request bookkeeping dies with either side.
