@@ -45906,6 +45906,8 @@ function stageStreakBump(key, add) {
     bd740_err_generic: "That didn't go through — try again.",
     bd740_load_fail: "The board couldn't load right now — try again in a moment.",
     bd740_err_post: "That bulletin didn't go through — try again.",
+    bd741_not_now: "Not now", // [RP-V7.741] pinned join bar
+    bd741_join_note: "By joining, you'll follow @{host} and be notified when they send new bulletins.", // [RP-V7.741] TikTok's join-bar note, Plaza wording; the server join really does follow the host
     bc_join_note: "Join to react and get a bell alert on every post. Only {owner} can post here.",
     bc_joined_leave: "Joined ✓ — tap to leave",
     bc_joined_when: "joined {when}",
@@ -109255,6 +109257,21 @@ window.rpOpenSavedSheet349 = function () {
    items (like/gift rails, view pings) — a bulletin is not a post,
    so feeding it in would mis-wire the rail; the presentation here
    is the same full-bleed black viewer without the post machinery.
+   [RP-V7.741] MATCHING TIKTOK'S BOARD SETUP (Branden, Dec 16,
+   2026, from his recording of Deeman's board): every bulletin —
+   manual posts and auto live entries alike — carries a quick
+   REACTION row (👍 ❤️ 💯 🙏 🔥, counts when used, the member's own
+   lit red per the glow rule; taps toggle through POST
+   /api/board/react). Bulletins are grouped under TikTok-style DATE
+   DIVIDERS ("Saturday 7:14 PM" / "Today …" / "Yesterday …"). Auto
+   live cards carry a THUMBNAIL at the left (the server's thumb on
+   the entry), and manual posts with a photo show that photo as the
+   card thumbnail (tap still opens the full view). A signed-in
+   NON-member gets the PINNED JOIN BAR at the bottom of the sheet —
+   "Not now" / "Join" plus the note that joining follows the host
+   and turns on bulletin notifications (the server join handler
+   really does follow the host). Members keep the header Joined
+   button; the owner keeps the composer; neither sees the bar.
    This module never touches any profile picture. */
 (function () {
   "use strict";
@@ -109290,6 +109307,38 @@ window.rpOpenSavedSheet349 = function () {
     return '<span class="rp740-avinit">' + esc(String(name || "?").trim().charAt(0).toUpperCase() || "?") + "</span>";
   }
 
+  /* [RP-V7.741] TikTok-style date divider label for a bulletin:
+     "Today 9:02 AM" / "Yesterday 4:53 PM" / "Saturday 7:14 PM"
+     inside the last week, a plain date beyond it. */
+  function dividerLabel741(ts) {
+    var d = new Date(ts); if (isNaN(d.getTime())) return "";
+    var now = new Date();
+    var time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) return "Today " + time;
+    var y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return "Yesterday " + time;
+    var sod = function (x) { var t = new Date(x); t.setHours(0, 0, 0, 0); return t.getTime(); };
+    var diffDays = Math.round((sod(now) - sod(d)) / 86400000);
+    if (diffDays >= 2 && diffDays < 7) return d.toLocaleDateString([], { weekday: "long" }) + " " + time;
+    return d.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" }) + " " + time;
+  }
+
+  /* [RP-V7.741] the quick-reaction set + one bulletin's row. The
+     row always offers all five; a count shows only when >0; the
+     member's own active reactions are lit (.on, the glow rule). */
+  var REACTS741 = ["👍", "❤️", "💯", "🙏", "🔥"];
+  function reactsHtml741(p, extraCls) {
+    var counts = (p && p.reactions && typeof p.reactions === "object") ? p.reactions : {};
+    var mine = (p && Array.isArray(p.myReactions)) ? p.myReactions : [];
+    var out = '<div class="rp740-reacts' + (extraCls || "") + '">';
+    REACTS741.forEach(function (e) {
+      var n = counts[e] || 0;
+      var on = mine.indexOf(e) >= 0;
+      out += '<button type="button" class="rp740-react' + (on ? " on" : "") + '" data-rp741post="' + esc(p && p.id) + '" data-rp741react="' + esc(e) + '">' + e + (n > 0 ? ' <span class="rp740-rcount">' + n + "</span>" : "") + "</button>";
+    });
+    return out + "</div>";
+  }
+
   /* ---------- overlay skeleton ---------- */
   var overlay = document.createElement("div");
   overlay.className = "rp740-overlay";
@@ -109298,9 +109347,15 @@ window.rpOpenSavedSheet349 = function () {
   overlay.innerHTML =
     '<div class="rp740-head"><button type="button" class="rp740-back" id="rp740Back">‹ Back</button><h3 id="rp740Title">📋 Board</h3><span class="rp740-headsp"></span></div>' +
     '<div class="rp740-body" id="rp740Body"></div>' +
+    '<div class="rp741-joinbar" id="rp741JoinBar" style="display:none;"><p class="rp741-joinnote" id="rp741JoinNote"></p><div class="rp741-joinrow"><button type="button" class="rp741-notnow" id="rp741NotNow">Not now</button><button type="button" class="rp741-joinbtn" id="rp741JoinBtn">Join</button></div></div>' +
     '<div class="rp740-photoview" id="rp740PhotoView" style="display:none;"><img id="rp740PhotoImg" alt=""></div>';
   document.body.appendChild(overlay);
   $("rp740Back").addEventListener("click", close740);
+  /* [RP-V7.741] pinned join bar doors: Not now just closes the
+     sheet; Join runs the same toggle the header button uses (the
+     server join also follows the host — the note says so). */
+  $("rp741NotNow").addEventListener("click", close740);
+  $("rp741JoinBtn").addEventListener("click", function () { toggleJoin740(); });
   $("rp740PhotoView").addEventListener("click", function () { $("rp740PhotoView").style.display = "none"; });
 
   var css = document.createElement("style");
@@ -109337,7 +109392,23 @@ window.rpOpenSavedSheet349 = function () {
     ".rp740-dot{width:9px;height:9px;border-radius:50%;background:#ff2438;box-shadow:0 0 8px rgba(255,36,56,.9);flex:none;}" +
     ".rp740-live.end .rp740-dot{background:#55555f;box-shadow:none;}" +
     ".rp740-photoview{position:absolute;inset:0;background:#000;z-index:5;display:flex;align-items:center;justify-content:center;}" +
-    ".rp740-photoview img{max-width:100%;max-height:100%;object-fit:contain;}";
+    ".rp740-photoview img{max-width:100%;max-height:100%;object-fit:contain;}" +
+    /* [RP-V7.741] date dividers, reaction rows, card thumbnails, join bar */
+    ".rp740-divider{text-align:center;color:#8a8a96;font-size:12.5px;font-weight:600;margin:16px 0 9px;}" +
+    ".rp740-reacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}" +
+    ".rp740-reacts.under{margin:-4px 0 12px 2px;}" +
+    ".rp740-react{background:#17171d;border:1px solid #33333d;border-radius:999px;padding:5px 11px;font-size:14px;line-height:1.25;color:#f2f2f5;min-height:32px;display:inline-flex;align-items:center;}" +
+    ".rp740-react.on{background:rgba(255,36,56,.16);border-color:#ff2438;box-shadow:0 0 10px rgba(255,36,56,.45);}" +
+    ".rp740-rcount{font-size:12.5px;font-weight:700;margin-left:5px;}" +
+    ".rp740-livethumb{width:54px;height:54px;border-radius:10px;object-fit:cover;flex:none;}" +
+    ".rp740-card.withthumb{display:flex;gap:11px;}" +
+    ".rp740-cthumb{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:none;}" +
+    ".rp740-cardmain{flex:1 1 auto;min-width:0;}" +
+    ".rp741-joinbar{border-top:1px solid #26262e;background:#0a0a0e;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));flex:none;}" +
+    ".rp741-joinnote{margin:0 0 10px;color:#b9b9c4;font-size:13px;line-height:1.45;text-align:center;}" +
+    ".rp741-joinrow{display:flex;gap:10px;}" +
+    ".rp741-notnow{flex:1;background:#17171d;color:#f2f2f5;border:1px solid #33333d;border-radius:999px;padding:12px;font-size:15px;font-weight:700;min-height:48px;}" +
+    ".rp741-joinbtn{flex:1;background:linear-gradient(180deg,#ff2438,#d8001c);color:#fff;border:none;border-radius:999px;padding:12px;font-size:15px;font-weight:800;min-height:48px;}";
   document.head.appendChild(css);
 
   /* ---------- state + render ---------- */
@@ -109351,15 +109422,18 @@ window.rpOpenSavedSheet349 = function () {
 
   function render740() {
     var body = $("rp740Body");
-    if (!cur740 || !cur740.board) { body.innerHTML = '<p class="rp740-muted">' + esc(T("bd740_load_fail", "The board couldn't load right now — try again in a moment.")) + "</p>"; return; }
+    if (!cur740 || !cur740.board) { body.innerHTML = '<p class="rp740-muted">' + esc(T("bd740_load_fail", "The board couldn't load right now — try again in a moment.")) + "</p>"; var bb0 = $("rp741JoinBar"); if (bb0) bb0.style.display = "none"; return; }
     var b = cur740.board;
     var h = b.host || {};
     $("rp740Title").textContent = T("bd740_board_btn", "📋 Board");
     var html = '<div class="rp740-host">' + ava740(h.photo, h.name) +
       '<div class="rp740-hmain"><span class="rp740-hname">' + esc(h.name || h.username || "") + '</span>' +
       '<span class="rp740-hsub">@' + esc(h.username || "") + " · " + esc(membersLabel740(b.memberCount || 0)) + "</span></div>";
-    if (!b.isOwner) {
-      html += '<button type="button" class="rp740-join' + (b.joined ? " on" : "") + '" id="rp740Join">' + esc(b.joined ? T("bd740_joined", "Joined ✓") : T("bd740_join", "Join")) + "</button>";
+    /* [RP-V7.741] the header keeps the Joined button for members
+       (tap = leave). A non-member's Join lives in the pinned bar
+       at the bottom of the sheet instead, like TikTok's. */
+    if (!b.isOwner && b.joined) {
+      html += '<button type="button" class="rp740-join on" id="rp740Join">' + esc(T("bd740_joined", "Joined ✓")) + "</button>";
     }
     html += "</div>";
     if (b.isOwner) {
@@ -109374,24 +109448,57 @@ window.rpOpenSavedSheet349 = function () {
     if (!posts.length) {
       html += '<p class="rp740-muted">' + esc(b.isOwner ? T("bd740_empty_owner", "No bulletins yet — post your first one above.") : T("bd740_empty", "No bulletins yet")) + "</p>";
     }
+    var lastDiv741 = ""; // [RP-V7.741] date dividers between day/time groups
     posts.forEach(function (p) {
       if (!p) return;
-      if (p.auto === "live_start") {
-        html += '<div class="rp740-live"><span class="rp740-dot"></span><span><b>' + esc(h.name || h.username || "") + "</b> " + esc(T("bd740_live_now", "is LIVE now")) + " · " + esc(fmtWhen740(p.ts)) + "</span></div>";
+      var div741 = dividerLabel741(p.ts);
+      if (div741 && div741 !== lastDiv741) { html += '<div class="rp740-divider">' + esc(div741) + "</div>"; lastDiv741 = div741; }
+      if (p.auto === "live_start" || p.auto === "live_end") {
+        /* [RP-V7.741] live cards carry the entry's thumbnail at the
+           left when the server stored one; the dot is the fallback. */
+        var ended741 = p.auto === "live_end";
+        html += '<div class="rp740-live' + (ended741 ? " end" : "") + '">' +
+          (p.thumb ? '<img class="rp740-livethumb" src="' + esc(p.thumb) + '" alt="">' : '<span class="rp740-dot"></span>') +
+          "<span><b>" + esc(h.name || h.username || "") + "</b> " +
+          (ended741 ? "· " + esc(T("bd740_live_ended", "LIVE has ended")) : esc(T("bd740_live_now", "is LIVE now"))) +
+          " · " + esc(fmtWhen740(p.ts)) + "</span></div>";
+        html += reactsHtml741(p, " under");
         return;
       }
-      if (p.auto === "live_end") {
-        html += '<div class="rp740-live end"><span class="rp740-dot"></span><span><b>' + esc(h.name || h.username || "") + "</b> · " + esc(T("bd740_live_ended", "LIVE has ended")) + " · " + esc(fmtWhen740(p.ts)) + "</span></div>";
-        return;
+      var inner741 = "";
+      if (p.text) inner741 += '<div class="rp740-text">' + esc(p.text) + "</div>";
+      inner741 += '<div class="rp740-meta"><span class="rp740-when">' + esc(fmtWhen740(p.ts)) + "</span>";
+      if (b.isOwner) inner741 += '<button type="button" class="rp740-del" data-rp740del="' + esc(p.id) + '">' + esc(T("bd740_delete", "Delete")) + "</button>";
+      inner741 += "</div>";
+      inner741 += reactsHtml741(p);
+      if (p.photo) {
+        /* [RP-V7.741] a photo bulletin shows its photo as the card
+           thumbnail at the left; the tap still opens the full view. */
+        html += '<div class="rp740-card withthumb"><img class="rp740-cthumb" data-rp740photo="' + esc(p.photo) + '" src="' + esc(p.photo) + '" alt=""><div class="rp740-cardmain">' + inner741 + "</div></div>";
+      } else {
+        html += '<div class="rp740-card">' + inner741 + "</div>";
       }
-      html += '<div class="rp740-card">';
-      if (p.text) html += '<div class="rp740-text">' + esc(p.text) + "</div>";
-      if (p.photo) html += '<img class="rp740-photo" data-rp740photo="' + esc(p.photo) + '" src="' + esc(p.photo) + '" alt="">';
-      html += '<div class="rp740-meta"><span class="rp740-when">' + esc(fmtWhen740(p.ts)) + "</span>";
-      if (b.isOwner) html += '<button type="button" class="rp740-del" data-rp740del="' + esc(p.id) + '">' + esc(T("bd740_delete", "Delete")) + "</button>";
-      html += "</div></div>";
     });
     body.innerHTML = html;
+
+    /* [RP-V7.741] pinned join bar: signed-in non-members only.
+       Members keep the header Joined button, the owner keeps the
+       composer — neither sees the bar. The note names the host so
+       the follow promise is explicit, and the server join handler
+       keeps it (joining follows the host). */
+    var bar741 = $("rp741JoinBar");
+    if (bar741) {
+      var showBar741 = !b.isOwner && !b.joined;
+      bar741.style.display = showBar741 ? "block" : "none";
+      if (showBar741) {
+        $("rp741JoinNote").textContent = TF("bd741_join_note", { host: h.username || "" }, "By joining, you'll follow @" + (h.username || "") + " and be notified when they send new bulletins.");
+        $("rp741NotNow").textContent = T("bd741_not_now", "Not now");
+        $("rp741JoinBtn").textContent = T("bd740_join", "Join");
+      }
+    }
+    Array.prototype.forEach.call(body.querySelectorAll("[data-rp741react]"), function (btn) {
+      btn.addEventListener("click", function () { react741(btn.getAttribute("data-rp741post"), btn.getAttribute("data-rp741react")); });
+    });
 
     var jb = $("rp740Join");
     if (jb) jb.addEventListener("click", toggleJoin740);
@@ -109436,6 +109543,7 @@ window.rpOpenSavedSheet349 = function () {
   function openBoard740(username) {
     if (!username) return;
     overlay.style.display = "flex";
+    var lbar741 = $("rp741JoinBar"); if (lbar741) lbar741.style.display = "none"; // [RP-V7.741] no stale join bar while the board loads
     $("rp740Title").textContent = T("bd740_board_btn", "📋 Board");
     $("rp740Body").innerHTML = '<p class="rp740-muted">…</p>';
     photoFile740 = null;
@@ -109459,6 +109567,24 @@ window.rpOpenSavedSheet349 = function () {
     api740(joined ? "/api/board/leave" : "/api/board/join", "POST", { host: cur740.username }).then(function (r) {
       if (r.json && r.json.ok && r.json.board) { cur740.board = r.json.board; render740(); }
       else toast740((r.json && r.json.error) || T("bd740_err_generic", "That didn't go through — try again."));
+    });
+  }
+
+  /* [RP-V7.741] toggle one reaction on one bulletin; the server
+     answers with the post's fresh counts + my set, patched in
+     place before the re-render so the row never flickers stale. */
+  function react741(postId, emoji) {
+    if (!postId || !emoji || !cur740 || !cur740.board) return;
+    api740("/api/board/react", "POST", { host: cur740.username, id: postId, emoji: emoji }).then(function (r) {
+      if (r.json && r.json.ok && r.json.post) {
+        var posts = Array.isArray(cur740.board.posts) ? cur740.board.posts : [];
+        for (var i = 0; i < posts.length; i++) {
+          if (posts[i] && String(posts[i].id) === String(postId)) { posts[i].reactions = r.json.post.reactions; posts[i].myReactions = r.json.post.myReactions; break; }
+        }
+        render740();
+      } else {
+        toast740((r.json && r.json.error) || T("bd740_err_generic", "That didn't go through — try again."));
+      }
     });
   }
 
