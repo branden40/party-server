@@ -80149,21 +80149,32 @@ function stageStreakBump(key, add) {
     });
   };
   function api(path, method, body) {
-    return new Promise(function (resolve) {
-      var ctrl = ("AbortController" in window) ? new AbortController() : null;
-      var to = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) { } } }, 9000);
-      var headers = { "Content-Type": "application/json" };
-      if (acct && acct.token) headers["Authorization"] = "Bearer " + acct.token;
-      fetch(path, { method: method || "GET", headers: headers, body: body ? JSON.stringify(body) : undefined, signal: ctrl ? ctrl.signal : undefined })
-        .then(function (r) {
-          clearTimeout(to);
-          return r.text().then(function (txt) {
-            var j = null; try { j = JSON.parse(txt); } catch (e) { }
-            resolve({ status: r.status, json: j, reachable: !!j });
-          });
-        })
-        .catch(function () { clearTimeout(to); resolve({ status: 0, json: null, reachable: false }); });
-    });
+    // [RP-V7.742] Quiet auto-retry: when the accounts call never gets a
+    // real answer (timeout, connection drop, or a non-JSON deploy page),
+    // it retries itself twice more before the member ever sees a
+    // "try again in a moment" error. A real server answer - success or
+    // refusal - is returned at once and never retried.
+    function attempt742(left) {
+      return new Promise(function (resolve) {
+        var ctrl = ("AbortController" in window) ? new AbortController() : null;
+        var to = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) { } } }, 9000);
+        var headers = { "Content-Type": "application/json" };
+        if (acct && acct.token) headers["Authorization"] = "Bearer " + acct.token;
+        fetch(path, { method: method || "GET", headers: headers, body: body ? JSON.stringify(body) : undefined, signal: ctrl ? ctrl.signal : undefined })
+          .then(function (r) {
+            clearTimeout(to);
+            return r.text().then(function (txt) {
+              var j = null; try { j = JSON.parse(txt); } catch (e) { }
+              resolve({ status: r.status, json: j, reachable: !!j });
+            });
+          })
+          .catch(function () { clearTimeout(to); resolve({ status: 0, json: null, reachable: false }); });
+      }).then(function (res) {
+        if (res.reachable || left <= 0) return res;
+        return new Promise(function (res2) { setTimeout(res2, left === 2 ? 1200 : 2500); }).then(function () { return attempt742(left - 1); });
+      });
+    }
+    return attempt742(2);
   }
   function setUnread(n) {
     unread = n;
