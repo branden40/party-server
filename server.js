@@ -12961,6 +12961,28 @@ app.post("/api/channels/:id/report", (req, res) => {
 //     skipped here (and marked, so a later manual invite to this
 //     live is a no-op for them too) — one live alert per member.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// [RP-V7.741] BOARD MATCHES TIKTOK'S SETUP (Branden, Dec 16, 2026 —
+// from his screen recording of Deeman's bulletin board):
+//   REACTIONS — every bulletin (manual + auto live entries) carries
+//     reactions { "<emoji>": ["<usernameKey>", ...] } over the fixed
+//     set BOARD_REACT_EMOJIS741. POST /api/board/react toggles the
+//     signed-in member's one slot per emoji (several different
+//     emojis per member are fine). GET returns per-post COUNTS plus
+//     the requester's own set (myReactions) — the raw username lists
+//     never leave the server.
+//   LIVE THUMBNAILS — a live_start post stores thumb: the live
+//     registry entry's own photo when it has one (that photo is the
+//     image the live directory shows for the live — the registry
+//     keeps no separate cover), else the host's profile picture URL.
+//     The matching live_end reuses the same thumb through the
+//     in-memory boardLiveHosts740 record.
+//   FOLLOW ON JOIN — joining a board also follows the host through
+//     the app's social store (the same socialSetFollow write
+//     /api/social/follow performs, with its follow bell when the
+//     follow is new) — the client join bar promises exactly that.
+//     Leaving a board never unfollows.
+// ---------------------------------------------------------------------------
 const BOARDS_FILE740 =
   process.env.BOARDS_FILE ||
   path.join(path.dirname(PHOTO_DIR), "boards.json");
@@ -13023,6 +13045,25 @@ function boardCtx740(req, res, hostUsername) {
   }
   return { ctx, host, hostKey };
 }
+// [RP-V7.741] The fixed quick-reaction set (the recording's row,
+// plus fire) and the public view of one post's reactions: counts
+// per emoji (only emojis somebody used) + the viewer's own active
+// set. The stored username lists never leave the server.
+const BOARD_REACT_EMOJIS741 = ["👍", "❤️", "💯", "🙏", "🔥"];
+function boardReactionsView741(post, viewerKey) {
+  const counts = {};
+  const mine = [];
+  const r =
+    post && post.reactions && typeof post.reactions === "object" && !Array.isArray(post.reactions)
+      ? post.reactions
+      : {};
+  for (const e of BOARD_REACT_EMOJIS741) {
+    const arr = Array.isArray(r[e]) ? r[e] : [];
+    if (arr.length) counts[e] = arr.length;
+    if (viewerKey && arr.indexOf(viewerKey) >= 0) mine.push(e);
+  }
+  return { counts, mine };
+}
 function boardPublic740(db, host, viewer) {
   const b = boardOf740(db, usernameKey(host.username));
   const viewerKey = usernameKey(viewer && viewer.username);
@@ -13033,7 +13074,15 @@ function boardPublic740(db, host, viewer) {
       username: host.username || "",
       photo: host.photo || null,
     },
-    posts: b.posts.slice(-BOARD_POSTS_KEEP740).slice().reverse(),
+    posts: b.posts
+      .slice(-BOARD_POSTS_KEEP740)
+      .slice()
+      .reverse()
+      .map((p) => {
+        // [RP-V7.741] reactions ride as counts + the viewer's own set
+        const v = boardReactionsView741(p, viewerKey);
+        return Object.assign({}, p, { reactions: v.counts, myReactions: v.mine });
+      }),
     memberCount: b.members.length,
     joined: isOwner ? false : b.members.indexOf(viewerKey) >= 0,
     isOwner,
@@ -13047,13 +13096,15 @@ function boardAppend740(db, hostKey, post) {
   writeBoards740(db);
   return post;
 }
-function boardNewPost740(text, photo, auto) {
+function boardNewPost740(text, photo, auto, thumb) {
   return {
     id: "bp" + Date.now().toString(36) + crypto.randomBytes(3).toString("hex"),
     ts: new Date().toISOString(),
     text: text || "",
     photo: photo || null,
     auto: auto || null,
+    thumb: thumb || null, // [RP-V7.741] live-card thumbnail (auto entries)
+    reactions: {}, // [RP-V7.741] { emoji: [usernameKey, ...] }
   };
 }
 // Notify every joined member of a new bulletin (never the owner —
@@ -13208,10 +13259,34 @@ app.post("/api/board/join", (req, res) => {
     b.members.push(meKey);
     writeBoards740(db);
   }
+  // [RP-V7.741] Joining a board also follows the host — the pinned
+  // join bar promises "By joining, you'll follow @host…", so the
+  // promise is kept here, server-side, through the same store write
+  // /api/social/follow performs (socialSetFollow), with that route's
+  // follow bell when the follow is new. Already following → no-op.
+  // Leaving the board never unfollows (the leave handler is
+  // untouched). A follow failure must never break the join.
+  let followed741 = false;
+  try {
+    const sdb741 = readSocial();
+    followed741 = socialSetFollow(sdb741, ctx.user.id, host.id, true);
+    if (followed741)
+      notifyActivity({
+        toId: host.id,
+        kind: "follow",
+        actorId: ctx.user.id,
+        actorName: ctx.user.name,
+        text: "👋 " + ctx.user.name + " started following you",
+        emailSubject: ctx.user.name + " is now following you on Rizz Plaza",
+        emailText: ctx.user.name + " started following you on Rizz Plaza.\n\nCome see who's new: https://rizzplaza.com\n\n— The Rizz Plaza team",
+        go: { screen: "profile", id: ctx.user.id, name: ctx.user.name },
+      });
+  } catch (e) { /* the join already landed */ }
   res.json({
     ok: true,
     joined: true,
     already,
+    followed: followed741,
     memberCount: b.members.length,
     board: boardPublic740(db, host, ctx.user),
   });
@@ -13260,6 +13335,53 @@ app.post("/api/board/delete", (req, res) => {
   }
   res.json({ ok: true });
 });
+// [RP-V7.741] Quick reactions: toggle the signed-in member's one
+// slot for one emoji on one bulletin (manual or auto). Several
+// different emojis per member are fine; the same emoji again
+// toggles off. Only the fixed set is accepted. Answers with the
+// post's fresh counts + the caller's own active set.
+app.post("/api/board/react", (req, res) => {
+  const got = boardCtx740(req, res, (req.body || {}).host);
+  if (!got) return;
+  const { ctx, hostKey } = got;
+  const emoji = String((req.body || {}).emoji || "");
+  if (BOARD_REACT_EMOJIS741.indexOf(emoji) < 0)
+    return res
+      .status(400)
+      .json({ ok: false, error: "That reaction isn't available" });
+  const meKey = usernameKey(ctx.user.username);
+  if (!meKey)
+    return res
+      .status(400)
+      .json({ ok: false, error: "Set a username before reacting" });
+  const id = String((req.body || {}).id || "");
+  const db = readBoards740();
+  const b = boardOf740(db, hostKey);
+  const post = b.posts.find((p) => p && String(p.id) === id);
+  if (!post)
+    return res.status(404).json({ ok: false, error: "Bulletin not found" });
+  if (!post.reactions || typeof post.reactions !== "object" || Array.isArray(post.reactions))
+    post.reactions = {};
+  const arr = Array.isArray(post.reactions[emoji]) ? post.reactions[emoji] : [];
+  const ix = arr.indexOf(meKey);
+  let on;
+  if (ix >= 0) {
+    arr.splice(ix, 1);
+    on = false;
+  } else {
+    arr.push(meKey);
+    on = true;
+  }
+  if (arr.length) post.reactions[emoji] = arr;
+  else delete post.reactions[emoji];
+  writeBoards740(db);
+  const v = boardReactionsView741(post, meKey);
+  res.json({
+    ok: true,
+    on,
+    post: Object.assign({}, post, { reactions: v.counts, myReactions: v.mine }),
+  });
+});
 // --- Live lifecycle hooks: called from the live-register creation
 // chain, the live-beat heal creation, and every *LiveEnded chain
 // (live-unregister, the staleness sweep, the walk-out switch, the
@@ -13267,7 +13389,7 @@ app.post("/api/board/delete", (req, res) => {
 // in-memory devKey -> host record for the live in flight; the live
 // registry itself is memory-only too, so the two never disagree
 // across a restart (a restart ends every live). ---
-const boardLiveHosts740 = new Map(); // devKey -> { hostId, hostKey, startedAt }
+const boardLiveHosts740 = new Map(); // devKey -> { hostId, hostKey, startedAt, thumb } // [RP-V7.741] thumb carried so the live_end card reuses the live_start card's image
 function boardLiveStarted740(socket, entry) {
   try {
     if (!entry || entry.priv) return; // public lives only (the V7.274 rule)
@@ -13279,13 +13401,20 @@ function boardLiveStarted740(socket, entry) {
     const host = (adb.users || []).find((u) => u && u.id === hostId);
     if (!host || !host.username) return;
     const hostKey = usernameKey(host.username);
+    // [RP-V7.741] live-card thumbnail: the live registry entry's own
+    // photo when it carries one (that photo is the image the live
+    // directory shows for the live — the registry keeps no separate
+    // cover), else the host's profile picture URL. Read-only: no
+    // avatar is ever written by this feature.
+    const thumb741 = entry.photo || host.photo || null;
     boardLiveHosts740.set(entry.key, {
       hostId,
       hostKey,
       startedAt: entry.startedAt,
+      thumb: thumb741,
     });
     const db = readBoards740();
-    boardAppend740(db, hostKey, boardNewPost740("", null, "live_start"));
+    boardAppend740(db, hostKey, boardNewPost740("", null, "live_start", thumb741));
     boardNotify740(
       host,
       hostKey,
@@ -13300,7 +13429,8 @@ function boardLiveEnded740(devKey) {
     if (!rec) return;
     boardLiveHosts740.delete(devKey);
     const db = readBoards740();
-    boardAppend740(db, rec.hostKey, boardNewPost740("", null, "live_end"));
+    // [RP-V7.741] the end card reuses the start card's thumbnail
+    boardAppend740(db, rec.hostKey, boardNewPost740("", null, "live_end", rec.thumb || null));
   } catch (e) { /* a board hook must never break a live end */ }
 }
 
