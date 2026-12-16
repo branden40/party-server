@@ -4348,6 +4348,7 @@
             <!-- [RP-V7.99] Settings lives on the Profile (Branden, Oct 28). -->
             <div class="btn-row" style="margin-top:14px;">
               <button type="button" class="btn-mini" id="pfSettingsBtn" style="padding:11px 20px;" data-i18n="settings_btn">⚙️ Settings</button>
+              <button type="button" class="btn-mini" id="pfBoardBtn740" style="padding:11px 20px;" data-i18n="bd740_board_btn">📋 Board</button> <!-- [RP-V7.740] my bulletin board -->
             </div>
             <!-- [RP-V7.670] Restored: the profile photo grid. renderPfMedia()
                  has rendered tiles (remove / move / add) into #pfPhotoGrid all
@@ -45888,6 +45889,23 @@ function stageStreakBump(key, add) {
     bc_err_remove: "Couldn't remove them.",
     bc_err_report: "That report didn't go through — try again.",
     bc_join_channel: "Join channel",
+    bd740_board_btn: "📋 Board",
+    bd740_members_n: "{n} members",
+    bd740_member_one: "1 member",
+    bd740_join: "Join",
+    bd740_joined: "Joined ✓",
+    bd740_empty: "No bulletins yet",
+    bd740_empty_owner: "No bulletins yet — post your first one above.",
+    bd740_ph: "Post an update for your board…",
+    bd740_post: "Post",
+    bd740_attach: "📷 Photo",
+    bd740_remove_photo: "Remove photo",
+    bd740_live_now: "is LIVE now",
+    bd740_live_ended: "LIVE has ended",
+    bd740_delete: "Delete",
+    bd740_err_generic: "That didn't go through — try again.",
+    bd740_load_fail: "The board couldn't load right now — try again in a moment.",
+    bd740_err_post: "That bulletin didn't go through — try again.",
     bc_join_note: "Join to react and get a bell alert on every post. Only {owner} can post here.",
     bc_joined_leave: "Joined ✓ — tap to leave",
     bc_joined_when: "joined {when}",
@@ -80963,6 +80981,8 @@ function stageStreakBump(key, add) {
           if (go.channelId) window.rpChannels455.openChannel(go.channelId);
           else window.rpChannels455.open();
         }
+      } else if (go.screen === "board") { // [RP-V7.740] a board alert (new bulletin / live start) opens that host's bulletin board
+        if (window.rpBoard740 && go.username) window.rpBoard740.openBoard(go.username);
       } else if (go.screen === "event") { // [RP-V7.554] an event alert (start / cancel) opens the event page
         if (window.rpEventOpen554 && go.id) window.rpEventOpen554(go.id);
       } else if (go.screen === "live") { // [RP-V7.138] a private-live invite tap lands in the live
@@ -84291,6 +84311,14 @@ button.rp72-chip{ cursor:pointer; }
       ch455s.textContent = (j && j.channel) ? rpT("dm_my_channel") : rpT("dm_start_channel");
       ch455s.addEventListener("click", function () { closeSheet(); setTimeout(function () { if (!window.rpChannels455) return; if (j && j.channel) window.rpChannels455.openChannel(j.channel.id); else window.rpChannels455.openCreate(); }, 90); });
       box.appendChild(ch455s);
+      // [RP-V7.740] my bulletin board (every member has one)
+      var bd740s = document.createElement("button");
+      bd740s.type = "button";
+      bd740s.className = "follow-btn big";
+      bd740s.id = "rpMpBoard740Self";
+      bd740s.textContent = rpT("bd740_board_btn");
+      bd740s.addEventListener("click", function () { closeSheet(); setTimeout(function () { if (window.rpBoard740) window.rpBoard740.openMine(); }, 90); });
+      box.appendChild(bd740s);
       return;
     }
     var following = j ? !!j.iFollow : false;
@@ -84301,7 +84329,7 @@ button.rp72-chip{ cursor:pointer; }
       '<button type="button" class="follow-btn big" id="rpMpSub296">' + ((j && j.fanSub && j.fanSub.subscription && j.fanSub.subscription.access) ? rpT("dm_subscribed") : rpT("dm_subscribe") + ((j && j.fanSub && j.fanSub.priceCharms) ? rpTf("dm_mo_suffix", { n: Number(j.fanSub.priceCharms).toLocaleString("en-US") }) : "")) + '</button>' + /* [RP-V7.296] fan subscriptions — same button as the profile page */
       ((j && j.fanClub && j.fanClub.club) ? '<button type="button" class="follow-btn big" id="rpMpClub298">' + ((j.fanClub.membership && j.fanClub.membership.access) ? rpT("dm_joined_check") : rpT("dm_fan_club_btn") + (j.fanClub.club.priceCharms > 0 ? rpTf("dm_mo_suffix", { n: Number(j.fanClub.club.priceCharms).toLocaleString("en-US") }) : rpT("dm_free_suffix"))) + '</button>' : "") +
       ((j && j.shoutout && j.shoutout.on) ? '<button type="button" class="follow-btn big" id="rpMpShout300">' + esc(rpT("dm_shoutout_btn")) + '' + (j.shoutout.priceCharms ? " · " + Number(j.shoutout.priceCharms).toLocaleString("en-US") : "") + '</button>' : "") +
-      ((j && j.channel) ? '<button type="button" class="follow-btn big" id="rpMpChan455">' + esc(rpT("dm_channel_btn")) + '' + (j.channel.joined ? rpT("dm_joined_suffix") : "") + '</button>' : ""); // [RP-V7.455] the owner's broadcast channel entry point /* [RP-V7.298] fan clubs — same button as the profile page; no club, no button */ /* [RP-V7.300] paid shoutouts — same button as the profile page; shoutouts off, no button */
+      ((j && j.channel) ? '<button type="button" class="follow-btn big" id="rpMpChan455">' + esc(rpT("dm_channel_btn")) + '' + (j.channel.joined ? rpT("dm_joined_suffix") : "") + '</button>' : "") + '<button type="button" class="follow-btn big" id="rpMpBoard740">' + esc(rpT("bd740_board_btn")) + '</button>'; // [RP-V7.455] the owner's broadcast channel entry point /* [RP-V7.740] the member's bulletin board — every member has one, so the door is always here */ /* [RP-V7.298] fan clubs — same button as the profile page; no club, no button */ /* [RP-V7.300] paid shoutouts — same button as the profile page; shoutouts off, no button */
     var tb294 = $("rpMpTip");
     if (tb294) tb294.addEventListener("click", function () { if (window.rpOpenTipSheet294) window.rpOpenTipSheet294(accountId, name); });
     var sb296m = $("rpMpSub296");
@@ -84312,6 +84340,8 @@ button.rp72-chip{ cursor:pointer; }
     if (sh300m) sh300m.addEventListener("click", function () { if (window.rpOpenShoutoutSheet300) window.rpOpenShoutoutSheet300(accountId, name); });
     var ch455m = $("rpMpChan455"); // [RP-V7.455] channel entry point -> the channel page
     if (ch455m && j && j.channel) ch455m.addEventListener("click", function () { closeSheet(); setTimeout(function () { if (window.rpChannels455) window.rpChannels455.openChannel(j.channel.id); }, 90); });
+    var bd740m = $("rpMpBoard740"); // [RP-V7.740] board entry point -> the member's bulletin board
+    if (bd740m && j && j.username) bd740m.addEventListener("click", function () { closeSheet(); setTimeout(function () { if (window.rpBoard740) window.rpBoard740.openBoard(j.username); }, 90); });
     var fb = $("rpMpFollow");
     if (fb) fb.addEventListener("click", function () {
       var on = fb.classList.contains("on");
@@ -109203,6 +109233,271 @@ window.rpOpenSavedSheet349 = function () {
   var hb = $("btnHomeChannels455");
   if (hb) hb.addEventListener("click", function () { openDiscovery455(); });
   window.rpChannels455 = { open: openDiscovery455, openChannel: openChannel455, openCreate: openCreate455 };
+})();
+</script>
+<script>
+/* [RP-V7.740] HOST BULLETIN BOARD (Branden, Dec 16, 2026 — modeled
+   on TikTok's bulletin board, the one on creator Deeman's profile):
+   every member's profile carries a Board door — the own-profile
+   📋 Board button beside Settings, and a Board button on the
+   member profile sheet (own and others'). The board page lists the
+   host's bulletins newest-first: manual posts (text + optional
+   photo) and the server's auto entries for live starts / live ends,
+   rendered distinctly. Visitors get a Join/Joined toggle (the glow
+   rule: plain to join, lit red when joined); the owner gets a
+   composer (text + optional photo through the same photo-upload
+   pipeline the channels use) and a delete on their own bulletins.
+   A board with nothing on it says so honestly ("No bulletins yet").
+   Board bell alerts arrive as kind "boardpost" and their tap
+   target lands here through remNavigate's "board" case.
+   PHOTO VIEWING: a tapped bulletin photo opens full-screen INSIDE
+   this overlay. The app's post lightbox (V7.619) is wired to post
+   items (like/gift rails, view pings) — a bulletin is not a post,
+   so feeding it in would mis-wire the rail; the presentation here
+   is the same full-bleed black viewer without the post machinery.
+   This module never touches any profile picture. */
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function T(k, fb) { try { var v = window.rpT ? window.rpT(k) : ""; return (v && v !== k) ? v : (fb || k); } catch (e) { return fb || k; } }
+  function TF(k, vars, fb) { try { var v = window.rpTf ? window.rpTf(k, vars) : ""; return v || fb; } catch (e) { return fb; } }
+  function toast740(msg) { if (window.rpToast) window.rpToast(msg); else if (window.toast) window.toast(msg); }
+  function tok740() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) || ""; } catch (e) { return ""; } }
+  function api740(path, method, body) {
+    var opts = { method: method || "GET", headers: { "Content-Type": "application/json" } };
+    var t = tok740(); if (t) opts.headers.Authorization = "Bearer " + t;
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    return fetch(path, opts).then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; }); });
+  }
+  function apiForm740(path, fd) {
+    var opts = { method: "POST", body: fd, headers: {} };
+    var t = tok740(); if (t) opts.headers.Authorization = "Bearer " + t;
+    return fetch(path, opts).then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; }); });
+  }
+  function fmtWhen740(ts) {
+    var d = new Date(ts); if (isNaN(d.getTime())) return "";
+    var now = new Date();
+    var sameDay = d.toDateString() === now.toDateString();
+    var y = new Date(now); y.setDate(now.getDate() - 1);
+    var time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (sameDay) return "Today · " + time;
+    if (d.toDateString() === y.toDateString()) return "Yesterday · " + time;
+    return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) + " · " + time;
+  }
+  function ava740(url, name) {
+    if (url) return '<img class="rp740-ava" src="' + esc(url) + '" alt="">';
+    return '<span class="rp740-avinit">' + esc(String(name || "?").trim().charAt(0).toUpperCase() || "?") + "</span>";
+  }
+
+  /* ---------- overlay skeleton ---------- */
+  var overlay = document.createElement("div");
+  overlay.className = "rp740-overlay";
+  overlay.id = "rp740Overlay";
+  overlay.style.display = "none";
+  overlay.innerHTML =
+    '<div class="rp740-head"><button type="button" class="rp740-back" id="rp740Back">‹ Back</button><h3 id="rp740Title">📋 Board</h3><span class="rp740-headsp"></span></div>' +
+    '<div class="rp740-body" id="rp740Body"></div>' +
+    '<div class="rp740-photoview" id="rp740PhotoView" style="display:none;"><img id="rp740PhotoImg" alt=""></div>';
+  document.body.appendChild(overlay);
+  $("rp740Back").addEventListener("click", close740);
+  $("rp740PhotoView").addEventListener("click", function () { $("rp740PhotoView").style.display = "none"; });
+
+  var css = document.createElement("style");
+  css.textContent =
+    ".rp740-overlay{position:fixed;inset:0;background:#000;z-index:2650;display:flex;flex-direction:column;color:#f2f2f5;}" +
+    ".rp740-head{display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 12px;border-bottom:1px solid #26262e;}" +
+    ".rp740-head h3{flex:1 1 auto;min-width:0;margin:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}" +
+    ".rp740-back{background:#17171d;color:#f2f2f5;border:1px solid #33333d;border-radius:999px;padding:9px 14px;font-size:14px;min-height:44px;}" +
+    ".rp740-headsp{width:74px;flex:none;}" +
+    ".rp740-body{flex:1;overflow-y:auto;padding:14px;}" +
+    ".rp740-muted{color:#b9b9c4;font-size:14px;line-height:1.45;}" +
+    ".rp740-host{display:flex;align-items:center;gap:12px;margin:2px 0 12px;}" +
+    ".rp740-ava{width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none;}" +
+    ".rp740-avinit{width:52px;height:52px;border-radius:50%;background:#26262e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:21px;flex:none;}" +
+    ".rp740-hmain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;}" +
+    ".rp740-hname{font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}" +
+    ".rp740-hsub{color:#b9b9c4;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}" +
+    ".rp740-join{background:#17171d;color:#f2f2f5;border:1px solid #33333d;border-radius:999px;padding:10px 20px;font-size:14px;font-weight:700;min-height:44px;flex:none;}" +
+    ".rp740-join.on{background:linear-gradient(180deg,#ff2438,#d8001c);color:#fff;border-color:#ff2438;box-shadow:0 0 14px rgba(255,36,56,.55);}" +
+    ".rp740-composer{background:#101016;border:1px solid #26262e;border-radius:14px;padding:12px;margin:0 0 14px;}" +
+    ".rp740-composer textarea{width:100%;box-sizing:border-box;background:#000;border:1px solid #33333d;border-radius:10px;color:#f2f2f5;font-size:15px;padding:10px;min-height:64px;resize:vertical;font-family:inherit;}" +
+    ".rp740-crow{display:flex;align-items:center;gap:9px;margin-top:10px;}" +
+    ".rp740-chip{background:#17171d;color:#f2f2f5;border:1px solid #33333d;border-radius:999px;padding:9px 14px;font-size:13px;min-height:40px;}" +
+    ".rp740-postbtn{margin-left:auto;background:linear-gradient(180deg,#ff2438,#d8001c);color:#fff;border:none;border-radius:999px;padding:10px 22px;font-size:14px;font-weight:800;min-height:44px;}" +
+    ".rp740-prev{width:100%;border-radius:10px;margin-top:10px;display:block;}" +
+    ".rp740-card{background:#101016;border:1px solid #26262e;border-radius:14px;padding:12px;margin:0 0 10px;}" +
+    ".rp740-text{font-size:15px;line-height:1.45;white-space:pre-wrap;word-break:break-word;}" +
+    ".rp740-photo{width:100%;border-radius:10px;margin-top:9px;display:block;}" +
+    ".rp740-meta{display:flex;align-items:center;gap:10px;margin-top:8px;}" +
+    ".rp740-when{color:#b9b9c4;font-size:12.5px;flex:1 1 auto;}" +
+    ".rp740-del{background:none;border:none;color:#ff5b6a;font-size:13px;font-weight:700;padding:6px 4px;}" +
+    ".rp740-live{display:flex;align-items:center;gap:9px;background:rgba(255,36,56,.13);border:1px solid rgba(255,36,56,.55);border-radius:14px;padding:12px;margin:0 0 10px;font-size:14.5px;}" +
+    ".rp740-live.end{background:#101016;border-color:#26262e;color:#b9b9c4;}" +
+    ".rp740-dot{width:9px;height:9px;border-radius:50%;background:#ff2438;box-shadow:0 0 8px rgba(255,36,56,.9);flex:none;}" +
+    ".rp740-live.end .rp740-dot{background:#55555f;box-shadow:none;}" +
+    ".rp740-photoview{position:absolute;inset:0;background:#000;z-index:5;display:flex;align-items:center;justify-content:center;}" +
+    ".rp740-photoview img{max-width:100%;max-height:100%;object-fit:contain;}";
+  document.head.appendChild(css);
+
+  /* ---------- state + render ---------- */
+  var cur740 = null; // { username, board }
+  var photoFile740 = null;
+
+  function membersLabel740(n) {
+    if (n === 1) return T("bd740_member_one", "1 member");
+    return TF("bd740_members_n", { n: n }, n + " members");
+  }
+
+  function render740() {
+    var body = $("rp740Body");
+    if (!cur740 || !cur740.board) { body.innerHTML = '<p class="rp740-muted">' + esc(T("bd740_load_fail", "The board couldn't load right now — try again in a moment.")) + "</p>"; return; }
+    var b = cur740.board;
+    var h = b.host || {};
+    $("rp740Title").textContent = T("bd740_board_btn", "📋 Board");
+    var html = '<div class="rp740-host">' + ava740(h.photo, h.name) +
+      '<div class="rp740-hmain"><span class="rp740-hname">' + esc(h.name || h.username || "") + '</span>' +
+      '<span class="rp740-hsub">@' + esc(h.username || "") + " · " + esc(membersLabel740(b.memberCount || 0)) + "</span></div>";
+    if (!b.isOwner) {
+      html += '<button type="button" class="rp740-join' + (b.joined ? " on" : "") + '" id="rp740Join">' + esc(b.joined ? T("bd740_joined", "Joined ✓") : T("bd740_join", "Join")) + "</button>";
+    }
+    html += "</div>";
+    if (b.isOwner) {
+      html += '<div class="rp740-composer"><textarea id="rp740Text" maxlength="500" placeholder="' + esc(T("bd740_ph", "Post an update for your board…")) + '"></textarea>' +
+        '<div class="rp740-crow"><button type="button" class="rp740-chip" id="rp740Attach">' + esc(T("bd740_attach", "📷 Photo")) + '</button>' +
+        '<button type="button" class="rp740-chip" id="rp740RemovePhoto" style="display:none;">' + esc(T("bd740_remove_photo", "Remove photo")) + '</button>' +
+        '<button type="button" class="rp740-postbtn" id="rp740Post">' + esc(T("bd740_post", "Post")) + "</button></div>" +
+        '<img class="rp740-prev" id="rp740Prev" style="display:none;" alt="">' +
+        '<input type="file" id="rp740File" accept="image/*" style="display:none;"></div>';
+    }
+    var posts = Array.isArray(b.posts) ? b.posts : [];
+    if (!posts.length) {
+      html += '<p class="rp740-muted">' + esc(b.isOwner ? T("bd740_empty_owner", "No bulletins yet — post your first one above.") : T("bd740_empty", "No bulletins yet")) + "</p>";
+    }
+    posts.forEach(function (p) {
+      if (!p) return;
+      if (p.auto === "live_start") {
+        html += '<div class="rp740-live"><span class="rp740-dot"></span><span><b>' + esc(h.name || h.username || "") + "</b> " + esc(T("bd740_live_now", "is LIVE now")) + " · " + esc(fmtWhen740(p.ts)) + "</span></div>";
+        return;
+      }
+      if (p.auto === "live_end") {
+        html += '<div class="rp740-live end"><span class="rp740-dot"></span><span><b>' + esc(h.name || h.username || "") + "</b> · " + esc(T("bd740_live_ended", "LIVE has ended")) + " · " + esc(fmtWhen740(p.ts)) + "</span></div>";
+        return;
+      }
+      html += '<div class="rp740-card">';
+      if (p.text) html += '<div class="rp740-text">' + esc(p.text) + "</div>";
+      if (p.photo) html += '<img class="rp740-photo" data-rp740photo="' + esc(p.photo) + '" src="' + esc(p.photo) + '" alt="">';
+      html += '<div class="rp740-meta"><span class="rp740-when">' + esc(fmtWhen740(p.ts)) + "</span>";
+      if (b.isOwner) html += '<button type="button" class="rp740-del" data-rp740del="' + esc(p.id) + '">' + esc(T("bd740_delete", "Delete")) + "</button>";
+      html += "</div></div>";
+    });
+    body.innerHTML = html;
+
+    var jb = $("rp740Join");
+    if (jb) jb.addEventListener("click", toggleJoin740);
+    var pb = $("rp740Post");
+    if (pb) pb.addEventListener("click", submitPost740);
+    var ab = $("rp740Attach");
+    if (ab) ab.addEventListener("click", function () { var f = $("rp740File"); if (f) f.click(); });
+    var fi = $("rp740File");
+    if (fi) fi.addEventListener("change", function () {
+      photoFile740 = fi.files && fi.files[0] ? fi.files[0] : null;
+      var prev = $("rp740Prev"), rm = $("rp740RemovePhoto");
+      if (photoFile740 && prev) { prev.src = URL.createObjectURL(photoFile740); prev.style.display = "block"; if (rm) rm.style.display = ""; }
+    });
+    var rm2 = $("rp740RemovePhoto");
+    if (rm2) rm2.addEventListener("click", function () {
+      photoFile740 = null;
+      var prev = $("rp740Prev"); if (prev) { prev.style.display = "none"; prev.src = ""; }
+      rm2.style.display = "none";
+      var f2 = $("rp740File"); if (f2) f2.value = "";
+    });
+    Array.prototype.forEach.call(body.querySelectorAll("[data-rp740photo]"), function (img) {
+      img.addEventListener("click", function () { openPhoto740(img.getAttribute("data-rp740photo")); });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll("[data-rp740del]"), function (btn) {
+      btn.addEventListener("click", function () { deletePost740(btn.getAttribute("data-rp740del")); });
+    });
+  }
+
+  function openPhoto740(url) {
+    if (!url) return;
+    var img = $("rp740PhotoImg"); img.src = url;
+    $("rp740PhotoView").style.display = "flex";
+  }
+
+  function load740(username) {
+    return api740("/api/board/" + encodeURIComponent(username), "GET").then(function (r) {
+      if (r.json && r.json.ok && r.json.board) { cur740 = { username: username, board: r.json.board }; return true; }
+      return false;
+    });
+  }
+
+  function openBoard740(username) {
+    if (!username) return;
+    overlay.style.display = "flex";
+    $("rp740Title").textContent = T("bd740_board_btn", "📋 Board");
+    $("rp740Body").innerHTML = '<p class="rp740-muted">…</p>';
+    photoFile740 = null;
+    load740(username).then(function (ok) {
+      if (!ok) { cur740 = null; toast740(T("bd740_load_fail", "The board couldn't load right now — try again in a moment.")); }
+      render740();
+    });
+  }
+
+  function openMine740() {
+    api740("/api/account/me", "GET").then(function (r) {
+      var un = r.json && r.json.user && r.json.user.username;
+      if (un) openBoard740(un);
+      else toast740(T("bd740_load_fail", "The board couldn't load right now — try again in a moment."));
+    });
+  }
+
+  function toggleJoin740() {
+    if (!cur740) return;
+    var joined = !!(cur740.board && cur740.board.joined);
+    api740(joined ? "/api/board/leave" : "/api/board/join", "POST", { host: cur740.username }).then(function (r) {
+      if (r.json && r.json.ok && r.json.board) { cur740.board = r.json.board; render740(); }
+      else toast740((r.json && r.json.error) || T("bd740_err_generic", "That didn't go through — try again."));
+    });
+  }
+
+  function submitPost740() {
+    var ta = $("rp740Text");
+    var text = ta ? ta.value.trim() : "";
+    var done = function (r) {
+      if (r.json && r.json.ok) {
+        photoFile740 = null;
+        load740(cur740.username).then(render740);
+      } else {
+        toast740((r.json && r.json.error) || T("bd740_err_post", "That bulletin didn't go through — try again."));
+      }
+    };
+    if (photoFile740) {
+      var fd = new FormData();
+      fd.append("photo", photoFile740);
+      if (text) fd.append("text", text);
+      apiForm740("/api/board/post", fd).then(done);
+    } else {
+      if (!text) { toast740(T("bd740_err_post", "That bulletin didn't go through — try again.")); return; }
+      api740("/api/board/post", "POST", { text: text }).then(done);
+    }
+  }
+
+  function deletePost740(id) {
+    if (!id || !cur740) return;
+    api740("/api/board/delete", "POST", { id: id }).then(function (r) {
+      if (r.json && r.json.ok) load740(cur740.username).then(render740);
+      else toast740((r.json && r.json.error) || T("bd740_err_generic", "That didn't go through — try again."));
+    });
+  }
+
+  function close740() { overlay.style.display = "none"; var pv = $("rp740PhotoView"); if (pv) pv.style.display = "none"; }
+
+  /* ---------- doors ---------- */
+  var hb = $("pfBoardBtn740");
+  if (hb) hb.addEventListener("click", function () { openMine740(); });
+  window.rpBoard740 = { openBoard: openBoard740, openMine: openMine740, close: close740 };
 })();
 </script>
 <script>
