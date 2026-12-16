@@ -24735,13 +24735,13 @@ function pushUrl405(o, adb) {
 function notifyOwnerOfSignup307(newUser, totalMembers) {
   try {
     if (!newUser || !newUser.id) return;
-    const ownerId = rpOwnerUserId(readAccounts());
+    const adb743 = readAccounts();
+    const ownerId = rpOwnerUserId(adb743);
     if (!ownerId || ownerId === newUser.id) return;
     const un = newUser.username ? "@" + newUser.username : (newUser.name || "A new member");
     const countNote = totalMembers ? " \u2014 " + totalMembers + " members now" : "";
     const text = "\uD83C\uDD95 New member: " + un + " just joined Rizz Plaza" + countNote;
-    notifyActivity({
-      toId: ownerId,
+    const alert743 = {
       kind: "signup",
       actorId: newUser.id,
       actorName: newUser.name || un,
@@ -24749,7 +24749,15 @@ function notifyOwnerOfSignup307(newUser, totalMembers) {
       emailSubject: "\uD83C\uDD95 New member joined Rizz Plaza: " + un,
       emailText: text + ".\n\nOpen the Plaza: https://rizzplaza.com\n\n\u2014 The Rizz Plaza team",
       smsText: "Rizz Plaza \uD83C\uDD95 New member: " + un + " just joined" + countNote + " https://rizzplaza.com",
-    });
+    };
+    notifyActivity(Object.assign({ toId: ownerId }, alert743));
+    // [RP-V7.743] Branden (Dec 16, 2026): "Have it sent to A1thrills too" —
+    // the same signup alert also goes to the @A1Thrills account, through the
+    // same pipeline and that account's own notify switches.
+    const a1 = (adb743.users || []).find((x) => x && x.id && usernameKey(x.username) === "a1thrills");
+    if (a1 && a1.id !== ownerId && a1.id !== newUser.id) {
+      notifyActivity(Object.assign({ toId: a1.id }, alert743));
+    }
   } catch (e) { /* an owner alert must never break a signup */ }
 }
 // ---------------------------------------------------------------------------
