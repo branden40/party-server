@@ -28037,7 +28037,12 @@ function chestDrop520Sweep() {
 // lights on crosses a live for over a minute (67 s film) with a real K5LA horn + track
 // sounds; it arrives RANDOMLY (nobody knows when) and can enter from
 // ANY angle of the screen; while it passes it spills PLAY charms to
-// RANDOM members of that specific live — auto-awarded by the server,
+// RANDOM logged-in members ANYWHERE in the app — [RP-V7.750]
+// (Branden, Dec 16, 2026: "Nobody should have to stay inside the plaza
+// part to win the burst as long as you logged in") the winner pool is
+// every signed-in member online at pass time, whatever screen or room
+// they are on; the show still plays on the eligible live's screen.
+// Auto-awarded by the server,
 // never a tap race, never the host, never real charms: play charms
 // only, credited on the V7.643 arcade ledger, so they can never
 // become cash at any hop. Church lives are skipped (commerce-free
@@ -28073,7 +28078,7 @@ function trainInBattle727(room) {
 function trainPass727(snap) {
   const seen = new Map(); // acctId -> display name (members only, host excluded)
   for (const p of players.values()) {
-    if (!p || p.room !== snap.room || !p.acctId) continue;
+    if (!p || !p.acctId) continue; // [RP-V7.750] any room, any screen — logged in is enough (was: this live's room only)
     if (snap.hostAccountId && p.acctId === snap.hostAccountId) continue;
     if (!seen.has(p.acctId)) seen.set(p.acctId, p.name || "Member");
   }
@@ -28108,9 +28113,9 @@ function trainPass727(snap) {
   const angles = ["lr", "lr", "rl", "rl", "diagD", "diagU", "drop"];
   const payload = { ev: "pass", angle: angles[Math.floor(Math.random() * angles.length)], total: total, winners: out, hostName: snap.name || "", durMs: spd727.dur, speed: spd727.id, film: spd727.film, snd: spd727.snd };
   try { io.to(snap.room).emit("charm-train727", payload); } catch (e) { }
-  try { io.to(snap.room).emit("chat-message", { id: "", name: "", text: "\u2728 Rizz is strolling through this live with the Plaza Pot \u2014 play charms are spilling to random members!", sys: true, at: Date.now() }); } catch (e) { }
+  try { io.to(snap.room).emit("chat-message", { id: "", name: "", text: "\u2728 Rizz is strolling through this live with the Plaza Pot \u2014 play charms are spilling to random members all across the Plaza!", sys: true, at: Date.now() }); } catch (e) { }
   const room727 = snap.room, total727 = total, count727 = out.length;
-  setTimeout(() => { try { io.to(room727).emit("chat-message", { id: "", name: "", text: "\u2728 Rizz tossed out " + total727 + " play charms to " + count727 + " members in this live!", sys: true, at: Date.now() }); } catch (e) { } }, spd727.dur + 1500);
+  setTimeout(() => { try { io.to(room727).emit("chat-message", { id: "", name: "", text: "\u2728 Rizz tossed out " + total727 + " play charms to " + count727 + " members across the Plaza!", sys: true, at: Date.now() }); } catch (e) { } }, spd727.dur + 1500);
   console.log("[train727] pass in", snap.room, "host", snap.hostAccountId || "?", "winners", count727, "total", total727, "angle", payload.angle, "speed", payload.speed);
   return true;
 }
