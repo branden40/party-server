@@ -18775,7 +18775,7 @@
         if (!AV680_SCRIPT_P) {
           AV680_SCRIPT_P = new Promise(function (resolve) {
             var s = document.createElement("script");
-            s.src = "/rp-avatar680-753.js"; // [RP-V7.751] patched engine (pitch flip + arm/body life) ships from the app origin under a fresh path — the R2 copy is immutable-cached for 30 days, so an overwrite there would never reach phones
+            s.src = "/rp-avatar680-755.js"; // [RP-V7.755] patched engine (Rocketbox facing fix + model download cache and load sequencing, on top of the 751/753 pitch/body fixes) ships from the app origin under a fresh path — the R2 copy is immutable-cached for 30 days, so an overwrite there would never reach phones
             s.onload = function () { resolve(!!window.RPAvatar680); };
             s.onerror = function () { resolve(false); };
             document.head.appendChild(s);
@@ -18957,7 +18957,7 @@
               av._pumpBusy687 = false; avLoadHide687(av);
               if (Live.av680 !== av) return;
               if (av.mode === "live") avFail680(av, "model");
-              else toast("🎭 That avatar couldn't load — showing the previous one.");
+              else toast("That style couldn't load — try another");
             });
           });
         });
@@ -20621,6 +20621,28 @@
       /* ---------- the studio UI (BIGO layout: back/reset/SAVE top bar, left rail, bottom sheet) ---------- */
       var AV695_OPEN = false;
       var AV695_PANEL = "style";
+      /* [RP-V7.755] load watchdog state: a style pick arms it; if the model
+         has not landed in 20s the endless "still loading" note is swapped for
+         an honest retry note and the 687 pump is unstuck so a re-tap works */
+      var AV695_LOAD_ID = null;
+      var AV695_LOAD_AT = 0;
+      var AV695_LOAD_SLOW = false;
+      var AV695_WATCH = null;
+      function av695ArmLoad755(id) {
+        AV695_LOAD_ID = id; AV695_LOAD_AT = Date.now(); AV695_LOAD_SLOW = false;
+        if (!AV695_WATCH) AV695_WATCH = setInterval(function () { try { av695WatchTick755(); } catch (e) { } }, 1000);
+      }
+      function av695WatchTick755() {
+        if (!AV695_OPEN) { AV695_LOAD_ID = null; return; }
+        if (!AV695_LOAD_ID || AV695_LOAD_SLOW) return;
+        var av = Live.av680;
+        if (av && av.modelId === AV695_LOAD_ID) { AV695_LOAD_ID = null; return; }
+        if (Date.now() - AV695_LOAD_AT < 20000) return;
+        AV695_LOAD_SLOW = true;
+        if (av && av._pumpBusy687) av._pumpBusy687 = false;
+        var nt = document.getElementById("av695LoadNote755");
+        if (nt) nt.textContent = "Still loading — tap a style again to retry";
+      }
       function avPickBase695(id) {
         /* the rack's own pick sequence: set the pick, persist it, let the
            687 pump swap the model in place */
@@ -20655,7 +20677,7 @@
         if (!el) {
           el = document.createElement("div");
           el.id = "avStudio695";
-          el.style.cssText = "position:fixed;inset:0;z-index:640;background:#050508;display:flex;flex-direction:column";
+          el.style.cssText = "position:fixed;inset:0;z-index:9500;background:#050508;display:flex;flex-direction:column";
           document.body.appendChild(el);
         }
         el.style.display = "flex";
@@ -20687,7 +20709,7 @@
         var el = avStudioEl695(); if (!el) return;
         el.innerHTML =
           '<div style="display:flex;align-items:center;gap:8px;padding:12px 12px 8px;background:rgba(10,10,16,.92);z-index:3">' +
-          '<button id="av695Back" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;padding:2px 6px">‹</button>' +
+          '<button id="av695Back" style="background:#1c1c26;border:1px solid rgba(255,255,255,.45);color:#fff;font-size:15px;font-weight:800;border-radius:999px;cursor:pointer;min-height:44px;padding:10px 18px">‹ Back</button>' +
           '<div style="flex:1;font-weight:900;font-size:16px;color:#fff">🎨 Avatar Studio</div>' +
           '<button id="av695Reset" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:9px;padding:7px 12px;font-weight:800;cursor:pointer">Reset</button>' +
           '<button id="av695Save" style="background:linear-gradient(135deg,#e8b64c,#c98f1d);border:none;color:#161006;border-radius:9px;padding:8px 16px;font-weight:900;cursor:pointer">SAVE</button></div>' +
@@ -20722,6 +20744,7 @@
         var kind = fam ? fam.kind : "loading";
         var h = "";
         function note(txt) { return '<div style="font-size:11px;color:#b9a86a;background:rgba(232,182,76,.1);border:1px solid rgba(232,182,76,.3);border-radius:9px;padding:7px 9px;margin:6px 0">' + txt + '</div>'; }
+        function loadNote755(txt) { return '<div id="av695LoadNote755" style="font-size:11px;color:#b9a86a;background:rgba(232,182,76,.1);border:1px solid rgba(232,182,76,.3);border-radius:9px;padding:7px 9px;margin:6px 0">' + txt + '</div>'; }
         function rowWrap(inner) { return '<div style="display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px">' + inner + '</div>'; }
         if (AV695_PANEL === "style") {
           h += '<div style="font-size:12px;font-weight:900;color:#fff;margin-bottom:6px">Choose the style — ' + avEsc695(Live.avModel680 || cfg.base || "") + '</div>';
@@ -20730,7 +20753,7 @@
             var locked = m.premium && !avPrem695();
             var sel = (Live.avModel680 === m.id);
             h += '<button data-av695base="' + m.id + '" style="position:relative;border:2px solid ' + (sel ? "#e8b64c" : "rgba(255,255,255,.14)") + ';background:rgba(255,255,255,.05);border-radius:12px;padding:6px;cursor:pointer;color:#fff">' +
-              '<img src="' + AV680_BASE + "thumbs/" + m.id + '.jpg" alt="" style="width:100%;height:96px;object-fit:cover;border-radius:8px;display:block">' +
+              '<img src="' + AV680_BASE + "thumbs/" + (m.thumb || (m.id + ".webp")) + '" alt="" style="width:100%;height:96px;object-fit:cover;border-radius:8px;display:block">' +
               '<div style="font-size:11px;font-weight:800;margin-top:5px">' + avEsc695(m.name) + '</div>' +
               (locked ? '<div style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.7);border-radius:7px;padding:2px 6px;font-size:10px">👑 Premium</div>' : "") +
               (sel ? '<div style="position:absolute;top:8px;left:8px;background:#e8b64c;color:#161006;border-radius:50%;width:20px;height:20px;font-size:12px;font-weight:900;line-height:20px">✓</div>' : "") +
@@ -20739,7 +20762,7 @@
           h += '</div><div style="font-size:11px;color:#9a9aa5;margin-top:6px">Your base style — everything else in the studio builds on it. Rizz the Tiger 👑 is Premium-only, like always.</div>';
         } else if (AV695_PANEL === "outfit") {
           if (kind === "loading") {
-            h += note("⏳ Your avatar is still loading onto the stage — the accessories below already apply and save.");
+            h += loadNote755("⏳ Your avatar is still loading onto the stage — the accessories below already apply and save.");
             h += avAccRow695(cfg);
           } else if (kind === "vroid") {
             h += '<div style="font-size:12px;font-weight:900;color:#fff">👕 Full fits — one tap dresses the whole look</div>' + rowWrap(AV695_FITS.map(function (f) {
@@ -20761,7 +20784,7 @@
           if (kind === "vroid" || kind === "seed") h += avAccRow695(cfg);
         } else if (AV695_PANEL === "face") {
           if (kind === "loading") {
-            h += note("⏳ Your avatar is still loading — the face panels unlock the moment it lands on stage.");
+            h += loadNote755("⏳ Your avatar is still loading — the face panels unlock the moment it lands on stage.");
           } else if (kind === "rocketbox") {
             ["shape", "eyes", "brows", "nose", "lips"].forEach(function (cat) {
               var p = AV695_FACE_PRESETS[cat];
@@ -20789,7 +20812,7 @@
           }
         } else if (AV695_PANEL === "hair") {
           if (kind === "loading") {
-            h += note("⏳ Your avatar is still loading — hairstyles unlock the moment it lands. The color below already saves.");
+            h += loadNote755("⏳ Your avatar is still loading — hairstyles unlock the moment it lands. The color below already saves.");
           } else if (kind === "vroid" || kind === "seed") {
             var lanes = ["Braids", "Weave", "Urban", "Basics"];
             lanes.forEach(function (lane) {
@@ -20852,6 +20875,7 @@
           if (m.premium && !avPrem695()) { avPremUpsell695(); return; }
           avStudioSet695(function (cfg) { cfg.base = id; });
           avPickBase695(id);
+          av695ArmLoad755(id);
         });
         wire("av695fit", function (id) {
           var f = null; AV695_FITS.forEach(function (x) { if (x.id === id) f = x; });
@@ -20893,7 +20917,7 @@
         var old = document.getElementById("avChoose695"); if (old) old.remove();
         var el = document.createElement("div");
         el.id = "avChoose695";
-        el.style.cssText = "position:fixed;inset:0;z-index:645;background:rgba(4,4,8,.82);display:flex;align-items:flex-end;justify-content:center";
+        el.style.cssText = "position:fixed;inset:0;z-index:9500;background:rgba(4,4,8,.82);display:flex;align-items:flex-end;justify-content:center";
         var pick = Live.avModel680 || AV680_MODELS[0].id;
         function draw() {
           el.innerHTML = '<div style="background:#101018;border-radius:18px 18px 0 0;width:100%;max-width:520px;padding:16px 14px calc(16px + env(safe-area-inset-bottom));max-height:86%;overflow-y:auto">' +
@@ -20904,7 +20928,7 @@
               var locked = m.premium && !avPrem695();
               var sel = pick === m.id;
               return '<button data-av695choose="' + m.id + '" style="position:relative;border:2px solid ' + (sel ? "#e8b64c" : "rgba(255,255,255,.14)") + ';background:rgba(255,255,255,.05);border-radius:13px;padding:7px;cursor:pointer;color:#fff">' +
-                '<img src="' + AV680_BASE + "thumbs/" + m.id + '.jpg" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:9px" onerror="this.style.display=\'none\'">' +
+                '<img src="' + AV680_BASE + "thumbs/" + (m.thumb || (m.id + ".webp")) + '" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:9px" onerror="this.style.display=\'none\'">' +
                 '<div style="font-size:12px;font-weight:800;margin-top:6px">' + avEsc695(m.name) + '</div>' +
                 (locked ? '<div style="position:absolute;top:9px;right:9px;background:rgba(0,0,0,.7);border-radius:7px;padding:2px 6px;font-size:10px">👑 Premium</div>' : "") +
                 (sel ? '<div style="position:absolute;top:9px;left:9px;background:#e8b64c;color:#161006;border-radius:50%;width:22px;height:22px;font-size:13px;font-weight:900;line-height:22px;text-align:center">✓</div>' : "") +
@@ -40586,7 +40610,7 @@ body.live-fs .gfx canvas.rp-key-canvas, body.live-fs .gfx video.gfx-film, body.l
 body.live-fs #rpStage .rp-stage-art video.rp-gift-film:not(.rp-key-src):not(.rp-bandscene492) {
   -webkit-mask-image: none !important; mask-image: none !important;
 }
-/* [RP-V7.754] NO CUT-OFF GIFTS, EVERYWHERE (Branden, Dec 16, 2026 — on the Bubble Wand show on a photo post: the wand faded out at the film's left edge, "it burries" -> "The bubble wand should not be remade just don't cut off any of the gift"): the V7.337 crossed-gradient feather (11% of width / 13% of height faded to transparent on every border) still stood on the gift LANES off-live — the V7.686 build removed it in lives for exactly this reason (it clips whatever stands in the rim), but posts/reels/DMs kept it, so any gift whose subject touches the frame's edge got its edges faded away on those surfaces. The feather now stands down on the lanes on EVERY surface: the whole gift shows, edge to edge; a film's own post-melt and keyed alpha remain its only edges. The stage's own band designs and art-img feathers are untouched. */
+/* [RP-V7.755] NO CUT-OFF GIFTS, EVERYWHERE (Branden, Dec 16, 2026 — on the Bubble Wand show on a photo post: the wand faded out at the film's left edge, "it burries" -> "The bubble wand should not be remade just don't cut off any of the gift"): the V7.337 crossed-gradient feather (11% of width / 13% of height faded to transparent on every border) still stood on the gift LANES off-live — the V7.686 build removed it in lives for exactly this reason (it clips whatever stands in the rim), but posts/reels/DMs kept it, so any gift whose subject touches the frame's edge got its edges faded away on those surfaces. The feather now stands down on the lanes on EVERY surface: the whole gift shows, edge to edge; a film's own post-melt and keyed alpha remain its only edges. The stage's own band designs and art-img feathers are untouched. */
 .gfx canvas.gfx-hero, .gfx video.gfx-hero, .gfx img.gfx-hero,
 .gfx canvas.rp-key-canvas, .gfx video.gfx-film, .gfx img.gfx-film {
   -webkit-mask-image: none !important; mask-image: none !important;
