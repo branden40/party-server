@@ -1544,6 +1544,9 @@
         font-family: inherit; font-size: 14px; cursor: pointer;
       }
       .live-now-chip:active { transform: scale(.97); }
+      /* [RP-V7.745] busy rooms are NOT lives (Branden, Dec 16, 2026 — his screenshot showed "Neon Nights Club · 1 here" under 🔴 Live Now while nobody was live): rooms ride under their own "Hanging out now" heading with no red dot and no red glow. */
+      .rpHangHead745 { margin: 12px 0 8px; font-size: 12.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-soft); }
+      .rpHangChip745 { box-shadow: none !important; }
       .live-now-empty { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-weight: 700; color: var(--ink-soft); }
       /* one row per personal live in 🔴 Live Now (and in the lobby directory) */
       .live-now-row {
@@ -8227,9 +8230,14 @@
           }
           return (bs - as) || (b.n - a.n);
         });
-        html += rest.map(function (it) {
-          return '<button class="live-now-chip" data-lnroom="' + escHtml(it.room) + '">🔴 ' + it.label + (it.n ? ' · <b>' + escHtml(rpTf("dir_n_here", { n: it.n })) + '</b>' : '') + '</button>';
-        }).join("");
+        // [RP-V7.745] rooms are hanging out, not live: own heading, no red dot, honest no-live line above when nobody is broadcasting
+        if (rest.length) {
+          var roomsHtml745 = rest.map(function (it) {
+            return '<button class="live-now-chip rpHangChip745" data-lnroom="' + escHtml(it.room) + '">' + it.label + (it.n ? ' · <b>' + escHtml(rpTf("dir_n_here", { n: it.n })) + '</b>' : '') + '</button>';
+          }).join("");
+          if (!html) html = '<div class="live-now-empty" style="margin-bottom:2px;"><span>' + escHtml(rpT("dir_no_live")) + '</span></div>';
+          html += '<div class="rpHangHead745">\u{1F465} Hanging out now</div>' + roomsHtml745;
+        }
         if (!html) {
           if (list.__sig265 !== "empty") { // [RP-V7.265] unchanged content: skip the DOM write + rebind
             list.__sig265 = "empty";
@@ -89970,6 +89978,7 @@ button.rp72-chip{ cursor:pointer; }
    only open() call sites); pick() mode has no composer. */
 body.rpemoji-open445 .rpdm-conv { padding-bottom: 40vh; }
 body.rpemoji-open445 .rproom-chatrow { bottom: calc(40vh + 12px); }
+body.rpemoji-open445 .cmt497 { padding-bottom: 40vh; } /* [RP-V7.746] comments composer rides above the emoji board too (Branden, Dec 16, 2026 — his recording: with the emoji picker open the comment bar sat UNDER the 40vh board, so he typed blind; V7.445 lifted the DM + room composers but never the V7.497 comments sheet). Same pattern: .cmt497 is border-box flex, so the padding shrinks the list and the composer parks right at the board's top edge, text visible while tapping glyphs. */
 /* [RP-V7.445] Skin-tone variant strip (hold a tone-capable glyph). */
 .rpemoji-tones445 { display: none; gap: 2px; padding: 7px 8px 9px; justify-content: center; flex-wrap: wrap; background: rgba(255,255,255,.05); border-top: 1px solid rgba(255,255,255,.10); border-bottom: 1px solid rgba(255,255,255,.10); flex: none; }
 .rpemoji-tones445.open { display: flex; }
