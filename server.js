@@ -24758,6 +24758,13 @@ function notifyOwnerOfSignup307(newUser, totalMembers) {
     if (a1 && a1.id !== ownerId && a1.id !== newUser.id) {
       notifyActivity(Object.assign({ toId: a1.id }, alert743));
     }
+    // [RP-V7.748] Branden (Dec 16, 2026): "Yes — add Jesusisking to the
+    // signup alerts too" — same alert, same pipeline, that account's own
+    // notify switches; skipped if it is the owner or the new member.
+    const jk = (adb743.users || []).find((x) => x && x.id && usernameKey(x.username) === "jesusisking");
+    if (jk && jk.id !== ownerId && jk.id !== newUser.id) {
+      notifyActivity(Object.assign({ toId: jk.id }, alert743));
+    }
   } catch (e) { /* an owner alert must never break a signup */ }
 }
 // ---------------------------------------------------------------------------
