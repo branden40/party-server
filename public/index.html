@@ -3842,6 +3842,17 @@
           </div>
           <button class="speed-btn" id="btnFindPeopleHome" type="button" data-i18n="door_fp_btn">🔎 Find people</button>
         </div>
+        <!-- [RP-V7.754] Leaderboard door — beside Find People on the
+             Plaza hub: the Plaza-wide Top Gifters / Top Hosts board
+             (today / this week / all time), served by
+             GET /api/leaderboard. -->
+        <div class="plaza-card" style="margin-top:12px;" data-adult>
+          <div>
+            <h3>🏆 Leaderboard</h3>
+            <p>The Plaza's top gifters and top hosts — today, this week and all time. See who is on top, and where you rank.</p>
+          </div>
+          <button class="speed-btn" id="btnLeaderboardHome754" type="button">🏆 Leaderboard</button>
+        </div>
         <!-- [RP-V7.247] Plaza Feed card REMOVED (Branden, Nov 5, 2026: "Take the Feed off") — the Feed wall is retired; photos post to Photos, videos post to Reels. -->
         <!-- [RP-V7.598] Magniphiscents shop card REMOVED again (Branden, Nov 30, 2026: "Take off Magniphiscents.com for now") — card, its CSS and the V7.223 visibility gate are out; the store site itself is untouched. -->
         <!-- [RP-V7.224] Business Ads slot (Branden, Nov 3, 2026): filled
@@ -40575,7 +40586,7 @@ body.live-fs .gfx canvas.rp-key-canvas, body.live-fs .gfx video.gfx-film, body.l
 body.live-fs #rpStage .rp-stage-art video.rp-gift-film:not(.rp-key-src):not(.rp-bandscene492) {
   -webkit-mask-image: none !important; mask-image: none !important;
 }
-/* [RP-V7.753] NO CUT-OFF GIFTS, EVERYWHERE (Branden, Dec 16, 2026 — on the Bubble Wand show on a photo post: the wand faded out at the film's left edge, "it burries" -> "The bubble wand should not be remade just don't cut off any of the gift"): the V7.337 crossed-gradient feather (11% of width / 13% of height faded to transparent on every border) still stood on the gift LANES off-live — the V7.686 build removed it in lives for exactly this reason (it clips whatever stands in the rim), but posts/reels/DMs kept it, so any gift whose subject touches the frame's edge got its edges faded away on those surfaces. The feather now stands down on the lanes on EVERY surface: the whole gift shows, edge to edge; a film's own post-melt and keyed alpha remain its only edges. The stage's own band designs and art-img feathers are untouched. */
+/* [RP-V7.754] NO CUT-OFF GIFTS, EVERYWHERE (Branden, Dec 16, 2026 — on the Bubble Wand show on a photo post: the wand faded out at the film's left edge, "it burries" -> "The bubble wand should not be remade just don't cut off any of the gift"): the V7.337 crossed-gradient feather (11% of width / 13% of height faded to transparent on every border) still stood on the gift LANES off-live — the V7.686 build removed it in lives for exactly this reason (it clips whatever stands in the rim), but posts/reels/DMs kept it, so any gift whose subject touches the frame's edge got its edges faded away on those surfaces. The feather now stands down on the lanes on EVERY surface: the whole gift shows, edge to edge; a film's own post-melt and keyed alpha remain its only edges. The stage's own band designs and art-img feathers are untouched. */
 .gfx canvas.gfx-hero, .gfx video.gfx-hero, .gfx img.gfx-hero,
 .gfx canvas.rp-key-canvas, .gfx video.gfx-film, .gfx img.gfx-film {
   -webkit-mask-image: none !important; mask-image: none !important;
@@ -122086,6 +122097,175 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
   document.addEventListener("gesturestart", function (e) {
     if (viewImg(e.target)) e.preventDefault();
   });
+})();
+</script>
+
+
+<style>
+/* [RP-V7.754] Plaza-wide Leaderboard screen — black, red accent,
+   TikTok column layout. Rows reuse the app-wide top-gifter name
+   treatments (.rp-name-fire for #1, .rp-name-glow for #2-#3). */
+.lb754-ovl { position: fixed; inset: 0; z-index: 1200; background: #000; color: #fff; display: none; flex-direction: column; }
+.lb754-ovl.open { display: flex; }
+.lb754-head { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid rgba(255,255,255,.08); flex: 0 0 auto; }
+.lb754-back { flex: 0 0 auto; background: none; border: none; color: #fff; font-size: 24px; font-weight: 900; line-height: 1; padding: 4px 8px; cursor: pointer; font-family: inherit; }
+.lb754-title { flex: 1 1 auto; font-size: 19px; font-weight: 900; text-align: center; }
+.lb754-headsp { flex: 0 0 40px; }
+.lb754-tabs { display: flex; gap: 8px; padding: 10px 12px 2px; flex: 0 0 auto; }
+.lb754-tab { flex: 1 1 0; background: #17171f; color: #cfd2dc; border: 1px solid rgba(255,255,255,.12); border-radius: 99px; padding: 8px 6px; font-weight: 800; font-size: 14px; cursor: pointer; font-family: inherit; }
+.lb754-tab.on { background: #e02424; border-color: #e02424; color: #fff; box-shadow: 0 0 14px rgba(224,36,36,.45); }
+.lb754-ptabs { display: flex; gap: 6px; padding: 8px 12px 4px; flex: 0 0 auto; }
+.lb754-ptab { flex: 1 1 0; background: none; border: none; border-bottom: 2px solid transparent; color: #9a9aa5; font-weight: 800; font-size: 13.5px; padding: 6px 2px; cursor: pointer; font-family: inherit; }
+.lb754-ptab.on { color: #fff; border-bottom-color: #e02424; }
+.lb754-rows { flex: 1 1 auto; overflow-y: auto; padding: 6px 12px 14px; }
+.lb754-row { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: none; border-bottom: 1px solid rgba(255,255,255,.06); color: #fff; padding: 10px 2px; cursor: pointer; text-align: left; font-family: inherit; }
+.lb754-row.me { background: rgba(224,36,36,.10); border-radius: 10px; }
+.lb754-rank { flex: 0 0 30px; text-align: center; font-weight: 900; font-size: 15px; color: #cfd2dc; }
+.lb754-rank.top { color: #ffd166; }
+.lb754-ava { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: #33333f; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; overflow: hidden; }
+.lb754-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lb754-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.lb754-name { font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb754-sub { font-size: 12px; color: #9a9aa5; display: flex; gap: 6px; align-items: center; min-height: 14px; }
+.lb754-lv { background: linear-gradient(180deg, #ffd166, #ff9e2c); color: #221100; border-radius: 6px; padding: 0 5px; font-size: 10.5px; font-weight: 900; }
+.lb754-total { flex: 0 0 auto; font-weight: 900; font-size: 14.5px; color: #ffd166; text-align: right; }
+.lb754-total small { display: block; color: #9a9aa5; font-weight: 700; font-size: 10.5px; }
+.lb754-empty, .lb754-load { padding: 34px 18px; text-align: center; color: #9a9aa5; font-size: 14.5px; font-weight: 600; }
+.lb754-me { flex: 0 0 auto; display: none; align-items: center; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #141019; border-top: 1px solid rgba(224,36,36,.5); box-shadow: 0 -6px 18px rgba(224,36,36,.18); font-size: 14.5px; }
+.lb754-me.show { display: flex; }
+.lb754-me .lb754-total { margin-left: auto; }
+</style>
+<script>
+/* ================= RP-V7.754: Plaza-wide Leaderboard =================
+   Door: the 🏆 Leaderboard card on the Plaza hub (beside Find
+   People). Data ONLY from GET /api/leaderboard (server tallies:
+   gifters = charms gifted, hosts = charms received; today / NY
+   Monday-start week / all time). No placeholder rows: an empty
+   board shows its honest empty state. A row tap opens the member's
+   existing profile sheet (window.rpDm.openProfile). */
+(function () {
+  "use strict";
+  var state = { board: "gifters", period: "today" };
+  var cache = {};
+  var ovl = null, rowsBox = null, meBar = null;
+  function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function token() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) || ""; } catch (e) { return ""; } }
+  function fmt(n) { return Number(n || 0).toLocaleString("en-US"); }
+  function build() {
+    ovl = document.createElement("div");
+    ovl.className = "lb754-ovl";
+    ovl.innerHTML =
+      '<div class="lb754-head"><button type="button" class="lb754-back" id="lb754Back" aria-label="Back">‹</button>' +
+      '<div class="lb754-title">🏆 Leaderboard</div><div class="lb754-headsp"></div></div>' +
+      '<div class="lb754-tabs">' +
+      '<button type="button" class="lb754-tab on" data-lb754-board="gifters">🎁 Top Gifters</button>' +
+      '<button type="button" class="lb754-tab" data-lb754-board="hosts">🎤 Top Hosts</button></div>' +
+      '<div class="lb754-ptabs">' +
+      '<button type="button" class="lb754-ptab on" data-lb754-period="today">Today</button>' +
+      '<button type="button" class="lb754-ptab" data-lb754-period="week">This Week</button>' +
+      '<button type="button" class="lb754-ptab" data-lb754-period="all">All Time</button></div>' +
+      '<div class="lb754-rows" id="lb754Rows"></div>' +
+      '<div class="lb754-me" id="lb754Me"></div>';
+    document.body.appendChild(ovl);
+    rowsBox = ovl.querySelector("#lb754Rows");
+    meBar = ovl.querySelector("#lb754Me");
+    ovl.querySelector("#lb754Back").addEventListener("click", close);
+    ovl.querySelectorAll("[data-lb754-board]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (state.board === b.getAttribute("data-lb754-board")) return;
+        state.board = b.getAttribute("data-lb754-board");
+        syncTabs(); load();
+      });
+    });
+    ovl.querySelectorAll("[data-lb754-period]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (state.period === b.getAttribute("data-lb754-period")) return;
+        state.period = b.getAttribute("data-lb754-period");
+        syncTabs(); load();
+      });
+    });
+  }
+  function syncTabs() {
+    ovl.querySelectorAll("[data-lb754-board]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-lb754-board") === state.board); });
+    ovl.querySelectorAll("[data-lb754-period]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-lb754-period") === state.period); });
+  }
+  function open() {
+    if (!ovl) build();
+    ovl.classList.add("open");
+    syncTabs(); load();
+  }
+  function close() { if (ovl) ovl.classList.remove("open"); }
+  function emptyText() {
+    var when = state.period === "today" ? " today" : state.period === "week" ? " this week" : "";
+    return state.board === "gifters"
+      ? "No gifts yet" + when + " — send the first one!"
+      : "No gifts received yet" + when;
+  }
+  function rowHtml(r, i, meRank) {
+    var rank = i + 1;
+    var nameCls = rank === 1 ? "rp-name-fire" : rank <= 3 ? "rp-name-glow" : "";
+    var ava = r.photo
+      ? '<span class="lb754-ava"><img src="' + esc(r.photo) + '" alt=""/></span>'
+      : '<span class="lb754-ava">' + esc((String(r.name || "?").trim().charAt(0) || "?").toUpperCase()) + "</span>";
+    var lv = state.board === "gifters" && r.glv > 0 ? '<span class="lb754-lv">Lv.' + r.glv + "</span>" : "";
+    var sub = (r.username ? "<span>@" + esc(r.username) + "</span>" : "") + lv;
+    return '<button type="button" class="lb754-row' + (meRank === rank ? " me" : "") + '" data-lb754-id="' + esc(r.id) + '" data-lb754-name="' + esc(r.name) + '">' +
+      '<span class="lb754-rank' + (rank <= 3 ? " top" : "") + '">' + rank + "</span>" + ava +
+      '<span class="lb754-main"><span class="lb754-name ' + nameCls + '">' + (rank === 1 ? "🔥 " : "") + esc(r.name) + '</span>' +
+      '<span class="lb754-sub">' + sub + "</span></span>" +
+      '<span class="lb754-total">' + fmt(r.total) + "<small>charms</small></span></button>";
+  }
+  function render(j) {
+    var rows = (j && j.rows) || [];
+    var me = (j && j.me) || null;
+    var meRank = me ? me.rank : 0;
+    if (!rows.length) {
+      rowsBox.innerHTML = '<div class="lb754-empty">' + esc(emptyText()) + "</div>";
+    } else {
+      rowsBox.innerHTML = rows.map(function (r, i) { return rowHtml(r, i, meRank); }).join("");
+      rowsBox.querySelectorAll("[data-lb754-id]").forEach(function (el) {
+        el.addEventListener("click", function () {
+          var id = el.getAttribute("data-lb754-id"), nm = el.getAttribute("data-lb754-name");
+          if (window.rpDm && typeof window.rpDm.openProfile === "function") { close(); window.rpDm.openProfile(id, nm); }
+        });
+      });
+    }
+    if (me && me.rank > rows.length) {
+      meBar.innerHTML = '<span class="lb754-rank top">' + me.rank + '</span><span class="lb754-main"><span class="lb754-name">You</span>' +
+        '<span class="lb754-sub"><span>#' + me.rank + " on this board</span></span></span>" +
+        '<span class="lb754-total">' + fmt(me.total) + "<small>charms</small></span>";
+      meBar.classList.add("show");
+    } else {
+      meBar.classList.remove("show");
+      meBar.innerHTML = "";
+    }
+  }
+  function renderError() {
+    rowsBox.innerHTML = '<div class="lb754-empty">Couldn\'t load the leaderboard — tap to try again.</div>';
+    rowsBox.firstChild.addEventListener("click", function () { load(); });
+    meBar.classList.remove("show");
+    try { if (typeof toast === "function") toast("Couldn\'t load the leaderboard — try again.", 3000); } catch (e) {}
+  }
+  function load() {
+    var key = state.board + "|" + state.period;
+    if (cache[key]) { render(cache[key]); return; }
+    rowsBox.innerHTML = '<div class="lb754-load">Loading…</div>';
+    meBar.classList.remove("show");
+    var h = {}; var t = token(); if (t) h["Authorization"] = "Bearer " + t;
+    fetch("/api/leaderboard?board=" + state.board + "&period=" + state.period, { headers: h })
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error("bad payload");
+        cache[key] = j;
+        if (ovl.classList.contains("open") && key === state.board + "|" + state.period) render(j);
+      })
+      .catch(function () {
+        if (ovl.classList.contains("open") && key === state.board + "|" + state.period) renderError();
+      });
+  }
+  var btn = document.getElementById("btnLeaderboardHome754");
+  if (btn) btn.addEventListener("click", open);
+  window.rpLeaderboard754 = { open: open, close: close };
 })();
 </script>
 
