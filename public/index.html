@@ -121762,7 +121762,10 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
 #rpRizz744 { position: fixed; right: 10px; bottom: 92px; z-index: 860; width: 118px; display: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #rpRizz744.on { display: block; }
 #rpRizz744 img { width: 100%; display: block; filter: drop-shadow(0 4px 14px rgba(0,0,0,.6)); animation: rpRizzBob744 2.6s ease-in-out infinite; }
-#rpRizz744.parked { width: 62px; bottom: 88px; }
+#rpRizz744.parked { width: 52px; height: 52px; bottom: 88px; border-radius: 50%; border: 2px solid #fe2c2c; box-shadow: 0 4px 14px rgba(0,0,0,.55); background: #000; }
+#rpRizz744.parked img { height: 52px; object-fit: cover; object-position: top center; border-radius: 50%; animation: none; }
+#rpRizz744 .rpRizzQ747 { display: none; position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: #fe2c2c; color: #fff; font-size: 13px; font-weight: 900; line-height: 20px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,.5); z-index: 2; }
+#rpRizz744.parked .rpRizzQ747 { display: block; }
 #rpRizz744 .rpRizzBubble744 { position: absolute; right: 104%; bottom: 62%; width: 218px; max-width: 62vw; background: #141414; color: #fff; border: 1.5px solid #fe2c2c; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; font-weight: 700; line-height: 1.35; box-shadow: 0 8px 24px rgba(0,0,0,.55); animation: rpRizzPop744 .45s cubic-bezier(.2,1.6,.4,1) both; }
 #rpRizz744 .rpRizzBubble744:after { content: ""; position: absolute; right: -7px; bottom: 16px; width: 12px; height: 12px; background: #141414; border-right: 1.5px solid #fe2c2c; border-bottom: 1.5px solid #fe2c2c; transform: rotate(-45deg); }
 #rpRizz744.parked .rpRizzBubble744 { display: none; }
@@ -121790,6 +121793,7 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
 #rpAskRizz744 .rpAskRow744 button { background: #fe2c2c; color: #fff; border: 0; border-radius: 999px; padding: 11px 18px; font-size: 14.5px; font-weight: 800; }
 </style>
 <div id="rpRizz744" role="button" aria-label="Ask Rizz">
+  <span class="rpRizzQ747">?</span>
   <div class="rpRizzBubble744">Ask me anything — I'm Rizz, the mascot of the Plaza! When you see me, just tap me for any questions. 🐯</div>
   <img src="rizz-greeter744.webp" alt="Rizz the tiger mascot">
 </div>
@@ -121811,7 +121815,15 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
 </div>
 <script>
 (function () {
-  var greeted = false, homeActive = false, parkTimer = null, introTimer = null;
+  var homeActive = false, parkTimer = null, introTimer = null;
+  // [RP-V7.747] the introduction is for newcomers: once per account per device; after that (and for everyone who has met him) Rizz is the ? icon.
+  var metKey747 = "rpRizzMet747.guest";
+  try {
+    var acct747 = JSON.parse(localStorage.getItem("rpAcct.v1") || "null");
+    if (acct747 && acct747.user && acct747.user.username) metKey747 = "rpRizzMet747." + String(acct747.user.username).toLowerCase();
+  } catch (e) { }
+  var greeted = false;
+  try { greeted = !!localStorage.getItem(metKey747); } catch (e) { }
   var rizz = document.getElementById("rpRizz744");
   var sheet = document.getElementById("rpAskRizz744");
   if (!rizz || !sheet) return;
@@ -121903,6 +121915,7 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
     if (!nowHome) { setRizz("off"); return; }
     if (!greeted) {
       greeted = true;
+      try { localStorage.setItem(metKey747, "1"); } catch (e) { }
       introTimer = setTimeout(function () { if (homeActive) setRizz("intro"); }, 1600);
       parkTimer = setTimeout(function () { if (homeActive) setRizz("parked"); }, 11600);
     } else {
@@ -121912,6 +121925,162 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
   var obs = new MutationObserver(function () { sync(); });
   obs.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true });
   sync();
+})();
+</script>
+
+<!-- [RP-V7.749] PINCH ZOOM IN THE PHOTO VIEWER (Branden, Dec 16, 2026 — "We don't have zoom in on pictures from touching the screen with two fingers", with a screenshot of the full-screen photo viewer): the V7.619 lightbox rendered the picture contain-fit with swipe navigation (V7.461/620) but no zoom of any kind, and the page viewport is locked (maximum-scale=1, user-scalable=no) so the browser never zooms either. The full-screen photo viewer now zooms: two-finger pinch scales the picture 1x–4x around the pinch midpoint, one finger drags to pan while zoomed, double-tap toggles 1x ↔ 2.5x on the tapped spot, and letting go under ~1.02x springs back to rest. Coexistence with the V7.461 swipe wire is by construction: the wire already dies on any two-touch start, and while a picture is zoomed (or a pinch is live) this module swallows the touch stream at #sheet capture phase, so a pan can never be read as a next/previous swipe; at rest (1x) nothing is intercepted and swipes, rail taps and the ✕ behave exactly as before. Zoom state lives on the img node itself, so every repaint / swipe landing starts at rest with no observer and no cleanup. Scope: the full-screen lightbox only (.overlay.rpphoto-full619) — the profile photo-post sheet and every other surface are untouched. Client-only; the V7.748 server is unchanged. Everything V7.747 preserved. -->
+<style id="rpZoom749Css">
+.overlay.rpphoto-full619 .rpmedia-photo-view { overflow: hidden; }
+.overlay.rpphoto-full619 .rpmedia-photo-view img { touch-action: none; transform-origin: center center; }
+.overlay.rpphoto-full619 .rpmedia-photo-view img.rpz-anim749 { transition: transform .25s ease; }
+</style>
+<script id="rpZoom749">
+(function () {
+  "use strict";
+  var sheet = document.getElementById("sheet");
+  if (!sheet) return;
+  var overlay = document.getElementById("overlay");
+
+  function viewImg(target) {
+    if (!overlay || !overlay.classList.contains("rpphoto-full619")) return null;
+    var img = target && target.tagName === "IMG" ? target : null;
+    if (!img || !img.closest || !img.closest(".rpmedia-photo-view")) return null;
+    return img;
+  }
+  function st(img) {
+    if (!img.__rpz749) img.__rpz749 = { s: 1, tx: 0, ty: 0 };
+    return img.__rpz749;
+  }
+  function apply(img, anim) {
+    var z = st(img);
+    img.classList.toggle("rpz-anim749", !!anim);
+    img.style.transform = "translate(" + z.tx + "px," + z.ty + "px) scale(" + z.s + ")";
+  }
+  function clampPan(img) {
+    var z = st(img);
+    var view = img.closest(".rpmedia-photo-view");
+    if (!view) return;
+    var mx = Math.max(0, (img.offsetWidth * z.s - view.clientWidth) / 2);
+    var my = Math.max(0, (img.offsetHeight * z.s - view.clientHeight) / 2);
+    z.tx = Math.max(-mx, Math.min(mx, z.tx));
+    z.ty = Math.max(-my, Math.min(my, z.ty));
+  }
+  function reset(img, anim) {
+    var z = st(img);
+    z.s = 1; z.tx = 0; z.ty = 0;
+    apply(img, anim);
+  }
+
+  var pointers = new Map();
+  var pinch = null; // { img, d0, s0, tx0, ty0, mx0, my0 }
+  var panLast = null; // { img, x, y }
+  var lastTap = null; // { img, t, x, y }
+
+  function midAndDist() {
+    var pts = Array.from(pointers.values());
+    if (pts.length < 2) return null;
+    var dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+    return { d: Math.hypot(dx, dy) || 1, mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2 };
+  }
+
+  sheet.addEventListener("pointerdown", function (e) {
+    var img = viewImg(e.target);
+    if (!img) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    img.classList.remove("rpz-anim749");
+    if (pointers.size === 2) {
+      var md = midAndDist();
+      var z = st(img);
+      pinch = { img: img, d0: md.d, s0: z.s, tx0: z.tx, ty0: z.ty, mx0: md.mx, my0: md.my };
+      panLast = null;
+    } else if (pointers.size === 1) {
+      panLast = { img: img, x: e.clientX, y: e.clientY };
+    }
+  }, true);
+
+  sheet.addEventListener("pointermove", function (e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size >= 2) {
+      var md = midAndDist();
+      if (!md) return;
+      var z = st(pinch.img);
+      z.s = Math.max(1, Math.min(4, pinch.s0 * (md.d / pinch.d0)));
+      z.tx = pinch.tx0 + (md.mx - pinch.mx0);
+      z.ty = pinch.ty0 + (md.my - pinch.my0);
+      clampPan(pinch.img);
+      apply(pinch.img, false);
+    } else if (panLast && pointers.size === 1) {
+      var img2 = panLast.img;
+      var z2 = st(img2);
+      if (z2.s > 1) {
+        z2.tx += e.clientX - panLast.x;
+        z2.ty += e.clientY - panLast.y;
+        clampPan(img2);
+        apply(img2, false);
+      }
+      panLast.x = e.clientX; panLast.y = e.clientY;
+    }
+  }, true);
+
+  function endPointer(e) {
+    var wasPinch = !!pinch;
+    var img = pinch ? pinch.img : (panLast ? panLast.img : null);
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0) {
+      panLast = null;
+      if (img) {
+        var z = st(img);
+        if (z.s < 1.02) reset(img, true);
+      }
+    }
+    return wasPinch;
+  }
+  sheet.addEventListener("pointerup", function (e) {
+    var img = viewImg(e.target) || (pinch ? pinch.img : null) || (panLast ? panLast.img : null);
+    var wasPinch = endPointer(e);
+    if (!img || wasPinch || pointers.size !== 0) return;
+    // double-tap: toggle zoom on the tapped spot
+    var now = Date.now();
+    if (lastTap && lastTap.img === img && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 42) {
+      var z = st(img);
+      if (z.s > 1) {
+        reset(img, true);
+      } else {
+        var r = img.getBoundingClientRect();
+        var px = e.clientX - (r.left + r.width / 2);
+        var py = e.clientY - (r.top + r.height / 2);
+        var target = 2.5;
+        z.tx = px - px * target;
+        z.ty = py - py * target;
+        z.s = target;
+        clampPan(img);
+        apply(img, true);
+      }
+      lastTap = null;
+    } else {
+      lastTap = { img: img, t: now, x: e.clientX, y: e.clientY };
+    }
+  }, true);
+  sheet.addEventListener("pointercancel", function (e) { endPointer(e); }, true);
+
+  // Starve the V7.461 touch swipe wire + page scroll while a pinch is live
+  // or the shown picture is zoomed: capture-phase on #sheet, img targets only.
+  function guardTouch(e) {
+    var img = viewImg(e.target);
+    if (!img) return;
+    if (pinch || st(img).s > 1) {
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+  sheet.addEventListener("touchstart", guardTouch, { capture: true, passive: false });
+  sheet.addEventListener("touchmove", guardTouch, { capture: true, passive: false });
+  sheet.addEventListener("touchend", guardTouch, { capture: true, passive: false });
+  document.addEventListener("gesturestart", function (e) {
+    if (viewImg(e.target)) e.preventDefault();
+  });
 })();
 </script>
 
