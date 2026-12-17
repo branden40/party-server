@@ -34040,7 +34040,7 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
   }
   // [RP-V7.219] the daily-rank credit is per unit, exactly as if the
   // sender had tapped N times (rankCreditDaily counts gifts +1 each).
-  for (let u = 0; u < count; u++) rankCreditDaily(recipient.id, recipient.name, cost);
+  for (let u = 0; u < count; u++) rankCreditDaily(recipient.id, recipient.name, cost, ctx.user); // [RP-V7.754] sender rides along for the Leaderboard gifter maps
   // [RP-V7.40] Gifting is the strongest interest signal there is: +4
   // affinity from the gifter toward the host, into the SAME interest
   // store the Reels + live rankings read. Per gift EVENT only — the
@@ -36471,29 +36471,84 @@ function rankDayKey() {
     return new Date().toISOString().slice(0, 10);
   }
 }
+// [RP-V7.754] The rankings store also carries the Plaza-wide
+// Leaderboard: a sender-side daily map (gifters), Monday-start
+// America/New_York week maps for both sides (weekHosts/weekGifters),
+// an all-time host map (allHosts) and the one-time seed flag. The
+// day/hosts behavior above is unchanged; older files upgrade in
+// place because every reader normalizes through rankNorm754.
+function rankWeekKey754() {
+  // Key = the Monday (YYYY-MM-DD, NY calendar) of the current NY week.
+  try {
+    const p = rankDayKey().split("-").map(Number);
+    const dt = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(dt.getUTCDate()).padStart(2, "0");
+    return y + "-" + m + "-" + d;
+  } catch (e) {
+    return rankDayKey();
+  }
+}
+function emptyRankings754() {
+  return {
+    day: rankDayKey(), hosts: {}, gifters: {},
+    weekKey: rankWeekKey754(), weekHosts: {}, weekGifters: {},
+    allHosts: {}, seeded754: false,
+  };
+}
+function rankNorm754(j) {
+  const d = emptyRankings754();
+  if (!j || typeof j !== "object") return d;
+  if (typeof j.day === "string" && j.day) d.day = j.day;
+  if (typeof j.weekKey === "string" && j.weekKey) d.weekKey = j.weekKey;
+  for (const k of ["hosts", "gifters", "weekHosts", "weekGifters", "allHosts"]) {
+    if (j[k] && typeof j[k] === "object" && !Array.isArray(j[k])) d[k] = j[k];
+  }
+  d.seeded754 = !!j.seeded754;
+  return d;
+}
 function readRankings() {
   try {
     const j = JSON.parse(fs.readFileSync(RANKINGS_FILE, "utf8"));
-    if (j && typeof j === "object" && j.hosts) return j;
+    if (j && typeof j === "object" && j.hosts) return rankNorm754(j);
   } catch (e) {}
-  return { day: rankDayKey(), hosts: {} };
+  return emptyRankings754();
 }
 function writeRankings(db) {
   const tmp = RANKINGS_FILE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
   fs.renameSync(tmp, RANKINGS_FILE);
 }
-function rankCreditDaily(hostId, hostName, charms) {
+function rankCredit754(map, id, name, charms) {
+  if (!id || !(charms > 0)) return;
+  const h = map[id] || (map[id] = { name: "", total: 0, gifts: 0 });
+  if (name) h.name = name;
+  h.total += charms;
+  h.gifts += 1;
+}
+// [RP-V7.754] sender754 (optional) is the gift's sender account: the
+// same settled unit that credits the host's daily total now also
+// credits the sender-side daily + week maps and the recipient's
+// week + all-time maps, in the same write. Day rollover clears only
+// the two daily maps; week rollover clears only the week maps;
+// allHosts never resets.
+function rankCreditDaily(hostId, hostName, charms, sender754) {
   try {
     if (!hostId || !(charms > 0)) return;
     const day = rankDayKey();
+    const wk = rankWeekKey754();
     let db = readRankings();
-    if (db.day !== day) db = { day, hosts: {} };
-    const h =
-      db.hosts[hostId] || (db.hosts[hostId] = { name: "", total: 0, gifts: 0 });
-    if (hostName) h.name = hostName;
-    h.total += charms;
-    h.gifts += 1;
+    if (db.day !== day) { db.day = day; db.hosts = {}; db.gifters = {}; }
+    if (db.weekKey !== wk) { db.weekKey = wk; db.weekHosts = {}; db.weekGifters = {}; }
+    rankCredit754(db.hosts, hostId, hostName, charms);
+    rankCredit754(db.weekHosts, hostId, hostName, charms);
+    rankCredit754(db.allHosts, hostId, hostName, charms);
+    if (sender754 && sender754.id) {
+      rankCredit754(db.gifters, sender754.id, sender754.name, charms);
+      rankCredit754(db.weekGifters, sender754.id, sender754.name, charms);
+    }
     writeRankings(db);
   } catch (e) {}
 }
@@ -36538,6 +36593,98 @@ app.get("/api/rankings/daily", (req, res) => {
     }
   } catch (e) {}
   res.json({ ok: true, day, top: rows.slice(0, 50), me });
+});
+// ---------------------------------------------------------------------------
+// [RP-V7.754] PLAZA-WIDE LEADERBOARD (Branden, Dec 17, 2026). One-time
+// seed: the first time the extended rankings store initializes, the
+// all-time host map is seeded from the money ledger's gift-received
+// rows (the txlog is capped at 5000 rows, so this is best-available
+// history, not a complete archive). After the seed, allHosts grows
+// live-only from the gift path. The seed never touches money or
+// accounts, and the guard flag lives in rankings.json itself.
+function seedRankings754() {
+  try {
+    const db = readRankings();
+    if (db.seeded754) return;
+    const mdb = readMoney();
+    const sums = {};
+    for (const t of (mdb && mdb.txlog) || []) {
+      if (t && t.type === "gift-received" && t.to && t.charms > 0) {
+        const e = sums[t.to] || (sums[t.to] = { total: 0, gifts: 0 });
+        e.total += t.charms;
+        e.gifts += 1;
+      }
+    }
+    for (const id of Object.keys(sums)) {
+      const cur = db.allHosts[id] || (db.allHosts[id] = { name: "", total: 0, gifts: 0 });
+      cur.total += sums[id].total;
+      cur.gifts += sums[id].gifts;
+    }
+    db.seeded754 = true;
+    writeRankings(db);
+    console.log("[leaderboard754] seeded allHosts from txlog:", Object.keys(sums).length, "host(s)");
+  } catch (e) {}
+}
+seedRankings754();
+// GET /api/leaderboard?board=gifters|hosts&period=today|week|all
+// Read-only. Rows are visibility-filtered exactly like
+// /api/media/viewers: the account must exist, carry no pending
+// deletion (!deletionAt) and not be locked out (teen-disabled or
+// age-suspended). Names/photos resolve from the account records at
+// read time. Caller identification mirrors /api/rankings/daily.
+app.get("/api/leaderboard", (req, res) => {
+  const board = String(req.query.board || "");
+  const period = String(req.query.period || "");
+  if ((board !== "gifters" && board !== "hosts") ||
+      (period !== "today" && period !== "week" && period !== "all"))
+    return res.status(400).json({ ok: false, error: "board must be \"gifters\" or \"hosts\" and period \"today\", \"week\" or \"all\"" });
+  try {
+    const adb = readAccounts();
+    const byId = new Map();
+    for (const u of adb.users || []) if (u && u.id) byId.set(u.id, u);
+    const rk = readRankings();
+    const totals = new Map();
+    if (period === "all" && board === "gifters") {
+      const gx = (readMoney() || {}).gifter338 || {};
+      for (const id of Object.keys(gx)) {
+        const xp = gx[id] && typeof gx[id].xp === "number" && isFinite(gx[id].xp) ? Math.floor(gx[id].xp) : 0;
+        if (xp > 0) totals.set(id, xp);
+      }
+    } else {
+      let map = null;
+      if (board === "gifters" && period === "today") map = rk.day === rankDayKey() ? rk.gifters : {};
+      else if (board === "gifters" && period === "week") map = rk.weekKey === rankWeekKey754() ? rk.weekGifters : {};
+      else if (board === "hosts" && period === "today") map = rk.day === rankDayKey() ? rk.hosts : {};
+      else if (board === "hosts" && period === "week") map = rk.weekKey === rankWeekKey754() ? rk.weekHosts : {};
+      else if (board === "hosts" && period === "all") map = rk.allHosts;
+      for (const id of Object.keys(map || {})) {
+        const e = map[id];
+        const t = e && typeof e.total === "number" && isFinite(e.total) ? e.total : 0;
+        if (t > 0) totals.set(id, t);
+      }
+    }
+    const list = [];
+    for (const [id, total] of totals) {
+      const u = byId.get(id);
+      if (!u || u.deletionAt || accountLockedOut(u)) continue;
+      list.push({
+        id: u.id, name: u.name, username: u.username || "",
+        photo: u.photo || null, total, glv: gifterLevelOf338(u.id),
+      });
+    }
+    list.sort((a, b) => (b.total - a.total) || String(a.name || "").localeCompare(String(b.name || "")));
+    let me = null;
+    try {
+      const user = accountForToken(adb, req);
+      if (user) {
+        const ix = list.findIndex((r) => r.id === user.id);
+        if (ix >= 0) me = { rank: ix + 1, total: list[ix].total };
+      }
+    } catch (e) {}
+    res.json({ ok: true, board, period, rows: list.slice(0, 50), me });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: "leaderboard unavailable" });
+  }
 });
 // Auction earnings recorder (10% platform cut). The auction engine can
 // call this when a winner's payment clears; for now it is also how an
