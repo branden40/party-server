@@ -121748,5 +121748,163 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
 #sheet .rpmedia-photo-view .reel-rail .reel-act > .gico375 { font-size: 27px; }
 #sheet .rpmedia-photo-view .reel-rail .reel-act:active > svg { transform: scale(.9); }
 </style>
+<!-- [RP-V7.744] ASK RIZZ — the mascot greeter + Plaza guide (Branden, Dec 16, 2026: "rizz need to come up to the screen and say ask me anything I'm the mascot rizz of the plaza" / "Just say when you see me just tap me" / "For any questions" / tapped: "Yes — Rizz pops up, says the line, and answers Plaza questions"). On Home (#screen-home243) only: Rizz (the waving tiger still, black jacket + red cuffs, on true black so he blends into the app) slides up at the bottom corner with a speech bubble carrying Branden's line; the bubble fades after ~10s and Rizz parks small in the corner; tapping him in either state opens the Ask Rizz sheet — suggested question chips + a type-your-own box answered by a built-in Plaza guide brain (real facts only: go-live, charms 100=$1, cash-out $20 via Stripe, 70% gifts, Premium, Gift Pass, play charms never cash, Marketplace 90%, auctions, battles, the Pot, Fellowship free, boards, support email; anything else gets an honest "don't know yet" + the support email — no invented answers, no running cost). Once per session intro; visibility follows the active screen via a guarded MutationObserver (writes only on real state change, per the V7.226 rule). Client-only. Everything V7.743 preserved. -->
+<style>
+#rpRizz744 { position: fixed; right: 10px; bottom: 92px; z-index: 860; width: 118px; display: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#rpRizz744.on { display: block; }
+#rpRizz744 img { width: 100%; display: block; filter: drop-shadow(0 4px 14px rgba(0,0,0,.6)); animation: rpRizzBob744 2.6s ease-in-out infinite; }
+#rpRizz744.parked { width: 62px; bottom: 88px; }
+#rpRizz744 .rpRizzBubble744 { position: absolute; right: 104%; bottom: 62%; width: 218px; max-width: 62vw; background: #141414; color: #fff; border: 1.5px solid #fe2c2c; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; font-weight: 700; line-height: 1.35; box-shadow: 0 8px 24px rgba(0,0,0,.55); animation: rpRizzPop744 .45s cubic-bezier(.2,1.6,.4,1) both; }
+#rpRizz744 .rpRizzBubble744:after { content: ""; position: absolute; right: -7px; bottom: 16px; width: 12px; height: 12px; background: #141414; border-right: 1.5px solid #fe2c2c; border-bottom: 1.5px solid #fe2c2c; transform: rotate(-45deg); }
+#rpRizz744.parked .rpRizzBubble744 { display: none; }
+@keyframes rpRizzBob744 { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes rpRizzPop744 { from { opacity: 0; transform: scale(.7) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+#rpRizz744.enter { animation: rpRizzUp744 .55s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes rpRizzUp744 { from { transform: translateY(130%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+#rpAskRizz744 { position: fixed; inset: 0; z-index: 12000; display: none; }
+#rpAskRizz744.on { display: block; }
+#rpAskRizz744 .rpAskBack744 { position: absolute; inset: 0; background: rgba(0,0,0,.62); }
+#rpAskRizz744 .rpAskSheet744 { position: absolute; left: 0; right: 0; bottom: 0; max-height: 82vh; background: #0a0a0a; border-top: 2px solid #fe2c2c; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); animation: rpAskUp744 .3s ease both; }
+@keyframes rpAskUp744 { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+#rpAskRizz744 .rpAskHead744 { display: flex; align-items: center; gap: 10px; }
+#rpAskRizz744 .rpAskHead744 img { width: 44px; height: 88px; object-fit: cover; object-position: top; border-radius: 10px; }
+#rpAskRizz744 .rpAskHead744 b { font-size: 17px; color: #fff; }
+#rpAskRizz744 .rpAskHead744 span { display: block; font-size: 12px; color: #bbb; font-weight: 600; }
+#rpAskRizz744 .rpAskX744 { margin-left: auto; background: #1c1c1c; color: #fff; border: 1px solid #333; width: 34px; height: 34px; border-radius: 50%; font-size: 16px; }
+#rpAskRizz744 .rpAskMsgs744 { overflow-y: auto; padding: 12px 2px; display: flex; flex-direction: column; gap: 9px; min-height: 120px; }
+#rpAskRizz744 .rpAskQ744 { align-self: flex-end; background: #fe2c2c; color: #fff; border-radius: 14px 14px 4px 14px; padding: 8px 12px; font-size: 14px; font-weight: 700; max-width: 85%; }
+#rpAskRizz744 .rpAskA744 { align-self: flex-start; background: #171717; color: #f2f2f2; border: 1px solid #2b2b2b; border-radius: 14px 14px 14px 4px; padding: 9px 12px; font-size: 14px; line-height: 1.45; max-width: 88%; }
+#rpAskRizz744 .rpAskChips744 { display: flex; flex-wrap: wrap; gap: 7px; padding: 2px 0 10px; }
+#rpAskRizz744 .rpAskChips744 button { background: #171717; color: #fff; border: 1px solid #fe2c2c; border-radius: 999px; padding: 7px 12px; font-size: 12.5px; font-weight: 700; }
+#rpAskRizz744 .rpAskRow744 { display: flex; gap: 8px; }
+#rpAskRizz744 .rpAskRow744 input { flex: 1; background: #171717; border: 1px solid #333; border-radius: 999px; color: #fff; padding: 11px 15px; font-size: 14.5px; outline: none; }
+#rpAskRizz744 .rpAskRow744 button { background: #fe2c2c; color: #fff; border: 0; border-radius: 999px; padding: 11px 18px; font-size: 14.5px; font-weight: 800; }
+</style>
+<div id="rpRizz744" role="button" aria-label="Ask Rizz">
+  <div class="rpRizzBubble744">Ask me anything — I'm Rizz, the mascot of the Plaza! When you see me, just tap me for any questions. 🐯</div>
+  <img src="rizz-greeter744.webp" alt="Rizz the tiger mascot">
+</div>
+<div id="rpAskRizz744">
+  <div class="rpAskBack744"></div>
+  <div class="rpAskSheet744">
+    <div class="rpAskHead744">
+      <img src="rizz-greeter744.webp" alt="Rizz">
+      <div><b>Ask Rizz</b><span>Rizz, the Plaza mascot — ask me anything about the Plaza</span></div>
+      <button class="rpAskX744" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="rpAskMsgs744"></div>
+    <div class="rpAskChips744"></div>
+    <div class="rpAskRow744">
+      <input type="text" placeholder="Type your question…" maxlength="200" autocomplete="off">
+      <button type="button">Ask</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var greeted = false, homeActive = false, parkTimer = null, introTimer = null;
+  var rizz = document.getElementById("rpRizz744");
+  var sheet = document.getElementById("rpAskRizz744");
+  if (!rizz || !sheet) return;
+  var msgs = sheet.querySelector(".rpAskMsgs744");
+  var chipsBox = sheet.querySelector(".rpAskChips744");
+  var input = sheet.querySelector(".rpAskRow744 input");
+  var askBtn = sheet.querySelector(".rpAskRow744 button");
+
+  var BRAIN = [
+    { k: ["who are you", "your name", "mascot", "rizz"], a: "I'm Rizz 🐯 — the tiger mascot of the Rizz Plaza. I hang around the Plaza, throw coins to viewers in lives, and answer questions right here. Tap me any time you see me!" },
+    { k: ["hello", "hi", "hey", "yo"], a: "Hey hey! 🐯 Good to see you in the Plaza. Ask me how to go live, how gifts and cash-outs work, what Premium does — whatever you need." },
+    { k: ["go live", "start a live", "start live", "broadcast", "stream"], a: "Tap the Live tab at the bottom, then Go LIVE. Pick camera or a 3D avatar, give your live a title, and you're on. Viewers can send you gifts while you stream — hosts keep 70% of every gift." },
+    { k: ["cash out", "cashout", "get paid", "withdraw", "payout", "stripe"], a: "Charms turn into real money: 100 charms = $1. Once your balance reaches $20 you can cash out through Stripe — open the 💰 Earn hub on Home and follow the cash-out steps." },
+    { k: ["charm", "worth", "how much is", "coins"], a: "Two kinds: CHARMS are real value — 100 charms = $1, and hosts keep 70% of gifts sent in charms. PLAY charms come from the arcade games and the Plaza Pot — they buy gifts, Vault items and big entrances, but they never cash out." },
+    { k: ["gift", "send a gift", "gifting"], a: "In any live or on a post, tap the gift button and pick from the catalog — the host keeps 70% of every gift. Got a favorite host? A Gift Pass lets you send gifts free in that one host's lives for the time you buy (never in battles)." },
+    { k: ["gift pass", "pass"], a: "A Gift Pass is locked to ONE host: while it's active, gifts up to the pass price are free in that host's lives. Passes run from 5 minutes up to 60. They never work in battles." },
+    { k: ["premium", "subscribe", "gold badge", "hd"], a: "Premium is $9.99/month: gold badge and gold name, HD lives, Premium avatars and backgrounds, a monthly drop of 25,000 play charms, priority in matchmaking, and you can see who viewed your profile. Find it in your profile / the Premium sheet." },
+    { k: ["play charm", "arcade", "games", "win"], a: "Rizz Games in the arcade pay PLAY charms when you win. Play charms buy gifts, Play Vault items and spectacle entrances — they're for fun inside the Plaza and never turn into cash." },
+    { k: ["pot", "daily pot", "throw"], a: "The Plaza Pot is my favorite part 🐯 — during busy public lives I walk through with the Pot and throw coins (play charms) to viewers in the room. Be in a live when I show up and you could catch some!" },
+    { k: ["marketplace", "sell", "shop", "store", "buy"], a: "The Market tab is the Plaza marketplace — members list items and sellers keep 90% of every sale. You can pay with charms or play charms on listings that allow it." },
+    { k: ["auction"], a: "Auctions run inside auction-room lives — hosts sell items live and the winning bid takes it. Sellers keep 90%. Check the Auctions tab for upcoming shows." },
+    { k: ["battle"], a: "Battles happen in regular lives: two hosts go head-to-head and viewers' gifts score points for their side. Boosters move battle points only — they're earned, never sold." },
+    { k: ["board", "bulletin", "follow"], a: "Every host has a bulletin board on their profile — tap 📋 Board to see their posts. Joining a board also follows that host, so their lives and posts find you." },
+    { k: ["room", "fellowship", "church", "prayer"], a: "Rooms are the Plaza's hangouts — Neon Nights Club is where everyone lands first. The Fellowship room is for faith and prayer: always free, and there's no selling or shopping in there." },
+    { k: ["match", "dating", "meet"], a: "Tap the ❤️ Match tab for matchmaking — your dating details live only inside matchmaking, and your main profile stays simple. One ❤️ is all it takes to match." },
+    { k: ["avatar", "3d", "virtual live"], a: "In the Go LIVE setup you can pick a 3D avatar instead of your camera (Avatar Studio style). Premium members get the Premium avatars and HD. Church rooms are the one place avatars stay off." },
+    { k: ["age", "18", "old"], a: "The Plaza is 18+ only — that's a hard rule at signup for everyone's safety." },
+    { k: ["password", "log in", "login", "sign in", "account"], a: "Use your username/email and password on the login screen. If it ever says try again in a moment, give it a few seconds — the app retries on its own now. Still stuck? Email support at Rizzplaza01@gmail.com." },
+    { k: ["support", "help", "email", "contact", "problem", "bug"], a: "For anything I can't fix, the team reads Rizzplaza01@gmail.com — send the details there and they'll get you sorted." },
+    { k: ["thank"], a: "Anytime! 🐯 That's what I'm here for. See you in a live — maybe I'll throw you some coins." }
+  ];
+  var CHIPS = ["How do I go live?", "How do I cash out?", "What are charms worth?", "What's Premium?", "What's the Plaza Pot?", "How do battles work?"];
+  var FALLBACK = "Hmm, that one I don't know yet 🐯 — try one of the questions below, or ask me about going live, gifts, cash-outs or Premium. For anything bigger, the team is at Rizzplaza01@gmail.com.";
+
+  function answer(q) {
+    var s = " " + String(q || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ") + " ";
+    var best = null, bestScore = 0;
+    for (var i = 0; i < BRAIN.length; i++) {
+      var score = 0;
+      for (var j = 0; j < BRAIN[i].k.length; j++) { if (s.indexOf(BRAIN[i].k[j]) >= 0) score += BRAIN[i].k[j].length; }
+      if (score > bestScore) { bestScore = score; best = BRAIN[i]; }
+    }
+    return best ? best.a : FALLBACK;
+  }
+  function addMsg(cls, text) {
+    var d = document.createElement("div"); d.className = cls; d.textContent = text;
+    msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
+  }
+  function ask(q) {
+    q = String(q || "").trim(); if (!q) return;
+    addMsg("rpAskQ744", q); input.value = "";
+    setTimeout(function () { addMsg("rpAskA744", answer(q)); }, 250);
+  }
+  CHIPS.forEach(function (c) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = c;
+    b.addEventListener("click", function () { ask(c); });
+    chipsBox.appendChild(b);
+  });
+  function openSheet() {
+    if (!sheet.classList.contains("on")) sheet.classList.add("on");
+    if (!msgs.children.length) addMsg("rpAskA744", "Hey! I'm Rizz 🐯 Ask me anything about the Plaza — or tap a question below.");
+    setTimeout(function () { try { input.focus(); } catch (e) { } }, 60);
+  }
+  function closeSheet() { if (sheet.classList.contains("on")) sheet.classList.remove("on"); }
+  rizz.addEventListener("click", openSheet);
+  sheet.querySelector(".rpAskX744").addEventListener("click", closeSheet);
+  sheet.querySelector(".rpAskBack744").addEventListener("click", closeSheet);
+  askBtn.addEventListener("click", function () { ask(input.value); });
+  input.addEventListener("keydown", function (e) { if (e.key === "Enter") ask(input.value); });
+
+  function setRizz(state) { // state: "off" | "intro" | "parked"
+    var wantOn = state !== "off";
+    if (wantOn && !rizz.classList.contains("on")) rizz.classList.add("on");
+    if (!wantOn && rizz.classList.contains("on")) rizz.classList.remove("on");
+    var wantParked = state === "parked";
+    if (wantParked && !rizz.classList.contains("parked")) rizz.classList.add("parked");
+    if (!wantParked && rizz.classList.contains("parked")) rizz.classList.remove("parked");
+    var wantEnter = state === "intro";
+    if (wantEnter && !rizz.classList.contains("enter")) rizz.classList.add("enter");
+    if (!wantEnter && rizz.classList.contains("enter")) rizz.classList.remove("enter");
+  }
+  function sync() {
+    var home = document.getElementById("screen-home243");
+    var nowHome = !!(home && home.classList.contains("active"));
+    if (nowHome === homeActive) return;
+    homeActive = nowHome;
+    if (parkTimer) { clearTimeout(parkTimer); parkTimer = null; }
+    if (introTimer) { clearTimeout(introTimer); introTimer = null; }
+    if (!nowHome) { setRizz("off"); return; }
+    if (!greeted) {
+      greeted = true;
+      introTimer = setTimeout(function () { if (homeActive) setRizz("intro"); }, 1600);
+      parkTimer = setTimeout(function () { if (homeActive) setRizz("parked"); }, 11600);
+    } else {
+      setRizz("parked");
+    }
+  }
+  var obs = new MutationObserver(function () { sync(); });
+  obs.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true });
+  sync();
+})();
+</script>
+
 </body>
 </html>
