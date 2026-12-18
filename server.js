@@ -21382,6 +21382,277 @@ app.post("/api/social/find-friends", (req, res) => {
   res.json({ ok: true, people: people.slice(0, 60) });
 });
 
+// ---------------------------------------------------------------------------
+// [RP-V7.761] FRIEND REQUESTS — Facebook-style two-way friendship
+// (Branden, Dec 18, 2026: "Build a friend request system for the
+// Plaza"). Following stays exactly as it is (one-way, TikTok-style);
+// this adds the mutual layer beside it: send a request, the other
+// member accepts or declines, and accepted pairs are FRIENDS on both
+// sides. Nothing here touches the follow store, the DM store, or
+// POST /api/friends/match (the V7.144/546 contact matcher — a
+// different feature that merely shares the /api/friends prefix).
+//   DATA — friends761.json beside the other stores, following the
+//     boards storeReadJson/storeWriteJson pattern (atomic save, .bak
+//     restore, load on read):
+//     { users: { "<acctId>": {
+//         friends:  { "<acctId>": "<iso ts>", ... },
+//         incoming: { "<acctId>": "<iso ts>", ... },
+//         outgoing: { "<acctId>": "<iso ts>", ... } } } }
+//     Friendships are stored SYMMETRICALLY (both records carry each
+//     other) and pending requests are mirrored (sender's outgoing +
+//     receiver's incoming), so every list is a single-record read.
+//   GUARDS — mirror /api/social/follow + the boards: signed-in only
+//     (requireAccount); no self-requests; the target must be a
+//     currently VISIBLE member (exists, no pending deletion, not
+//     locked out — the /api/media/viewers + leaderboard line, which
+//     also hides teen-disabled accounts); a DM-blocked pair reads as
+//     "not found" (the standing mutual-block invisibility rule) and
+//     can never exchange requests; no duplicate outgoing request; a
+//     request sent while the OTHER side's request is already pending
+//     accepts theirs instead (the pair becomes friends). Outgoing
+//     pending is capped at FRIENDS761_OUT_CAP.
+//   BELLS — a request notifies the target (kind "friendreq761") and
+//     an acceptance notifies the requester (kind "friendaccept761");
+//     both kinds ride the "follows" notifications switch (see
+//     NOTIFY_SETTING_KEY below), never SMS. Decline / cancel /
+//     unfriend never notify.
+// ---------------------------------------------------------------------------
+const FRIENDS761_FILE =
+  process.env.FRIENDS761_FILE ||
+  path.join(path.dirname(PHOTO_DIR), "friends761.json");
+const FRIENDS761_OUT_CAP = 200;
+function emptyFriends761() {
+  return { users: {} };
+}
+function readFriends761() {
+  return storeReadJson(
+    FRIENDS761_FILE,
+    (d) => !!(d && d.users && typeof d.users === "object" && !Array.isArray(d.users)),
+    emptyFriends761(),
+    "friends761"
+  );
+}
+function writeFriends761(db) {
+  storeWriteJson(FRIENDS761_FILE, db);
+}
+function friendRec761(db, acctId) {
+  let r = db.users[acctId];
+  if (!r || typeof r !== "object") r = { friends: {}, incoming: {}, outgoing: {} };
+  if (!r.friends || typeof r.friends !== "object" || Array.isArray(r.friends)) r.friends = {};
+  if (!r.incoming || typeof r.incoming !== "object" || Array.isArray(r.incoming)) r.incoming = {};
+  if (!r.outgoing || typeof r.outgoing !== "object" || Array.isArray(r.outgoing)) r.outgoing = {};
+  db.users[acctId] = r;
+  return r;
+}
+// The member-visibility line shared by /api/media/viewers and the
+// leaderboard: the account exists, carries no pending deletion and
+// is not locked out (teen-disabled / age-suspended).
+function friendVisible761(u) {
+  return !!u && !u.deletionAt && !accountLockedOut(u);
+}
+function friendByUsername761(adb, username) {
+  const k = usernameKey(username || "");
+  if (!k) return null;
+  return (
+    (adb.users || []).find((u) => u && usernameKey(u.username) === k) || null
+  );
+}
+// The member card every list returns — the viewers/leaderboard
+// shape ({ id, name, username, photo }) plus the premium flag the
+// profile payloads carry (prem692, publicAccount).
+function friendCard761(u) {
+  return {
+    id: u.id,
+    name: u.name,
+    username: u.username || "",
+    photo: u.photo || null,
+    prem692: prem692Active(u.id) ? 1 : 0,
+  };
+}
+function friendAreFriends761(db, aId, bId) {
+  const r = db.users[aId];
+  return !!(r && r.friends && typeof r.friends === "object" && r.friends[bId]);
+}
+function friendClearPending761(db, fromId, toId) {
+  const a = friendRec761(db, fromId);
+  const b = friendRec761(db, toId);
+  delete a.outgoing[toId];
+  delete b.incoming[fromId];
+}
+function friendLink761(db, aId, bId) {
+  const ts = new Date().toISOString();
+  const a = friendRec761(db, aId);
+  const b = friendRec761(db, bId);
+  a.friends[bId] = ts;
+  b.friends[aId] = ts;
+  delete a.outgoing[bId];
+  delete a.incoming[bId];
+  delete b.outgoing[aId];
+  delete b.incoming[aId];
+}
+function friendUnlink761(db, aId, bId) {
+  const a = friendRec761(db, aId);
+  const b = friendRec761(db, bId);
+  delete a.friends[bId];
+  delete b.friends[aId];
+}
+// Shared target resolution for the friend routes that name a member:
+// the signed-in member + the target account (or the honest refusal,
+// already answered). A blocked pair reads as not found, exactly
+// like the boards (boardCtx740).
+function friendCtx761(req, res) {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return null;
+  if (isPendingDeletion(ctx.user)) {
+    res
+      .status(403)
+      .json({ ok: false, error: "This account is scheduled for deletion" });
+    return null;
+  }
+  const target = friendByUsername761(ctx.db, (req.body || {}).username);
+  if (!friendVisible761(target)) {
+    res.status(404).json({ ok: false, error: "Member not found" });
+    return null;
+  }
+  if (target.id !== ctx.user.id && dmEitherBlocked(readDms(), ctx.user.id, target.id)) {
+    res.status(404).json({ ok: false, error: "Member not found" });
+    return null;
+  }
+  return { ctx, target };
+}
+function friendNotify761(kind, toUser, actorUser, accepted) {
+  try {
+    if (accepted) {
+      notifyActivity({
+        toId: toUser.id,
+        kind: "friendaccept761",
+        actorId: actorUser.id,
+        actorName: actorUser.name,
+        text: "🤝 " + actorUser.name + " accepted your friend request",
+        emailSubject: actorUser.name + " accepted your friend request on Rizz Plaza",
+        emailText: actorUser.name + " accepted your friend request on Rizz Plaza.\n\nCome say hi: https://rizzplaza.com\n\n— The Rizz Plaza team",
+        go: { screen: "profile", id: actorUser.id, name: actorUser.name },
+      });
+    } else {
+      notifyActivity({
+        toId: toUser.id,
+        kind: "friendreq761",
+        actorId: actorUser.id,
+        actorName: actorUser.name,
+        text: "👋 " + actorUser.name + " sent you a friend request",
+        emailSubject: actorUser.name + " sent you a friend request on Rizz Plaza",
+        emailText: actorUser.name + " sent you a friend request on Rizz Plaza.\n\nSee it under Friends on your profile: https://rizzplaza.com\n\n— The Rizz Plaza team",
+        go: { screen: "friends761" },
+      });
+    }
+  } catch (e) { /* a bell must never break the action that caused it */ }
+}
+app.post("/api/friends/request", (req, res) => {
+  const fc = friendCtx761(req, res);
+  if (!fc) return;
+  const me = fc.ctx.user, target = fc.target;
+  if (target.id === me.id)
+    return res.status(400).json({ ok: false, error: "You can't send yourself a friend request" });
+  const db = readFriends761();
+  const mine = friendRec761(db, me.id);
+  if (mine.friends[target.id])
+    return res.status(409).json({ ok: false, error: "You are already friends" });
+  // The other side already asked me: this send accepts theirs.
+  if (mine.incoming[target.id]) {
+    friendLink761(db, me.id, target.id);
+    writeFriends761(db);
+    friendNotify761("friendaccept761", target, me, true);
+    return res.json({ ok: true, friends: true, autoAccepted: true });
+  }
+  if (mine.outgoing[target.id])
+    return res.status(409).json({ ok: false, error: "Request already sent" });
+  if (Object.keys(mine.outgoing).length >= FRIENDS761_OUT_CAP)
+    return res.status(400).json({ ok: false, error: "Too many pending requests — wait for some to be answered first" });
+  const ts = new Date().toISOString();
+  mine.outgoing[target.id] = ts;
+  friendRec761(db, target.id).incoming[me.id] = ts;
+  writeFriends761(db);
+  friendNotify761("friendreq761", target, me, false);
+  res.json({ ok: true, requested: true });
+});
+app.post("/api/friends/accept", (req, res) => {
+  const fc = friendCtx761(req, res);
+  if (!fc) return;
+  const me = fc.ctx.user, target = fc.target;
+  const db = readFriends761();
+  const mine = friendRec761(db, me.id);
+  if (mine.friends[target.id])
+    return res.json({ ok: true, friends: true });
+  if (!mine.incoming[target.id])
+    return res.status(404).json({ ok: false, error: "No pending request from that member" });
+  friendLink761(db, me.id, target.id);
+  writeFriends761(db);
+  friendNotify761("friendaccept761", target, me, true);
+  res.json({ ok: true, friends: true });
+});
+app.post("/api/friends/decline", (req, res) => {
+  const fc = friendCtx761(req, res);
+  if (!fc) return;
+  const me = fc.ctx.user, target = fc.target;
+  const db = readFriends761();
+  if (!friendRec761(db, me.id).incoming[target.id])
+    return res.status(404).json({ ok: false, error: "No pending request from that member" });
+  friendClearPending761(db, target.id, me.id);
+  writeFriends761(db);
+  res.json({ ok: true, declined: true });
+});
+app.post("/api/friends/cancel", (req, res) => {
+  const fc = friendCtx761(req, res);
+  if (!fc) return;
+  const me = fc.ctx.user, target = fc.target;
+  const db = readFriends761();
+  if (!friendRec761(db, me.id).outgoing[target.id])
+    return res.status(404).json({ ok: false, error: "No sent request to that member" });
+  friendClearPending761(db, me.id, target.id);
+  writeFriends761(db);
+  res.json({ ok: true, cancelled: true });
+});
+app.post("/api/friends/remove", (req, res) => {
+  const fc = friendCtx761(req, res);
+  if (!fc) return;
+  const me = fc.ctx.user, target = fc.target;
+  const db = readFriends761();
+  if (!friendAreFriends761(db, me.id, target.id))
+    return res.status(404).json({ ok: false, error: "You are not friends with that member" });
+  friendUnlink761(db, me.id, target.id);
+  writeFriends761(db);
+  res.json({ ok: true, removed: true });
+});
+// GET /api/friends — my three lists. Read-only; every entry resolves
+// from the account records at read time and is filtered through the
+// same visibility line, so departed / hidden accounts simply drop
+// out of the lists (their stored ids are inert).
+app.get("/api/friends", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user)) {
+    return res
+      .status(403)
+      .json({ ok: false, error: "This account is scheduled for deletion" });
+  }
+  const db = readFriends761();
+  const rec = friendRec761(db, ctx.user.id);
+  const byId = {};
+  for (const u of ctx.db.users || []) if (u && u.id) byId[u.id] = u;
+  const listOf = (map) =>
+    Object.keys(map || {})
+      .map((id) => ({ u: byId[id], ts: map[id] }))
+      .filter((e) => friendVisible761(e.u))
+      .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0)) // newest first
+      .map((e) => Object.assign(friendCard761(e.u), { since: e.ts }));
+  res.json({
+    ok: true,
+    friends: listOf(rec.friends),
+    incoming: listOf(rec.incoming),
+    outgoing: listOf(rec.outgoing),
+  });
+});
+
 // [RP-V7.546] FIND FRIENDS — CONTACT MATCH (Branden, Nov 27, 2026:
 // the TikTok contacts feature, completed). POST { contacts:
 // [{ name, tel, email }] } — a bare string entry is read as a phone
@@ -24461,7 +24732,7 @@ app.get("/api/members", (req, res) => {
 // must not break the action that caused it.
 // ---------------------------------------------------------------------------
 const NOTIFY_SETTING_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", // [RP-V7.390] offer + saved-search alerts ride the "gifts" switch like order, never SMS // [RP-V7.386] order updates ride the "gifts" switch like tips, never SMS // [RP-V7.298] fanclub rides "gifts" like fansub/tip, never SMS // [RP-V7.299] ticket rides "gifts" the same way, never SMS // [RP-V7.300] shoutout rides "gifts" the same way, never SMS
- like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts" }; // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
+ like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows" }; // [RP-V7.761] friend request + acceptance bells ride the "follows" switch, never SMS // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
 const NOTIFY_SMS_KINDS = { dm: true, potwin: true, signup: true }; // [RP-V7.307] signup alerts text too — the kind only ever targets the owner, and only once Twilio is configured (notifySmsReady)
 const NOTIFY_COOLDOWN_MS = 15 * 60 * 1000;
 // [RP-V7.129] NEW-POST ALERTS: when a member posts, every follower gets
@@ -24823,7 +25094,7 @@ const PUSH328_FILE =
 // gift through the door, so the Likes / Comments / Reposts / New
 // posts / Live invites / Daily Pot toggles the Settings screen shows
 // never produced a phone push — members got those by email only.
-const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts" }; // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind // [RP-V7.740] boardpost mirror
+const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows" }; // [RP-V7.761] friend kinds mirror // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind // [RP-V7.740] boardpost mirror
 const PUSH328_SUBJECT = "mailto:Rizzplaza01@gmail.com";
 function emptyPush328() {
   return { vapid: null, subs: {} };
