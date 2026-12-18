@@ -123862,6 +123862,41 @@ html.rp-day #sheet .close-x {
 }
 </style>
 <style>
+/* [RP-V7.764] Go Live setup sheet — two scoped pins.
+   (1) DRESS UP — the setup sheet's "🎨 Dress Up — Avatar Studio" button
+   (data-avstudio695, rendered by avSetupHTML680) carries its gold
+   gradient + near-black text as an INLINE style only. The RP-V7.763 rig
+   flagged it as 1.03:1 in black mode; the RP-V7.764 rig disproved that
+   reading (it walked background-color only and never saw the gradient:
+   computed background-image is the gradient in both modes, CDP matched
+   styles show NO author rule touching the button, and a pixel sample of
+   the button's own rect is ~94% gold in both modes — contrast 6.69:1).
+   The paint is correct today, but it hangs on a bare inline style in an
+   app that keeps shipping generic !important button rules (763 fixed
+   three such collisions). This pin re-asserts the button's OWN inline
+   values as a rule, so the gold can never be silently defeated by a
+   future generic button rule. It changes no computed value anywhere —
+   the 764 parity sweep measures 0 diffs for this element.
+   (2) NOT NOW — found by the 764 setup-sheet sweep: the sheet's sticky
+   footer .lv687-actions keeps its dark background (rgba(8,8,13,.97))
+   in BOTH modes, but its "Not now" .btn-mini is hit by the day
+   palette's generic html.rp-day .btn-mini rule (near-black text on a
+   transparent chip), measuring 1.06:1 in day mode — the same bug class
+   763 fixed on the live panel. The pin restores the button's own
+   black-mode values (the app-wide button-glow layer) under rp-day,
+   scoped to the footer. Black mode is untouched. */
+button[data-avstudio695="1"] {
+  background: linear-gradient(135deg, #e8b64c, #c98f1d) !important;
+  color: #161006 !important;
+}
+html.rp-day .lv687-actions .btn-mini {
+  background: rgba(254,44,44,.07) !important;
+  border: 1.5px solid rgba(254,92,92,.85) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 8px rgba(254,44,44,.38), inset 0 0 8px rgba(254,44,44,.10) !important;
+}
+</style>
+<style>
 /* [RP-V7.761] Friend requests — Friends page + profile friend buttons.
    Black default, red accent, TikTok column layout (mirrors the
    lb754 leaderboard screen). Day-mode overrides live in the RP-V7.758
