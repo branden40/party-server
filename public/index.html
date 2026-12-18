@@ -1465,7 +1465,7 @@
       .dpot-potcard .lv-potvisual.dpot-livingpot { position: relative; left: auto; top: auto; width: 100%; margin: 0 auto; cursor: default; pointer-events: none; }
       .dpot-watchnote { text-align: center; font-weight: 900; color: var(--ink-soft); margin: 8px 0 0; font-size: 12.5px; }
       /* [RP-V7.736] Branden (Dec 14, 2026): the Plaza-time line on the Daily Pot card goes BIG and GLOWING so members see it and stay for the burst. Static text-shadow only — no animation, no repaint loop, zero perf cost. */
-      .dpot-presence { text-align: center; font-weight: 900; color: #ffd166; margin: 8px 0 2px; font-size: 19px; line-height: 1.35; letter-spacing: .2px; text-shadow: 0 0 6px rgba(255,209,102,.95), 0 0 16px rgba(255,170,0,.75), 0 0 30px rgba(255,140,0,.45); }
+      .dpot-presence { text-align: center; font-weight: 900; color: #ffd166; margin: 8px 0 2px; font-size: 19px; line-height: 1.35; letter-spacing: .2px; text-shadow: 0 0 3px rgba(255,170,0,.35); /* [RP-V7.760] crisp: was the stacked 6/16/30px glow (blurry) */ }
       .dpot-presence[hidden] { display: none; }
       .pot-total { font-size: 34px; font-weight: 1000; color: #ffd166; text-align: center; margin: 2px 0 0; }
       .pot-sub { text-align: center; font-weight: 800; color: var(--ink-soft); margin: 2px 0 8px; }
@@ -4436,6 +4436,252 @@ html.rp-day .rp554-rel .rp554-relcap { color: #5f6368 !important; }
 /* [RP-V7.759] end of white-mode gap fixes */
 
 </style>
+<style>
+/* [RP-V7.760] White-mode text fixes (Branden's phone, Dec 17): three
+   leaks where the 758 palette (or a layer it never reached) darkened
+   text that lives on dark/media surfaces, or never lightened text
+   that lives on the white page — plus the systemic form-field
+   treatment. Everything is scoped under html.rp-day; with the class
+   absent the app renders exactly as RP-V7.759 (black parity).
+   (1) PLAZA HUB: the Live Stage / Live Auctions door cards are
+       .online-card (base color #fff) — the palette flipped .plaza-card p
+       to grey but never .online-card p, and a later design layer strips
+       the hub card backgrounds to transparent, so the two description
+       paragraphs sat white-on-white (measured ratio 1.0). Match the
+       Marketplace card's description tone (#65676b, measured 5.67).
+   (2) DAILY POT total: gold #d18f10 on white measured 2.75 (below the
+       3.0 large-text floor) — deepened to the palette's own day-gold
+       #8a5f00, same treatment 758 gave Premium gold.
+   (3) MATCHMAKING stage (stays black by design): the generic day rule
+       for .btn-mini darkened the labels of the module's own .btn-mini
+       buttons ("My matches", "Browse profiles instead", "Stop",
+       "Not now", report "Cancel" — measured #050505 on #0a0a11, ratio
+       1.03). Pinned back to the module's dark-chip look. The bar's chat
+       input and the live comment input are stage fields: the systemic
+       field rule below would whiten them, so they are re-pinned to
+       their exact black-mode values (bg/color/border/placeholder all
+       rig-measured on live 759).
+   (4) MEDIA OVERLAYS: the palette's round-2 rule darkened .mom-cap,
+       the Moments/Home feed caption that sits ON the photo/video
+       (measured #050505 over media) — pinned back to white. The
+       full-screen photo/video viewers (#overlay.rpphoto-full619 /
+       .rpvid-full254) lost their black stage to the generic sheet
+       rule (sheet measured white; the white view-count text vanished
+       on it) — the black stage is restored; media stages stay black
+       in both modes.
+   (5) FORM FIELDS, SYSTEMIC: every text-like input / select /
+       textarea gets the light treatment in day mode (white bg, dark
+       text, light border, readable placeholder) unless it sits on a
+       stays-black stage (re-pinned in (3)). This defeats the two dark
+       pins the palette never reached: the global .field pin
+       (#1c1c24 / #fff) outside the rooms/auctions 759 covered, and
+       the Facebook-dark layer's #screen-profile .field pin
+       (#3a3b3c !important) and #overlay #sheet pin (#3a3b3c) — the
+       Edit Profile / Fan Club fields Branden circled. Booster rules
+       mirror those pins' selectors at higher specificity. The
+       Moments search pill (.rpsearch-row) is lightened as a pill and
+       its input stays transparent inside it.
+   (6) OPTION PILLS: unselected .pd-aud pills (Fan subscriptions /
+       Fan Club / shoutout price tiers, composer toggles) were dark
+       #26262e pills on the white page — light in day mode, matching
+       the gender pills; the selected pill keeps its red fill. */
+
+/* (1) hub door-card descriptions */
+html.rp-day .online-card p { color: #65676b !important; }
+
+/* (2) Daily Pot total — day gold */
+html.rp-day .dpot-total { color: #8a5f00 !important; -webkit-text-fill-color: #8a5f00 !important; }
+/* (2b) Daily Pot Plaza-time line in day mode: same day-gold as the total
+   (its black-mode gold #ffd166 on the white card measured ~1.6). Its
+   blur is fixed in the base rule itself (760 anchored edit, both modes:
+   the 736 stacked 6/16/30px glow is now one tight 3px shadow). The
+   sibling .rp-name-glow stack (V7.71, #2–#3 gifter names) is tamed the
+   same way in the same edit; its day rule already had text-shadow:none. */
+html.rp-day .dpot-presence { color: #8a5f00 !important; -webkit-text-fill-color: #8a5f00 !important; text-shadow: none !important; }
+
+/* (3) matchmaking stage controls keep light labels */
+html.rp-day #rpmm677 .btn-mini {
+  background: #17171f !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
+/* (3b) matchmaking SHEETS (rpm666 deck / matches / Matched! moment render
+   into the global sheet, white in day mode) carried the module's dark-
+   stage text colors: .rpm666-head measured #f2f2f2 on white (invisible),
+   .rpm666-big "Matched!" #fff on white, names #f2f2f2, sub/empty text
+   #c9c9d1 / #9a9aa3. Pinned dark on the sheet. The deck CARDS keep their
+   own dark design (.rpm666-card carries its #0c0c0e background) — their
+   internal text classes are deliberately not touched. */
+html.rp-day .rpm666-head,
+html.rp-day .rpm666-mname,
+html.rp-day .rpm666-big,
+html.rp-day .rpm666-big2 { color: #050505 !important; }
+html.rp-day .rpm666-empty,
+html.rp-day .rpm666-msub,
+html.rp-day .rpm666-sub2,
+html.rp-day .rpm666-count,
+html.rp-day .rpm666-hint { color: #65676b !important; }
+
+/* (4) media-overlay captions + full-screen media viewers */
+html.rp-day #screen-home243 .mom-card .mom-cap,
+html.rp-day .mom-card .mom-cap { color: #ffffff !important; }
+html.rp-day #overlay.rpphoto-full619 #sheet,
+html.rp-day #overlay.rpvid-full254 #sheet {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html.rp-day #overlay.rpphoto-full619 #sheet p,
+html.rp-day #overlay.rpvid-full254 #sheet p { color: #ffffff !important; }
+
+/* (5) systemic light form fields */
+html.rp-day input[type="text"],
+html.rp-day input[type="url"],
+html.rp-day input[type="email"],
+html.rp-day input[type="tel"],
+html.rp-day input[type="password"],
+html.rp-day input[type="number"],
+html.rp-day input[type="search"],
+html.rp-day input[type="date"],
+html.rp-day input[type="datetime-local"],
+html.rp-day input:not([type]),
+html.rp-day select,
+html.rp-day textarea {
+  background: #ffffff !important;
+  color: #050505 !important;
+  border: 1px solid rgba(0, 0, 0, 0.16) !important;
+  color-scheme: light;
+}
+html.rp-day input::placeholder,
+html.rp-day textarea::placeholder { color: #65676b !important; opacity: 1 !important; }
+/* booster: the Facebook-dark layer's profile-editor pin (#3a3b3c !important) */
+html.rp-day #screen-profile .field input,
+html.rp-day #screen-profile .field select,
+html.rp-day #screen-profile .field textarea {
+  background: #ffffff !important;
+  color: #050505 !important;
+  border: 1px solid rgba(0, 0, 0, 0.16) !important;
+  color-scheme: light;
+}
+html.rp-day #screen-profile .field input:focus,
+html.rp-day #screen-profile .field select:focus,
+html.rp-day #screen-profile .field textarea:focus { border-color: #fe2c2c !important; }
+/* booster: the same layer's all-sheets pin (#3a3b3c on #overlay #sheet fields) */
+html.rp-day #overlay:not(.rpdm-full) #sheet input[type="text"],
+html.rp-day #overlay:not(.rpdm-full) #sheet input[type="number"],
+html.rp-day #overlay:not(.rpdm-full) #sheet input[type="url"],
+html.rp-day #overlay:not(.rpdm-full) #sheet input[type="tel"],
+html.rp-day #overlay:not(.rpdm-full) #sheet input[type="email"],
+html.rp-day #overlay:not(.rpdm-full) #sheet input[type="password"],
+html.rp-day #overlay:not(.rpdm-full) #sheet input[type="search"],
+html.rp-day #overlay:not(.rpdm-full) #sheet select,
+html.rp-day #overlay:not(.rpdm-full) #sheet textarea {
+  background: #ffffff !important;
+  color: #050505 !important;
+  border: 1px solid rgba(0, 0, 0, 0.16) !important;
+  color-scheme: light;
+}
+/* Moments search pill: light pill, transparent input inside it */
+html.rp-day #screen-moments .rpsearch-row {
+  background: #f0f2f5 !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+html.rp-day #screen-moments .rpsearch-row input {
+  background: transparent !important;
+  color: #050505 !important;
+  border: none !important;
+}
+/* stage fields stay dark (exact black-mode values, rig-measured) */
+html.rp-day #screen-online input,
+html.rp-day #screen-online textarea,
+html.rp-day #screen-online select {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  color-scheme: dark;
+}
+html.rp-day #screen-online input::placeholder,
+html.rp-day #screen-online textarea::placeholder { color: #a8a8a8 !important; }
+html.rp-day #rpmm677 .rpmm677-bar input {
+  background: #17171f !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  color-scheme: dark;
+}
+html.rp-day #rpmm677 .rpmm677-bar input::placeholder { color: #a8a8a8 !important; }
+
+/* (6) unselected option pills light; selected keeps the red fill */
+html.rp-day .pd-aud {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+html.rp-day .pd-aud.on {
+  background: #fe2c2c !important;
+  color: #ffffff !important;
+  border-color: #fe2c2c !important;
+}
+/* [RP-V7.760] end of white-mode text fixes */
+
+/* [RP-V7.760] item 7 — Earn page back control. The old #earnClose was a 34px icon-only
+   X floated inside the scrolling .rp-panel: it scrolled away, carried no label, and in
+   day mode kept a white stroke on a translucent-white disc over the white panel —
+   invisible. It is now a labeled pill pinned sticky at the panel top (RP-V7.755 studio
+   pattern), dark in both modes so it reads on the white day panel and the dark panel. */
+#earnClose.rp-back760 {
+  position: sticky; top: 2px; z-index: 6; float: none; display: block;
+  width: fit-content; margin-left: auto; height: auto; min-height: 44px;
+  padding: 10px 18px; border-radius: 999px; background: #1c1c26; color: #fff;
+  border: 1px solid rgba(255,255,255,.45); font-size: 15px; font-weight: 800;
+  box-shadow: 0 2px 10px rgba(0,0,0,.25);
+}
+/* [RP-V7.760] item 7 — Leaderboard back was a bare ~32px "‹" glyph with no label;
+   same labeled pill treatment. */
+.lb754-ovl .lb754-back {
+  background: #1c1c26; color: #fff; border: 1px solid rgba(255,255,255,.45);
+  border-radius: 999px; padding: 10px 16px; font-size: 15px; font-weight: 800;
+  min-height: 44px; line-height: 1.2;
+}
+html.rp-day .lb754-ovl .lb754-back { color: #fff !important; }
+</style>
+<script>
+/* [RP-V7.760] Robust copy-to-clipboard. ROOT CAUSE of the dead Earn
+   "Copy link" button: the referral handler (and the Find-Friends
+   invite buttons, and the profile share) called
+   navigator.clipboard.writeText with an EMPTY rejection handler and
+   no fallback — in mobile webviews the promise rejects (permission /
+   focus) or navigator.clipboard is undefined, and the tap did
+   nothing at all: no copy, no feedback. rpCopyText760 tries the
+   async clipboard API, falls back to the temporary-textarea +
+   execCommand("copy") method (the app's own legacyCopy pattern from
+   the live share sheet), and always reports through onOk/onFail so
+   the caller shows honest feedback. */
+window.rpCopyText760 = function (text, onOk, onFail) {
+  function legacy() {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      try { ta.setSelectionRange(0, ta.value.length); } catch (e) { }
+      var done = false;
+      try { done = document.execCommand("copy"); } catch (e) { }
+      document.body.removeChild(ta);
+      return !!done;
+    } catch (e) { return false; }
+  }
+  function fin(ok) { try { if (ok) { if (onOk) onOk(); } else if (onFail) onFail(); } catch (e) { } }
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(text).then(function () { fin(true); }, function () { fin(legacy()); });
+      return;
+    }
+  } catch (e) { }
+  fin(legacy());
+};
+</script>
   <script>
     /* [RP-V7.134] Bio-link href normalizer: members type bare domains
        ("yourstore.com" — the settings placeholder invites it); stored raw,
@@ -11870,8 +12116,7 @@ html.rp-day .rp554-rel .rp554-relcap { color: #5f6368 !important; }
         try {
           if (navigator.share) { navigator.share({ title: rpTf("share_profile_title", { name: name }), url: url }).catch(function () { }); return; }
         } catch (e) { }
-        try { if (navigator.clipboard) navigator.clipboard.writeText(url); } catch (e) { }
-        toast(rpT("toast_profile_copied"));
+        window.rpCopyText760(url, function () { toast(rpT("toast_profile_copied")); }, function () { toast(rpTf("toast_copy_link_share", { url: url })); });
       }
       // [RP-V7.86] Photo-post viewer for profile grids: the server
       // post with its caption, like count and comments (from the
@@ -28126,7 +28371,7 @@ html.rp-day .rp554-rel .rp554-relcap { color: #5f6368 !important; }
           ev.stopPropagation();
           var text = rpT("ff_invite_text");
           if (navigator.share) { navigator.share({ title: "Rizz Plaza", text: text, url: "https://rizzplaza.com" }).catch(function () {}); }
-          else if (navigator.clipboard) { navigator.clipboard.writeText(text + " https://rizzplaza.com").then(function () { showToast(rpT("ff_invite_copied")); }).catch(function () {}); }
+          else { window.rpCopyText760(text + " https://rizzplaza.com", function () { showToast(rpT("ff_invite_copied")); }, function () { showToast("Copy this link to share: https://rizzplaza.com"); }); }
         });
       }
       function ffRenderInto144(el, people, emptyText, opts) { // [RP-V7.248] opts.socChips: show each found member's other linked accounts under their row
@@ -28188,7 +28433,7 @@ html.rp-day .rp554-rel .rp554-relcap { color: #5f6368 !important; }
           var text = ffInviteText546(link);
           if (group && group.tel) { ffOpenSms546(group.tel, text); return; }
           if (navigator.share) { navigator.share({ title: "Rizz Plaza", text: text }).catch(function () { }); }
-          else if (navigator.clipboard) { navigator.clipboard.writeText(text).then(function () { showToast(rpT("ff_invite_copied")); }).catch(function () { }); }
+          else { window.rpCopyText760(text, function () { showToast(rpT("ff_invite_copied")); }, function () { showToast(text); }); }
         });
       }
       function ffRenderMatch546(resEl, j, submitted, groups, emptyText) {
@@ -93980,7 +94225,7 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
 <style>
 /* [RP-V7.247] The Plaza Feed styles left with the Feed (Branden, Nov 5, 2026). The top-gifter name effects below stay — the live gift banners still wear them. */
 /* ============ RP-V7.71: top-gifter name effects (original CSS) ============ */
-.rp-name-glow { color: #ffd166; text-shadow: 0 0 6px rgba(255,209,102,.95), 0 0 15px rgba(255,170,0,.7), 0 0 28px rgba(255,140,0,.45); }
+.rp-name-glow { color: #ffd166; text-shadow: 0 0 3px rgba(255,170,0,.35); /* [RP-V7.760] crisp: same tamed stack as .dpot-presence */ }
 .rp-name-fire { font-weight: 900; background: linear-gradient(180deg, #fff6c9 0%, #ffd166 28%, #ff9e2c 52%, #ff5e3a 76%, #e0113c 100%); background-size: 100% 230%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; animation: rpFlameShift 1.1s ease-in-out infinite alternate; filter: drop-shadow(0 0 7px rgba(255,110,40,.55)); }
 @keyframes rpFlameShift { from { background-position: 50% 0%; } to { background-position: 50% 100%; } }
 .rp3-chip.rp3-glowring { border-color: #ffd166; box-shadow: 0 0 10px rgba(255,190,60,.85), 0 0 22px rgba(255,150,0,.4); }
@@ -95560,7 +95805,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
 
   <div class="rp-ovl" id="earnSheet" aria-hidden="true">
     <div class="rp-panel">
-      <button type="button" class="rp-x" id="earnClose" data-i18n-al="earnx_close_al" aria-label="Close earnings"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button type="button" class="rp-x rp-back760" id="earnClose" data-i18n-al="earnx_close_al" aria-label="Close earnings">‹ Back</button>
       <h3 data-i18n="earnx_title">💰 How You Get Paid on Rizz Plaza</h3>
       <p class="rp-sub" data-i18n="earnx_sub">Real money for hosts and creators — here's the whole breakdown.</p>
       <div class="earn-sec" data-i18n="earnx_sec_now">Earning now</div>
@@ -107577,7 +107822,7 @@ window.rpOpenSavedSheet349 = function () {
   function shareText(txt, url) {
     if (navigator.share) { navigator.share({ title: "Rizz Plaza", text: txt, url: url }).catch(function () {}); return; }
     var full = txt + " " + url;
-    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(full).then(function () { toast("Copied"); }, function () {}); }
+    window.rpCopyText760(full, function () { toast("Copied"); }, function () { toast(full); });
   }
   function renderRef() {
     var box = $("rp392RefBox"); if (!box) return;
@@ -107597,7 +107842,7 @@ window.rpOpenSavedSheet349 = function () {
       '<div class="rp392-muted">When a friend you invited makes their first purchase, you BOTH get 500 charms. When they make their first sale, you get 2,000 charms.</div>' +
       (rows ? '<div style="margin-top:8px">' + rows + "</div>" : "");
     var cp = $("rp392RefCopy"), sh = $("rp392RefShare");
-    if (cp) cp.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { toast("Invite link copied"); }, function () {}); };
+    if (cp) cp.onclick = function () { window.rpCopyText760(link, function () { toast("Invite link copied"); var old = cp.textContent; cp.textContent = "Copied \u2713"; setTimeout(function () { cp.textContent = old; }, 1800); }, function () { toast("Copy was blocked \u2014 long-press the link above to copy it"); }); };
     if (sh) sh.onclick = function () { shareText("Join me on Rizz Plaza — live streams, auctions, gifts and more:", link); };
   }
   function loadRef() { jget("/api/referrals/me").then(function (d) { refState = d; renderRef(); }); }
@@ -123241,7 +123486,7 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
     ovl = document.createElement("div");
     ovl.className = "lb754-ovl";
     ovl.innerHTML =
-      '<div class="lb754-head"><button type="button" class="lb754-back" id="lb754Back" aria-label="Back">‹</button>' +
+      '<div class="lb754-head"><button type="button" class="lb754-back" id="lb754Back" aria-label="Back">‹ Back</button>' +
       '<div class="lb754-title">🏆 Leaderboard</div><div class="lb754-headsp"></div></div>' +
       '<div class="lb754-tabs">' +
       '<button type="button" class="lb754-tab on" data-lb754-board="gifters">🎁 Top Gifters</button>' +
