@@ -26095,13 +26095,22 @@ function match666MatchPayload(other, scope) {
 app.get("/api/match/state", (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
-  res.json({ ok: true, ready: match666Ready(ctx.user) });
+  res.json({ ok: true, ready: match666Ready(ctx.user), area: areaOf663(ctx.user) }); // [RP-V7.766] the saved area rides the readiness probe so the match screen shows the member's real Near state from the first second
 });
 app.get("/api/match/deck", (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
   const scope = req.query && req.query.scope === "faith" ? "faith" : "dating";
   const meId = ctx.user.id;
+  // [RP-V7.766] Deck order context: who is really live right now,
+  // and — only when the viewer asked (?near=1) — who shares the
+  // viewer's SAVED area (663 key from the account record; the
+  // client never supplies a location).
+  const nearOn766 = !!(req.query && String(req.query.near || "") === "1");
+  const myArea766 = areaOf663(ctx.user);
+  const myKey766 = myArea766 ? myArea766.city.toLowerCase() + "|" + myArea766.state.toLowerCase() : "";
+  const areaKeyById766 = new Map();
+  const noteArea766 = (u) => { const a = areaOf663(u); areaKeyById766.set(u.id, a ? a.city.toLowerCase() + "|" + a.state.toLowerCase() : ""); };
   const dmDb = readDms();
   const mdb = readMatch666();
   // Pairs already decided or closed never resurface.
@@ -26137,6 +26146,7 @@ app.get("/api/match/deck", (req, res) => {
       if (!prof || !prof.optedIn) continue;
       if (decided.has(other.id) || closed.has(other.id)) continue;
       if (dmEitherBlocked(dmDb, meId, other.id)) continue;
+      noteArea766(other); // [RP-V7.766]
       cards.push(match666FaithCard(other, prof));
     }
   } else {
@@ -26152,12 +26162,23 @@ app.get("/api/match/deck", (req, res) => {
       if (!match666Ready(other)) continue;
       if (decided.has(other.id) || closed.has(other.id)) continue;
       if (dmEitherBlocked(dmDb, meId, other.id)) continue;
+      noteArea766(other); // [RP-V7.766]
       rows.push(other);
     }
-    rows.sort((x, y) => (prem692Active(y.id) ? 1 : 0) - (prem692Active(x.id) ? 1 : 0) || (y.datingSavedAt || 0) - (x.datingSavedAt || 0)); // [RP-V7.692] Premium members present first in the deck; recency order kept inside each tier
+    rows.sort((x, y) => (y.datingSavedAt || 0) - (x.datingSavedAt || 0)); // [RP-V7.766] recency is the base order now — live, near and Premium compose in the final sort below (692's Premium tier is preserved there, inside the live/near tiers)
     for (const other of rows) cards.push(match666DatingCard(other));
   }
-  cards.sort((x, y) => (y.prem692 || 0) - (x.prem692 || 0)); // [RP-V7.692] stable: Premium cards first in the faith deck too, prior order preserved inside each tier
+  // [RP-V7.766] The two honest stamps ride every card: really live
+  // right now, and same saved area as the viewer (only stamped when
+  // the viewer asked for Near). The composed order — live first
+  // (the safety-net rule), then near, then Premium (692) — is a
+  // stable sort over each branch's own base order, so with nobody
+  // live and Near off the result is the 692 order, unchanged.
+  for (const c of cards) {
+    c.live = mm677IsLive(c.id) ? 1 : 0;
+    c.near = nearOn766 && !!myKey766 && areaKeyById766.get(c.id) === myKey766 ? 1 : 0;
+  }
+  cards.sort((x, y) => (y.live || 0) - (x.live || 0) || (y.near || 0) - (x.near || 0) || (y.prem692 || 0) - (x.prem692 || 0)); // [RP-V7.766] composed deck order (stable) — supersedes the 692 premium-only pass, which survives as the last key
   res.json({ ok: true, ready: true, scope, cards: cards.slice(0, 50) });
 });
 app.post("/api/match/like", (req, res) => {
@@ -26435,6 +26456,20 @@ function mm677IsLive(acctId) {
   for (const p of players.values()) if (p && p.acctId === acctId && p.live) return true;
   return false;
 }
+// [RP-V7.766] NEAR MY AREA — keyed to the member's SAVED area, the
+// 663 fact (areaOf663 over the account record: the same sanitized
+// {city, state} Nearby Lives and Marketplace Local read). No GPS,
+// no distances, nothing inferred, and no client-supplied location
+// is ever trusted: an account that never saved an area has no key
+// and can never be "near" anyone. Near is a PAIRWISE fact — the
+// same saved area, exact city+state key — and it only counts for a
+// member whose own Near toggle is on.
+function mm677AreaKey(acctId) {
+  const a = areaOf663(mm677User(acctId));
+  return a ? a.city.toLowerCase() + "|" + a.state.toLowerCase() : "";
+}
+function mm677NearLinked(keyA, keyB) { return !!keyA && keyA === keyB; }
+const mm677NearPref = new Map(); // acctId -> { near, areaKey } — the member's last stated Near preference, so requeues keep it
 function mm677ReadyFor(user, scope) {
   return scope === "faith" ? match666FaithReady(user) : match666Ready(user);
 }
@@ -26470,6 +26505,8 @@ function mm677PairView(pair, forId) {
     matched: pair.matched, youOffer: pair.offerer === forId,
     partner: other ? match666MatchPayload(other, pair.scope) : null,
     partnerSock: mm677SockId(otherId),
+    partnerLive: mm677IsLive(otherId), // [RP-V7.766] the partner is really broadcasting right now (the 745 fact — the live-register flag)
+    partnerNear: mm677NearLinked(mm677AreaKey(forId), mm677AreaKey(otherId)), // [RP-V7.766] same saved area — a plain fact for the UI, never a distance
   };
 }
 function mm677StartPair(aId, bId, scope, offererId) {
@@ -26507,16 +26544,49 @@ function mm677TryPair(scope, offererId) {
   // "the next person for ME", never a reshuffle that pairs two other
   // waiting members and leaves the tapper standing.
   if (offererId && q.has(offererId)) {
+    // [RP-V7.766] The candidate tiers, from the seeker's side:
+    // live+near first, then live (worldwide), then near (not live),
+    // then everyone else. Premium (692) still orders INSIDE a tier
+    // and wait time after that — the live tier outranks Premium, as
+    // it did in 692. With the seeker's Near off, tier(x) is 1 for a
+    // live candidate and 3 for everyone else, which is exactly the
+    // 692 ordering — nothing moves for members who never touch Near.
+    const offEntry766 = q.get(offererId);
+    const offNear766 = !!(offEntry766 && offEntry766.near);
+    const offKey766 = offEntry766 ? offEntry766.areaKey || "" : "";
+    const candTier766 = (e) => {
+      const live = mm677IsLive(e.acctId);
+      const near = offNear766 && mm677NearLinked(offKey766, e.areaKey || "");
+      return live && near ? 0 : live ? 1 : near ? 2 : 3;
+    };
     const others = [...q.values()]
       .filter((e) => e.acctId !== offererId)
-      .sort((x, y) => {
-        const lx = mm677IsLive(x.acctId) ? 0 : 1, ly = mm677IsLive(y.acctId) ? 0 : 1;
-        return lx - ly || (prem692Active(x.acctId) ? 0 : 1) - (prem692Active(y.acctId) ? 0 : 1) || x.at - y.at; // [RP-V7.692] Premium members pair ahead inside the live tier
-      });
+      .sort((x, y) => candTier766(x) - candTier766(y)
+        || (prem692Active(x.acctId) ? 0 : 1) - (prem692Active(y.acctId) ? 0 : 1) // [RP-V7.692] Premium members pair ahead inside a tier
+        || x.at - y.at);
     for (const o of others) {
       if (mm677Eligible(offererId, o.acctId, scope)) {
         mm677StartPair(offererId, o.acctId, scope, offererId);
         break;
+      }
+    }
+  }
+  // [RP-V7.766] Tier-1 pre-pass for the passive path (a pair ending
+  // requeues both sides with no single seeker): a both-live,
+  // same-area pair — where either member asked for Near — forms
+  // before the general loop runs. The loop below is untouched, so
+  // with Near off everywhere this pass can never fire and the
+  // 677/692 order stands exactly as before.
+  {
+    const es766 = [...q.values()];
+    let done766 = false;
+    for (let i = 0; i < es766.length && !done766; i++) {
+      for (let j = i + 1; j < es766.length; j++) {
+        const x = es766[i], y = es766[j];
+        if (!(x.near || y.near)) continue;
+        if (!mm677NearLinked(x.areaKey || "", y.areaKey || "")) continue;
+        if (!mm677IsLive(x.acctId) || !mm677IsLive(y.acctId)) continue;
+        if (mm677Eligible(x.acctId, y.acctId, scope)) { mm677StartPair(x.acctId, y.acctId, scope, offererId); done766 = true; break; }
       }
     }
   }
@@ -26545,7 +26615,8 @@ function mm677Requeue(acctId, scope) {
   if (!mm677Flow.has(acctId)) return false;
   const sid = mm677SockId(acctId);
   if (!sid) { mm677Flow.delete(acctId); return false; }
-  mm677Queues[scope].set(acctId, { acctId, scope, sockId: sid, at: Date.now() });
+  const pref766 = mm677NearPref.get(acctId); // [RP-V7.766] a requeue keeps the member's Near preference and area key
+  mm677Queues[scope].set(acctId, { acctId, scope, sockId: sid, at: Date.now(), near: !!(pref766 && pref766.near), areaKey: pref766 ? pref766.areaKey : mm677AreaKey(acctId) });
   return true;
 }
 function mm677SearchingEmit(acctId, scope) {
@@ -26590,6 +26661,8 @@ app.post("/api/match677/queue", (req, res) => {
   if (!ctx) return;
   const scope = (req.body || {}).scope === "faith" ? "faith" : "dating";
   const me = ctx.user;
+  if (accountLockedOut(me)) // [RP-V7.766] a locked-out account (teen-disabled / age-suspended) never enters the queue — the eligibility gate already kept it from ever pairing; the door now says so too
+    return res.status(403).json({ ok: false, error: "This account can't use matchmaking right now" });
   if (match666Age(me) == null)
     return res.status(403).json({ ok: false, error: "❤️ Matchmaking is 18+ — adults with a date of birth on file only" });
   if (!mm677ReadyFor(me, scope))
@@ -26597,16 +26670,20 @@ app.post("/api/match677/queue", (req, res) => {
   const sid = mm677SockId(me.id);
   if (!sid)
     return res.status(409).json({ ok: false, error: "We can't reach your live connection yet — give it a second and try again" });
+  const near766 = !!((req.body || {}).near); // [RP-V7.766] the member's Near toggle rides the join; the area itself is read from the account record, never from the client
+  const myKey766 = mm677AreaKey(me.id);
+  mm677NearPref.set(me.id, { near: near766, areaKey: myKey766 });
   mm677Flow.add(me.id);
   const cur = mm677MyState(me.id);
-  if (cur.state === "paired") return res.json({ ok: true, state: "paired", pair: cur.pair });
+  if (cur.state === "paired") return res.json({ ok: true, state: "paired", pair: cur.pair, near: near766, area: areaOf663(me) });
   const otherScope = scope === "faith" ? "dating" : "faith";
   mm677Queues[otherScope].delete(me.id); // one queue at a time — the toggle moves you
   if (!mm677Queues[scope].has(me.id))
-    mm677Queues[scope].set(me.id, { acctId: me.id, scope, sockId: sid, at: Date.now() });
+    mm677Queues[scope].set(me.id, { acctId: me.id, scope, sockId: sid, at: Date.now(), near: near766, areaKey: myKey766 });
+  else { const e766 = mm677Queues[scope].get(me.id); e766.near = near766; e766.areaKey = myKey766; }
   mm677TryPair(scope, me.id);
   const now = mm677MyState(me.id);
-  res.json({ ok: true, state: now.state, scope, poolEmpty: now.state === "queued" ? !!now.poolEmpty : false, pair: now.pair || null });
+  res.json({ ok: true, state: now.state, scope, poolEmpty: now.state === "queued" ? !!now.poolEmpty : false, pair: now.pair || null, near: near766, area: areaOf663(me) });
 });
 app.post("/api/match677/leave", (req, res) => {
   const ctx = requireAccount(req, res);
@@ -26682,7 +26759,8 @@ app.get("/api/match677/state", (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
   const st = mm677MyState(ctx.user.id);
-  res.json({ ok: true, state: st.state, scope: st.scope || null, poolEmpty: !!st.poolEmpty, pair: st.pair || null });
+  const pref766 = mm677NearPref.get(ctx.user.id); // [RP-V7.766] the state poll keeps the client's Near toggle and saved area in step
+  res.json({ ok: true, state: st.state, scope: st.scope || null, poolEmpty: !!st.poolEmpty, pair: st.pair || null, near: !!(pref766 && pref766.near), area: areaOf663(ctx.user) });
 });
 // The match channel: matched confirmations (verified against the 666
 // record before anything is pushed), the in-call chat line and gift
@@ -26714,6 +26792,16 @@ io.on("connection", (socket677) => {
     } else if (t === "gift") {
       const me = mm677User(acctId);
       mm677Emit(otherId, { t: "gift", giftId: String(data.giftId || "").slice(0, 40), fromName: me ? me.name : "Someone" });
+    } else if (t === "heart") {
+      // [RP-V7.766] Tap hearts: free, no charms, no record kept —
+      // relayed to the partner only, capped per sender so a fast
+      // tapper reads as enthusiasm, not a flood.
+      const nowH766 = Date.now();
+      pair.heartWin766 = pair.heartWin766 || {};
+      const hw766 = pair.heartWin766[acctId] && pair.heartWin766[acctId].start > nowH766 - 1000 ? pair.heartWin766[acctId] : { start: nowH766, n: 0 };
+      if (hw766.n >= 5) return;
+      hw766.n++; pair.heartWin766[acctId] = hw766;
+      mm677Emit(otherId, { t: "heart" });
     }
   });
   socket677.on("disconnect", () => {
