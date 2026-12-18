@@ -1873,6 +1873,17 @@
       .pf-tile-btns { position: absolute; left: 0; right: 0; bottom: 0; display: flex; }
       .pf-tile-btns button { flex: 1; border: none; padding: 6px 0; font-size: 13px; font-weight: 800; cursor: pointer; background: rgba(20,16,30,.72); color: #fff; }
       .pf-tile-btns button:disabled { opacity: .35; cursor: default; }
+      /* [RP-V7.762] arrows deleted (hold + drag is the reorder now): the tile
+         bar carries only the ✕, seated in its old right-hand slot */
+      .pf-tile-btns button:only-child { flex: 0 0 33.333%; margin-left: auto; }
+      /* [RP-V7.762] press-and-hold drag reorder — the long-press callout is
+         suppressed ONLY inside the two photo-manager grids (Profile grid +
+         Edit Profile mirror). The full-screen photo viewer and every other
+         surface keep the native Save Photo / Copy / Share menu (Branden,
+         Dec 18, 2026). Lift styling is shadow/scale only — no colours. */
+      #pfPhotoGrid .pf-tile, #pfPhotoGrid .pf-tile img, #pfAddMediaThumbs .pf-add-thumb670, #pfAddMediaThumbs .pf-add-thumb670 img { -webkit-touch-callout: none; }
+      #pfPhotoGrid .pf-tile img, #pfAddMediaThumbs .pf-add-thumb670 img { -webkit-user-drag: none; -webkit-user-select: none; user-select: none; }
+      .pf-drag-lift762 { z-index: 30; box-shadow: 0 14px 34px rgba(0,0,0,.45); cursor: grabbing; }
       .pf-add { border: 2px dashed rgba(232,67,67,.55); background: transparent; color: var(--pink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 800; cursor: pointer; width: 100%; font-family: inherit; }
       .pf-add-plus { font-size: 26px; line-height: 1; }
       .pf-add-n { font-size: 11px; opacity: .75; }
@@ -9783,23 +9794,16 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           me.photos.forEach(function (src, i) {
             var tile = document.createElement("div");
             tile.className = "pf-tile";
-            tile.innerHTML = '<img src="' + src + '" alt="' + rpTf("photo_profile_n", { n: i + 1 }) + '"/>' + (i === 0 ? '<span class="pf-main-badge">' + rpT("prof_main_badge") + '</span>' : '') +
+            tile.innerHTML = '<img draggable="false" src="' + src + '" alt="' + rpTf("photo_profile_n", { n: i + 1 }) + '"/>' + (i === 0 ? '<span class="pf-main-badge">' + rpT("prof_main_badge") + '</span>' : '') +
               '<div class="pf-tile-btns">' +
-              '<button data-mv="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="' + rpT("prof_mv_earlier") + '">◀</button>' +
-              '<button data-mv="1"' + (i === me.photos.length - 1 ? " disabled" : "") + ' aria-label="' + rpT("prof_mv_later") + '">▶</button>' +
-              '<button data-rm="1" aria-label="' + rpT("prof_rm_photo") + '"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
+              '<button data-rm="1" aria-label="' + rpT("prof_rm_photo") + '"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'; // [RP-V7.762] ◀ ▶ arrows deleted — hold + drag reorders (rpDragSort762)
             tile.querySelectorAll("button").forEach(function (b) {
               b.addEventListener("click", function () {
                 if (b.hasAttribute("data-rm")) {
                   me.photos.splice(i, 1);
                   if (pfCarIdx > i) pfCarIdx--;
                   toast(i === 0 && me.photos.length ? "Main photo removed — your next photo is now the main one." : "Photo removed.");
-                } else {
-                  var j = i + parseInt(b.getAttribute("data-mv"), 10);
-                  var t = me.photos[i]; me.photos[i] = me.photos[j]; me.photos[j] = t;
-                  pfCarIdx = j;
-                  if (j === 0) toast("New main photo set — it's now beside your name and in the HUD.");
-                }
+                } // [RP-V7.762] the data-mv arrow branch went with the arrows
                 syncMainPhoto(); renderProfile(); updateHUD();
                 try { rpSyncAccountGallery(); } catch (e) { } // [RP-V7.62] reorder/remove: the new order saves onto the account
                 if (currentRoom) buildFloor();
@@ -9815,9 +9819,155 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             grid.appendChild(add);
           }
           var cnt = $("pfPhotoCount");
-          if (cnt) cnt.textContent = rpTf("prof_photos_count", { n: me.photos.length }) + (me.photos.length ? rpT("prof_first_main") : rpT("prof_add_first"));
+          if (cnt) cnt.textContent = rpTf("prof_photos_count", { n: me.photos.length }) + (me.photos.length ? rpT("prof_first_main") + rpT("prof_hold_drag") : rpT("prof_add_first")); // [RP-V7.762] hold-to-drag hint
+          try { rpWireGridDrag762(grid); } catch (e) { } // [RP-V7.762] hold + drag to reorder this grid
         }
         try { if (window.rpRenderAddMedia670) window.rpRenderAddMedia670(); } catch (e) { } // [RP-V7.670] the Edit Profile photo manager mirrors the same set
+      }
+      /* [RP-V7.762] ---- press-and-hold drag reorder (profile photo managers) ----
+         One generic sorter wired into BOTH photo managers: the Profile tab's
+         #pfPhotoGrid and the Edit Profile mirror strip (#pfAddMediaThumbs,
+         RP-V7.670 — it builds its own thumbs with its own commit path; it
+         never had ◀ ▶ arrows, so nothing was deleted there and its ★/✕ stay).
+         Hold a tile ~400ms (finger still, ~10px tolerance) and it lifts and
+         follows the finger; the siblings slide to preview the landing slot;
+         release commits through the caller's own commit function — for the
+         Profile grid that is the EXACT path the deleted arrows ran. A press
+         that starts moving is a scroll, not a hold (the hold cancels and the
+         page scrolls exactly as before); a plain tap does nothing new;
+         presses on buttons never arm a drag; a drop back on the origin slot
+         or a cancelled drag changes nothing and fires no sync; the click a
+         finished drag would otherwise produce is swallowed once. The
+         Add-photo tile is never an item and never a landing slot.
+         Callout scope (Branden, Dec 18, 2026): the native long-press menu
+         is suppressed ONLY inside these two manager grids (CSS at
+         .pf-tile-btns + the contextmenu guard below); the full-screen
+         photo viewer and every other surface keep Save Photo / Copy /
+         Share exactly as they were. */
+      function rpDragSort762(container, itemSel, commitFn) {
+        if (!container || container.__ds762) return;
+        container.__ds762 = true;
+        container.addEventListener("contextmenu", function (e) {
+          var t = (e.target && e.target.closest) ? e.target.closest(itemSel) : null;
+          if (t && container.contains(t)) e.preventDefault();
+        });
+        container.addEventListener("pointerdown", function (e) {
+          if (e.isPrimary === false) return;
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+          if (!e.target || !e.target.closest) return;
+          if (e.target.closest("button")) return; // buttons never arm a drag
+          var tile = e.target.closest(itemSel);
+          if (!tile || !container.contains(tile)) return;
+          var items0 = Array.prototype.slice.call(container.querySelectorAll(itemSel));
+          var from = items0.indexOf(tile);
+          if (from < 0) return;
+          var pid = e.pointerId, sx = e.clientX, sy = e.clientY;
+          var armed = false, dead = false, target = from, slots = null, addR = null;
+          var timer = setTimeout(arm, 400);
+          function positions() {
+            return Array.prototype.slice.call(container.querySelectorAll(itemSel)).map(function (el) {
+              var r = el.getBoundingClientRect();
+              return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+            });
+          }
+          function blockTouch(ev) { if (ev.cancelable) ev.preventDefault(); }
+          function arm() {
+            if (dead) return;
+            armed = true;
+            slots = positions();
+            var addEl = container.querySelector(".pf-add"); // [RP-V7.762] the Add tile's rect: dropping on it means the last photo slot
+            if (addEl) { var ar = addEl.getBoundingClientRect(); addR = { x: ar.left, y: ar.top, w: ar.width, h: ar.height }; }
+            tile.classList.add("pf-drag-lift762");
+            tile.style.transition = "none";
+            try { tile.setPointerCapture(pid); } catch (err) { }
+            document.addEventListener("touchmove", blockTouch, { passive: false });
+            paint(sx, sy);
+          }
+          function paint(x, y) {
+            tile.style.transform = "translate(" + (x - sx) + "px," + (y - sy) + "px) scale(1.04)";
+            var best = -1, nearI = -1, bestD = Infinity;
+            if (addR && x >= addR.x && x <= addR.x + addR.w && y >= addR.y && y <= addR.y + addR.h) best = slots.length - 1; // [RP-V7.762] over the Add tile = last photo slot (nearest-centre alone would pick the tile above it)
+            for (var i = 0; best < 0 && i < slots.length; i++) {
+              var s = slots[i];
+              if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) { best = i; break; }
+              var d = (x - s.cx) * (x - s.cx) + (y - s.cy) * (y - s.cy);
+              if (d < bestD) { bestD = d; nearI = i; } // nearest centre is only the fallback — it must not end the search (an earlier cut let slot 0's tentative score close the loop, so every drop read as slot 0)
+            }
+            if (best < 0) best = nearI;
+            if (best < 0) best = from;
+            if (best !== target) {
+              target = best;
+              var items = container.querySelectorAll(itemSel);
+              for (var j = 0; j < items.length; j++) {
+                var el = items[j];
+                if (el === tile) continue;
+                var v = j;
+                if (from < target && j > from && j <= target) v = j - 1;
+                else if (from > target && j < from && j >= target) v = j + 1;
+                el.style.transition = "transform .18s ease";
+                el.style.transform = (v === j) ? "" : "translate(" + (slots[v].x - slots[j].x) + "px," + (slots[v].y - slots[j].y) + "px)";
+              }
+            }
+          }
+          function cleanup() {
+            dead = true;
+            clearTimeout(timer);
+            document.removeEventListener("touchmove", blockTouch, { passive: false });
+            window.removeEventListener("pointermove", onMove, true);
+            window.removeEventListener("pointerup", onUp, true);
+            window.removeEventListener("pointercancel", onCancel, true);
+            tile.classList.remove("pf-drag-lift762");
+            tile.style.transition = ""; tile.style.transform = "";
+            var items = container.querySelectorAll(itemSel);
+            for (var j = 0; j < items.length; j++) { items[j].style.transition = ""; items[j].style.transform = ""; }
+          }
+          function onMove(ev) {
+            if (ev.pointerId !== pid || dead) return;
+            if (!armed) {
+              var mdx = ev.clientX - sx, mdy = ev.clientY - sy;
+              if (mdx * mdx + mdy * mdy > 100) cleanup(); // it is a scroll, not a hold
+              return;
+            }
+            paint(ev.clientX, ev.clientY);
+          }
+          function onUp(ev) {
+            if (ev.pointerId !== pid || dead) return;
+            var wasArmed = armed, to = target;
+            cleanup();
+            if (wasArmed) {
+              // [RP-V7.762] swallow ONLY this drag's own trailing ghost click,
+              // narrowed exactly like the V7.443 guard: the handler removes
+              // itself on the first click it sees and eats that click only if
+              // it lands <=120ms after the drop and <=28px from the lift
+              // point. (After a commit the grid re-renders, so the ghost
+              // click's target node is gone and it may never arrive — a
+              // later genuine tap must never be eaten.)
+              var ux = ev.clientX, uy = ev.clientY, ut0 = Date.now();
+              var eat = function (cev) {
+                document.removeEventListener("click", eat, true);
+                var near = Math.abs((cev.clientX || 0) - ux) <= 28 && Math.abs((cev.clientY || 0) - uy) <= 28;
+                if (near && Date.now() - ut0 <= 120) { cev.stopPropagation(); cev.preventDefault(); }
+              };
+              document.addEventListener("click", eat, true);
+              setTimeout(function () { document.removeEventListener("click", eat, true); }, 400);
+              if (to !== from) commitFn(from, to);
+            }
+          }
+          function onCancel(ev) { if (ev.pointerId === pid && !dead) cleanup(); }
+          window.addEventListener("pointermove", onMove, true);
+          window.addEventListener("pointerup", onUp, true);
+          window.addEventListener("pointercancel", onCancel, true);
+        });
+      }
+      function rpWireGridDrag762(grid) { // [RP-V7.762] Profile grid commit = the deleted arrows' exact path
+        rpDragSort762(grid, ".pf-tile:not(.pf-add)", function (from, to) {
+          var t = me.photos[from]; me.photos.splice(from, 1); me.photos.splice(to, 0, t);
+          pfCarIdx = to;
+          if (from === 0 || to === 0) toast("New main photo set — it's now beside your name and in the HUD.");
+          syncMainPhoto(); renderProfile(); updateHUD();
+          try { rpSyncAccountGallery(); } catch (e) { } // [RP-V7.62] reorder: the new order saves onto the account
+          if (currentRoom) buildFloor();
+        });
       }
       /* [RP-V7.62] ---- account gallery sync (signed-in members) ----
          The gallery lives on the ACCOUNT: an add uploads the photo
@@ -10135,6 +10285,11 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             addThumbs.appendChild(wrap);
           });
         }
+        try { rpDragSort762(addThumbs, ".pf-add-thumb670", function (from, to) { // [RP-V7.762] hold + drag in the mirror strip too — commits through the strip's own path
+          var t = me.photos[from]; me.photos.splice(from, 1); me.photos.splice(to, 0, t);
+          syncAfterPhotoChange670();
+          if (from === 0 || to === 0) toast("New main photo set — it's now beside your name and in the HUD.");
+        }); } catch (e) { }
         window.rpRenderAddMedia670 = renderAddThumbs;
         try { renderAddThumbs(); } catch (e) { }
         addBtn.addEventListener("click", function () { addInp.click(); });
@@ -49887,6 +50042,7 @@ function stageStreakBump(key, add) {
     prof_edit: "Edit profile",
     prof_fan_club_plain: "Fan Club",
     prof_first_main: " · first photo is your main",
+    prof_hold_drag: " · hold a photo to drag it",
     prof_free_join: "Free to join",
     prof_gifter: "🏆 Gifter",
     prof_grid_empty_media: "No photos or reels yet.",
@@ -53735,6 +53891,7 @@ function stageStreakBump(key, add) {
     prof_edit: "Editar perfil",
     prof_fan_club_plain: "Club de Fans",
     prof_first_main: " · la primera foto es tu principal",
+    prof_hold_drag: " · mantén una foto para arrastrarla",
     prof_free_join: "Gratis unirse",
     prof_gifter: "🏆 Regalador",
     prof_grid_empty_media: "Aún no hay fotos ni reels.",
@@ -57530,6 +57687,7 @@ function stageStreakBump(key, add) {
     prof_edit: "Modifier le profil",
     prof_fan_club_plain: "Fan Club",
     prof_first_main: " · la première photo est votre principale",
+    prof_hold_drag: " · maintenez une photo pour la déplacer",
     prof_free_join: "Adhésion gratuite",
     prof_gifter: "🏆 Donateur",
     prof_grid_empty_media: "Pas encore de photos ni de reels.",
@@ -61325,6 +61483,7 @@ function stageStreakBump(key, add) {
     prof_edit: "Editar perfil",
     prof_fan_club_plain: "Fã-Clube",
     prof_first_main: " · a primeira foto é a principal",
+    prof_hold_drag: " · segure uma foto para arrastá-la",
     prof_free_join: "Entrada gratuita",
     prof_gifter: "🏆 Presenteador",
     prof_grid_empty_media: "Ainda sem fotos ou reels.",
@@ -65120,6 +65279,7 @@ function stageStreakBump(key, add) {
     prof_edit: "Profil bearbeiten",
     prof_fan_club_plain: "Fan Club",
     prof_first_main: " · das erste Foto ist dein Hauptfoto",
+    prof_hold_drag: " · halte ein Foto, um es zu ziehen",
     prof_free_join: "Kostenlos beitreten",
     prof_gifter: "🏆 Schenker",
     prof_grid_empty_media: "Noch keine Fotos oder Reels.",
@@ -68915,6 +69075,7 @@ function stageStreakBump(key, add) {
     prof_edit: "Modifica profilo",
     prof_fan_club_plain: "Fan Club",
     prof_first_main: " · la prima foto è la principale",
+    prof_hold_drag: " · tieni premuta una foto per trascinarla",
     prof_free_join: "Iscrizione gratuita",
     prof_gifter: "🏆 Donatore",
     prof_grid_empty_media: "Ancora nessuna foto o reel.",
@@ -72710,6 +72871,7 @@ function stageStreakBump(key, add) {
     prof_edit: "تعديل الملف الشخصي",
     prof_fan_club_plain: "نادي المعجبين",
     prof_first_main: " · الصورة الأولى هي الرئيسية",
+    prof_hold_drag: " · اضغط مطولاً على صورة لسحبها",
     prof_free_join: "الانضمام مجاني",
     prof_gifter: "🏆 مُهدي",
     prof_grid_empty_media: "لا صور أو مقاطع بعد.",
@@ -76505,6 +76667,7 @@ function stageStreakBump(key, add) {
     prof_edit: "编辑个人资料",
     prof_fan_club_plain: "粉丝俱乐部",
     prof_first_main: " · 第一张照片是你的主照片",
+    prof_hold_drag: " · 长按照片即可拖动",
     prof_free_join: "免费加入",
     prof_gifter: "🏆 送礼者",
     prof_grid_empty_media: "还没有照片或短片。",
@@ -80300,6 +80463,7 @@ function stageStreakBump(key, add) {
     prof_edit: "प्रोफ़ाइल संपादित करें",
     prof_fan_club_plain: "फ़ैन क्लब",
     prof_first_main: " · पहली फ़ोटो आपकी मुख्य है",
+    prof_hold_drag: " · फ़ोटो को खींचने के लिए उसे दबाए रखें",
     prof_free_join: "जुड़ना मुफ़्त",
     prof_gifter: "🏆 गिफ़्टर",
     prof_grid_empty_media: "अभी कोई फ़ोटो या रील नहीं।",
