@@ -33613,6 +33613,315 @@ app.get("/api/prem692/state", (req, res) => {
     dropPlay: PREM692_DROP_PLAY,
   });
 });
+// ---------------------------------------------------------------------------
+// [RP-V7.767] THE RIZZ ROAD — a monthly 12-step reward road with two
+// tracks side by side: FREE for every adult member, PREMIUM beside it
+// (prizes shown, locked for non-Premium members; tapping a locked
+// premium prize opens the Premium sheet — the upsell moment is the
+// point of the design, mirrored from the casino road Branden picked).
+// Progress is server-counted ONLY, from events that already exist —
+// never from a client-reported number:
+//   check-in — first authenticated road-state read of the ET day (the
+//     client reads road state once on signed-in app open and on every
+//     road-screen open): 10 pts, once per day.
+//   live — whole minutes of a real registered broadcast, stamped from
+//     the host's own live-beat chain (registry startedAt vs beats; the
+//     sub-minute tail is never credited, a dead live simply stops
+//     beating and stops accruing): 2 pts/min, cap 120 pts/day. Church
+//     and battle lives count like any live — going live is going live.
+//   gifts — charm value of standard-rail gifts RECEIVED, hooked into
+//     the /api/money/gift settle beside the other post-settle hooks:
+//     1 pt per 10 charms, cap 100 pts/day. The play rail and the Gift
+//     Pass rail return before those hooks, so play-paid and pass gifts
+//     NEVER count; test-funds (promo321) sends never count; teen
+//     recipients never accrue (the road is an 18+ member feature).
+// Rewards are PLAY charms, Play Vault items and road badges ONLY —
+// never real charms, never cash; play charms never convert at any hop.
+// Premium is re-checked server-side at claim time (prem692Active), so
+// an expired sub cannot claim premium prizes it unlocked earlier.
+// The month key is the ET calendar month (prem692MonthKey — the same
+// month the Premium drop runs on); any read under a new month
+// archives the old month's stats and zeroes progress + claims.
+// Unclaimed prizes expire at the reset — the road screen says so in
+// plain words. Badges persist across months in the road store.
+const ROAD767_FILE =
+  process.env.ROAD767_FILE ||
+  path.join(path.dirname(PHOTO_DIR), "rizzroad767.json");
+const ROAD767_CHECKIN_PTS = 10;
+const ROAD767_LIVE_PTS_PER_MIN = 2;
+const ROAD767_LIVE_DAY_CAP = 120;
+const ROAD767_GIFT_CHARM_PER_PT = 10;
+const ROAD767_GIFT_DAY_CAP = 100;
+const ROAD767_STEPS = [20, 50, 90, 140, 200, 270, 350, 440, 540, 650, 770, 900];
+const ROAD767_PRIZES = {
+  free: [
+    { play: 100 },
+    { play: 150 },
+    { item: "livefx-coinrain", n: 1 },
+    { play: 250 },
+    { badge: { id: "road-runner", name: "Road Runner" } },
+    { play: 400 },
+    { item: "livefx-fireworks", n: 1 },
+    { play: 500 },
+    { play: 750 },
+    { badge: { id: "road-warrior", name: "Road Warrior" } },
+    { play: 1000 },
+    { play: 2500, badge: { id: "road-royalty", name: "Road Royalty" } },
+  ],
+  premium: [
+    { play: 300 },
+    { play: 500 },
+    { item: "livefx-roar", n: 1 },
+    { play: 800 },
+    { badge: { id: "prem-roadster", name: "Premium Roadster" } },
+    { play: 1200 },
+    { item: "livefx-fireworks", n: 2 },
+    { play: 1800 },
+    { play: 2500 },
+    { badge: { id: "prem-voyager", name: "Premium Voyager" } },
+    { play: 4000 },
+    { play: 7500, item: "fx-golden-arrival", badge: { id: "road-legend", name: "Road Legend" } },
+  ],
+};
+function road767PrizeLabel(p) {
+  const parts = [];
+  if (p.play) parts.push(p.play.toLocaleString("en-US") + " Play Charms");
+  if (p.item) {
+    const def = VAULT_ITEMS643[p.item];
+    parts.push((def ? def.name : p.item) + (p.n && p.n > 1 ? " ×" + p.n : ""));
+  }
+  if (p.badge) parts.push("Badge: " + p.badge.name);
+  return parts.join(" + ");
+}
+function road767EmptyStats() {
+  return { claimsFree: 0, claimsPremium: 0, playIssued: 0, premTaps: 0 };
+}
+function road767Empty() {
+  return { month: prem692MonthKey(), members: {}, badges: {}, stats: road767EmptyStats(), archive: {} };
+}
+function road767Norm(j) {
+  const d = road767Empty();
+  if (!j || typeof j !== "object") return d;
+  if (typeof j.month === "string" && j.month) d.month = j.month;
+  if (j.members && typeof j.members === "object" && !Array.isArray(j.members)) d.members = j.members;
+  if (j.badges && typeof j.badges === "object" && !Array.isArray(j.badges)) d.badges = j.badges;
+  if (j.archive && typeof j.archive === "object" && !Array.isArray(j.archive)) d.archive = j.archive;
+  if (j.stats && typeof j.stats === "object") {
+    for (const k of Object.keys(d.stats)) if (isFinite(Number(j.stats[k]))) d.stats[k] = Math.max(0, Math.floor(Number(j.stats[k])));
+  }
+  return d;
+}
+function readRoad767() {
+  let db = null;
+  try { db = road767Norm(JSON.parse(fs.readFileSync(ROAD767_FILE, "utf8"))); } catch (e) { db = road767Empty(); }
+  const mk = prem692MonthKey();
+  if (db.month !== mk) {
+    // Month rollover: archive the finished month's stats, zero every
+    // member's progress + claims. Badges persist. Unclaimed prizes
+    // expire here — the road screen warns about this in plain words.
+    db.archive[db.month] = { stats: db.stats, members: Object.keys(db.members).length };
+    const archKeys = Object.keys(db.archive).sort();
+    while (archKeys.length > 12) delete db.archive[archKeys.shift()];
+    db.month = mk;
+    db.members = {};
+    db.stats = road767EmptyStats();
+    writeRoad767(db);
+  }
+  return db;
+}
+function writeRoad767(db) {
+  const tmp = ROAD767_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, ROAD767_FILE);
+}
+function road767Rec(db, acctId) {
+  let r = db.members[acctId];
+  if (!r || typeof r !== "object") r = db.members[acctId] = { pts: 0, day: "", chkDay: "", livePts: 0, giftPts: 0, liveMin: 0, claims: {} };
+  if (!r.claims || typeof r.claims !== "object" || Array.isArray(r.claims)) r.claims = {};
+  const today = etDayKey422(Date.now());
+  if (r.day !== today) { r.day = today; r.livePts = 0; r.giftPts = 0; r.liveMin = 0; }
+  if (!isFinite(Number(r.pts))) r.pts = 0;
+  return r;
+}
+// Credit points from one source, applying that source's daily cap.
+// Returns how many points actually landed.
+function road767Credit(db, acctId, source, want) {
+  if (!acctId || !(want > 0)) return 0;
+  const r = road767Rec(db, acctId);
+  let room = Infinity;
+  if (source === "live") room = ROAD767_LIVE_DAY_CAP - (r.livePts || 0);
+  else if (source === "gift") room = ROAD767_GIFT_DAY_CAP - (r.giftPts || 0);
+  const give = Math.max(0, Math.min(Math.floor(want), room));
+  if (give <= 0) return 0;
+  r.pts += give;
+  if (source === "live") r.livePts += give;
+  else if (source === "gift") r.giftPts += give;
+  return give;
+}
+function road767Checkin(acctId) {
+  try {
+    const db = readRoad767();
+    const r = road767Rec(db, acctId);
+    const today = etDayKey422(Date.now());
+    if (r.chkDay === today) return;
+    r.chkDay = today;
+    road767Credit(db, acctId, "checkin", ROAD767_CHECKIN_PTS);
+    writeRoad767(db);
+  } catch (e) { /* check-in bookkeeping never breaks a read */ }
+}
+function road767OnGift(recipientId, totalCharms) {
+  try {
+    const pts = Math.floor((Number(totalCharms) || 0) / ROAD767_GIFT_CHARM_PER_PT);
+    if (!recipientId || pts <= 0) return;
+    const db = readRoad767();
+    if (road767Credit(db, recipientId, "gift", pts) > 0) writeRoad767(db);
+  } catch (e) { /* road bookkeeping never breaks a settled gift */ }
+}
+function road767OnLiveBeat(socket, e) {
+  const acctId = socket && socket.data && socket.data.accountId;
+  if (!acctId || !socket.data.adultClass) return; // 18+ members only
+  if (!e || !e.startedAt) return;
+  const totalMin = Math.floor((Date.now() - e.startedAt) / 60000);
+  const done = e.road767Min || 0;
+  if (totalMin <= done) return;
+  e.road767Min = totalMin; // stamp first: a failed write never double-credits
+  try {
+    const db = readRoad767();
+    const r = road767Rec(db, acctId);
+    r.liveMin = (r.liveMin || 0) + (totalMin - done);
+    if (road767Credit(db, acctId, "live", (totalMin - done) * ROAD767_LIVE_PTS_PER_MIN) >= 0) writeRoad767(db);
+  } catch (err) { /* road bookkeeping never breaks a live */ }
+}
+function road767StateFor(db, acctId, user) {
+  const r = road767Rec(db, acctId);
+  const premium = prem692Active(acctId);
+  const mkStep = (track, i) => {
+    const p = ROAD767_PRIZES[track][i];
+    const key = (track === "premium" ? "p" : "f") + (i + 1);
+    const unlocked = r.pts >= ROAD767_STEPS[i];
+    return {
+      step: i + 1,
+      need: ROAD767_STEPS[i],
+      label: road767PrizeLabel(p),
+      play: p.play || 0,
+      item: p.item || null,
+      itemN: p.n || 0,
+      badge: p.badge ? p.badge.name : null,
+      state: r.claims[key] ? "claimed" : unlocked ? "claimable" : "locked",
+      premiumLocked: track === "premium" && !premium,
+    };
+  };
+  let unlockedCount = 0;
+  for (const t of ROAD767_STEPS) if (r.pts >= t) unlockedCount++;
+  let play = 0;
+  try { play = playBal643(readArcade643(), acctId); } catch (e) { }
+  return {
+    ok: true,
+    adult: true,
+    month: db.month,
+    pts: r.pts,
+    unlocked: unlockedCount,
+    finishPts: ROAD767_STEPS[ROAD767_STEPS.length - 1],
+    thresholds: ROAD767_STEPS,
+    premium,
+    play,
+    today: {
+      checkin: r.chkDay === etDayKey422(Date.now()),
+      liveMin: r.liveMin || 0,
+      livePts: r.livePts || 0,
+      giftPts: r.giftPts || 0,
+    },
+    tracks: {
+      free: ROAD767_PRIZES.free.map((_, i) => mkStep("free", i)),
+      premium: ROAD767_PRIZES.premium.map((_, i) => mkStep("premium", i)),
+    },
+    badges: Array.isArray(db.badges[acctId]) ? db.badges[acctId] : [],
+  };
+}
+app.get("/api/road767/state", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (ageFromDob(ctx.user.dob) < 18) return res.json({ ok: true, adult: false });
+  road767Checkin(ctx.user.id); // first authenticated read of the ET day IS the check-in
+  const db = readRoad767();
+  res.json(road767StateFor(db, ctx.user.id, ctx.user));
+});
+app.post("/api/road767/ptap", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (ageFromDob(ctx.user.dob) < 18) return res.status(403).json({ ok: false, error: "adults-only" });
+  try {
+    const db = readRoad767();
+    db.stats.premTaps++;
+    writeRoad767(db);
+  } catch (e) { }
+  res.json({ ok: true });
+});
+app.post("/api/road767/claim", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (ageFromDob(ctx.user.dob) < 18) return res.status(403).json({ ok: false, error: "adults-only" });
+  const b = req.body || {};
+  const track = b.track === "premium" ? "premium" : "free";
+  const step = Math.floor(Number(b.step));
+  if (!(step >= 1 && step <= 12)) return res.status(400).json({ ok: false, error: "bad-step" });
+  const db = readRoad767();
+  const r = road767Rec(db, ctx.user.id);
+  const key = (track === "premium" ? "p" : "f") + step;
+  if (r.claims[key]) return res.status(400).json({ ok: false, error: "already-claimed" });
+  if (r.pts < ROAD767_STEPS[step - 1]) return res.status(400).json({ ok: false, error: "step-locked", need: ROAD767_STEPS[step - 1], pts: r.pts });
+  if (track === "premium" && !prem692Active(ctx.user.id)) {
+    db.stats.premTaps++; // a refused premium claim is a real upsell impression
+    writeRoad767(db);
+    return res.status(403).json({ ok: false, error: "premium-required" });
+  }
+  const prize = ROAD767_PRIZES[track][step - 1];
+  const granted = { play: 0, item: null, badge: null };
+  const adb = readArcade643();
+  if (prize.play) {
+    adb.play[ctx.user.id] = playBal643(adb, ctx.user.id) + prize.play;
+    playTx643(adb, { type: "road767-claim", to: ctx.user.id, play: prize.play, ref: key });
+    granted.play += prize.play;
+  }
+  if (prize.item) {
+    const def = VAULT_ITEMS643[prize.item];
+    if (def) {
+      const v = vaultRec643(adb, ctx.user.id);
+      if (def.kind === "effect") {
+        if (v.effects.indexOf(prize.item) >= 0) {
+          // Already owned: the prize lands as its play value instead —
+          // a claim never silently pays nothing.
+          adb.play[ctx.user.id] = playBal643(adb, ctx.user.id) + def.price;
+          playTx643(adb, { type: "road767-claim-owned-converted", to: ctx.user.id, play: def.price, ref: prize.item });
+          granted.play += def.price;
+          granted.itemConverted = prize.item;
+        } else {
+          v.effects.push(prize.item);
+          granted.item = prize.item;
+        }
+      } else if (def.kind === "livefx") {
+        v.livefx[prize.item] = (v.livefx[prize.item] || 0) + (prize.n || 1);
+        granted.item = prize.item;
+      } else if (def.kind === "token") { v.tokens = (v.tokens || 0) + (prize.n || 1); granted.item = prize.item; }
+      else if (def.kind === "shoutout") { v.shoutouts = (v.shoutouts || 0) + (prize.n || 1); granted.item = prize.item; }
+      else if (def.kind === "perk") { v.perks[prize.item] = (v.perks[prize.item] || 0) + (prize.n || 1); granted.item = prize.item; }
+    }
+  }
+  writeArcade643(adb);
+  if (prize.badge) {
+    if (!Array.isArray(db.badges[ctx.user.id])) db.badges[ctx.user.id] = [];
+    if (!db.badges[ctx.user.id].some((x) => x && x.id === prize.badge.id)) {
+      db.badges[ctx.user.id].push({ id: prize.badge.id, name: prize.badge.name, month: db.month, at: Date.now() });
+    }
+    granted.badge = prize.badge.name;
+  }
+  r.claims[key] = Date.now();
+  if (track === "premium") db.stats.claimsPremium++; else db.stats.claimsFree++;
+  db.stats.playIssued += granted.play;
+  writeRoad767(db);
+  res.json({ ok: true, granted, state: road767StateFor(db, ctx.user.id, ctx.user) });
+});
+
 // Party state for one live instance (snapshot seam): the host's
 // party expiry when the record belongs to THIS live (key + start
 // match, so a later live never inherits a stale party), else 0.
@@ -34400,6 +34709,7 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
   // [RP-V7.219] the daily-rank credit is per unit, exactly as if the
   // sender had tapped N times (rankCreditDaily counts gifts +1 each).
   for (let u = 0; u < count; u++) rankCreditDaily(recipient.id, recipient.name, cost, ctx.user); // [RP-V7.754] sender rides along for the Leaderboard gifter maps
+  try { if (!promo321 && recipient && ageFromDob(recipient.dob) >= 18) road767OnGift(recipient.id, totalCost); } catch (e) { } // [RP-V7.767] Rizz Road gift-received bonus — standard rail only (the play + Gift Pass rails returned above), test-funds sends never count
   // [RP-V7.40] Gifting is the strongest interest signal there is: +4
   // affinity from the gifter toward the host, into the SAME interest
   // store the Reels + live rankings read. Per gift EVENT only — the
@@ -40720,6 +41030,15 @@ app.get("/api/owner/sales", (req, res) => {
       if (!r300.charmsOnly) shoutoutsEscrowCents300 += Math.round(Number(r300.priceCharms) || 0) * CHARM_CENT_VALUE;
     }
   }
+  // [RP-V7.767] Rizz Road line: engagement only (play charms — zero
+  // cents, never in totalCents): members on the road this month,
+  // claims by track, play issued, and Premium sheet opens from the
+  // road (locked-prize taps + refused premium claims).
+  let road767Board = { month: prem692MonthKey(), members: 0, claimsFree: 0, claimsPremium: 0, playIssued: 0, premTaps: 0 };
+  try {
+    const rdb767 = readRoad767();
+    road767Board = { month: rdb767.month, members: Object.keys(rdb767.members).length, claimsFree: rdb767.stats.claimsFree, claimsPremium: rdb767.stats.claimsPremium, playIssued: rdb767.stats.playIssued, premTaps: rdb767.stats.premTaps };
+  } catch (e) { }
   const stepDollars = 10000, capDollars = 3000000;
   const totalDollars = totalCents / 100;
   const crossed = totalDollars >= stepDollars ? Math.min(capDollars, Math.floor(totalDollars / stepDollars) * stepDollars) : 0;
@@ -40776,6 +41095,7 @@ app.get("/api/owner/sales", (req, res) => {
       plazaStoreReports: rpStoreReportsCount240(), // [RP-V7.240]
       storeCents,
       storeAsOf,
+      road767: road767Board, // [RP-V7.767]
     },
     marks: { step: stepDollars, cap: capDollars, crossed, next },
     // [RP-V7.263] UNDERAGE — priority: open "Under 18" reports for
@@ -44384,6 +44704,7 @@ io.on("connection", (socket) => {
       return;
     }
     e.lastBeat = Date.now();
+    try { road767OnLiveBeat(socket, e); } catch (err767) { } // [RP-V7.767] whole live minutes accrue from this beat chain
     if (p) { e.name = p.name; if (p.photoUrl) e.photo = p.photoUrl; }
   });
 
