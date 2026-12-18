@@ -3388,7 +3388,713 @@
     } catch (e) { }
   })();
   </script>
-<!-- [RP-V7.310] BLACK ONLY (Branden, Nov 9, 2026): the V7.287 appearance pre-paint is gone. The app always renders the dark theme; nothing adds a light class before first frame, and a stored rpAppearance.v1 is never read. -->
+<!-- [RP-V7.758] DAY/NIGHT APPEARANCE SWITCH RESTORED (Branden, Dec 17, 2026 — reversing his Nov 9, 2026 black-only removal, after he approved today's white preview of every page): Settings gains an Appearance control — Auto / White / Black, default Auto, persisted on-device in localStorage rpAppearance.v1 (the V7.287 key, read again). Auto = white from 7:00 AM to 7:00 PM device-local, black the rest, flipping live while the app is open (30 s tick + on return to foreground). White/Black override the clock until the member returns to Auto. The script below runs before first paint: it reads the stored choice and the clock and stamps .rp-day on <html> when the effective look is white, so there is never a flash of the wrong theme; the palette <style> that follows scopes EVERY white rule under html.rp-day, so black mode (no class) renders byte-identical to the pre-758 app. Lives, gift films, the camera/Create viewfinder, reels + photo media stages, the matchmaking video stage and scenic room cards never take the palette — media surfaces stay dark in both modes, exactly as Branden specified. -->
+<script>
+/* [RP-V7.758] Appearance controller — pre-paint + live clock flip. */
+(function () {
+  var KEY = "rpAppearance.v1";
+  function pref() {
+    try { var v = localStorage.getItem(KEY); return (v === "white" || v === "black" || v === "auto") ? v : "auto"; }
+    catch (e) { return "auto"; }
+  }
+  function clockDay(d) { var h = (d || new Date()).getHours(); return h >= 7 && h < 19; }
+  function effective() {
+    var p = pref();
+    if (p === "white") return "white";
+    if (p === "black") return "black";
+    return clockDay() ? "white" : "black";
+  }
+  function apply() {
+    var day = effective() === "white";
+    try { document.documentElement.classList.toggle("rp-day", day); } catch (e) { }
+    return day;
+  }
+  apply();
+  window.rpAppearance758 = {
+    pref: pref,
+    effective: effective,
+    isDayNow: function () { return effective() === "white"; },
+    apply: apply,
+    set: function (v) {
+      if (v !== "white" && v !== "black" && v !== "auto") v = "auto";
+      try { localStorage.setItem(KEY, v); } catch (e) { }
+      return apply();
+    }
+  };
+  setInterval(apply, 30000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) apply(); });
+})();
+</script>
+<style>
+/* [RP-V7.758] DAY (WHITE) PALETTE — every rule is scoped under
+   html.rp-day, which the appearance controller stamps on <html> only
+   when the effective look is white. With the class absent, NONE of
+   this applies and the app renders exactly as before (black parity).
+   Facebook-style light: white bg, black text, light-gray lines.
+   Red accent (--rose) and gold (--gold) intentionally unchanged.
+   The live screen (#screen-online) is excluded everywhere: lives,
+   gift films, camera and media stages keep their dark design. */
+html.rp-day {
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #f0f2f5;
+  --ink: #050505;
+  --ink-soft: #65676b;
+  --line: rgba(0, 0, 0, 0.14);
+  --chip: rgba(0, 0, 0, 0.06);
+  --shadow: 0 2px 14px rgba(0, 0, 0, 0.14);
+  color-scheme: light;
+}
+html.rp-day { background: #ffffff !important; }
+html.rp-day body { background: #ffffff !important; }
+html.rp-day .screen:not(#screen-online) {
+  background: #ffffff;
+  color: #050505;
+}
+/* generic dark-surface catch-alls inside non-live screens */
+html.rp-day .screen:not(#screen-online) .card,
+html.rp-day .sheet,
+html.rp-day .sheet-card {
+  background-color: #ffffff;
+}
+/* bottom tab bar + top bars that use hard-coded dark bg */
+html.rp-day #tabbar {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+html.rp-day .tab-btn { color: #44454a !important; }
+html.rp-day .tab-btn.on {
+  color: #d91f1f !important;
+  background: rgba(254, 44, 44, 0.1) !important;
+}
+/* Home top wordmark (hard-coded white) */
+html.rp-day .fbhome243-word {
+  color: #050505 !important;
+  text-shadow: none !important;
+}
+/* Profile (tk417 module) hard-coded whites */
+html.rp-day .tk417-p1name {
+  color: #050505 !important;
+  text-shadow: none !important;
+}
+html.rp-day .tk417-p1user,
+html.rp-day .tk417-p1bio { color: #65676b !important; }
+html.rp-day .tk417-tb-chev { color: #65676b !important; }
+html.rp-day .tk417-tb-name {
+  color: #050505 !important;
+  text-shadow: none !important;
+}
+/* Plaza top strip (GO LIVE / Plaza / Following / For You) */
+html.rp-day #homeStrip {
+  background: #ffffff !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.rp-day #homeStrip .hs-livetxt,
+html.rp-day #homeStrip button,
+html.rp-day #homeStrip span { color: #050505 !important; }
+/* Plaza section headings dark (room cards keep their white) */
+html.rp-day #screen-plaza h2,
+html.rp-day #screen-plaza h3,
+html.rp-day #screen-plaza h4 { color: #050505 !important; }
+html.rp-day #screen-plaza .room-card h2,
+html.rp-day #screen-plaza .room-card h3,
+html.rp-day #screen-plaza .room-card h4 { color: #ffffff !important; }
+html.rp-day .live-now-head { color: #050505 !important; }
+/* Ghost mini buttons: dark text on light chip */
+html.rp-day .btn-mini {
+  background: rgba(0, 0, 0, 0.04) !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.16) !important;
+}
+html.rp-day .room-card .btn-mini {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+/* Profile lower controls card: text already flips via --ink; bg was hard dark */
+html.rp-day .controls-card { background: #ffffff !important; }
+/* Profile photo-add tile */
+html.rp-day .pf-add { background: #f0f2f5 !important; }
+/* Profile share / gallery strip */
+html.rp-day .tk417-actbtn { color: #050505 !important; }
+html.rp-day .tk417-gal417 { color: #050505 !important; }
+/* Moments primary button washed out by module override */
+html.rp-day #screen-moments .btn-primary {
+  background: #fe2c2c !important;
+  color: #ffffff !important;
+}
+/* Plaza hub card descriptions + support card */
+html.rp-day .plaza-card p { color: #65676b !important; }
+html.rp-day .support-sub { color: #65676b !important; }
+html.rp-day .support-btn {
+  background: #fe2c2c !important;
+  color: #ffffff !important;
+}
+/* Events rail heading */
+html.rp-day .rp554-rail-h,
+html.rp-day .rp554-rail-h b { color: #050505 !important; }
+/* ---- Sheet system: white in day mode ---- */
+html.rp-day #sheet,
+html.rp-day .sheet,
+html.rp-day #overlay #sheet,
+html.rp-day #overlay .sheet {
+  background: #ffffff !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+html.rp-day #sheet input,
+html.rp-day #sheet textarea,
+html.rp-day #sheet select {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.14) !important;
+}
+html.rp-day #sheet .age-note { color: #65676b !important; }
+/* ---- DM / Inbox / Find People (rpdm module) ---- */
+html.rp-day .rpdm-tab {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+html.rp-day .rpdm-cnt { background: rgba(0, 0, 0, 0.08) !important; }
+html.rp-day .rpdm-row {
+  color: #050505 !important;
+  border-bottom-color: rgba(0, 0, 0, 0.07) !important;
+}
+html.rp-day .rpdm-prev { color: #65676b !important; }
+html.rp-day .rpdm-time { color: #65676b !important; }
+html.rp-day .rpdm-empty { color: #65676b !important; }
+html.rp-day .rpdm-input {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.14) !important;
+}
+html.rp-day .rppl-find {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.14) !important;
+}
+html.rp-day .rppl-you { color: #65676b !important; }
+html.rp-day .rpdm-conv { background: #ffffff !important; }
+html.rp-day .rpdm-chead {
+  background: #ffffff !important;
+  border-bottom-color: rgba(0, 0, 0, 0.08) !important;
+}
+html.rp-day .rpdm-cback,
+html.rp-day .rpdm-cmenu,
+html.rp-day .rpdm-cam { color: #050505 !important; }
+html.rp-day .rpdm-composer { background: #ffffff !important; }
+html.rp-day .rpdm-field { background: #f0f2f5 !important; }
+html.rp-day .rpdm-field .rpdm-input {
+  background: transparent !important;
+  border: none !important;
+}
+html.rp-day .rpdm-cattach { color: #050505 !important; }
+html.rp-day .rpdm-storytray { border-bottom-color: rgba(0, 0, 0, 0.07) !important; }
+html.rp-day .rpdm-storyref {
+  background: rgba(0, 0, 0, 0.04) !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+/* ---- Leaderboard (lb754 module) ---- */
+html.rp-day .lb754-ovl {
+  background: #ffffff !important;
+  color: #050505 !important;
+}
+html.rp-day .lb754-head { border-bottom-color: rgba(0, 0, 0, 0.08) !important; }
+html.rp-day .lb754-back { color: #050505 !important; }
+html.rp-day .lb754-tab {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+html.rp-day .lb754-ptab { color: #65676b !important; }
+html.rp-day .lb754-row {
+  color: #050505 !important;
+  border-bottom-color: rgba(0, 0, 0, 0.06) !important;
+}
+html.rp-day .lb754-rank { color: #65676b !important; }
+html.rp-day .lb754-sub { color: #65676b !important; }
+html.rp-day .lb754-total { color: #8a5f00 !important; }
+html.rp-day .lb754-name { text-shadow: none !important; }
+html.rp-day .lb754-load,
+html.rp-day .lb754-empty { color: #65676b !important; }
+html.rp-day .lb754-me {
+  background: #fff5f5 !important;
+  color: #050505 !important;
+}
+/* ---- Auctions / Seller Hub module cards ---- */
+html.rp-day #screen-auctions [class*="-card"] {
+  background: #ffffff !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+  color: #050505 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+}
+html.rp-day #screen-auctions [class*="-sub"],
+html.rp-day #screen-auctions [class*="-muted"],
+html.rp-day #screen-auctions [class*="-empty"],
+html.rp-day #screen-auctions [class*="-msg"],
+html.rp-day #screen-auctions [class*="-counts"] {
+  color: #65676b !important;
+}
+html.rp-day #screen-auctions .ghost {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border: 1px solid rgba(0, 0, 0, 0.12) !important;
+}
+html.rp-day #screen-auctions [class*="-tile"] {
+  background: #f7f8fa !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+html.rp-day #screen-auctions [class*="-tab"] { color: #65676b !important; }
+/* ---- Rizz Games arcade (arc643 module) ---- */
+html.rp-day .arc643-wrap { background: #ffffff !important; color: #050505 !important; }
+html.rp-day .arc643-title { color: #050505 !important; }
+html.rp-day .arc643-sub { color: #65676b !important; }
+html.rp-day .arc643-wallet {
+  background: #f7f8fa !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+  color: #050505 !important;
+}
+html.rp-day .arc643-wallet .wl { color: #65676b !important; }
+html.rp-day .arc643-wallet .wv { color: #050505 !important; }
+html.rp-day .arc643-wallet.play .wv { color: #0369a1 !important; }
+html.rp-day .arc643-grid { background: transparent !important; }
+html.rp-day .arc643-game {
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+  color: #050505 !important;
+}
+html.rp-day .arc643-game .gn { color: #050505 !important; }
+html.rp-day .arc643-game .gd { color: #65676b !important; }
+html.rp-day .arc643-vault {
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+  color: #050505 !important;
+}
+html.rp-day .arc643-vault .vh { color: #050505 !important; }
+html.rp-day .arc643-vault .vs { color: #65676b !important; }
+html.rp-day .arc643-vault .vc { color: #0369a1 !important; }
+html.rp-day .arc643-item {
+  background: #f7f8fa !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+  color: #050505 !important;
+}
+html.rp-day .arc643-item .in2 { color: #050505 !important; }
+html.rp-day .arc643-item .ip { color: #0369a1 !important; }
+html.rp-day .arc643-item .io { color: #65676b !important; }
+html.rp-day .arc643-calm {
+  background: #f7f8fa !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+  color: #050505 !important;
+}
+html.rp-day .arc643-calm .ch { color: #050505 !important; }
+html.rp-day .arc643-calm .cs { color: #65676b !important; }
+html.rp-day .arc643-calm .ct {
+  background: #ffffff !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.16) !important;
+}
+/* ---- Earn hub (#earnSheet / .rp-panel) ---- */
+html.rp-day #earnSheet,
+html.rp-day #earnSheet .rp-panel {
+  background: #ffffff !important;
+  color: #050505 !important;
+}
+html.rp-day .earn-row {
+  background: #f7f8fa !important;
+  color: #050505 !important;
+}
+html.rp-day .earn-note { color: #050505 !important; background: #f7f8fa !important; }
+html.rp-day .earn-sec { color: #65676b !important; }
+html.rp-day .arc643-vault a { color: #0369a1 !important; }
+/* ---- Shared sheet inner panel (.game-box: Earn hub, Gift sheet, games) ---- */
+html.rp-day .game-box {
+  background: #ffffff !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+/* ---- Gift sheet cells ---- */
+html.rp-day .gift-cell {
+  background: #f7f8fa !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+  color: #050505 !important;
+}
+html.rp-day .gift-cell .gift-price { color: #b8860b !important; }
+html.rp-day .gq-chip {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.14) !important;
+}
+html.rp-day .gq-chip.on { background: #fe2c2c !important; color: #ffffff !important; }
+html.rp-day .gift-tier { color: #b91c1c !important; }
+html.rp-day .gs643-sect { color: #050505 !important; }
+html.rp-day .gs668-explain,
+html.rp-day .gift-notice { color: #65676b !important; }
+html.rp-day .gs643-toggle {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+}
+html.rp-day .gp714-box {
+  background: #fff7ed !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+html.rp-day .gp714-note { color: #65676b !important; }
+/* ---- Sheet title glow + disabled button inside .game-box ---- */
+html.rp-day .game-box h3 {
+  color: #050505 !important;
+  text-shadow: none !important;
+}
+html.rp-day .game-box p { color: #65676b !important; }
+html.rp-day .game-box button[disabled] {
+  background: #f0f2f5 !important;
+  color: #b91c1c !important;
+  border: 1px solid rgba(0, 0, 0, 0.12) !important;
+  text-shadow: none !important;
+}
+/* ---- Owner board (rp-os-*) ---- */
+html.rp-day .rp-os-total { color: #050505 !important; }
+html.rp-day .rp-os-note { color: #65676b !important; }
+html.rp-day .rp-os-row {
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+html.rp-day .rp-os-chip {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+}
+html.rp-day #sheet h4 {
+  color: #050505 !important;
+  text-shadow: none !important;
+}
+/* ---- Bulletin Board (rp740 overlay) ---- */
+html.rp-day #rp740Overlay {
+  background: #ffffff !important;
+  color: #050505 !important;
+}
+html.rp-day .rp740-card {
+  background: #f7f8fa !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+  color: #050505 !important;
+}
+html.rp-day .rp740-muted { color: #65676b !important; }
+html.rp-day .rp740-hsub { color: #65676b !important; }
+html.rp-day .rp740-divider { color: #65676b !important; }
+html.rp-day .rp740-chip {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+html.rp-day #rp740Text {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.14) !important;
+}
+html.rp-day .rp740-live {
+  background: #fff5f5 !important;
+  color: #050505 !important;
+}
+html.rp-day .rp740-when { color: #65676b !important; }
+html.rp-day .rp740-composer {
+  background: #f7f8fa !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+}
+html.rp-day .rp-set-sub { color: #65676b !important; }
+html.rp-day .rp-set-cur { color: #b91c1c !important; }
+html.rp-day #sheet h3 {
+  color: #050505 !important;
+  text-shadow: none !important;
+}
+/* ---- Member profile sheet (pprof) ---- */
+html.rp-day .pprof { color: #050505 !important; }
+html.rp-day .pprof-name { color: #050505 !important; }
+html.rp-day .pprof-username,
+html.rp-day .pprof-pres471 { color: #65676b !important; }
+html.rp-day .pprof-stat b { color: #050505 !important; }
+html.rp-day .pprof-stat small { color: #65676b !important; }
+html.rp-day .pprof-bio { color: #050505 !important; }
+html.rp-day .pprof-link { color: #b91c1c !important; }
+html.rp-day .follow-btn {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border: 1px solid rgba(0, 0, 0, 0.12) !important;
+  text-shadow: none !important;
+}
+html.rp-day .follow-btn.tk417-primary {
+  background: #fe2c2c !important;
+  color: #ffffff !important;
+  border-color: #fe2c2c !important;
+}
+html.rp-day .tk417-sec,
+html.rp-day .tk417-h,
+html.rp-day .pp-sec,
+html.rp-day .pprof-sec,
+html.rp-day .pprof-h,
+html.rp-day .tk417-label,
+html.rp-day .pprof-kicker,
+html.rp-day .tk417-kicker {
+  color: #65676b !important;
+  text-shadow: none !important;
+}
+html.rp-day #overlay #sheet .pprof-bio::before,
+html.rp-day #overlay #sheet .pprof-link::before {
+  color: #65676b !important;
+}
+html.rp-day #screen-profile h2,
+html.rp-day #screen-profile h3,
+html.rp-day #screen-profile h4 {
+  color: #050505 !important;
+  text-shadow: none !important;
+}
+html.rp-day .controls-card label,
+html.rp-day .field label {
+  color: #050505 !important;
+}
+/* ---- Primary buttons + sheet paragraphs (join sheet fix) ---- */
+html.rp-day .btn-primary {
+  background: #fe2c2c !important;
+  color: #ffffff !important;
+  border-color: #fe2c2c !important;
+  text-shadow: none !important;
+}
+html.rp-day #sheet p { color: #65676b !important; }
+html.rp-day #screen-signup a,
+html.rp-day #screen-agegate a {
+  color: #b91c1c !important;
+}
+/* ================================================================
+   [RP-V7.758] Preview-flag fixes (surfaces the preview palette
+   could not reach or rendered wrong)
+   ================================================================ */
+/* (1) "What are Play Charms?" + the other .arc643-card dialogs
+   (Find Rizz game card rides the same card) take the light look;
+   the dim overlay backdrop itself stays, like every sheet's. */
+html.rp-day .arc643-card {
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+  color: #050505 !important;
+}
+html.rp-day .arc643-card h2 { color: #050505 !important; }
+html.rp-day .arc643-card p { color: #33383e !important; }
+/* (2) Continue with Google: pin the real Google-button look —
+   white face, dark text, hairline border, soft shadow (the red
+   button-glow rule no longer washes it pink). */
+html.rp-day .btn-social {
+  background: #ffffff !important;
+  color: #111111 !important;
+  border-color: rgba(0, 0, 0, 0.22) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14) !important;
+}
+html.rp-day .btn-social .g-badge { color: #4285F4 !important; }
+/* (3) Premium / Founder gold names: the bright gold (#ffcf3f and
+   the #ffe98a shimmer stop) is unreadable on white — in day mode
+   the gold deepens to a contrast-safe antique gold and the glow
+   drops. Black mode keeps the original bright gold untouched. */
+html.rp-day .prem692-gold {
+  color: #8a5f00 !important;
+  text-shadow: none !important;
+}
+html.rp-day.prem692-me #pfName {
+  color: #8a5f00 !important;
+  text-shadow: none !important;
+}
+html.rp-day .founder698-badge,
+html.rp-day.founder698-me #pfName::after {
+  background-image: linear-gradient(100deg, #6e4c00 0%, #96690a 25%, #b57f0e 50%, #96690a 75%, #6e4c00 100%) !important;
+  filter: none !important;
+}
+/* (4a) Avatar Studio chrome follows the switch (its stage is a
+   media surface and stays black, like the live screen). The
+   studio's controls are inline-styled, so the day rules key off
+   the inline-style patterns its own renderers emit. */
+html.rp-day #avStudio695 { background: #ffffff !important; }
+html.rp-day #avStudio695 > div:first-child {
+  background: #ffffff !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.rp-day #avStudio695 > div:first-child > div { color: #050505 !important; }
+html.rp-day #av695Back {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.25) !important;
+}
+html.rp-day #av695Reset {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.18) !important;
+}
+html.rp-day #av695Sheet {
+  background: #ffffff !important;
+  border-top-color: rgba(0, 0, 0, 0.1) !important;
+}
+html.rp-day #av695Sheet [style*="color:#9a9aa5"],
+html.rp-day #avChoose695 [style*="color:#9a9aa5"] { color: #65676b !important; }
+html.rp-day #av695Sheet [style*="color:#fff"][style*="rgba(255,255,255,.05)"],
+html.rp-day #av695Sheet [style*="color:#fff"][style*="rgba(232,182,76,.16)"],
+html.rp-day #avChoose695 [style*="color:#fff"][style*="rgba(255,255,255,.05)"] {
+  color: #050505 !important;
+}
+html.rp-day #av695Sheet [style*="background:rgba(255,255,255,.05)"],
+html.rp-day #avChoose695 [style*="background:rgba(255,255,255,.05)"] {
+  background: #f7f8fa !important;
+}
+html.rp-day #av695Sheet [style*="border:2px solid rgba(255,255,255,.14)"],
+html.rp-day #avChoose695 [style*="border:2px solid rgba(255,255,255,.14)"] {
+  border-color: rgba(0, 0, 0, 0.22) !important;
+}
+html.rp-day #av695LoadNote755 {
+  color: #6b5510 !important;
+  background: rgba(232, 182, 76, 0.16) !important;
+  border-color: rgba(150, 105, 10, 0.4) !important;
+}
+/* Avatar chooser sheet (the style rack) follows the switch too */
+html.rp-day #avChoose695 > div { background: #ffffff !important; }
+html.rp-day #avChoose695 > div > div:first-child { color: #050505 !important; }
+/* (4b) DOB age-gate screen: it is a .controls-card screen, so the
+   variable swap + controls-card rule carry it; pin its fields so
+   the date input reads on white too. */
+html.rp-day #screen-agegate .controls-card,
+html.rp-day #screen-signup .controls-card { background: #ffffff !important; }
+html.rp-day #screen-agegate input,
+html.rp-day #screen-signup input,
+html.rp-day #screen-agegate select,
+html.rp-day #screen-signup select {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.14) !important;
+}
+html.rp-day #screen-agegate .sub,
+html.rp-day #screen-signup .sub { color: #65676b !important; }
+html.rp-day #screen-agegate h2,
+html.rp-day #screen-signup h2 { color: #050505 !important; }
+
+/* ===== [RP-V7.758] SWEEP ROUND 2 — hard-coded dark-mode colors the preview
+   sweep's surfaces didn't reach (found by the production rig sweep) ===== */
+html.rp-day #screen-home243 .mom-cap,
+html.rp-day .mom-card .mom-cap { color: #050505; }
+html.rp-day .fb-rail243-head { color: #050505; }
+html.rp-day .fb-goto243 { color: #050505; }
+html.rp-day #screen-moments #reelIntro,
+html.rp-day #screen-moments #momIntro { color: #65676b !important; }
+html.rp-day #pfSub { color: #65676b !important; }
+html.rp-day .chip-btn { background: #f0f2f5 !important; color: #050505 !important; border-color: #e3e5e8 !important; }
+html.rp-day .chip-btn.on { background: #fe2c2c !important; color: #ffffff !important; }
+html.rp-day .tk417-plusbtn { background: #f0f2f5; color: #050505; border-color: #ccd0d5; }
+html.rp-day .rp-legal a,
+html.rp-day .rp-legal-row a { color: #b91c1c; }
+html.rp-day .gift-cell span { color: #8a5f00; }
+html.rp-day .gift-tier b { color: #8a5f00; }
+html.rp-day .rp384-card { background: #ffffff; color: #050505; border-color: #e3e5e8; }
+html.rp-day .rp384-sub { color: #65676b; }
+html.rp-day .rp384-card input[type="text"],
+html.rp-day .rp384-card input[type="number"],
+html.rp-day .rp384-in { background: #f7f8fa; border-color: #ccd0d5; color: #050505; }
+html.rp-day .rp384-btn.ghost { background: #f0f2f5; color: #050505; border-color: #ccd0d5; }
+
+/* ===== [RP-V7.758] SWEEP ROUND 3 — seller boards (rp386), settings rows
+   (rp-set-row), owner rows, arcade wallet labels, golden names ===== */
+html.rp-day .rp-set-row { color: #050505; border-bottom-color: rgba(0, 0, 0, 0.08); }
+html.rp-day .rp-os-row b { color: #050505; }
+html.rp-day .arc643-wallet .lab { color: #65676b; }
+html.rp-day .arc643-item .ibl { color: #65676b; }
+html.rp-day .rp386-card { background: #ffffff; color: #050505; border-color: #e3e5e8; }
+html.rp-day .rp386-sub,
+html.rp-day .rp386-meta,
+html.rp-day .rp386-empty { color: #65676b; }
+html.rp-day .rp386-card input[type="text"],
+html.rp-day .rp386-card select { background: #f7f8fa; border-color: #ccd0d5; color: #050505; color-scheme: light; }
+html.rp-day .rp386-btn.ghost { background: #f0f2f5; color: #050505; border-color: #ccd0d5; }
+html.rp-day .rp386-tab { background: #f0f2f5; border-color: #e3e5e8; color: #050505; }
+html.rp-day .rp386-tab.on { color: #d91d1d; border-color: #fe2c2c; }
+html.rp-day .rp386-order { background: #f7f8fa; border-color: #e3e5e8; }
+html.rp-day .rp386-chip { background: #f0f2f5; border-color: #e3e5e8; color: #b91c1c; }
+html.rp-day .rp386-chip.shipped { color: #8a5f00; }
+html.rp-day .rp386-chip.delivered { color: #1e7d32; }
+html.rp-day .rp386-chip.refunded { color: #65676b; }
+html.rp-day .rp386-counts { color: #050505; }
+html.rp-day .rp386-msg { color: #8a5f00; }
+html.rp-day .rp386-check { color: #050505; }
+html.rp-day .rp384-chip { background: #f0f2f5; border-color: #e3e5e8; color: #b91c1c; }
+html.rp-day .rp384-bm { background: #f0f2f5; border-color: #e3e5e8; color: #050505; }
+html.rp-day .rp384-check { color: #050505; }
+html.rp-day .rp384-card small { color: #65676b; }
+html.rp-day .auc-fmt button.on { color: #8a5f00; }
+html.rp-day .rp-name-glow { color: #8a5f00; text-shadow: none; }
+html.rp-day .lb754-total small,
+html.rp-day .lb754-row small { color: #65676b; }
+html.rp-day .rp622-btn { color: #050505; background: #f0f2f5; border-color: #e3e5e8; }
+html.rp-day #overlay #sheet .earn-stat span { color: #65676b !important; }
+
+/* ===== [RP-V7.758] SWEEP ROUND 4 — rp387 rating cards, auction rules ===== */
+html.rp-day .auc-rules { color: #65676b; }
+html.rp-day .rp622-btn { color: #050505 !important; background: #f0f2f5 !important; border-color: #e3e5e8 !important; }
+html.rp-day .rp387-card { background: #ffffff; color: #050505; border-color: #e3e5e8; }
+html.rp-day .rp387-sub,
+html.rp-day .rp387-meta,
+html.rp-day .rp387-empty,
+html.rp-day .rp387-hrow .cnt { color: #65676b; }
+html.rp-day .rp387-hrow { border-top-color: #e3e5e8; }
+html.rp-day .rp387-btn.ghost { background: #f0f2f5; color: #050505; border-color: #ccd0d5; }
+html.rp-day .rp387-stars { color: #8a5f00; }
+html.rp-day .rp387-rev { border-top-color: #e3e5e8; }
+html.rp-day .rp387-msg { color: #8a5f00; }
+html.rp-day #rp387Sheet .rp387-sheetbox { background: #ffffff; color: #050505; }
+html.rp-day .rp387-star { color: #ccd0d5; }
+html.rp-day .rp386-card small,
+html.rp-day .rp387-card small { color: #65676b; }
+
+/* ===== [RP-V7.758] SWEEP ROUND 5 — rp385 shows cards, rp393 club cards,
+   rp388 hub tiles, comment sheet (cmt497), fb-dark scoped leftovers ===== */
+html.rp-day #screen-auctions .auc-rules ul { color: #65676b; }
+html.rp-day .rp385-card { background: #ffffff; color: #050505; border-color: #e3e5e8; }
+html.rp-day .rp385-sub,
+html.rp-day .rp385-meta,
+html.rp-day .rp385-empty { color: #65676b; }
+html.rp-day .rp385-card input[type="text"],
+html.rp-day .rp385-card input[type="datetime-local"],
+html.rp-day .rp385-card select { background: #f7f8fa; border-color: #ccd0d5; color: #050505; color-scheme: light; }
+html.rp-day .rp385-btn.ghost { background: #f0f2f5; color: #050505; border-color: #ccd0d5; }
+html.rp-day .rp385-chip { background: #f0f2f5; border-color: #e3e5e8; color: #b91c1c; }
+html.rp-day .rp385-chip.done,
+html.rp-day .rp385-chip.missed,
+html.rp-day .rp385-chip.cancelled { color: #65676b; }
+html.rp-day .rp385-msg { color: #8a5f00; }
+html.rp-day .rp388-tile .small,
+html.rp-day .rp388-tile small { color: #65676b; }
+html.rp-day .rp393-card { background: #ffffff; color: #050505; border-color: #e3e5e8; }
+html.rp-day .rp393-sub,
+html.rp-day .rp393-muted { color: #65676b; }
+html.rp-day .rp393-credit { border-top-color: #e3e5e8; }
+html.rp-day .rp393-code { background: rgba(0, 0, 0, 0.06); }
+html.rp-day .cmt497 { background: #ffffff; color: #050505; }
+html.rp-day .cmt497-name { color: #050505; }
+html.rp-day .cmt497-text a { color: #0b5cad; }
+html.rp-day .cmt497-like,
+html.rp-day .cmt497-share { color: #65676b; }
+html.rp-day .cmt497-pill { background: #f0f2f5; }
+html.rp-day .cmt604-card { background: #ffffff; color: #050505; border-color: #e3e5e8; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18); }
+html.rp-day #screen-profile .profile-hero { color: #050505; }
+html.rp-day #screen-profile .profile-hero h2 { color: #050505; }
+html.rp-day #screen-profile .profile-hero p { color: #65676b; }
+html.rp-day #screen-profile .story-profile-row .spr-main span { color: #65676b; }
+html.rp-day .rp-panel .rp-sub,
+html.rp-day .rp-panel .earn-sec { color: #65676b; }
+html.rp-day #overlay #sheet .pprof-tab { color: #65676b; }
+html.rp-day .rp740-del { color: #d91d1d; }
+
+/* ===== [RP-V7.758] STUDIO PANEL — inline-styled headings/inputs ===== */
+html.rp-day #avStudio695 [style*="font-weight:900;color:#fff"] { color: #050505 !important; }
+html.rp-day #avStudio695 [style*="color:#9a9aa5"] { color: #65676b !important; }
+html.rp-day #avStudio695 [style*="background:rgba(255,255,255,.08)"] { background: #f0f2f5 !important; border-color: #ccd0d5 !important; color: #050505 !important; }
+html.rp-day .rp740-del { color: #d91d1d; }
+
+/* ===== [RP-V7.758] DOB WHEEL (rpDobWheel757, shipped first) — its drum items
+   are white-on-dark by design; on the light age-gate they need dark text ===== */
+html.rp-day .dobw757-band { border-top-color: rgba(0, 0, 0, 0.18); border-bottom-color: rgba(0, 0, 0, 0.18); background: rgba(0, 0, 0, 0.045); }
+html.rp-day .dobw757-item { color: rgba(0, 0, 0, 0.45); }
+html.rp-day .dobw757-item.sel { color: #050505; }
+
+</style>
   <script>
     /* [RP-V7.134] Bio-link href normalizer: members type bare domains
        ("yourstore.com" — the settings placeholder invites it); stored raw,
@@ -96328,6 +97034,10 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
   function chanRow(key, label, on, sub) {
     return '<button type="button" class="rp-set-row" data-chan="' + key + '"><span>' + label + (sub ? '<span class="rp-set-sub">' + sub + "</span>" : "") + '</span><span class="rp-set-tog' + (on ? " on" : "") + '"></span></button>';
   }
+  function appRow758(val, label, sub) { // [RP-V7.758] Appearance rows (Auto / White / Black)
+    var curA = window.rpAppearance758 ? window.rpAppearance758.pref() : "auto";
+    return '<button type="button" class="rp-set-row" data-appearance758="' + val + '"><span>' + label + (sub ? '<span class="rp-set-sub">' + sub + "</span>" : "") + '</span><span class="rp-set-radio' + (curA === val ? " on" : "") + '"></span></button>';
+  }
   function openSettings() {
     if (!acctRec()) { toast2(rpT("toast_set_need_acct"), 3800); return; }
     if (typeof window.openSheet !== "function") { toast2(rpT("toast_set_from_profile"), 3000); return; }
@@ -96337,6 +97047,10 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
       '<p class="rp-set-sec">' + rpT("set_letter_sec") + '</p>' +
       '<button type="button" class="rp-set-row" id="rpSetFontRow"><span>' + rpT("set_letter_row") + '<span class="rp-set-sub">' + rpT("set_letter_sub") + '</span></span>' +
       '<span class="rp-set-cur" style="font-family:' + fontStack(cur.letterStyle) + '">' + (rpT("font_" + cur.letterStyle) !== "font_" + cur.letterStyle ? rpT("font_" + cur.letterStyle) : esc(st.name)) + " ›</span></button>" +
+      '<p class="rp-set-sec">🎨 Appearance</p>' +
+      appRow758("auto", "Auto", "White by day · black by night") +
+      appRow758("white", "White", "Always white — lives stay dark") +
+      appRow758("black", "Black", "Always black") +
       (
         '<p class="rp-set-sec"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"5\" y=\"10.5\" width=\"14\" height=\"9.5\" rx=\"2.5\"/><path d=\"M8 10.5V8a4 4 0 0 1 8 0v2.5\"/><circle cx=\"12\" cy=\"15.2\" r=\"1.3\" fill=\"currentColor\" stroke=\"none\"/></svg>' + rpT("set_who_sec") + '</p>' +
         privRow("everyone", rpT("set_priv_everyone"), "") +
@@ -96394,6 +97108,13 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
     if (x) x.addEventListener("click", function () { if (typeof window.closeSheet === "function") window.closeSheet(); });
     var fr = $("rpSetFontRow");
     if (fr) fr.addEventListener("click", openFontPicker);
+    document.querySelectorAll("[data-appearance758]").forEach(function (b) { // [RP-V7.758]
+      b.addEventListener("click", function () {
+        var v = b.getAttribute("data-appearance758");
+        if (window.rpAppearance758) window.rpAppearance758.set(v);
+        openSettings();
+      });
+    });
     document.querySelectorAll("[data-priv]").forEach(function (b) {
       b.addEventListener("click", function () {
         var v = b.getAttribute("data-priv");
