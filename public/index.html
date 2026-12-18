@@ -3621,6 +3621,38 @@ html.rp-day .lb754-me {
   background: #fff5f5 !important;
   color: #050505 !important;
 }
+/* ---- Friend requests (fr761 module) ---- */
+html.rp-day .fr761-ovl {
+  background: #ffffff !important;
+  color: #050505 !important;
+}
+html.rp-day .fr761-head { border-bottom-color: rgba(0, 0, 0, 0.08) !important; }
+html.rp-day .fr761-ovl .fr761-back { color: #fff !important; }
+html.rp-day .fr761-sec { color: #65676b !important; }
+html.rp-day .fr761-row { border-bottom-color: rgba(0, 0, 0, 0.06) !important; }
+html.rp-day .fr761-rowmain { color: #050505 !important; }
+html.rp-day .fr761-ava { background: #e4e6eb !important; color: #050505 !important; }
+html.rp-day .fr761-sub { color: #65676b !important; }
+html.rp-day .fr761-act {
+  background: #f0f2f5 !important;
+  color: #050505 !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+html.rp-day .fr761-act.acc {
+  background: #e02424 !important;
+  border-color: #e02424 !important;
+  color: #fff !important;
+}
+html.rp-day .fr761-pop {
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18) !important;
+}
+html.rp-day .fr761-pop button { color: #050505 !important; }
+html.rp-day .fr761-pop button:hover { background: rgba(0, 0, 0, 0.05) !important; }
+html.rp-day .fr761-pop .fr761-danger { color: #d81f1f !important; }
+html.rp-day .fr761-load,
+html.rp-day .fr761-empty { color: #65676b !important; }
 /* ---- Auctions / Seller Hub module cards ---- */
 html.rp-day #screen-auctions [class*="-card"] {
   background: #ffffff !important;
@@ -5656,6 +5688,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             <div class="btn-row" style="margin-top:14px;">
               <button type="button" class="btn-mini" id="pfSettingsBtn" style="padding:11px 20px;" data-i18n="settings_btn">⚙️ Settings</button>
               <button type="button" class="btn-mini" id="pfBoardBtn740" style="padding:11px 20px;" data-i18n="bd740_board_btn">📋 Board</button> <!-- [RP-V7.740] my bulletin board -->
+              <button type="button" class="btn-mini" id="pfFriendsBtn761" style="padding:11px 20px;">👥 Friends<span class="fr761-badge" id="pfFriendsBadge761" hidden></span></button> <!-- [RP-V7.761] my friends + friend requests -->
             </div>
             <!-- [RP-V7.670] Restored: the profile photo grid. renderPfMedia()
                  has rendered tiles (remove / move / add) into #pfPhotoGrid all
@@ -12444,6 +12477,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
               '<button type="button" class="follow-btn big" id="pprofShare"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.2 13.8a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.54 4.54 0 1 0-6.4-6.4l-1.6 1.6\"/><path d=\"M13.8 10.2a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.54 4.54 0 1 0 6.4 6.4l1.6-1.6\"/></svg> ' + rpT("act_share") + '</button></div>'
             : '<div class="pprof-actions">' + followBtnHTML(p.name, "big") +
               '<button type="button" class="follow-btn big" data-dm="' + escHtml(p.name) + '" data-act="msg">' + rpT("prof_message") + '</button>' +
+              '<span class="fr761-wrap" id="pprofFriend761"></span>' + /* [RP-V7.761] friend-request button slot (painted by rpFriends761) */
               '<button type="button" class="follow-btn big" data-act="tip">' + rpT("prof_tip") + '</button>' + /* [RP-V7.294] profile tips — earn stream #2 */
               '<button type="button" class="follow-btn big" data-act="fansub" id="pprofSub296">' + rpT("prof_subscribe") + '</button>' + /* [RP-V7.296] fan subscriptions — earn stream #3 */
               '<button type="button" class="follow-btn big" data-act="fanclub" id="pprofClub298">' + rpT("prof_fan_club") + '</button>' + /* [RP-V7.298] fan clubs — earn stream #4 */
@@ -12537,6 +12571,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var grid = $("pprofGrid"); if (!grid) return; // sheet moved on
           if (!j) { grid.innerHTML = '<p class="age-note">' + rpTf("prof_no_account", { name: escHtml(p.name) }) + '</p>'; return; }
           var u = $("pprofUser"); if (u && j.username) { u.textContent = "@" + j.username; u.hidden = false; }
+          try { if (window.rpFriends761 && j.username) window.rpFriends761.paintInto($("pprofFriend761"), { username: j.username, name: p.name, id: p.id }); } catch (e) { } // [RP-V7.761]
           if (window.RPStories && j.id) window.RPStories.decorateHero(j.id, document.querySelector(".pprof-avatar"));
           var lv = $("pprofLive"); if (lv) lv.hidden = !j.liveNow;
           if (window.RP471) { window.RP471.paintDot(document.querySelector("#sheet .pprof-avatar"), j.presence, "big"); window.RP471.paintLine($("pprofPres471"), j.presence); } // [RP-V7.471]
@@ -82336,6 +82371,8 @@ function stageStreakBump(key, add) {
         }
       } else if (go.screen === "board") { // [RP-V7.740] a board alert (new bulletin / live start) opens that host's bulletin board
         if (window.rpBoard740 && go.username) window.rpBoard740.openBoard(go.username);
+      } else if (go.screen === "friends761") { // [RP-V7.761] a friend-request bell opens the Friends page
+        if (window.rpFriends761) window.rpFriends761.open();
       } else if (go.screen === "event") { // [RP-V7.554] an event alert (start / cancel) opens the event page
         if (window.rpEventOpen554 && go.id) window.rpEventOpen554(go.id);
       } else if (go.screen === "live") { // [RP-V7.138] a private-live invite tap lands in the live
@@ -85678,6 +85715,7 @@ button.rp72-chip{ cursor:pointer; }
     box.innerHTML =
       '<button type="button" class="follow-btn big' + (following ? " on" : "") + '" id="rpMpFollow">' + (following ? rpT("follow_btn_following") : rpT("dm_follow_plus")) + "</button>" +
       '<button type="button" class="follow-btn big" id="rpMpMsg">' + esc(rpT("story_msg_btn")) + '</button>' +
+      '<span class="fr761-wrap" id="rpMpFriend761"></span>' + /* [RP-V7.761] friend-request button slot (painted by rpFriends761) */
       '<button type="button" class="follow-btn big" id="rpMpTip">' + esc(rpT("dm_tip_btn")) + '</button>' + /* [RP-V7.294] profile tips — same button as the profile page, so every member profile carries it */
       '<button type="button" class="follow-btn big" id="rpMpSub296">' + ((j && j.fanSub && j.fanSub.subscription && j.fanSub.subscription.access) ? rpT("dm_subscribed") : rpT("dm_subscribe") + ((j && j.fanSub && j.fanSub.priceCharms) ? rpTf("dm_mo_suffix", { n: Number(j.fanSub.priceCharms).toLocaleString("en-US") }) : "")) + '</button>' + /* [RP-V7.296] fan subscriptions — same button as the profile page */
       ((j && j.fanClub && j.fanClub.club) ? '<button type="button" class="follow-btn big" id="rpMpClub298">' + ((j.fanClub.membership && j.fanClub.membership.access) ? rpT("dm_joined_check") : rpT("dm_fan_club_btn") + (j.fanClub.club.priceCharms > 0 ? rpTf("dm_mo_suffix", { n: Number(j.fanClub.club.priceCharms).toLocaleString("en-US") }) : rpT("dm_free_suffix"))) + '</button>' : "") +
@@ -85695,6 +85733,8 @@ button.rp72-chip{ cursor:pointer; }
     if (ch455m && j && j.channel) ch455m.addEventListener("click", function () { closeSheet(); setTimeout(function () { if (window.rpChannels455) window.rpChannels455.openChannel(j.channel.id); }, 90); });
     var bd740m = $("rpMpBoard740"); // [RP-V7.740] board entry point -> the member's bulletin board
     if (bd740m && j && j.username) bd740m.addEventListener("click", function () { closeSheet(); setTimeout(function () { if (window.rpBoard740) window.rpBoard740.openBoard(j.username); }, 90); });
+    var fr761m = $("rpMpFriend761"); // [RP-V7.761] friend button — painted now the profile payload (with the username) is in
+    if (fr761m && j && j.username && window.rpFriends761) window.rpFriends761.paintInto(fr761m, { username: j.username, name: name, id: accountId });
     var fb = $("rpMpFollow");
     if (fb) fb.addEventListener("click", function () {
       var on = fb.classList.contains("on");
@@ -123597,6 +123637,265 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
   var btn = document.getElementById("btnLeaderboardHome754");
   if (btn) btn.addEventListener("click", open);
   window.rpLeaderboard754 = { open: open, close: close };
+})();
+</script>
+<style>
+/* [RP-V7.761] Friend requests — Friends page + profile friend buttons.
+   Black default, red accent, TikTok column layout (mirrors the
+   lb754 leaderboard screen). Day-mode overrides live in the RP-V7.758
+   palette block under html.rp-day .fr761-*. */
+.fr761-wrap { position: relative; flex: 1 1 0; display: flex; gap: 9px; align-items: center; }
+.fr761-wrap .follow-btn.big { flex: 1 1 0; }
+.fr761-pop { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 40; background: #1c1c26; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 6px; min-width: 180px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.fr761-pop button { display: block; width: 100%; background: none; border: none; color: #fff; font: inherit; font-weight: 700; font-size: 14px; text-align: left; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+.fr761-pop button:hover { background: rgba(255,255,255,.08); }
+.fr761-pop .fr761-danger { color: #ff6b6b; }
+.fr761-badge { display: inline-block; min-width: 20px; height: 20px; line-height: 20px; padding: 0 6px; border-radius: 99px; background: #e02424; color: #fff; font-size: 12px; font-weight: 900; text-align: center; margin-left: 6px; }
+.fr761-ovl { position: fixed; inset: 0; z-index: 1200; background: #000; color: #fff; display: none; flex-direction: column; }
+.fr761-ovl.open { display: flex; }
+.fr761-head { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid rgba(255,255,255,.08); flex: 0 0 auto; }
+.fr761-back { flex: 0 0 auto; background: #1c1c26; color: #fff; border: 1px solid rgba(255,255,255,.45); border-radius: 999px; padding: 10px 16px; font-size: 15px; font-weight: 800; min-height: 44px; line-height: 1.2; cursor: pointer; font-family: inherit; }
+.fr761-title { flex: 1 1 auto; font-size: 19px; font-weight: 900; text-align: center; }
+.fr761-headsp { flex: 0 0 40px; }
+.fr761-body { flex: 1 1 auto; overflow-y: auto; padding: 6px 12px 14px; }
+.fr761-sec { font-size: 13px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: #9a9aa5; margin: 18px 2px 2px; }
+.fr761-row { display: flex; align-items: center; gap: 10px; width: 100%; border-bottom: 1px solid rgba(255,255,255,.06); padding: 10px 2px; }
+.fr761-rowmain { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none; color: #fff; padding: 0; cursor: pointer; text-align: left; font-family: inherit; }
+.fr761-ava { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: #33333f; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; overflow: hidden; }
+.fr761-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fr761-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.fr761-name { font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr761-sub { font-size: 12px; color: #9a9aa5; }
+.fr761-actrow { flex: 0 0 auto; display: flex; gap: 6px; }
+.fr761-act { border-radius: 99px; padding: 8px 14px; font-weight: 800; font-size: 13.5px; cursor: pointer; font-family: inherit; border: 1px solid rgba(255,255,255,.14); background: #17171f; color: #fff; white-space: nowrap; }
+.fr761-act.acc { background: #e02424; border-color: #e02424; color: #fff; }
+.fr761-empty, .fr761-load { padding: 22px 18px; text-align: center; color: #9a9aa5; font-size: 14.5px; font-weight: 600; }
+</style>
+<script>
+/* ================= RP-V7.761: Friend Requests =================
+   Facebook-style two-way friendship beside the one-way follow:
+   Add Friend / Requested / Accept+Decline / Friends ✓ on member
+   profiles (the profile page + the member sheet), a Friends page
+   (Requests / Friends / Sent) behind the 👥 Friends button on your
+   own profile, and the friendreq761 / friendaccept761 bells (the
+   server texts them; a request bell's go.screen "friends761" lands
+   here through remNavigate). Data ONLY from GET /api/friends and
+   the POST /api/friends/* routes — no seeded or placeholder rows:
+   empty lists show their honest empty states. */
+(function () {
+  "use strict";
+  var data = null;      // last GET /api/friends payload
+  var loading = null;   // in-flight load promise
+  var ovl = null, bodyBox = null;
+  function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function token() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) || ""; } catch (e) { return ""; } }
+  function say(msg) { try { if (typeof toast === "function") toast(msg, 2600); else if (typeof toast2 === "function") toast2(msg, 2600); } catch (e) { } }
+  function api(path, body) {
+    var h = { "Content-Type": "application/json" };
+    var t = token(); if (t) h["Authorization"] = "Bearer " + t;
+    var opt = { headers: h };
+    if (body) { opt.method = "POST"; opt.body = JSON.stringify(body); }
+    return fetch(path, opt).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; });
+    });
+  }
+  function load(force) {
+    if (data && !force) return Promise.resolve(data);
+    if (loading) return loading;
+    loading = api("/api/friends").then(function (r) {
+      loading = null;
+      if (r.json && r.json.ok) { data = r.json; paintBadge(); return data; }
+      throw new Error("friends load failed");
+    }).catch(function (e) { loading = null; throw e; });
+    return loading;
+  }
+  function relOf(username) {
+    if (!data || !username) return null;
+    var k = String(username).toLowerCase();
+    function inList(list) { return (list || []).some(function (x) { return String(x.username || "").toLowerCase() === k; }); }
+    if (inList(data.friends)) return "friends";
+    if (inList(data.incoming)) return "incoming";
+    if (inList(data.outgoing)) return "outgoing";
+    return "none";
+  }
+  function paintBadge() {
+    var b = document.getElementById("pfFriendsBadge761");
+    if (!b) return;
+    var n = data && data.incoming ? data.incoming.length : 0;
+    b.hidden = !n;
+    b.textContent = n ? String(n) : "";
+  }
+  /* ---------- profile / sheet button ---------- */
+  function closePops(except) {
+    document.querySelectorAll(".fr761-pop").forEach(function (p) { if (p !== except) p.remove(); });
+  }
+  function popFor(wrap, items) {
+    closePops(null);
+    var pop = document.createElement("div");
+    pop.className = "fr761-pop";
+    items.forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = it.label;
+      if (it.danger) b.className = "fr761-danger";
+      b.addEventListener("click", function (ev) { ev.stopPropagation(); pop.remove(); it.fn(); });
+      pop.appendChild(b);
+    });
+    wrap.appendChild(pop);
+    setTimeout(function () {
+      document.addEventListener("click", function h() { pop.remove(); document.removeEventListener("click", h); });
+    }, 0);
+    return pop;
+  }
+  function act(path, username, wrap, person, done) {
+    api(path, { username: username }).then(function (r) {
+      var j = r.json;
+      if (!j || !j.ok) { say((j && j.error) || "That didn't go through — try again."); return; }
+      data = null;
+      load(true).then(function () {
+        if (wrap && wrap.isConnected) paintInto(wrap, person);
+        if (ovl && ovl.classList.contains("open")) renderPage();
+        if (done) done(j);
+      }).catch(function () { if (wrap && wrap.isConnected) paintInto(wrap, person); if (done) done(j); });
+    }).catch(function () { say("That didn't go through — try again."); });
+  }
+  function paintInto(wrap, person) {
+    if (!wrap || !person || !person.username) return;
+    if (!token()) { wrap.innerHTML = ""; return; }
+    load(false).then(function () {
+      if (!wrap.isConnected) return;
+      var rel = relOf(person.username);
+      var un = person.username, nm = person.name || person.username;
+      wrap.innerHTML = "";
+      function mkBtn(label, cls, fn) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "follow-btn big" + (cls ? " " + cls : "");
+        b.textContent = label;
+        b.addEventListener("click", function (ev) { ev.stopPropagation(); fn(b); });
+        wrap.appendChild(b);
+        return b;
+      }
+      if (rel === "friends") {
+        mkBtn("Friends ✓", "on", function () {
+          popFor(wrap, [{ label: "Unfriend", danger: true, fn: function () {
+            act("/api/friends/remove", un, wrap, person, function () { say("Removed " + nm + " from your friends."); });
+          } }]);
+        });
+      } else if (rel === "outgoing") {
+        mkBtn("Requested", "on", function () {
+          popFor(wrap, [{ label: "Cancel request", danger: true, fn: function () {
+            act("/api/friends/cancel", un, wrap, person, function () { say("Friend request cancelled."); });
+          } }]);
+        });
+      } else if (rel === "incoming") {
+        mkBtn("Accept", "", function (b) {
+          b.disabled = true;
+          act("/api/friends/accept", un, wrap, person, function () { say("You are now friends with " + nm + " 🤝"); });
+        });
+        mkBtn("Decline", "on", function (b) {
+          b.disabled = true;
+          act("/api/friends/decline", un, wrap, person, function () { say("Request declined."); });
+        });
+      } else {
+        mkBtn("Add Friend", "", function (b) {
+          b.disabled = true;
+          act("/api/friends/request", un, wrap, person, function (j) {
+            if (j && j.friends) say("You are now friends with " + nm + " 🤝");
+            else say("Friend request sent to " + nm + ".");
+          });
+        });
+      }
+    }).catch(function () { /* state unknown: leave the slot empty rather than guess */ });
+  }
+  /* ---------- Friends page ---------- */
+  function build() {
+    ovl = document.createElement("div");
+    ovl.className = "fr761-ovl";
+    ovl.innerHTML =
+      '<div class="fr761-head"><button type="button" class="fr761-back" id="fr761Back" aria-label="Back">‹ Back</button>' +
+      '<div class="fr761-title">👥 Friends</div><div class="fr761-headsp"></div></div>' +
+      '<div class="fr761-body" id="fr761Body"></div>';
+    document.body.appendChild(ovl);
+    bodyBox = ovl.querySelector("#fr761Body");
+    ovl.querySelector("#fr761Back").addEventListener("click", close);
+  }
+  function open() {
+    if (!token()) { say("Sign in to see your friends."); return; }
+    if (!ovl) build();
+    ovl.classList.add("open");
+    bodyBox.innerHTML = '<div class="fr761-load">Loading…</div>';
+    data = null;
+    load(true).then(function () { if (ovl.classList.contains("open")) renderPage(); })
+      .catch(function () { if (ovl.classList.contains("open")) renderError(); });
+  }
+  function close() { if (ovl) ovl.classList.remove("open"); }
+  function renderError() {
+    bodyBox.innerHTML = '<div class="fr761-empty">Couldn\'t load your friends — tap to try again.</div>';
+    bodyBox.firstChild.addEventListener("click", function () { open(); });
+  }
+  function avaHtml(p) {
+    return p.photo
+      ? '<span class="fr761-ava"><img src="' + esc(p.photo) + '" alt=""/></span>'
+      : '<span class="fr761-ava">' + esc((String(p.name || "?").trim().charAt(0) || "?").toUpperCase()) + "</span>";
+  }
+  function rowHtml(p, actsHtml) {
+    return '<div class="fr761-row"><button type="button" class="fr761-rowmain" data-fr761-id="' + esc(p.id) + '" data-fr761-name="' + esc(p.name) + '">' +
+      avaHtml(p) +
+      '<span class="fr761-main"><span class="fr761-name' + (p.prem692 ? " prem692-gold" : "") + '">' + esc(p.name) + (p.prem692 ? " ⭐" : "") + '</span>' +
+      '<span class="fr761-sub">@' + esc(p.username) + "</span></span></button>" +
+      '<span class="fr761-actrow">' + actsHtml + "</span></div>";
+  }
+  function actBtn(kind, username, label) {
+    return '<button type="button" class="fr761-act' + (kind === "accept" ? " acc" : "") + '" data-fr761-act="' + kind + '" data-fr761-un="' + esc(username) + '">' + label + "</button>";
+  }
+  function renderPage() {
+    if (!data) return;
+    var h = "";
+    h += '<div class="fr761-sec">Requests</div>';
+    if (data.incoming.length) {
+      h += data.incoming.map(function (p) {
+        return rowHtml(p, actBtn("accept", p.username, "Accept") + actBtn("decline", p.username, "Decline"));
+      }).join("");
+    } else h += '<div class="fr761-empty">No friend requests yet</div>';
+    h += '<div class="fr761-sec">Friends</div>';
+    if (data.friends.length) {
+      h += data.friends.map(function (p) {
+        return rowHtml(p, actBtn("remove", p.username, "Unfriend"));
+      }).join("");
+    } else h += '<div class="fr761-empty">No friends yet — send a request from someone\'s profile</div>';
+    h += '<div class="fr761-sec">Sent</div>';
+    if (data.outgoing.length) {
+      h += data.outgoing.map(function (p) {
+        return rowHtml(p, actBtn("cancel", p.username, "Cancel"));
+      }).join("");
+    } else h += '<div class="fr761-empty">No sent requests</div>';
+    bodyBox.innerHTML = h;
+    bodyBox.querySelectorAll("[data-fr761-id]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var id = el.getAttribute("data-fr761-id"), nm = el.getAttribute("data-fr761-name");
+        if (window.rpDm && typeof window.rpDm.openProfile === "function") { close(); window.rpDm.openProfile(id, nm); }
+      });
+    });
+    bodyBox.querySelectorAll("[data-fr761-act]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var kind = el.getAttribute("data-fr761-act"), un = el.getAttribute("data-fr761-un");
+        el.disabled = true;
+        var path = kind === "accept" ? "/api/friends/accept"
+          : kind === "decline" ? "/api/friends/decline"
+          : kind === "cancel" ? "/api/friends/cancel" : "/api/friends/remove";
+        act(path, un, null, null, function () {
+          if (kind === "accept") say("Friend request accepted 🤝");
+          else if (kind === "remove") say("Friend removed.");
+        });
+      });
+    });
+  }
+  /* ---------- wiring ---------- */
+  var btn = document.getElementById("pfFriendsBtn761");
+  if (btn) btn.addEventListener("click", open);
+  if (token()) load(false).catch(function () { });
+  window.rpFriends761 = { open: open, close: close, paintInto: paintInto, refresh: function () { data = null; return load(true); } };
 })();
 </script>
 <script>
