@@ -125072,5 +125072,553 @@ html.rp-day .road767-notnow { color: #571fb8; }
 })();
 </script>
 
+<style>
+/* [RP-V7.768] CASINO EFFECTS PACK v2 — 3D HD REWORK (Branden, Dec 18:
+   the v1 flat CSS/canvas look was rejected — "so old and outdated, we
+   need 3d type hd"). The hero beats are now RENDERED 3D HD FILMS in the
+   gift-film pipeline style (glossy stylized cartoon-3D, true-black
+   ground), composited with mix-blend-mode:screen exactly like gift
+   films (.lv-finnclip / .gfx-film), with the LIVE data — pot total,
+   winner + price — composited as real type inside the film's focal
+   area. The counter roll keeps v1's proven mechanics with a deep 3D
+   gold numeral treatment. Every rule here is new; no base rule is
+   edited. Delete both blocks and the app is the base again, byte for
+   byte. Films (served from public/, root paths like the gift films):
+   fx768-pot-reveal.mp4 · fx768-sold.mp4 · fx768-levelup.mp4
+   v3 (Dec 18): the counter roll gains its two visible sheet homes —
+   see the (2b) CSS and the counter section of the script. */
+
+/* ---- shared film overlay layer (the gift-film composite pattern) -- */
+.fx768-film { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: transparent; mix-blend-mode: screen; pointer-events: none; opacity: 1; transition: opacity .38s ease; }
+/* DAY-MODE STAGE: screen blending dissolves black only over a dark
+   backdrop — over the white day theme the film would wash to white
+   (proven in the v2 rig's white SOLD still: seal invisible). In day
+   mode only, each film gets this dark radial stage under it — the
+   casino's own dark spotlight behind the celebration — so the film
+   bites identically in both modes. Black mode never creates it. */
+.fx768-stage768 { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse 92% 64% at 50% 44%, rgba(12, 9, 2, .94) 0%, rgba(12, 9, 2, .9) 38%, rgba(12, 9, 2, 0) 74%); opacity: 1; transition: opacity .38s ease; }
+.fx768-film.fx768-potfilm { z-index: 9960; }
+.fx768-film.fx768-lvfilm { z-index: 9988; }
+.fx768-film.fx768-soldfilm { z-index: 9992; }
+/* The SOLD film is a DIRECT body child on the shared film layer (like
+   the pot and level-up films): nested inside the centred wrap it sat
+   in an isolated group and its black ground would not dissolve — the
+   rig stills showed the black box. The wrap below now serves ONLY the
+   no-film fallback stamp. */
+.fx768-soldwrap { position: fixed; left: 50%; top: 36%; transform: translate(-50%, -50%); z-index: 9992; pointer-events: none; text-align: center; }
+.fx768-soldwrap.small .stamp { font-size: 24px; border-width: 3px; border-radius: 10px; padding: 2px 12px 4px; }
+/* live type under the seal: winner + price on the v1-proven dark pill
+   (white on rgba(16,12,6,.92) — readable in both modes; the bare white
+   text washed out on the white auctions screen in the v2 rig stills) */
+.fx768-soldsub2 { position: fixed; left: 50%; top: 57%; transform: translateX(-50%); z-index: 9993; pointer-events: none; font-size: 16px; font-weight: 900; color: #fff; background: rgba(16, 12, 6, .92); padding: 4px 16px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); letter-spacing: .02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* fallback only: if the SOLD film cannot play, v1's DOM stamp returns
+   (same proven palette) so the moment is never lost */
+.fx768-sold .stamp { display: inline-block; font-size: 52px; font-weight: 1000; letter-spacing: .08em; color: #ffd23e; background: rgba(16, 12, 6, .92); border: 4px solid #ffd23e; border-radius: 14px; padding: 4px 24px 8px; box-shadow: 0 10px 34px rgba(0, 0, 0, .5); }
+.fx768-sold .sub { display: inline-block; margin-top: 9px; font-size: 15px; font-weight: 800; color: #fff; background: rgba(16, 12, 6, .92); padding: 3px 14px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.fx768-sold.small .stamp { font-size: 24px; border-width: 3px; border-radius: 10px; padding: 2px 12px 4px; }
+
+/* ---- (1) Daily Pot: live total composited in the film's focal area */
+.fx768-potwrap2 { position: fixed; inset: 0; z-index: 9961; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+/* the base pot overlay's own legibility treatment (.lv-potwin uses the
+   same soft radial vignette) — a breath of shade behind the number so
+   the 3D gold reads over the film's sparkle column; not a box */
+.fx768-potwrap2::before { content: ""; position: absolute; left: 0; right: 0; top: 4vh; height: 44vh; background: radial-gradient(ellipse 78% 62% at 50% 46%, rgba(16, 10, 1, .42) 0%, rgba(16, 10, 1, 0) 70%); }
+.fx768-potcap2 { margin-top: 17vh; font-size: clamp(15px, 3.6vw, 22px); font-weight: 1000; letter-spacing: .22em; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, .9), 0 0 18px rgba(255, 180, 40, .35); }
+/* deep 3D gold numerals: bevelled gradient face + stacked depth shadows */
+.fx768-gold3d {
+  font-weight: 1000; font-variant-numeric: tabular-nums;
+  background-image: linear-gradient(180deg, #fffbe8 0%, #ffefa8 24%, #ffd23e 47%, #e79b12 61%, #ffedb0 80%, #c97f06 100%);
+  background-size: 100% 230%; background-position: 50% 0%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(122, 77, 0, .95)) drop-shadow(0 5px 3px rgba(0, 0, 0, .55)) drop-shadow(0 0 24px rgba(255, 180, 40, .45));
+}
+.fx768-potnum2 { margin-top: 1.2vh; font-size: clamp(52px, 14.5vw, 92px); line-height: 1.04; padding: 0 18px; }
+.fx768-potnum2.spin { filter: blur(1px) drop-shadow(0 2px 0 rgba(122, 77, 0, .95)) drop-shadow(0 5px 3px rgba(0, 0, 0, .55)) drop-shadow(0 0 24px rgba(255, 180, 40, .45)); animation: fx768shine 0.9s linear infinite; }
+@keyframes fx768shine { 0% { background-position: 50% 0%; } 100% { background-position: 50% 100%; } }
+
+/* ---- (2) counter roll: the same 3D gold treatment on the HUD number
+   (and, since v3, on the two sheet balance lines — see (2b) below).
+   Resting paint is the base's own, untouched; the treatment exists only
+   while the roll runs, then the class comes off and the base paint is
+   back byte-for-byte. Day mode takes a deeper gold ramp so the digits
+   stay readable on the white bar. */
+#hudCharms.fx768-roll {
+  background-image: linear-gradient(180deg, #fffbe8 0%, #ffefa8 24%, #ffd23e 47%, #e79b12 61%, #ffedb0 80%, #c97f06 100%);
+  background-size: 100% 230%; background-position: 50% 0%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(122, 77, 0, .9)) drop-shadow(0 2px 2px rgba(0, 0, 0, .4)) drop-shadow(0 0 7px rgba(255, 190, 40, .5));
+  animation: fx768shine 0.85s linear infinite;
+}
+html.rp-day #hudCharms.fx768-roll {
+  background-image: linear-gradient(180deg, #ffe98f 0%, #f5c542 30%, #c07f0a 58%, #8a5f00 82%, #a87408 100%);
+  filter: drop-shadow(0 1px 0 rgba(90, 58, 0, .65)) drop-shadow(0 1px 2px rgba(0, 0, 0, .25));
+}
+/* ---- (2b) v3: the roll's sheet homes. #hudCharms sits in the legacy
+   top HUD bar, which the 767 client retires app-wide
+   (.hud{display:none !important}) — the roll worked but had no visible
+   home in production. It now ALSO lives on the two balance lines
+   demoed to Branden (he delegated the home — "Your call"; parent's
+   call, Dec 18): (a) the gift sheet's "Your charms: <b>" line and
+   (b) the Earn sheet's "Charms in your wallet" stat <b>. Same 3D gold
+   treatment while a roll runs; the class comes off at settle and the
+   line's own base paint is back. Day mode takes the deeper ramp, same
+   as the HUD roll. */
+#sheet b.fx768-rollbal {
+  background-image: linear-gradient(180deg, #fffbe8 0%, #ffefa8 24%, #ffd23e 47%, #e79b12 61%, #ffedb0 80%, #c97f06 100%);
+  background-size: 100% 230%; background-position: 50% 0%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(122, 77, 0, .9)) drop-shadow(0 2px 2px rgba(0, 0, 0, .4)) drop-shadow(0 0 7px rgba(255, 190, 40, .5));
+  animation: fx768shine .85s linear infinite;
+}
+html.rp-day #sheet b.fx768-rollbal {
+  /* v3 rig catch: the HUD's day ramp pixel-samples at only ~3.4:1 on
+     the white sheet (its pale top stops wash out) — the sheet lines
+     take a deeper bronze-gold ramp whose dark stops carry the numeral
+     (pixel-sampled >= 4.5:1 in the v3 rig, both lines). */
+  background-image: linear-gradient(180deg, #e8b23a 0%, #b57e0a 26%, #8a5f00 52%, #5f3f00 78%, #7a5200 100%);
+  filter: drop-shadow(0 1px 0 rgba(90, 58, 0, .65)) drop-shadow(0 1px 2px rgba(0, 0, 0, .25));
+}
+</style>
+<script>
+/* [RP-V7.768] CASINO EFFECTS PACK v2 — 3D HD REWORK. Same proven
+   wrapper architecture as v1 (updateHUD / dailyPotWinnersShow /
+   aucFinish / RpGifter338.onAward — no base line edited, every effect
+   fails safe to the base behaviour); the VISUAL layer is new:
+     (1) Daily Pot reveal — the rendered 3D pot film plays full-screen
+         (screen blend, the gift-film composite) while the LIVE pot
+         total drum-rolls in 3D gold type inside the film's focal
+         space and locks onto the real number; then the base winners
+         reveal runs unchanged (same winners, amounts, order, sounds).
+     (2) Charm counter — v1's odometer mechanics, restyled: deep gold
+         bevelled numerals with a shine sweep while the roll runs.
+         v3: the roll also lives on the gift sheet's "Your charms" line
+         and the Earn sheet's "Charms in your wallet" stat (see the
+         counter section) — #hudCharms' bar is retired app-wide, so
+         those two lines are the homes a member actually sees.
+     (3) Auction SOLD — the rendered 3D gold-seal film slams in
+         (screen blend); winner + price are live type under the seal;
+         the seller's cha-ching is the app's own, unchanged; money
+         still banks at auc-paid. Film failure falls back to the v1
+         DOM stamp, so the moment is never lost.
+     (4) Gifter level-up — the rendered 3D spotlight/badge film plays
+         behind the real banner (screen blend) + the v1 badge shine;
+         fires only on a real level-up, never on +XP or silent syncs.
+   Kill switch: window.__rpFx768Off = true disables every effect.
+   Nothing here adds audio, blocks a tap, or touches a gift film. */
+(function () {
+  if (window.__rpFx768) return;
+  window.__rpFx768 = true;
+  function fxOff() { try { return !!window.__rpFx768Off; } catch (e) { return false; } }
+  function fxReduced() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
+  function fxJuice() { try { return window.Juice || null; } catch (e) { return null; } }
+  function fxFilmUrl(name) { return (typeof window.FX768_FILM_BASE === "string" ? window.FX768_FILM_BASE : "/") + name; }
+
+  /* ---------- film plumbing ---------- */
+  // Play a true-black film on the screen-blend layer. Calls onDone
+  // exactly once — on end, on error, or on the failsafe cap — so a
+  // film can never stall or block the moment it decorates.
+  function fxPlayFilm(name, cls, maxMs, onDone) {
+    var done = false;
+    function finish(ok) { if (done) return; done = true; if (onDone) onDone(ok); }
+    var v = document.createElement("video");
+    v.className = "fx768-film " + (cls || "");
+    v.muted = true; v.playsInline = true; v.setAttribute("playsinline", "");
+    v.preload = "auto"; v.src = fxFilmUrl(name);
+    v.addEventListener("ended", function () { finish(true); });
+    v.addEventListener("error", function () { finish(false); });
+    document.body.appendChild(v);
+    var p = null;
+    try { p = v.play(); } catch (e) { }
+    if (p && p.catch) p.catch(function () { finish(false); });
+    setTimeout(function () { finish(true); }, maxMs || 6000);
+    return v;
+  }
+  function fxFadeRemove(v, delay) {
+    if (!v) return;
+    setTimeout(function () {
+      try { v.style.opacity = "0"; } catch (e) { }
+      setTimeout(function () { try { v.remove(); } catch (e) { } }, 420);
+    }, delay || 0);
+  }
+  // Day-mode stage disc (see the CSS note): created only under
+  // html.rp-day, seated one z-step under its film, faded with it.
+  function fxStage768(z) {
+    try { if (!document.documentElement.classList.contains("rp-day")) return null; } catch (e) { return null; }
+    var d = document.createElement("div");
+    d.className = "fx768-stage768";
+    d.style.zIndex = String(z);
+    document.body.appendChild(d);
+    return d;
+  }
+  function fxStageOff(d, delay) {
+    if (!d) return;
+    setTimeout(function () {
+      try { d.style.opacity = "0"; } catch (e) { }
+      setTimeout(function () { try { d.remove(); } catch (e) { } }, 420);
+    }, delay || 0);
+  }
+  // Warm the films up in the background (the finnClipPreload pattern)
+  // so the first real play is instant. Purely a cache warm — invisible.
+  var fxPreloaded = false;
+  function fxPreload() {
+    if (fxPreloaded) return; fxPreloaded = true;
+    try {
+      var box = document.createElement("div");
+      box.style.display = "none";
+      ["fx768-pot-reveal.mp4", "fx768-sold.mp4", "fx768-levelup.mp4"].forEach(function (n) {
+        var v = document.createElement("video");
+        v.muted = true; v.preload = "auto"; v.src = fxFilmUrl(n);
+        box.appendChild(v);
+      });
+      document.body.appendChild(box);
+    } catch (e) { }
+  }
+  if (document.readyState === "complete") setTimeout(fxPreload, 2500);
+  else window.addEventListener("load", function () { setTimeout(fxPreload, 2500); });
+
+  /* ---------- (2) charm counter odometer roll (v1 mechanics, 3D look) ----------
+     v3 (Dec 18) — the roll's visible homes. #hudCharms lives in the
+     legacy top HUD bar, which the 767 client retires app-wide
+     (.hud{display:none !important} — base L92882): the roll worked but
+     could not be seen in production. Branden delegated the choice of
+     home ("Your call"); the roll now ALSO lives on the two balance
+     lines demoed to him: (a) the gift sheet's "Your charms: <b>" line
+     (the <b> in the gift_balance paragraph built by openGiftSheet,
+     showing the giftSpend figure) and (b) the Earn sheet's "Charms in
+     your wallet" stat <b> (painted by renderServerEarnings from
+     M.me.charms). One hook serves all three counters: every credit
+     path funnels through updateHUD (awardCharms, rpWalletSync /
+     syncWalletFromServer, wallet bumps, gift debits, purchases), and
+     a money refresh funnels through it too — refreshMoney updates
+     M.me, then setLocalCharms → rpWalletSync → updateHUD (verified in
+     the base) — so at hook time rpServerCharms() is already the new
+     server truth. The pass captures each line's painted value BEFORE
+     the original paints, then per line: increase → roll to the line's
+     own truth (gift line: the giftSpend figure — rpServerCharms(),
+     else local charms; wallet line: rpServerCharms()) settling on the
+     exact string the base itself paints (toLocaleString("en-US"));
+     decrease → snap to that string; equal → nothing. The HUD keeps
+     its raw-integer paint and its exact v1/v2 behaviour. Kill switch,
+     hidden-tab and reduced-motion behaviour match the HUD roll's
+     (snap, never a stuck roll). Every finder fails safe to null: a
+     line that isn't on screen is simply skipped. */
+  function fxParseNum(el) { return el ? parseInt(String(el.textContent).replace(/[^\d-]/g, ""), 10) : NaN; }
+  function fxFmtRaw(v) { return String(v); }
+  function fxFmtLocale(v) { return v.toLocaleString("en-US"); }
+  function fxRollEl(el, from, to, cls, fmt) {
+    if (!el) return;
+    if (el.__fx768Raf) cancelAnimationFrame(el.__fx768Raf);
+    el.__fx768Raf = 0;
+    el.classList.add(cls);
+    el.textContent = fmt(from);
+    var dur = Math.max(350, Math.min(1250, 280 + (to - from) * 0.45));
+    var t0 = performance.now();
+    var step = function (t) {
+      if (!el.isConnected) { el.__fx768Raf = 0; return; }
+      var k = Math.min(1, (t - t0) / dur);
+      var e = 1 - Math.pow(1 - k, 4); // richer ease: fast lift, long casino settle
+      el.textContent = fmt(Math.round(from + (to - from) * e));
+      if (k < 1) { el.__fx768Raf = requestAnimationFrame(step); }
+      else { el.__fx768Raf = 0; el.textContent = fmt(to); el.classList.remove(cls); }
+    };
+    el.__fx768Raf = requestAnimationFrame(step);
+  }
+  function fxStopEl(el, cls, paint) {
+    if (!el) return;
+    if (el.__fx768Raf) cancelAnimationFrame(el.__fx768Raf);
+    el.__fx768Raf = 0;
+    el.classList.remove(cls);
+    if (paint !== null && paint !== undefined) el.textContent = paint;
+  }
+  function fxPaintBal(v) { var el = document.getElementById("hudCharms"); if (el) el.textContent = String(v); return el; }
+  function fxRollBal(from, to) { fxRollEl(document.getElementById("hudCharms"), from, to, "fx768-roll", fxFmtRaw); }
+  function fxSrvCharms() { try { return (typeof window.rpServerCharms === "function") ? window.rpServerCharms() : null; } catch (e) { return null; } }
+  function fxSheetOpen() {
+    // openSheet stamps .open on #overlay; closeSheet removes ONLY the
+    // class — the sheet's HTML (balance lines included) stays in the
+    // DOM while closed. The lines are a home only while truly open.
+    try { var ov = document.getElementById("overlay"); return !!(ov && ov.classList.contains("open")); } catch (e) { return false; }
+  }
+  function fxGiftBalEl() {
+    try {
+      if (!fxSheetOpen()) return null;
+      var gb = document.querySelector("#sheet .game-box");
+      if (!gb || !gb.querySelector("#giftQtyRow")) return null; // the qty row exists only in the gift sheet
+      return gb.querySelector("p b"); // the gift_balance paragraph is the sheet's first <p> with a <b>
+    } catch (e) { return null; }
+  }
+  function fxEarnBalEl() {
+    try {
+      if (!fxSheetOpen()) return null;
+      var rows = document.querySelectorAll("#sheet .earn-stats .earn-stat");
+      if (!rows.length) return null;
+      var want = null;
+      try { if (window.rpT) want = window.rpT("earn_charms_wallet"); } catch (e) { }
+      for (var i = 0; i < rows.length; i++) {
+        var sp = rows[i].querySelector("span");
+        var tx = sp ? (sp.textContent || "") : "";
+        if ((want && tx === want) || /wallet/i.test(tx)) return rows[i].querySelector("b");
+      }
+      return null; // label-matched only — never guess a money stat by position
+    } catch (e) { return null; }
+  }
+  function fxSheetLine(el, before, target) {
+    if (!el || !isFinite(before) || !isFinite(target)) return;
+    if (target > before) {
+      if (!document.hidden && !fxReduced()) fxRollEl(el, before, target, "fx768-rollbal", fxFmtLocale);
+      else fxStopEl(el, "fx768-rollbal", fxFmtLocale(target));
+    } else if (target < before) {
+      fxStopEl(el, "fx768-rollbal", fxFmtLocale(target));
+    } else if (el.__fx768Raf) {
+      fxStopEl(el, "fx768-rollbal", fxFmtLocale(target));
+    }
+  }
+  if (typeof window.updateHUD === "function") {
+    var fxOrigHUD = window.updateHUD;
+    window.updateHUD = function () {
+      var el = document.getElementById("hudCharms");
+      var before = fxParseNum(el);
+      var giftEl = fxGiftBalEl(), earnEl = fxEarnBalEl();
+      var giftBefore = fxParseNum(giftEl), earnBefore = fxParseNum(earnEl);
+      var r = fxOrigHUD.apply(this, arguments);
+      try {
+        if (!fxOff()) {
+          if (el) {
+            var target = (typeof window.charms === "number" && isFinite(window.charms)) ? Math.floor(window.charms) : fxParseNum(el);
+            if (isFinite(target)) {
+              if (isFinite(before) && target > before && !document.hidden && !fxReduced()) {
+                fxRollBal(before, target);
+              } else if (el.__fx768Raf) {
+                fxStopEl(el, "fx768-roll", null); // the original already painted the true value
+              }
+            }
+          }
+          var srv = fxSrvCharms();
+          var srvNum = (typeof srv === "number" && isFinite(srv)) ? srv : NaN;
+          var local = (typeof window.charms === "number" && isFinite(window.charms)) ? Math.floor(window.charms) : NaN;
+          fxSheetLine(giftEl, giftBefore, isFinite(srvNum) ? srvNum : local); // giftSpend: server figure, else local
+          fxSheetLine(earnEl, earnBefore, srvNum); // the wallet stat is M.me.charms or nothing
+        }
+      } catch (e) { }
+      return r;
+    };
+  }
+
+  /* ---------- (1) Daily Pot: 3D film + live total in the focal area ---------- */
+  function fxPotDrum768(data, done) {
+    var total = Math.max(0, Math.floor(Number(data && data.total) || 0));
+    var film = null, stage = null;
+    if (!fxReduced()) { stage = fxStage768(9959); film = fxPlayFilm("fx768-pot-reveal.mp4", "fx768-potfilm", 6000, function () { }); }
+    var wrap = document.createElement("div");
+    wrap.className = "fx768-potwrap2";
+    var cap = document.createElement("div");
+    cap.className = "fx768-potcap2"; cap.textContent = "DAILY POT";
+    var num = document.createElement("div");
+    num.className = "fx768-gold3d fx768-potnum2 spin";
+    num.textContent = "0";
+    wrap.appendChild(cap); wrap.appendChild(num);
+    document.body.appendChild(wrap);
+    var finished = false;
+    function cleanup() {
+      try { wrap.remove(); } catch (e) { }
+      fxFadeRemove(film, 0);
+      fxStageOff(stage, 0);
+    }
+    function lock() {
+      if (finished) return; finished = true;
+      num.classList.remove("spin");
+      num.textContent = (typeof potFmt === "function") ? potFmt(total) : String(total);
+      if (num.animate) {
+        try { num.animate([{ transform: "scale(1.14)" }, { transform: "scale(.97)", offset: 0.45 }, { transform: "scale(1)" }], { duration: 380, easing: "cubic-bezier(.2,.7,.3,1)" }); } catch (e) { }
+      }
+      var J = fxJuice();
+      if (J) {
+        try { var r = num.getBoundingClientRect(); J.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 26, colors: ["#ffd23e", "#fff3a0", "#f2a93b", "#ffffff"], shape: "star", speed: 230, life: 0.9, r: 4.6 }); } catch (e) { }
+      }
+      setTimeout(function () { cleanup(); if (done) done(); }, 620);
+    }
+    if (fxReduced() || total <= 0) {
+      num.classList.remove("spin");
+      num.textContent = (typeof potFmt === "function") ? potFmt(total) : String(total);
+      setTimeout(function () { cleanup(); if (done) done(); }, 600);
+      return;
+    }
+    var t0 = performance.now(), dur = 1900, lastPaint = 0;
+    var spin = function (t) {
+      if (finished) return;
+      var k = (t - t0) / dur;
+      if (k >= 1) { lock(); return; }
+      var interval = 40 + 200 * k * k; // the drum eases off like a real slot
+      if (t - lastPaint >= interval) {
+        lastPaint = t;
+        var near = k > 0.82;
+        var v = near ? Math.round(total * (0.86 + Math.random() * 0.13)) : Math.floor(Math.random() * Math.max(10, total * 1.2));
+        num.textContent = (typeof potFmt === "function") ? potFmt(v) : String(v);
+      }
+      requestAnimationFrame(spin);
+    };
+    requestAnimationFrame(spin);
+    setTimeout(lock, 2500); // the drum can never overrun its beat
+  }
+  if (typeof window.dailyPotWinnersShow === "function") {
+    var fxOrigDPW = window.dailyPotWinnersShow;
+    window.dailyPotWinnersShow = function (data, onDone) {
+      var self = this, args = arguments;
+      var winners = (data && Array.isArray(data.winners)) ? data.winners : [];
+      if (fxOff() || !winners.length || !(Number(data && data.total) > 0)) return fxOrigDPW.apply(self, args);
+      var proceeded = false;
+      var proceed = function () { if (proceeded) return; proceeded = true; fxOrigDPW.apply(self, args); };
+      try { fxPotDrum768(data, proceed); } catch (e) { proceed(); }
+      setTimeout(proceed, 5000); // the reveal itself can never stall
+    };
+  }
+
+  /* ---------- (3) auction SOLD: 3D seal film + live winner/price type ---------- */
+  function fxSoldFallback768(s, small) {
+    var host = document.createElement("div");
+    host.className = "fx768-soldwrap fx768-sold" + (small ? " small" : "");
+    if (small) host.classList.add("small");
+    var stamp = document.createElement("div");
+    stamp.className = "stamp"; stamp.textContent = "SOLD!";
+    host.appendChild(stamp);
+    if (!small && s.highName) {
+      var sub = document.createElement("div");
+      sub.className = "sub";
+      sub.textContent = s.highName + " · " + ((typeof moneyLabel === "function") ? moneyLabel(s.high) : "$" + (s.high / 100).toFixed(2));
+      host.appendChild(sub);
+    }
+    document.body.appendChild(host);
+    if (host.animate) {
+      try {
+        var anim = host.animate([
+          { transform: "translate(-50%,-50%) scale(2.3) rotate(-16deg)", opacity: 0 },
+          { transform: "translate(-50%,-50%) scale(0.94) rotate(-7deg)", opacity: 1, offset: 0.32 },
+          { transform: "translate(-50%,-50%) scale(1) rotate(-8deg)", opacity: 1, offset: 0.45 },
+          { transform: "translate(-50%,-50%) scale(1) rotate(-8deg)", opacity: 1, offset: 0.8 },
+          { transform: "translate(-50%,-50%) scale(1.04) rotate(-8deg)", opacity: 0 }
+        ], { duration: 1750, easing: "cubic-bezier(.2,.7,.3,1)" });
+        anim.onfinish = function () { try { host.remove(); } catch (e) { } };
+      } catch (e) { }
+    }
+    setTimeout(function () { try { host.remove(); } catch (e) { } }, 2200);
+  }
+  function fxSold768(s) {
+    try { if (window.Online && window.Online.myId && s.hostId === window.Online.myId && window.AudioFX && AudioFX.chaChing) AudioFX.chaChing(); } catch (e) { } // the seller's cha-ching moment
+    var target = null, small = false;
+    var scr = document.getElementById("screen-auctions");
+    if (scr && scr.classList.contains("active")) target = scr;
+    else { var pin = document.getElementById("liveAucPin"); if (pin && !pin.hidden && pin.offsetParent !== null) { target = pin; small = true; } }
+    if (!target) return;
+    if (fxReduced()) { fxSoldFallback768(s, small); return; }
+    // The film is a DIRECT body child on the shared screen-blend layer
+    // (the gift-film pattern). Big: full-screen cover, the seal lands
+    // centre-frame from the film's own framing. Small (live pin): the
+    // same film seated on the pin via inline geometry — never nested
+    // inside a transformed/animated wrap (isolation = black box).
+    var v = document.createElement("video");
+    v.className = "fx768-film fx768-soldfilm";
+    v.muted = true; v.playsInline = true; v.setAttribute("playsinline", "");
+    v.preload = "auto"; v.src = fxFilmUrl("fx768-sold.mp4");
+    var sub = null;
+    if (small) {
+      var r0 = target.getBoundingClientRect();
+      var S = Math.max(r0.width * 1.9, 118);
+      v.style.inset = "auto";
+      v.style.left = (r0.left + r0.width / 2 - S / 2) + "px";
+      v.style.top = (r0.top + r0.height / 2 - S / 2) + "px";
+      v.style.width = S + "px"; v.style.height = S + "px";
+    } else if (s.highName) {
+      sub = document.createElement("div");
+      sub.className = "fx768-soldsub2";
+      sub.textContent = s.highName + " · " + ((typeof moneyLabel === "function") ? moneyLabel(s.high) : "$" + (s.high / 100).toFixed(2));
+    }
+    var filmOk = null;
+    var stage = small ? null : fxStage768(9991);
+    function fxSoldFilmFail() {
+      if (filmOk !== null) return; filmOk = false;
+      try { v.remove(); } catch (e) { }
+      if (sub) { try { sub.remove(); } catch (e) { } }
+      fxStageOff(stage, 0);
+      fxSoldFallback768(s, small);
+    }
+    v.addEventListener("error", fxSoldFilmFail);
+    document.body.appendChild(v);
+    if (sub) document.body.appendChild(sub);
+    var p = null;
+    try { p = v.play(); } catch (e) { }
+    if (p && p.catch) p.catch(fxSoldFilmFail);
+    v.addEventListener("playing", function () { filmOk = true; });
+    var J = fxJuice();
+    if (J) {
+      try {
+        setTimeout(function () {
+          var rr = v.getBoundingClientRect();
+          if (rr.width) { J.confettiAt(rr.left + rr.width / 2, Math.max(34, rr.top + rr.height * 0.3), small ? 22 : 52); }
+        }, 420); // timed to the film's slam impact
+      } catch (e) { }
+    }
+    if (v.animate) {
+      try { v.animate([{ opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 2600, easing: "ease-out" }); } catch (e) { }
+    }
+    setTimeout(function () { try { v.remove(); } catch (e) { } if (sub) { try { sub.remove(); } catch (e) { } } fxStageOff(stage, 0); }, 2650);
+  }
+  if (typeof window.aucFinish === "function") {
+    var fxOrigFinish = window.aucFinish;
+    window.aucFinish = function () {
+      var snap = null;
+      try {
+        var A = (typeof window.rpAuc === "function") ? window.rpAuc() : null;
+        var a = A && A.cur;
+        if (a && !a.ended && a.high > 0 && a.highId) snap = { high: a.high, highName: a.highName || "", hostId: a.hostId };
+      } catch (e) { }
+      var r = fxOrigFinish.apply(this, arguments);
+      if (snap && !fxOff()) { try { fxSold768(snap); } catch (e) { } }
+      return r;
+    };
+  }
+
+  /* ---------- (4) gifter level-up: 3D spotlight/badge film behind the banner ---------- */
+  function fxLevel768() {
+    var banner = document.getElementById("gifterBanner338");
+    if (!banner) return;
+    var r = banner.getBoundingClientRect();
+    if (!r.width) return;
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (!fxReduced()) {
+      var stage = fxStage768(9987);
+      var film = fxPlayFilm("fx768-levelup.mp4", "fx768-lvfilm", 6000, function () { });
+      fxFadeRemove(film, 3400);
+      fxStageOff(stage, 3400);
+    }
+    var J = fxJuice();
+    if (J) {
+      try { J.burst(cx, cy, { n: 30, colors: ["#ffd23e", "#fff3a0", "#f2a93b", "#ffffff"], shape: "star", speed: 240, life: 0.95, r: 4.6 }); } catch (e) { }
+      try { J.sparkles(banner, 18); } catch (e) { }
+    }
+    var badge = banner.querySelector(".gb338");
+    if (badge && badge.animate) {
+      try {
+        badge.animate([
+          { transform: "scale(1)", filter: "brightness(1)" },
+          { transform: "scale(1.22)", filter: "brightness(1.75)", offset: 0.35 },
+          { transform: "scale(1.05)", filter: "brightness(1.25)", offset: 0.65 },
+          { transform: "scale(1)", filter: "brightness(1)" }
+        ], { duration: 1300, easing: "cubic-bezier(.2,.7,.3,1)" });
+      } catch (e) { }
+    }
+  }
+  if (window.RpGifter338 && typeof window.RpGifter338.onAward === "function") {
+    var fxOrigAward = window.RpGifter338.onAward;
+    window.RpGifter338.onAward = function (g, silent) {
+      var r = fxOrigAward.apply(this, arguments);
+      try { if (!fxOff() && !silent && g && g.awarded > 0 && g.leveledUp) fxLevel768(); } catch (e) { }
+      return r;
+    };
+  }
+})();
+</script>
 </body>
 </html>
