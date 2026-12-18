@@ -86956,7 +86956,7 @@ button.rp72-chip{ cursor:pointer; }
     M.idx = 0;
     sheet(headHtml("♥ Matching") + '<div class="rpm666-empty">Loading…</div>');
     bindClose(null);
-    api("/api/match/deck?scope=dating", "GET").then(function (r) {
+    api("/api/match/deck?scope=dating" + ((window.rpMatchNearOn766 && window.rpMatchNearOn766()) ? "&near=1" : ""), "GET").then(function (r) { // [RP-V7.766] the deck follows the member's Near toggle
       if (!r.json || !r.json.ok) { noteView("♥ Matching", "Matching isn't reachable right now — check your connection and try again."); return; }
       if (!r.json.ready) { viewSetupPrompt(); return; }
       M.deck = r.json.cards || [];
@@ -87005,7 +87005,7 @@ button.rp72-chip{ cursor:pointer; }
       '<div class="rpm666-card" id="rpm666Card">' +
       '<div class="rpm666-stamp like">LIKE</div><div class="rpm666-stamp nope">PASS</div>' +
       avaHtml(c.photo, c.name, "rpm666-photo") +
-      '<div class="rpm666-info"><h3' + (c.prem692 ? ' class="prem692-gold"' : "") + '>' + esc(c.name) + (c.age ? ", " + c.age : "") + (c.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + "</h3>" + // [RP-V7.692]
+      '<div class="rpm666-info"><h3' + (c.prem692 ? ' class="prem692-gold"' : "") + '>' + esc(c.name) + (c.age ? ", " + c.age : "") + (c.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + (c.live ? '<span class="rpm766-livechip">🔴 LIVE</span>' : "") + (c.near ? '<span class="rpm766-nearchip">📍 Near you</span>' : "") + "</h3>" + // [RP-V7.692] // [RP-V7.766] live + near chips ride the server's stamps
       (cardSub(c) ? '<p class="rpm666-sub">' + esc(cardSub(c)) + "</p>" : "") +
       (loc ? '<p class="rpm666-loc">📍 ' + esc(loc) + "</p>" : "") +
       (c.bio ? '<p class="rpm666-bio">' + esc(c.bio) + "</p>" : "") +
@@ -120956,6 +120956,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     open: false, scope: "dating", state: "idle", pair: null, partner: null, partnerSock: null,
     stream: null, pc: null, remoteSet: false, pendingIce: [],
     sock: null, liked: false, followed: false, matched: false,
+    near: false, area: null, heartTimes: [], areaOpen766: false, // [RP-V7.766]
     timerInt: null, pollInt: null, setupInt: null, blockArm: false, camErr: false
   };
 
@@ -120978,15 +120979,21 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
           '<button type="button" id="rpmm677Exit" class="rpmm677-iconbtn" aria-label="Exit matchmaking">✕</button>' +
         '</div>' +
       '</div>' +
+      '<div class="rpmm677-nearbar" id="rpmm677NearBar">' +
+        '<button type="button" id="rpmm677Near" class="rpmm677-nearbtn" aria-pressed="false">📍 Near my area</button>' +
+        '<span class="rpmm677-nearnote" id="rpmm677NearNote"></span>' +
+      '</div>' +
       '<div class="rpmm677-stage">' +
         '<div class="rpmm677-half rpmm677-remotehalf">' +
           '<video id="rpmm677Remote" autoplay playsinline></video>' +
           '<div class="rpmm677-pinfo" id="rpmm677Pinfo" hidden></div>' +
           '<div class="rpmm677-chatlines" id="rpmm677Chat" aria-live="polite"></div>' +
+          '<div class="rpmm677-heartlayer" id="rpmm677HeartsRemote"></div>' +
           '<div class="rpmm677-panel" id="rpmm677Panel"></div>' +
         '</div>' +
         '<div class="rpmm677-half rpmm677-localhalf">' +
           '<video id="rpmm677Local" autoplay playsinline muted></video>' +
+          '<div class="rpmm677-heartlayer" id="rpmm677HeartsLocal"></div>' +
           '<div class="rpmm677-pinfo rpmm677-me">You</div>' +
         '</div>' +
       '</div>' +
@@ -121012,6 +121019,8 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     $("rpmm677Block").addEventListener("click", onBlock);
     $("rpmm677ScopeDating").addEventListener("click", function () { setScope("dating"); });
     $("rpmm677ScopeFaith").addEventListener("click", function () { setScope("faith"); });
+    var nb766 = $("rpmm677Near"); if (nb766) nb766.addEventListener("click", onNearToggle766); // [RP-V7.766]
+    var st766 = ov.querySelector(".rpmm677-stage"); if (st766) st766.addEventListener("pointerdown", onStageTap766); // [RP-V7.766] tap hearts live on the stage
     var gr = $("rpmm677GiftRow");
     gr.innerHTML = GIFTS.map(function (g) { return '<button type="button" class="rpmm677-giftchip" data-gift="' + g.id + '">' + esc(g.label) + " · " + g.price + "</button>"; }).join("");
     Array.prototype.forEach.call(gr.querySelectorAll("[data-gift]"), function (b) {
@@ -121024,6 +121033,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     });
     var sd = $("rpmm677ScopeDating"), sf = $("rpmm677ScopeFaith");
     if (sd) sd.disabled = !!S.pair; if (sf) sf.disabled = !!S.pair;
+    var nb766c = $("rpmm677Near"); if (nb766c) nb766c.disabled = !!S.pair; // [RP-V7.766] preferences don't move mid-pairing, like the scope toggle
   }
   function syncScopeBtns() {
     var sd = $("rpmm677ScopeDating"), sf = $("rpmm677ScopeFaith");
@@ -121035,13 +121045,12 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   function renderPanel(html) { var p = $("rpmm677Panel"); if (p) { p.innerHTML = html; p.hidden = false; } }
   function hidePanel() { var p = $("rpmm677Panel"); if (p) { p.hidden = true; p.innerHTML = ""; } }
   function searchingPanel(poolEmpty) {
+    if (S.areaOpen766) return; // [RP-V7.766] the set-area form owns the panel until it is saved or dismissed
     renderPanel(
       '<div class="rpmm677-searchbox">' +
       '<div class="rpmm677-pulse">❤️</div>' +
       '<div class="rpmm677-searchtitle">Finding someone for you…</div>' +
-      '<p class="rpmm677-searchnote" id="rpmm677PoolNote">' + (poolEmpty
-        ? "No one else is looking right now. Stay here and you'll be paired the moment someone joins — or browse profiles instead."
-        : "Looking for someone who's looking too. Live members get paired first.") + "</p>" +
+      '<p class="rpmm677-searchnote" id="rpmm677PoolNote">' + poolNote766(poolEmpty) + "</p>" +
       '<div class="rpmm677-panelbtns">' +
         '<button type="button" class="btn-mini" id="rpmm677MatchesBtn" style="padding:11px 14px;">💕 My matches</button>' +
         '<button type="button" class="btn-mini" id="rpmm677DeckBtn" style="padding:11px 14px;">🃏 Browse profiles instead</button>' +
@@ -121118,7 +121127,10 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
         return !!(r.json && r.json.profile && r.json.profile.optedIn !== false);
       });
     }
-    return api("/api/match/state", "GET").then(function (r) { return !!(r.json && r.json.ready); });
+    return api("/api/match/state", "GET").then(function (r) {
+      if (r.json && ("area" in r.json)) { S.area = r.json.area || null; syncNearUI766(); } // [RP-V7.766] the saved area comes from the account, so a fresh boot shows the member's real Near state at once
+      return !!(r.json && r.json.ready);
+    });
   }
 
   /* ---------------- socket ---------------- */
@@ -121212,8 +121224,12 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     var pi = $("rpmm677Pinfo");
     if (pi) {
       pi.hidden = false;
+      var tags766 = "";
+      if (view.partnerLive) tags766 += " · 🔴 Live now";
+      if (S.near && view.partnerNear) tags766 += " · 📍 Near you";
       pi.innerHTML = (view.partner.photo ? '<img src="' + esc(view.partner.photo) + '" alt=""/>' : "") +
-        "<span><b>" + esc(view.partner.name || "Member") + "</b><small>" + esc(basicsLine(view.partner)) + "</small></span>";
+        "<span><b>" + esc(view.partner.name || "Member") + "</b><small>" + esc(basicsLine(view.partner)) + esc(tags766) + "</small></span>";
+      if (S.near && view.partnerNear === false) toast2("No one near was looking — this pairing is from outside your area", 3600); // [RP-V7.766] said plainly — a worldwide pairing is never dressed up as near
     }
     var ch = $("rpmm677Chat"); if (ch) ch.innerHTML = "";
     var gr = $("rpmm677GiftRow"); if (gr) gr.hidden = true;
@@ -121239,7 +121255,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     if (d.t === "searching") {
       if (S.state === "paired") endToSearching();
       var n = $("rpmm677PoolNote");
-      if (n && d.poolEmpty) n.textContent = "No one else is looking right now. Stay here and you'll be paired the moment someone joins — or browse profiles instead.";
+      if (n && d.poolEmpty) n.textContent = poolNote766(true);
       return;
     }
     if (d.t === "partner-left") { toast2("They left — finding someone new…", 2600); return; }
@@ -121253,6 +121269,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       return;
     }
     if (d.t === "matched-ok") { S.matched = true; syncTimerPill(); return; }
+    if (d.t === "heart") { spawnHeart766($("rpmm677HeartsRemote"), null); return; } // [RP-V7.766] their taps float on their half
     if (d.t === "chat") { addChatLine(d.fromName || "Them", d.text || ""); return; }
     if (d.t === "gift") { addChatLine("🎁", (d.fromName || "They") + " sent you a " + giftName(d.giftId)); return; }
   }
@@ -121377,6 +121394,138 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     });
   }
 
+  /* ---------------- [RP-V7.766] Near my area + tap hearts ----------------
+     Near is keyed to the member's SAVED area (the 663 {city, state}
+     on the account record — the server reads it there; this client
+     only ever sends the toggle). No GPS, no distances. Turning Near
+     on with no saved area opens the set-area form — the same city/
+     state fields and the same /api/account/profile save the Nearby
+     Lives picker uses, plus the same device copy (rpStoreArea636)
+     so the two stay in step. */
+  var NEAR_KEY766 = "rpMatchNear766";
+  function loadNearPref766() { try { S.near = localStorage.getItem(NEAR_KEY766) === "1"; } catch (e) { S.near = false; } }
+  function saveNearPref766() { try { localStorage.setItem(NEAR_KEY766, S.near ? "1" : "0"); } catch (e) { } }
+  window.rpMatchNearOn766 = function () { try { return localStorage.getItem(NEAR_KEY766) === "1"; } catch (e) { return false; } }; // the 666 deck asks the same question for its order
+  function syncNearUI766() {
+    var b = $("rpmm677Near"); if (!b) return;
+    b.classList.toggle("on", !!S.near);
+    b.setAttribute("aria-pressed", S.near ? "true" : "false");
+    b.disabled = !!S.pair;
+    var n = $("rpmm677NearNote");
+    if (n) n.textContent = S.near
+      ? (S.area ? "Near " + S.area.city + ", " + S.area.state + " first — then everywhere" : "Set your area to use Near")
+      : (S.area ? S.area.city + ", " + S.area.state + " · worldwide matching" : "Worldwide matching");
+  }
+  function poolNote766(poolEmpty) {
+    if (poolEmpty) return "No one else is looking right now. Stay here and you'll be paired the moment someone joins — or browse profiles instead.";
+    if (S.near && S.area) return "Looking near " + S.area.city + ", " + S.area.state + " first — live members there pair first, then everywhere.";
+    return "Looking for someone who's looking too. Live members get paired first.";
+  }
+  function rejoinQueue766() {
+    if (!S.open || S.pair) return;
+    if (S.state !== "searching" && S.state !== "idle") return; // setup/camera states pick the preference up on their own join
+    api("/api/match677/leave", "POST", {}).then(function () {
+      if (!S.open || S.pair) return;
+      S.state = "idle";
+      readyCheck();
+    });
+  }
+  function onNearToggle766() {
+    if (S.pair) return;
+    if (!S.near && !S.area) { areaPanel766(); return; } // no saved area: ask for it first — never guess a location
+    S.near = !S.near;
+    saveNearPref766(); syncNearUI766();
+    rejoinQueue766();
+  }
+  function areaPanel766() {
+    S.areaOpen766 = true;
+    renderPanel(
+      '<div class="rpmm677-searchbox">' +
+      '<div class="rpmm677-pulse">📍</div>' +
+      '<div class="rpmm677-searchtitle">Set your area</div>' +
+      '<p class="rpmm677-searchnote">Near matches your saved area — the same city and state behind Nearby lives. We never track your location, and no distance is ever shown.</p>' +
+      '<div class="rpmm677-areaform">' +
+        '<label>City <input type="text" id="rpmm766City" maxlength="60" placeholder="e.g. Daytona Beach" autocomplete="off"/></label>' +
+        '<label>State <input type="text" id="rpmm766State" maxlength="30" placeholder="e.g. FL" autocomplete="off"/></label>' +
+      "</div>" +
+      '<div class="rpmm677-panelbtns">' +
+        '<button type="button" class="btn-primary" id="rpmm766AreaSave" style="border-radius:999px;padding:12px 20px;">Save my area</button>' +
+        '<button type="button" class="btn-mini" id="rpmm766AreaCancel" style="padding:11px 14px;">Not now</button>' +
+      "</div></div>"
+    );
+    var sv = $("rpmm766AreaSave");
+    if (sv) sv.addEventListener("click", function () {
+      var city = String((($("rpmm766City") || {}).value || "")).trim().replace(/\s+/g, " ").slice(0, 60);
+      var state = String((($("rpmm766State") || {}).value || "")).trim().replace(/\s+/g, " ").slice(0, 30);
+      if (!city || !state) { toast2("Add your city and state so Near can match you.", 3000); return; }
+      var a = { city: city, state: state };
+      try { localStorage.setItem("rpStoreArea636", JSON.stringify(a)); } catch (e) { } // the 663 device copy — same key, same shape
+      api("/api/account/profile", "POST", { area: a }).then(function (r) {
+        if (!S.open) return;
+        if (!r.json || !r.json.ok) { toast2((r.json && r.json.error) || "That area didn't save — try again", 3200); return; }
+        S.area = (r.json.user && r.json.user.area) || a;
+        S.near = true; saveNearPref766();
+        S.areaOpen766 = false;
+        syncNearUI766();
+        hidePanel();
+        S.state = "idle";
+        readyCheck();
+      });
+    });
+    var cn = $("rpmm766AreaCancel");
+    if (cn) cn.addEventListener("click", function () {
+      S.areaOpen766 = false;
+      hidePanel();
+      S.state = "idle";
+      readyCheck();
+    });
+  }
+  /* Tap hearts (Branden, Dec 18: "Just tap the screen for that —
+     don't show a icon of hearts"). There is NO heart button: a tap
+     that lands on a video element — and only a video element — is a
+     heart. Every control (the bar, the chat box, the gift row, the
+     top buttons, the panels, the info chip) is some other element,
+     so control taps can never fire one. The float mirrors the
+     regular live's tap hearts (same rise, drift and fade), spawns
+     on the tapper's screen at the tap, and rides the match channel
+     so it floats on the partner's screen too. Free — no charms,
+     no count, no record. */
+  function spawnHeart766(layer, relX) {
+    if (!layer) return;
+    var s = document.createElement("span");
+    s.className = "rpmm677-heartfloat";
+    s.textContent = "♥";
+    s.style.left = (relX != null && isFinite(relX) ? Math.max(2, Math.min(94, relX * 100)) : 8 + Math.random() * 84) + "%";
+    s.style.fontSize = (20 + Math.random() * 12) + "px";
+    layer.appendChild(s);
+    while (layer.children.length > 30) layer.removeChild(layer.firstChild);
+    var rise = 120 + Math.random() * 130, drift = Math.round((Math.random() - 0.5) * 44), dur = 1500 + Math.random() * 800;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) { rise = 40; drift = 0; dur = 700; }
+    if (s.animate) {
+      var an = s.animate([
+        { transform: "translate(0, 0) scale(.6)", opacity: 0 },
+        { transform: "translate(" + Math.round(drift * 0.3) + "px, -" + Math.round(rise * 0.35) + "px) scale(1)", opacity: 1, offset: 0.25 },
+        { transform: "translate(" + drift + "px, -" + rise + "px) scale(1.05)", opacity: 0 }
+      ], { duration: dur, easing: "cubic-bezier(.2,.7,.3,1)" });
+      an.onfinish = function () { if (s.parentNode) s.parentNode.removeChild(s); };
+    } else {
+      setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 900);
+    }
+  }
+  function onStageTap766(e) {
+    if (!S.open || !S.pair) return; // hearts live inside a pairing
+    var t = e.target;
+    if (!t || (t.id !== "rpmm677Remote" && t.id !== "rpmm677Local")) return; // the video elements only — every control is another element
+    var now = Date.now();
+    S.heartTimes = S.heartTimes.filter(function (ts) { return now - ts < 1000; });
+    if (S.heartTimes.length >= 5) return; // the same sane cap the server keeps
+    S.heartTimes.push(now);
+    var layer = t.id === "rpmm677Remote" ? $("rpmm677HeartsRemote") : $("rpmm677HeartsLocal");
+    var r = t.getBoundingClientRect();
+    spawnHeart766(layer, r.width ? (e.clientX - r.left) / r.width : null);
+    emitMatch({ t: "heart" });
+  }
+
   /* ---------------- entry / exit ---------------- */
   function startCamera() {
     if (S.stream) { var lv = $("rpmm677Local"); if (lv && !lv.srcObject) lv.srcObject = S.stream; return Promise.resolve(true); }
@@ -121392,15 +121541,16 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     readyProbe().then(function (ready) {
       if (!S.open) return;
       if (ready) joinQueue();
-      else { S.state = "setup"; setControlsEnabled(false); setupPanel(); }
+      else { S.state = "setup"; setControlsEnabled(false); if (!document.getElementById("rpmm766City")) setupPanel(); } // [RP-V7.766] an open area form outranks the setup render; saving/cancelling it re-runs this check
     });
   }
   function joinQueue() {
     S.state = "searching";
     setControlsEnabled(false);
     searchingPanel(false);
-    api("/api/match677/queue", "POST", { scope: S.scope }).then(function (r) {
+    api("/api/match677/queue", "POST", { scope: S.scope, near: !!S.near }).then(function (r) {
       if (!S.open) return;
+      if (r.json && ("area" in r.json)) { S.area = r.json.area || null; syncNearUI766(); } // [RP-V7.766] the account's saved area, from the server
       if (!r.json || !r.json.ok) {
         var err = (r.json && r.json.error) || "Matchmaking isn't reachable right now";
         if (r.status === 403 && /profile/i.test(err)) { S.state = "setup"; setupPanel(); return; }
@@ -121408,7 +121558,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
         return;
       }
       if (r.json.state === "paired" && r.json.pair) { applyPair(r.json.pair); return; }
-      if (r.json.poolEmpty) { var n = $("rpmm677PoolNote"); if (n) n.textContent = "No one else is looking right now. Stay here and you'll be paired the moment someone joins — or browse profiles instead."; }
+      if (r.json.poolEmpty) { var n = $("rpmm677PoolNote"); if (n) n.textContent = poolNote766(true); }
     });
   }
   function refreshPairAfterReconnect() {
@@ -121442,6 +121592,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       if (S.state !== "searching") return;
       api("/api/match677/state", "GET").then(function (r) {
         if (!S.open || S.state !== "searching" || !r.json) return;
+        if (("area" in r.json)) { S.area = r.json.area || null; syncNearUI766(); } // [RP-V7.766]
         if (r.json.state === "paired" && r.json.pair) applyPair(r.json.pair);
         else if (r.json.state === "idle") joinQueue();
       });
@@ -121471,6 +121622,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     }
     if (S.open) return;
     buildOverlay();
+    loadNearPref766(); syncNearUI766(); // [RP-V7.766]
     S.scope = scope === "faith" ? "faith" : "dating";
     S.open = true;
     S.state = "starting";
@@ -121493,6 +121645,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     teardownPeer();
     if (S.stream) { S.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { } }); S.stream = null; }
     var lv = $("rpmm677Local"); if (lv) { try { lv.srcObject = null; } catch (e) { } }
+    S.areaOpen766 = false; // [RP-V7.766]
     var rp = $("rpmm677ReportPanel"); if (rp) rp.hidden = true;
     var ov = $("rpmm677"); if (ov) ov.hidden = true;
     S.state = "idle"; S.pair = null; S.partner = null; S.partnerSock = null;
@@ -121567,6 +121720,23 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 .rpmm677-reportbox { background: #14141d; border: 1px solid rgba(255,255,255,.16); border-radius: 18px; padding: 16px; width: 100%; max-width: 330px; display: flex; flex-direction: column; gap: 8px; }
 .rpmm677-reporttitle { font-weight: 900; font-size: 16px; text-align: center; margin-bottom: 2px; }
 .rpmm677-reason { border: 1px solid rgba(255,255,255,.18); background: #1d1d28; color: #fff; font-family: inherit; font-weight: 700; font-size: 13.5px; border-radius: 12px; padding: 11px; cursor: pointer; text-align: left; }
+/* ================= [RP-V7.766] Near bar, set-area form, tap hearts ================= */
+.rpmm677-nearbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #0a0a10; border-bottom: 1px solid rgba(255,255,255,.08); }
+.rpmm677-nearbtn { border: 1px solid rgba(255,255,255,.2); background: #17171f; color: #c9c9d6; font-family: inherit; font-weight: 800; font-size: 12px; border-radius: 999px; padding: 6px 11px; cursor: pointer; }
+.rpmm677-nearbtn.on { background: #fe2c2c; border-color: #fe2c2c; color: #fff; }
+.rpmm677-nearbtn:disabled { opacity: .45; }
+.rpmm677-nearnote { font-size: 11.5px; color: #9a9aa3; }
+.rpmm677-heartlayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.rpmm677-heartfloat { position: absolute; bottom: 8px; color: #fe2c2c; pointer-events: none; will-change: transform, opacity; line-height: 1; text-shadow: 0 1px 6px rgba(0,0,0,.45); }
+.rpmm677-areaform { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 2px 0 12px; }
+.rpmm677-areaform label { font-size: 12px; color: #c9c9d6; display: flex; flex-direction: column; gap: 4px; text-align: left; font-weight: 700; }
+.rpmm677-areaform input { background: #17171f; color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 10px; padding: 9px 11px; font-family: inherit; font-size: 14px; width: 148px; color-scheme: dark; }
+/* the match stage stays black in day mode (758) — its area fields keep the stage's own dark values, like the chat bar input pin (760) */
+html.rp-day #rpmm677 .rpmm677-areaform input { background: #17171f !important; color: #ffffff !important; border: 1px solid rgba(255,255,255,0.25) !important; color-scheme: dark; }
+html.rp-day #rpmm677 .rpmm677-areaform input::placeholder { color: #a8a8a8 !important; }
+/* deck chips (666 fallback cards): live + near facts, stamped by the server */
+.rpm766-livechip { display: inline-block; margin-left: 8px; background: #fe2c2c; color: #fff; font-size: 10.5px; font-weight: 900; border-radius: 999px; padding: 2px 8px; vertical-align: middle; letter-spacing: .4px; }
+.rpm766-nearchip { display: inline-block; margin-left: 6px; background: #17171f; color: #fff; border: 1px solid rgba(255,255,255,.35); font-size: 10.5px; font-weight: 800; border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
 /* [RP-V7.684] .rpmm677-livedoor style retired with the live door itself */
 </style>
 
