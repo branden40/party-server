@@ -9053,7 +9053,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           new MutationObserver(syncSheetLock133).observe(ov, { attributes: true, attributeFilter: ["class"] });
         } catch (e) { }
         syncSheetLock133();
-        var dragY = null, dragDy = 0, dragOn = false, dragTop133 = 0;
+        var dragY = null, dragDy = 0, dragOn = false, dragTop133 = 0, dragThr133 = 8; // [RP-V7.763] dragThr133: per-gesture dismiss-engage threshold (see touchstart)
         /* [RP-V7.599] While a text field inside this sheet holds focus
            (the on-screen keyboard is up — the photo composer's caption,
            a comment box), a downward drag is the member scrolling or
@@ -9077,12 +9077,26 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var t = e.target;
           if (t && t.closest && t.closest("input, textarea, select, video")) { dragY = null; return; }
           dragY = e.touches[0].clientY;
+          /* [RP-V7.763] The engage threshold depends on WHERE the touch
+             starts. Proven cause of the live More sheet's "won't
+             scroll" (Branden, Dec 18): a natural scroll-up swipe whose
+             thumb opens with a small downward drift crossed the old
+             flat 8px threshold, so this dismiss drag engaged,
+             preventDefault-ed every remaining touchmove, and clamped
+             the sheet at translateY(0) when the finger reversed —
+             the whole gesture was eaten and the list never scrolled.
+             A touch starting on sheet CONTENT now keeps scroll
+             priority unless the downward pull passes 26px (an
+             unmistakable dismiss pull); only a touch starting in the
+             top 44px handle band keeps the original eager 8px engage,
+             so the handle's dismiss feel is unchanged. */
+          dragThr133 = (e.touches[0].clientY - sh.getBoundingClientRect().top <= 44) ? 8 : 26;
         }, { passive: true });
         sh.addEventListener("touchmove", function (e) {
           if (dragY === null || !e.touches || e.touches.length !== 1) return;
           var dy = e.touches[0].clientY - dragY;
           if (!dragOn) {
-            if (dy > 8 && sh.scrollTop <= 0 && dragTop133 <= 0 && !kbInSheet133()) { // [RP-V7.599] engage only for a gesture that STARTED at the top with no field focused
+            if (dy > dragThr133 && sh.scrollTop <= 0 && dragTop133 <= 0 && !kbInSheet133()) { // [RP-V7.599] engage only for a gesture that STARTED at the top with no field focused; [RP-V7.763] threshold is zone-based (dragThr133)
               dragOn = true;
               sh.style.transition = "none";
             } else if (dy < -2 || sh.scrollTop > 0) {
@@ -123803,6 +123817,50 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
   window.rpLeaderboard754 = { open: open, close: close };
 })();
 </script>
+<style>
+/* [RP-V7.763] Item A — day-mode pins for the stays-dark LIVE panel.
+   The V7.758 day palette's generic button rule (html.rp-day .btn-mini:
+   near-black text on a near-transparent chip) also fires inside
+   #livePanel, which stays BLACK in both modes by design — so in day
+   mode every .btn-mini on the live panel rendered dark-on-dark and
+   was invisible (Branden, Dec 18: "Can't see the letters" on the Live
+   Tools tray's More options / Close). The pins below restore each
+   surface's own black-mode values under html.rp-day ONLY; black mode
+   is untouched and the generic day rule is unchanged everywhere else.
+   (1) Panel-wide: the exact values of the app-wide button-glow layer
+   that already styles these buttons in black mode. (2) The Live
+   Tools tray header pair gets the neutral dark chip of the RP-V7.760
+   matchmaking pin (spec'd for this build). (3) The stage-request
+   Dismiss (.mini-danger) takes its color/border from the day-flipped
+   --ink-soft/--line variables; pin the black values back. (4) Found
+   by the same sweep on the Go Live setup sheet: the sheet close (✕)
+   icon takes white + a red-tint chip from the app-wide glow layer in
+   BOTH modes — visible on the black sheet, invisible (1.15:1) on the
+   white day sheet. Its pin restores the element's own base-rule
+   values (var(--chip) / var(--ink)) under html.rp-day; every #sheet
+   close icon shares the same values and the same fix. */
+html.rp-day #livePanel .btn-mini {
+  background: rgba(254,44,44,.07) !important;
+  border: 1.5px solid rgba(254,92,92,.85) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 8px rgba(254,44,44,.38), inset 0 0 8px rgba(254,44,44,.10) !important;
+}
+html.rp-day #lvToolsTray .btn-mini {
+  background: #17171f !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255,255,255,0.2) !important;
+}
+html.rp-day #livePanel .mini-danger {
+  color: #a8a8bb !important;
+  border-color: rgba(255,255,255,0.13) !important;
+}
+html.rp-day #sheet .close-x {
+  background: var(--chip) !important;
+  color: var(--ink) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+</style>
 <style>
 /* [RP-V7.761] Friend requests — Friends page + profile friend buttons.
    Black default, red accent, TikTok column layout (mirrors the
