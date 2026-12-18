@@ -123897,6 +123897,107 @@ html.rp-day .lv687-actions .btn-mini {
 }
 </style>
 <style>
+/* [RP-V7.765] FULL WHITE-MODE READABILITY SWEEP (Branden, Dec 18, 2026:
+   "Fix everything like this you see on the white background"). Every
+   rule below answers a rig-measured day-mode failure (gradient-aware
+   enumeration of every visible text node + control on every surface,
+   thresholds 4.5:1 normal / 3.0:1 large+bold+glyphs); each fix is
+   scoped per surface under html.rp-day and restores the surface's own
+   black-mode values or the palette's day values. Black mode is
+   untouched everywhere. NOT fixed by design (flagged in the rig
+   report): white on Plaza red #fe2c2c (3.74) is the app's universal
+   active/primary token. */
+/* (1) Home/Plaza feed + rail status notes — the fb243/rail242 module
+   styles hard-code rgba(255,255,255,.78) and the day palette never
+   flipped them: white on the white day screens (1.0:1). */
+html.rp-day .fbfeed243-note,
+html.rp-day .fbfeed243-empty,
+html.rp-day .rp-rail242-note { color: #454a54; }
+/* (2) Post composer rows (.pd-* family): labels/icons inherit the
+   base white (1.0:1 on the white day sheet); values/chevrons sit at
+   #9a9aa5 (2.79:1); #btnMomPick keeps its dark pill in both modes but
+   the generic day .btn-mini rule flipped its text near-black (1.36:1)
+   — restore its black-mode white. */
+html.rp-day .pd-lb,
+html.rp-day .pd-ic { color: #050505; }
+html.rp-day .pd-val,
+html.rp-day .pd-chv { color: #5f6368; }
+html.rp-day #btnMomPick { color: #ffffff !important; }
+/* (3) Profile (tk417): topbar icon buttons and the ACTIVE tab glyph
+   are base #fff (1.0:1 on the white day profile — pixel-verified
+   invisible); the stat "·" separators sit at #b0b3b8 (2.1:1). */
+html.rp-day .tk417-icobtn { color: #050505; }
+html.rp-day .tk417 .pprof-tab.on,
+html.rp-day #screen-profile.tk417 .tk417-tab.on { color: #050505; }
+html.rp-day #screen-profile .pf-stat + .pf-stat::before { color: #5f6368; }
+html.rp-day #overlay:not(.rpdm-full) #sheet .pprof-stat + .pprof-stat::before { color: #5f6368; }
+/* (4) Search glass chips: #rpSearchBack / #rpSearchClear are the
+   dark-surface chip idiom (rgba(255,255,255,.14) + white glyph,
+   1.1:1 on the white day search surface); #momSearchBtn255 is a
+   floating dark-glass button whose background a day layer washed to
+   rgba(255,255,255,.05), leaving a white glyph on white (1.0:1) —
+   restore its own base dark glass. */
+html.rp-day #rpSearchBack,
+html.rp-day #rpSearchClear { background: rgba(5,5,5,.07); color: #050505; }
+html.rp-day #momSearchBtn255 {
+  background: rgba(8,8,13,.55) !important;
+  border-color: rgba(255,255,255,.18) !important;
+  color: #ffffff !important;
+}
+/* (5) Moments empty states: #screen-moments .mom-empty hard-codes
+   #b0b3b8 (2.1:1 on white). Scoped to the moments screen only —
+   .mom-empty also serves the stays-dark game surfaces. */
+html.rp-day #screen-moments .mom-empty { color: #5f6368; }
+/* (6) Faith door card (matchmaking/inbox): the card keeps its pale
+   cream gradient in both modes; its title is #fff (1.05:1) and sub
+   #d8d2c4 (1.2:1). Day values below; the same low contrast exists
+   in black mode and is flagged in the rig report (out of this
+   build's day-only scope). */
+html.rp-day .rpfd-door-title { color: #1c1a15; }
+html.rp-day .rpfd-door-sub { color: #57503e; }
+/* (7) Earnings net line: the amount is an inline style="color:
+   var(--gold)" in the sheet template (1.58:1 on the white day
+   sheet) — the palette's day gold, !important to beat the inline. */
+html.rp-day .game-box p b[style*="--gold"] { color: #8a5f00 !important; }
+/* (8) Gift sheet cell tags: the generic .gift-cell span rules
+   (var(--gold) / day #8a5f00) defeat both tags' own colors. The
+   level-lock tag's dark scrim also composites too light over the
+   white day sheet — deepen it and restore the gold text (1.13:1
+   before). The PREMIUM pill restores its own base near-black on
+   its gold gradient (2.85:1 before). */
+html.rp-day .gift-cell .glock-tag338 {
+  color: #ffd94d;
+  background: rgba(0,0,0,.72);
+}
+html.rp-day .gift-cell .prem692-cellpill { color: #171106; }
+/* (9) Signup mode toggle + divider: the unselected toggle is the
+   dark-card idiom (rgba(255,255,255,.06) + white text, 1.0:1 on
+   the white day card); the selected state re-asserts the rose
+   token (flag family, unchanged). Divider text #9a9aad (2.76:1)
+   and its hairlines rgba(255,255,255,.14) vanish on white. */
+html.rp-day .su-mode-btn {
+  color: #050505;
+  background: rgba(5,5,5,.05);
+  border-color: rgba(5,5,5,.16);
+}
+html.rp-day .su-mode-btn.on {
+  background: var(--rose);
+  border-color: transparent;
+  color: #ffffff;
+}
+html.rp-day .su-divider { color: #5f6368; }
+html.rp-day .su-divider::before,
+html.rp-day .su-divider::after { background: rgba(5,5,5,.14); }
+/* (10) Go Live setup: #lvFlip is a .btn-mini sitting on the setup
+   preview's dark gradient (stays dark in both modes); the generic
+   day .btn-mini rule flipped its text near-black (1.1:1 —
+   pixel-verified). Restore its black-mode white, id-scoped. */
+html.rp-day #lvFlip { color: #ffffff !important; }
+/* (11) Plaza Pot sheet: #potSheetBody's title banner stays dark
+   (rgb(17,17,26)) in both modes, but the generic day sheet-h3 flip
+   turned the title near-black on it (1.09:1). Restore white. */
+html.rp-day #potSheetBody h3 { color: #ffffff !important; }
+</style><style>
 /* [RP-V7.761] Friend requests — Friends page + profile friend buttons.
    Black default, red accent, TikTok column layout (mirrors the
    lb754 leaderboard screen). Day-mode overrides live in the RP-V7.758
