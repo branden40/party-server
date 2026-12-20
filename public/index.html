@@ -22,6 +22,7 @@
 <!-- [RP-V7.684] LIVE-SCREEN CLEANUP (Branden, Dec 7, 2026 — two orders): (1) "The meet me match is on every live" — the RP-V7.677 live-screen ❤️ Match door (#rpMatchLiveBtn677) is REMOVED from every live screen, host and viewer: liveDoorTick no longer creates it (it only sweeps a stale one away), its ❤️ cascade seat in the V7.679 lift chain is retired, and its style is gone. Matchmaking itself is untouched — the ❤️ bottom-tab door, the match screen, engine and profiles all live exactly as V7.677 built them; only the live-screen entry point came off. No match affordance remains in the live More sheet either (audited — there never was one). (2) "Clean up all gifts just that video" — every gift on a live now shows FREE AND CLEAR, the gift art/animation only, directly over the video: the .rp-banner sender pill loses its shaded background/border/backdrop-blur (row, avatar, art, text and xN counter unchanged, text-shadow for legibility); the in-room gift-feed rows lose their shaded pill (scoped to #liveGiftFeed — off-live .lgf-row surfaces keep theirs); the .gfx-cap caption pill under every float/burst/cinematic show is transparent (caption text, seat and timing unchanged — supersedes the V7.464 keep-the-pill note); the #rpComboPill tap control goes transparent too (same seat/size/hit area/drain bar — gift art + xN only); the .rp-trex-melt room-darkening vignette div is removed from the T-Rex stage (the film's own radial mask still melts its edges); the background:#000 behind the Golden Goal and Whale fallback art is deleted. The gift FILMS were already clean (V7.526 blend/keying) and their code is untouched, as are durations, seats, z-order, money and scoring. Full-scene films stay full-picture shows (no box exists behind them). Client-only; the server is unchanged. Everything V7.683's base (RP-V7.682) preserved. -->
 <!-- [RP-V7.660] CELEBRATION PACK (Branden, Dec 6, 2026 — "Yes build what you think we need" after the Loozecannon milestone-live audit): the celebration layer the audit found missing, built inside the V7.643 arcade stage lane (no parallel system). (1) GIFTER-LEVEL ENTRANCE BANNERS: a signed-in member joining a live now gets an entrance banner — name + their V7.338 gifter badge, presentation scaling with tier (Lv.1-9 clean slide-in pill · Lv.10-29 red-glow · Lv.30+ gold crown, longer hold). The level NEVER rides the proto: receivers read the server-stamped glv on the chat relay envelope, so no client can forge a tier. The join itself is vetted by POST /api/arcade/entrance-level (account required — guests get nothing; once per member per live session, keyed server-side on the live's own startedAt; rejoins are refused 429 and stay silent). An equipped Play Vault entrance keeps precedence: it fires exactly as before and the level banner never doubles the same join. Both banners slot into the existing stage discipline (one full-screen moment at a time, gift shows first, entrances last): a busy stage makes the new moments WAIT politely (level-ups ahead of entrances), anything still waiting after 12 s degrades to its feed line; host calm mode degrades to the feed line at once, as before. (2) ROOM-WIDE GIFTER LEVEL-UPS: when a member's gifter level rises while they stand in a live, the server emits gifter-levelup660 to that room — chat line + a modest stage banner; the member's private V7.338 banner still fires, and level-ups outside a live stay private, unchanged. (3) FAN CLUB JOIN LINE: the first time the chat relay sees a member's fan-join for a host inside that host's live room, the server emits fan-join660 and the room's chat prints "<name> joined the Fan Club" — chat line only, no stage slot; the host's client still assigns the fan number exactly as before. (4) REPAIR RIDING ALONG: the V7.643 entrance watcher's currentRoomKey read window.LiveOnline, which is defined NOWHERE in the app (the name occurs exactly once in the client — that read), so no Vault entrance could ever auto-fire; the key now derives from the rpLive/rpRoom bridges. Money, charm flows, dating and church rules untouched — presentation only; entrance/level/fan lines are not commerce, so church lives celebrate the same as any live. Everything V7.659 preserved. -->
 <!-- [RP-V7.607] RIZZ ENTRANCE SIZE CAP (Branden, Dec 1, 2026, phone verdict on live V7.605: "Entry is too Bigg"): the V7.605 full-screen stage contain-fitted the entrance clip to the whole stage, so Rizz grew to near screen-height before settling to his perch. Now his figure is capped at his normal SHOW size (the 78x156 box every pose clip renders at) at every moment of the performance: the travel still uses the whole screen — in from a side (zigzag from a top corner), full-width path, same ground line, same easing, same real-duration deadlines — but inside keyLoop572 the clip is drawn into a capped rect computed from the actor's LIVE layout size (cap width = buffer x 78/actorWidth, cap height = buffer x 156/actorHeight, contain-fitted inside it, horizontally centred, BOTTOM-anchored so his feet never leave the ground line), so at transform scale 1 he is exactly show size, at the 0.45 park he is 0.45 x show, and the cap holds through the exit stage-expansion and the arrival settle because the actor's animated size is re-read every keyed frame. The stage buffer also stops taking the stage's aspect: it stays at the capped figure's own 480x960 (the show box's aspect), so the key loop no longer spends its per-frame budget keying a screen-tall frame for a show-size figure. Everything else is untouched V7.605/V7.603: stage positioning, park/travel/settle choreography, exact perch/show resting transforms, lazy pair loading, never-twice rule, tap-skip end states, reduced-motion path, classic walk fallback. Client-only. Everything V7.606 preserved. -->
+<!-- [RP-V7.773] TIKTOK-STYLE REQUEST TO JOIN (Branden, Dec 19, 2026, 21:55 ET — TikTok recording: "Add this request to join and delete the old request to join on the live at the bottom like TikTok"). The OLD direct-request UI is DELETED everywhere it lived: (1) the bottom-rail #lvRailJoin "🙋 Join / Sent" button (V7.28), (2) the primary Request button renderLiveControls() painted into #liveControls, (3) the #lvMoreJoin row in the ••• More sheet. In its place, ONE request path: a new rail guest button (#lvRailGuest773, two-guest glyph, same rail slot, .on glow while a request pends) opens a TikTok-style bottom sheet on the app's own sheet — overlapping avatars of everyone on screen (stage roster, host first, + the battle opponent when the live is two-sided), "Request to join as a guest", a REAL requesting count (the server's stageRequests map, broadcast as stage-req-count; "Be the first to request" at zero — never a made-up number), an explainer matched to the live (TikTok's two-stream wording only when Live.batOpp says the live really has two sides), and one full-width Request button. Pending shows "Requested ✓" + Cancel request. The ENGINE is untouched: the sheet drives liveRequestJoin()/liveCancelReq173(), the host still gets the request in #liveRequests with Add/Dismiss and accepts through the same liveInvite / stage-respond path and camera-invite sheet (V7.52 / V7.172 preserved). Server adds only count plumbing + a stage-cancel event (a proto withdraw used to leave the server's pending entry behind — withdraws now clear it, so the count and re-requests stay honest). The guest entry first hid in church lives (liveChurchCtx, V7.89 — battles / +Add people are regular-lives only), but Branden's same-night override (Dec 19, 22:22 ET — "Ship it — have it on all lives") removed that gate, so the entry shows in every live type; lives stay black in both appearance modes and the sheet is a light surface over the live in both, like the recording. Everything V7.771 / V7.772 preserved. -->
 <!-- [RP-V7.772] PERF PASS (Branden, Dec 19, 2026 — his recording of the live app: black reel-grid tiles for seconds, posters popping in one by one, the profile avatar arriving late: "See what's slowing it down and fix it so it never happens again"). The measured causes + fixes (full audit in the build's AUDIT.md): (1) REEL MEDIA paid a Render 302 redirect hop per file (~0.99 s for one 38 KB poster) — GET /api/reels now carries DIRECT R2 URLs for url/poster/sourceUrl whenever the R2 engine has the file registered (server), with the /reel-files/ path kept as the fallback and the route itself untouched; reelShare's stamped-export check (V7.507) recognises the R2 /media/reels/ shape too, so shares keep their branded export. (2) THE FOR YOU FEED pulled all 100 reels (122 KB JSON) and warmed ~120 posters per entry — it now pages at 24 (server ?limit/&offset= on /api/reels, defaults byte-identical for every other consumer: profile top-up, Home rails, Friends, Gaming all untouched) and appends on scroll, deduped by id, through the same signature-guarded renders; Friends mode is not paged. (3) GIFT TILES: the V7.668 256px thumb system covered only 2 gifts — RP_TILE_THUMB668 now maps all 138 (the thumb files ship in public/img/gifts/, ~2.7 MB vs ~86 MB of full art), giftImgHTML tiles decode lazy/async, and the live-goal sheet (519) + Play Vault list (643) render thumbs with the rpThumbErr668 fallback instead of full art. Gift SHOWS and rpArt's stage fallback keep the full art, deliberately. (4) The app shell's caching is pinned server-side (ETag + no-cache revalidation for index.html/sw.js) — repeat opens revalidate to a 304 instead of re-pulling the 3.4 MB wire, and a new build still lands on the next open. Feed/grid videos were already born preload="none" under the V7.244 paint gate — verified in the audit, unchanged. Everything V7.770 preserved. -->
 <!-- [RP-V7.608] RIZZ ENTRANCE: SINGLE RIZZ + TRUE SIDE ENTRY (Branden, Dec 2, 2026, phone verdict on live V7.607, with his screen recording): (1) "rizz is doubling its entry" — at the entrance-to-show handoff two Rizz figures overlapped at bottom-centre: the V7.605 settle kept the entrance canvas drawing its frozen last frame for .9s while the actor box shrank back to his spot, and swapCur603 had already set the still image visible underneath (masked only by the stage CSS), so when the stage class lifted, the still and the frozen entrance frame shared the screen until the show clip's first keyed frame replaced them. The settle is GONE. finishEnter603/finishExit603 now hand off STRICTLY SEQUENTIALLY: entrance/exit video paused, key loop stopped, canvas hidden AND cleared, still hidden — and only then stage off and the show/perch rendering turns on. swapCur603 also keeps the still hidden whenever the stage is on, so no layer ever waits under a CSS mask again. Two renderings of Rizz can never share a frame. (2) STILL FRAMED + (3) "Entry comes from the middle of the screen — I want him to come from the side any side": the V7.605 stage grew the ACTOR BOX to the full screen and drew the figure centred in it, so the figure's centre only ever moved ~27% of the viewport width (park centre 0.225W to stage centre 0.5W, all inside the bottom band) — measured on his recording: first visible at ~26% of the width, total travel ~24%. The actor box no longer expands at all: Rizz rides his own 78x156 figure box across the transparent stage. park605 parks him FULLY OFF-SCREEN beyond a random LEFT or RIGHT viewport edge (figure centre 0.78 viewport-widths from his show centre, scale .45), beginTravel605 rides him to his exact show transform — centre travel 78% of the viewport width — growing to full size, arriving just before the clip ends; exits leave through the SAME side edge he entered by. Zigzag still rides diagonally from the top area but ENTERS and LEAVES through a side edge like every other pair — never from the middle, never from bottom centre. The V7.607 size cap is untouched and now maps 1:1 (the actor's layout size never animates, so the capped draw equals the show draw at scale 1 and 0.45x at the park — verified by rig measurement, cap ratio never above 1.0). The stage box itself still spans the viewport (fixed, body-level, above the feed, below sheets) and paints nothing outside the figure (rig pixel proof: stage corners/edges identical to the feed beneath). Ground line, real-duration deadlines, never-twice pair rule, lazy pair loading, tap-skip landing, reduced-motion path, the exact classic-walk fallback, and every perch/show/idle transform are byte-identical to V7.607. Entrance runs exactly once per arrival (enterState603 state lock, as V7.603). Client-only. Everything V7.607 preserved. -->
 <!-- [RP-V7.609] RIZZ ENTRANCE: WHY THE PHONE STILL READ "BOXED + NO LIFE" AFTER V7.608, AND THE THREE FIXES (Branden, Dec 2, 2026, phone verdict on live V7.608 + his moto screen recording, frame-measured in the V7.609 work folder): the V7.608 staging itself was PROVEN working on his phone — in his own recording the moto figure first appears at the LEFT EDGE (centre ~2% of screen width, 3.8s in) and rides to his spot (55%) exactly as designed; the "boxed" read came from three things this build fixes or names. (1) THE ARRIVAL STARTED BEHIND THE WELCOME-BACK SHEET: on the real boot path the restore sheet opens OVER Home (rpPostAuthLanding renders Home first, showWelcomeBack covers it), and nothing gated the entrance on it — the virtual clock ran, the pair was picked and the clip window burned while the sheet was up, so what he actually watched was a performance already in progress (or its tail) squeezed over the feed post. FIX: the arrival (idle -> enterDelay -> entrance) never starts while a modal sheet covers Home (#overlay.open / the Rizz ask sheet); the clock freezes exactly like off-Home and the FULL entrance plays in front of him once the sheet is dismissed. (2) THE KEY LOOP ATE THE MOTION: the per-pixel luma key over the 480x960 buffer, re-keying every rAF with an every-other-frame flip, cost ~35ms of JS per keyed frame unthrottled on the bench and collapsed to ~4-7 keyed fps under 6x CPU throttle — slow heli still read as moving, fast pairs (jetski/moto) degraded toward a slideshow. FIX: the keying buffer is 288x576 (still above the 234x468 device pixels the 78x156 box occupies on a 3x phone, so the picture is unchanged), alpha comes from a 256-entry table (alpha is a pure function of the max channel — output byte-identical to the old loop, rig-proven), the pixel walk runs on a Uint32 view, the flip halving is GONE, and the loop keys only frames the video actually presents (presented-frame counter, so a paused or repeated frame is never re-keyed). (3) NAMED, NOT CODED AROUND: the clips themselves — in EVERY pair the figure sits centre-frame and barely traverses inside the clip, so all side-travel is staging; the moto pair's wheels NEVER ROTATE in the source clips (brake-disc/spoke pattern frame-locked across 1.5s, enter and exit) and its rider is a statue while "riding" — a CLIP defect, graded DEAD in BUILD.md's per-pair ALIVE/WEAK/DEAD table (the regeneration list), never something code can fix. Everything V7.608 settled is preserved byte-for-byte outside these edits: side park, travel, size cap, strictly-sequential single-Rizz handoff, exactly-once per arrival, never-same-pair-twice, tap-skip, reduced-motion, classic-walk fallback, real-duration deadlines, resting state identical. Client-only. -->
@@ -1542,7 +1543,30 @@
       .lv-rail button { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255,255,255,.22); background: rgba(10,10,18,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 22px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; line-height: 1; gap: 1px; }
       .lv-rail button span { font-size: 9px; font-weight: 800; letter-spacing: .02em; }
       .lv-rail button:active { transform: scale(.92); }
-      #lvRailJoin.on { border-color: #f5b93f; background: rgba(245,185,63,.22); }
+      #lvRailGuest773.on { border-color: #fe2c2c; background: rgba(254,44,44,.22); }
+      /* [RP-V7.773] TikTok-style guest request sheet: a LIGHT card over the
+         (always black) live, in both appearance modes, riding the app's own
+         bottom sheet — the card bleeds to the sheet's edges so the whole
+         sheet reads as one white surface, like the TikTok original. */
+      .jr773-card { position: relative; background: #fff; color: #161823; margin: -22px; padding: 30px 22px 24px; border-radius: 22px 22px 0 0; }
+      @media (min-width: 720px) { .jr773-card { border-radius: 22px; } }
+      .jr773-x { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border: none; border-radius: 50%; background: transparent; color: #161823; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+      .jr773-x .rpi { width: 20px; height: 20px; }
+      .jr773-avs { display: flex; justify-content: center; align-items: center; margin-bottom: 14px; }
+      .jr773-av { width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); background: #e8e8ec; color: #55565e; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; overflow: hidden; flex: none; }
+      .jr773-av + .jr773-av { margin-left: -16px; }
+      .jr773-av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+      .jr773-h { text-align: center; margin: 0 0 6px; font-size: 20px; font-weight: 800; }
+      #overlay #sheet .jr773-h { color: #161823 !important; text-shadow: none !important; }
+      .jr773-count { text-align: center; margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+      #overlay #sheet .jr773-count { color: #161823 !important; }
+      .jr773-sub { text-align: center; margin: 0 auto 20px; max-width: 340px; font-size: 13.5px; line-height: 1.45; }
+      #overlay #sheet .jr773-sub { color: rgba(22,24,35,.72) !important; }
+      .jr773-req { display: block; width: 100%; padding: 15px; border: none; border-radius: 999px; background: linear-gradient(120deg, var(--rose), var(--coral)); color: #fff; font-size: 17px; font-weight: 800; cursor: pointer; }
+      .jr773-req:active { transform: scale(.98); }
+      .jr773-req[disabled] { background: #f1f1f3; color: rgba(22,24,35,.55); cursor: default; transform: none; }
+      .jr773-cancel { display: block; margin: 12px auto 0; padding: 8px 14px; border: none; background: transparent; color: #fe2c55; font-size: 15px; font-weight: 700; cursor: pointer; }
+      .jr773-cancel[hidden] { display: none !important; } /* the class's display:block must not defeat the hidden attribute (same trap the rail CSS guards against) */
       .lv-commentbar { display: flex; gap: 8px; margin-top: 10px; }
       /* the hidden attribute must win over the flex rules above: the rail,
          comment bar and host chip stay OFF until a broadcast is actually live */
@@ -5432,7 +5456,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
                 <button type="button" id="lvRailGift" aria-label="Send a gift" data-i18n-al="live_gift_al">🎁<span data-i18n="act_gift">Gift</span></button>
                 <button type="button" id="lvRailShare" aria-label="Share this live" data-i18n-al="live_share_al"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 13.8a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.54 4.54 0 1 0-6.4-6.4l-1.6 1.6"/><path d="M13.8 10.2a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.54 4.54 0 1 0 6.4 6.4l1.6-1.6"/></svg><span data-i18n="act_share">Share</span><span class="lv-sharebadge516" id="lvShareBadge516" hidden>0</span></button>
                 <button type="button" id="lvRailFollow534" aria-label="Follow the host" hidden><span class="lv-rf-ic534" aria-hidden="true">➕</span><span class="lv-rf-lb534">Follow</span></button>
-                <button type="button" id="lvRailJoin" aria-label="Request to join the stage" data-i18n-al="live_join_al" hidden>🙋<span data-i18n="live_join">Join</span></button>
+                <button type="button" id="lvRailGuest773" aria-label="Request to join as a guest" hidden><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M3.2 19.2c.7-3.1 3-4.7 5.8-4.7s5.1 1.6 5.8 4.7"/><circle cx="17" cy="9" r="2.7"/><path d="M16.4 14.7c2.2.3 3.7 1.7 4.2 4.1"/></svg><span>Guest</span></button>
               </div>
               <button type="button" class="lv-morebtn" id="lvMoreBtn" aria-label="More live options" data-i18n-al="live_more_al" hidden>•••</button>
             </div>
@@ -11464,6 +11488,16 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             Live.myPendingReq = false;
             toast("The host can't add anyone right now — enjoy the show!");
             renderLiveControls();
+            jr773Refresh(); // [RP-V7.773] an open sheet drops back to its Request state
+          });
+          socket.on("stage-req-count", function (d) { // [RP-V7.773] the server's real pending-request count for this live (the guest sheet's count line)
+            if (!d || d.hostId !== Live.hostId) return;
+            jr773Count = Math.max(0, parseInt(d.count, 10) || 0);
+            jr773CountHost = d.hostId;
+            jr773Refresh();
+          });
+          socket.on("stage-request-ack", function (d) { // [RP-V7.773] the ack now carries the count, my own request included
+            if (d && typeof d.count === "number") { jr773Count = d.count; jr773CountHost = Live.hostId; jr773Refresh(); }
           });
           socket.on("player-joined", onPlayerJoined);
           socket.on("player-moved", onPlayerMoved);
@@ -15071,30 +15105,29 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         }
         if (iAmHost()) { mkBtn(rpT("live_sell"), "btn-mini", function () { openAuctions(); }); mkBtn(rpT("live_host_tools"), "btn-mini", openLiveHostTools); mkBtn(rpT("live_end"), "btn-mini", liveEndMine); }
         else if (iAmOnStage()) mkBtn(rpT("live_leave_stage"), "btn-mini", liveLeaveStage);
-        else {
-          var rq = mkBtn(Live.myPendingReq ? rpT("live_req_sent") : rpT("live_req_join"), "btn-primary", liveRequestJoin);
-          rq.disabled = Live.myPendingReq;
-        }
-        syncRailJoinBtn(); // [RP-V7.28]
+        // [RP-V7.773] the panel's own Request button is DELETED — the rail guest sheet is the one request path now
+        syncRailGuest773();
       }
-      /* [RP-V7.28] Bottom-row Request-to-join: a first-class rail button
-         for the EXISTING stage request flow — it reads and drives the
-         same Live.myPendingReq state as the panel / •••-sheet request
-         buttons (one source of truth, no parallel system). Viewers who
-         are not on stage see it; tapping sends the real live-req proto
-         via liveRequestJoin(); while a request is pending it shows a
-         disabled "Sent" state; hosts and on-stage viewers never see it. */
-      function syncRailJoinBtn() {
-        var b = $("lvRailJoin"); if (!b) return;
+      /* [RP-V7.773] Bottom-row Guest entry — replaces the V7.28
+         #lvRailJoin button Branden ordered deleted. The button opens
+         the TikTok-style request sheet (openJoinSheet773): the ONE way
+         to ask for the stage now. Viewers who are not on stage see it
+         in EVERY live type — the build first hid it in church lives
+         (battles / +Add people are regular-lives only, V7.89), but
+         Branden overrode that the same night (Dec 19, 22:22 ET:
+         "Ship it — have it on all lives"), so there is no church
+         gate here; while my request pends it glows and reads "Sent".
+         Hosts and on-stage viewers never see it. */
+      function syncRailGuest773() {
+        var b = $("lvRailGuest773"); if (!b) return;
         var show = !!(Live.active && Live.hostId && Live.hostId !== Online.myId && !iAmOnStage());
         b.hidden = !show;
         if (!show) return;
         var pend = !!Live.myPendingReq;
-        b.disabled = false; // [RP-V7.173] TikTok-style: while pending the button stays live — a tap WITHDRAWS the request
         b.classList.toggle("on", pend);
-        b.setAttribute("aria-label", pend ? rpT("live_cancel_req_al") : rpT("live_join_al"));
+        b.setAttribute("aria-label", pend ? rpT("jr773_pending_al") : rpT("jr773_title"));
         var sp = b.querySelector("span");
-        if (sp) sp.textContent = pend ? rpT("live_sent_x") : rpT("live_join");
+        if (sp) sp.textContent = pend ? rpT("live_sent_x") : rpT("jr773_guest");
       }
       /* [RP-V7.534] Bottom-row Follow: the live room's host Follow button
          sits in the rail beside Join/Share/Gift (Branden, Nov 26: "at the
@@ -23272,14 +23305,105 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (Online.socket) Online.socket.emit("stage-request", {}); // [RP-V7.52] dedicated relay too (audit H3) — the chat proto alone could be eaten by the spam cap in a busy room
         toast(rpTf("stage_req_sent", { name: Live.hostName }));
         renderLiveControls();
+        jr773Refresh(); // [RP-V7.773] the open sheet flips to its Requested state
       }
-      function liveCancelReq173() { // [RP-V7.173] TikTok-style withdraw: tap Join again to take the request back
+      function liveCancelReq173() { // [RP-V7.173] withdraw a pending request (the V7.773 sheet's Cancel button drives this now)
         if (!Live.myPendingReq) return;
         Live.myPendingReq = false;
         protoSend({ k: "live-unreq" });
+        if (Online.socket) Online.socket.emit("stage-cancel", {}); // [RP-V7.773] clear the server's pending entry too — the proto alone left it behind, which swallowed later re-requests as "duplicates" and would have kept the sheet's count wrong
         toast("✖ Request withdrawn.");
         renderLiveControls();
-        syncRailJoinBtn();
+        syncRailGuest773();
+        jr773Refresh();
+      }
+      /* ---------- [RP-V7.773] TikTok-style guest request sheet ----------
+         The ONE way to ask for the stage. openJoinSheet773 renders on
+         the app's own bottom sheet: overlapping avatars of everyone on
+         screen (stage roster, host first, + the battle opponent when
+         the live is two-sided), the heading, the REAL pending count
+         (server-broadcast stage-req-count — never a made-up number),
+         an explainer matched to the live type, and one full-width
+         Request button. The engine is the existing one:
+         liveRequestJoin() / liveCancelReq173() drive the protos and
+         the host answers in #liveRequests exactly as before. */
+      var jr773Count = null;      // last server count of pending requests for the live I'm watching (null = not known yet)
+      var jr773CountHost = null;  // the hostId that count belongs to
+      function jr773TwoSided() {
+        return !!(Live.batOpp && Live.batOpp !== Online.myId && (Live.batEnds || 0) + 4000 > Date.now());
+      }
+      function jr773PeopleIds() {
+        var ids = [];
+        (Live.stage || []).forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); });
+        if (!ids.length && Live.hostId) ids.push(Live.hostId);
+        if (jr773TwoSided() && ids.indexOf(Live.batOpp) < 0) ids.push(Live.batOpp);
+        return ids.slice(0, 4);
+      }
+      function jr773AvatarHtml(id) {
+        var p = Online.players[id];
+        var name = (p && p.name) || Live.names[id] || (id === Live.hostId ? Live.hostName : "") || liveName(id) || "Guest";
+        var photo = (p && p.photoUrl) || (Live.directory[id] && Live.directory[id].photo) || null;
+        if (photo) return '<span class="jr773-av"><img src="' + escHtml(photo) + '" alt=""></span>';
+        return '<span class="jr773-av">' + escHtml((name || "?").slice(0, 1).toUpperCase()) + '</span>';
+      }
+      function jr773CountText() {
+        if (jr773Count === null || jr773CountHost !== Live.hostId) return "";
+        if (jr773Count <= 0) return rpT("jr773_first");
+        if (jr773Count === 1) return rpT("jr773_count1");
+        return rpTf("jr773_countn", { n: jr773Count });
+      }
+      function jr773SyncCount() {
+        var el = $("jr773Count"); if (!el) return;
+        var t = jr773CountText();
+        el.textContent = t;
+        el.style.display = t ? "" : "none";
+      }
+      function jr773SyncBtn() {
+        var req = $("jr773Req"); if (!req) return;
+        var can = $("jr773Cancel");
+        var full = (Live.stage || []).length >= LIVE_MAX_STAGE;
+        if (Live.myPendingReq) {
+          req.disabled = true;
+          req.textContent = rpT("jr773_requested");
+          if (can) can.hidden = false;
+        } else if (full) {
+          req.disabled = true;
+          req.textContent = rpT("live_stage_full");
+          if (can) can.hidden = true;
+        } else {
+          req.disabled = false;
+          req.textContent = rpT("jr773_request");
+          if (can) can.hidden = true;
+        }
+      }
+      function jr773Refresh() { // the sheet is open -> repaint its live bits in place
+        if (!$("jr773Card")) return;
+        jr773SyncCount();
+        jr773SyncBtn();
+      }
+      function openJoinSheet773() {
+        if (!Live.active || !Live.hostId || Live.hostId === Online.myId || iAmOnStage()) return;
+        if (jr773CountHost !== Live.hostId) { jr773Count = null; jr773CountHost = Live.hostId; }
+        var avs = jr773PeopleIds().map(jr773AvatarHtml).join("");
+        var sub = jr773TwoSided() ? rpT("jr773_duo") : rpT("jr773_solo");
+        openSheet(
+          '<div class="jr773-card" id="jr773Card">' +
+          '<button type="button" class="jr773-x" data-act="close" aria-label="Close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
+          '<div class="jr773-avs">' + avs + '</div>' +
+          '<h3 class="jr773-h">' + rpT("jr773_title") + '</h3>' +
+          '<p class="jr773-count" id="jr773Count"></p>' +
+          '<p class="jr773-sub">' + sub + '</p>' +
+          '<button type="button" class="jr773-req" id="jr773Req">' + rpT("jr773_request") + '</button>' +
+          '<button type="button" class="jr773-cancel" id="jr773Cancel" hidden>' + rpT("jr773_cancel") + '</button>' +
+          '</div>'
+        );
+        wireLiveSheetClose();
+        var req = $("jr773Req");
+        if (req) req.addEventListener("click", function () { liveRequestJoin(); jr773Refresh(); });
+        var can = $("jr773Cancel");
+        if (can) can.addEventListener("click", function () { liveCancelReq173(); });
+        jr773Refresh();
+        if (Online.socket) Online.socket.emit("stage-req-sync", {}); // [RP-V7.773] ask the server for the true pending count
       }
       function liveInvite(id) {
         if (!iAmHost() || Live.invited[id]) return;
@@ -23656,7 +23780,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           html += '<button type="button" class="btn-mini" id="lvMoreMic">' + (Live.micOn ? rpT("more_mic_on") : rpT("more_mic_off")) + '</button>';
         }
         if (!host && Live.hostId) html += '<button type="button" class="btn-mini" id="lvMoreGift">' + rpT("more_gift") + '</button>';
-        if (!host && !onStage) html += '<button type="button" class="btn-mini" id="lvMoreJoin">' + (Live.myPendingReq ? rpT("more_join_cancel") : rpT("more_join_req")) + '</button>'; // [RP-V7.173]
+        // [RP-V7.773] the More sheet's Join row is DELETED — the rail guest sheet is the one request path
         html += '<button type="button" class="btn-mini" id="lvMoreViewers">' + (host ? rpT("more_host_tools") : rpT("more_whos_watching")) + '</button>';
         html += '<button type="button" class="btn-mini" id="lvMoreInvite">' + rpT("more_invite_room") + '</button>';
         if (liveInvitePublic469()) html += '<button type="button" class="btn-mini" id="lvMoreInvitePeople469">' + rpT("more_invite_people") + '</button>'; // [RP-V7.469] followers/friends invites (bell + push) — public lives only, never a private live
@@ -23691,7 +23815,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         wire("lvMoreCam", function () { closeSheet(); liveToggleCam(); });
         wire("lvMoreMic", function () { closeSheet(); liveToggleMic(); });
         wire("lvMoreGift", function () { closeSheet(); openGiftSheet(Live.hostId, Live.hostName, { src: "live" }); }); // [RP-V7.233] src tag: live
-        wire("lvMoreJoin", function () { closeSheet(); if (Live.myPendingReq) liveCancelReq173(); else liveRequestJoin(); }); // [RP-V7.173]
+        // [RP-V7.773] lvMoreJoin wiring removed with its row
         wire("lvMoreViewers", function () { closeSheet(); openLiveHostTools(); });
         wire("lvMoreInvite", function () {
           closeSheet();
@@ -23805,7 +23929,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (mbtn) mbtn.hidden = false;
         if (typeof syncLivePot === "function") syncLivePot(); // [RP-V7.41] keep the pot chip in step with the live
         if (typeof syncLivePoll319 === "function") syncLivePoll319(); // [RP-V7.319] keep the poll card in step with the live
-        syncRailJoinBtn(); // [RP-V7.28]
+        syncRailGuest773(); // [RP-V7.773]
         syncRailFollow534(); // [RP-V7.534]
       }
       function openLiveHostTools() {
@@ -24620,8 +24744,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (viewers) viewers.addEventListener("click", openLiveHostTools);
         var shareBtn = $("lvRailShare");
         if (shareBtn) shareBtn.addEventListener("click", shareLive);
-        var joinBtn = $("lvRailJoin"); // [RP-V7.28] bottom-row request-to-join
-        if (joinBtn) joinBtn.addEventListener("click", function () { if (Live.myPendingReq) liveCancelReq173(); else liveRequestJoin(); syncRailJoinBtn(); }); // [RP-V7.173]
+        var guestBtn773 = $("lvRailGuest773"); // [RP-V7.773] bottom-row guest entry — opens the TikTok-style request sheet
+        if (guestBtn773) guestBtn773.addEventListener("click", function () { openJoinSheet773(); });
         var folBtn534 = $("lvRailFollow534"); // [RP-V7.534] bottom-row Follow — the same toggleFollowByName every Follow button drives
         if (folBtn534) folBtn534.addEventListener("click", function () { if (!Live.active || !Live.hostId || Live.hostId === Online.myId || !Live.hostName) return; toggleFollowByName(Live.hostName); syncRailFollow534(); });
         var invite = $("lvRailInvite");
@@ -50439,6 +50563,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "1 person in the room",
     live_invited: "Invited…",
     live_join_requests: "🙋 Join requests",
+    jr773_title: "Request to join as a guest",
+    jr773_guest: "Guest",
+    jr773_pending_al: "Request pending — tap to view",
+    jr773_first: "Be the first to request",
+    jr773_count1: "1 viewer is requesting",
+    jr773_countn: "{n} viewers are requesting",
+    jr773_duo: "Viewers of both LIVE streams will see you. Gifts sent to your content will count towards creators' LIVE matches.",
+    jr773_solo: "The host will see your request. If they add you, everyone watching will see you on stage — your camera and microphone will turn on.",
+    jr773_request: "Request",
+    jr773_requested: "Requested ✓",
+    jr773_cancel: "Cancel request",
     live_leave_stage: "Leave the stage",
     live_mic_off: "🎙 Mic off",
     live_mic_on: "🎙 Mic on",
@@ -54288,6 +54423,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "1 persona en la sala",
     live_invited: "Invitado…",
     live_join_requests: "🙋 Solicitudes de unión",
+    jr773_title: "Solicitar unirse como invitado",
+    jr773_guest: "Invitado",
+    jr773_pending_al: "Solicitud pendiente — toca para verla",
+    jr773_first: "Sé el primero en solicitarlo",
+    jr773_count1: "1 espectador lo está solicitando",
+    jr773_countn: "{n} espectadores lo están solicitando",
+    jr773_duo: "Los espectadores de ambas transmisiones en vivo te verán. Los regalos enviados a tu contenido contarán para las batallas en vivo de los creadores.",
+    jr773_solo: "El anfitrión verá tu solicitud. Si te agrega, todos los que estén mirando te verán en el escenario — tu cámara y tu micrófono se encenderán.",
+    jr773_request: "Solicitar",
+    jr773_requested: "Solicitado ✓",
+    jr773_cancel: "Cancelar solicitud",
     live_leave_stage: "Salir del escenario",
     live_mic_off: "🎙 Micrófono apagado",
     live_mic_on: "🎙 Micrófono encendido",
@@ -58084,6 +58230,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "1 personne dans la salle",
     live_invited: "Invité…",
     live_join_requests: "🙋 Demandes de participation",
+    jr773_title: "Demander à rejoindre en tant qu'invité",
+    jr773_guest: "Invité",
+    jr773_pending_al: "Demande en attente — touchez pour voir",
+    jr773_first: "Sois le premier à demander",
+    jr773_count1: "1 spectateur en fait la demande",
+    jr773_countn: "{n} spectateurs en font la demande",
+    jr773_duo: "Les spectateurs des deux diffusions en direct vous verront. Les cadeaux envoyés à votre contenu compteront pour les matchs en direct des créateurs.",
+    jr773_solo: "L'hôte verra votre demande. S'il vous ajoute, tous les spectateurs vous verront sur scène — votre caméra et votre micro s'allumeront.",
+    jr773_request: "Demander",
+    jr773_requested: "Demandé ✓",
+    jr773_cancel: "Annuler la demande",
     live_leave_stage: "Quitter la scène",
     live_mic_off: "🎙 Micro éteint",
     live_mic_on: "🎙 Micro allumé",
@@ -61880,6 +62037,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "1 pessoa na sala",
     live_invited: "Convidado…",
     live_join_requests: "🙋 Pedidos de entrada",
+    jr773_title: "Pedir para entrar como convidado",
+    jr773_guest: "Convidado",
+    jr773_pending_al: "Pedido pendente — toque para ver",
+    jr773_first: "Seja o primeiro a pedir",
+    jr773_count1: "1 espectador está pedindo",
+    jr773_countn: "{n} espectadores estão pedindo",
+    jr773_duo: "Os espectadores de ambas as transmissões ao vivo verão você. Os presentes enviados ao seu conteúdo contarão para as batalhas ao vivo dos criadores.",
+    jr773_solo: "O anfitrião verá o seu pedido. Se ele adicionar você, todos que estiverem assistindo verão você no palco — sua câmera e seu microfone serão ligados.",
+    jr773_request: "Pedir",
+    jr773_requested: "Pedido enviado ✓",
+    jr773_cancel: "Cancelar pedido",
     live_leave_stage: "Sair do palco",
     live_mic_off: "🎙 Microfone desligado",
     live_mic_on: "🎙 Microfone ligado",
@@ -65676,6 +65844,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "1 Person im Raum",
     live_invited: "Eingeladen…",
     live_join_requests: "🙋 Beitrittsanfragen",
+    jr773_title: "Als Gast beitreten anfragen",
+    jr773_guest: "Gast",
+    jr773_pending_al: "Anfrage läuft — tippen zum Ansehen",
+    jr773_first: "Sei der Erste, der anfragt",
+    jr773_count1: "1 Zuschauer fragt gerade an",
+    jr773_countn: "{n} Zuschauer fragen gerade an",
+    jr773_duo: "Zuschauer beider Livestreams werden dich sehen. Geschenke an deine Inhalte zählen für die Live-Matches der Creator.",
+    jr773_solo: "Der Host sieht deine Anfrage. Wenn er dich hinzufügt, sehen dich alle Zuschauer auf der Bühne — deine Kamera und dein Mikrofon werden eingeschaltet.",
+    jr773_request: "Anfragen",
+    jr773_requested: "Angefragt ✓",
+    jr773_cancel: "Anfrage zurückziehen",
     live_leave_stage: "Bühne verlassen",
     live_mic_off: "🎙 Mikro aus",
     live_mic_on: "🎙 Mikro an",
@@ -69472,6 +69651,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "1 persona nella sala",
     live_invited: "Invitato…",
     live_join_requests: "🙋 Richieste di partecipazione",
+    jr773_title: "Richiedi di partecipare come ospite",
+    jr773_guest: "Ospite",
+    jr773_pending_al: "Richiesta in attesa — tocca per vedere",
+    jr773_first: "Sii il primo a fare richiesta",
+    jr773_count1: "1 spettatore sta facendo richiesta",
+    jr773_countn: "{n} spettatori stanno facendo richiesta",
+    jr773_duo: "Gli spettatori di entrambe le dirette ti vedranno. I regali inviati ai tuoi contenuti conteranno per le sfide live dei creator.",
+    jr773_solo: "L'host vedrà la tua richiesta. Se ti aggiunge, tutti gli spettatori ti vedranno sul palco — la tua fotocamera e il tuo microfono si accenderanno.",
+    jr773_request: "Richiedi",
+    jr773_requested: "Richiesto ✓",
+    jr773_cancel: "Annulla richiesta",
     live_leave_stage: "Lascia il palco",
     live_mic_off: "🎙 Microfono spento",
     live_mic_on: "🎙 Microfono acceso",
@@ -73268,6 +73458,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "شخص واحد في الغرفة",
     live_invited: "تمت الدعوة…",
     live_join_requests: "🙋 طلبات الانضمام",
+    jr773_title: "اطلب الانضمام كضيف",
+    jr773_guest: "ضيف",
+    jr773_pending_al: "الطلب قيد الانتظار — اضغط للعرض",
+    jr773_first: "كن أول من يطلب",
+    jr773_count1: "مشاهد واحد يطلب الانضمام",
+    jr773_countn: "{n} مشاهدين يطلبون الانضمام",
+    jr773_duo: "سيراك مشاهدو كلا البثين المباشرين. الهدايا المرسلة إلى محتواك ستُحتسب في مباريات البث المباشر للمبدعين.",
+    jr773_solo: "سيرى المضيف طلبك. إذا أضافك، سيراك جميع المشاهدين على المسرح — وسيتم تشغيل الكاميرا والميكروفون.",
+    jr773_request: "اطلب",
+    jr773_requested: "تم الطلب ✓",
+    jr773_cancel: "إلغاء الطلب",
     live_leave_stage: "مغادرة المسرح",
     live_mic_off: "🎙 الميكروفون مطفأ",
     live_mic_on: "🎙 الميكروفون مشغّل",
@@ -77064,6 +77265,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "房间里有 1 人",
     live_invited: "已邀请…",
     live_join_requests: "🙋 加入请求",
+    jr773_title: "申请作为嘉宾加入",
+    jr773_guest: "嘉宾",
+    jr773_pending_al: "申请待处理——点按查看",
+    jr773_first: "成为第一个申请的人",
+    jr773_count1: "1 位观众正在申请",
+    jr773_countn: "{n} 位观众正在申请",
+    jr773_duo: "两个直播间的观众都能看到你。送给你内容的礼物将计入创作者的直播对战。",
+    jr773_solo: "主播会看到你的申请。如果对方添加你，所有观看者都能在舞台上看到你——你的摄像头和麦克风将会打开。",
+    jr773_request: "申请",
+    jr773_requested: "已申请 ✓",
+    jr773_cancel: "取消申请",
     live_leave_stage: "离开舞台",
     live_mic_off: "🎙 麦克风关",
     live_mic_on: "🎙 麦克风开",
@@ -80860,6 +81072,17 @@ function stageStreakBump(key, add) {
     live_in_room_one: "कमरे में 1 व्यक्ति",
     live_invited: "आमंत्रित…",
     live_join_requests: "🙋 जुड़ने के अनुरोध",
+    jr773_title: "अतिथि के रूप में जुड़ने का अनुरोध करें",
+    jr773_guest: "अतिथि",
+    jr773_pending_al: "अनुरोध लंबित है — देखने के लिए टैप करें",
+    jr773_first: "अनुरोध करने वाले पहले व्यक्ति बनें",
+    jr773_count1: "1 दर्शक अनुरोध कर रहा है",
+    jr773_countn: "{n} दर्शक अनुरोध कर रहे हैं",
+    jr773_duo: "दोनों लाइव स्ट्रीम के दर्शक आपको देखेंगे। आपकी सामग्री पर भेजे गए उपहार क्रिएटर्स के लाइव मैचों में गिने जाएँगे।",
+    jr773_solo: "होस्ट को आपका अनुरोध दिखेगा। अगर वे आपको जोड़ते हैं, तो सभी दर्शक आपको स्टेज पर देखेंगे — आपका कैमरा और माइक चालू हो जाएगा।",
+    jr773_request: "अनुरोध करें",
+    jr773_requested: "अनुरोध किया गया ✓",
+    jr773_cancel: "अनुरोध रद्द करें",
     live_leave_stage: "मंच छोड़ें",
     live_mic_off: "🎙 माइक बंद",
     live_mic_on: "🎙 माइक चालू",
@@ -93229,7 +93452,7 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
 .guide-step.active .n { background: #fe2c2c !important; }
 .guide-step.done .n { background: #fff !important; color: #000 !important; }
 .rp-legal a, .rp-legal-row a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
-#lvRailJoin.on { border-color: #fe2c2c !important; background: rgba(254,44,44,.22) !important; }
+/* [RP-V7.773] #lvRailJoin deleted — the rail guest entry is #lvRailGuest773 (its .on rule rides the rail CSS block) */
 .pcard-badge.rank { background: rgba(254,44,44,.16) !important; color: #fff !important; }
 /* L6/C14 — battle result: no giant emoji hero */
 #rpBatResult .crown { font-size: 0 !important; }
