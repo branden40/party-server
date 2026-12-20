@@ -45307,7 +45307,7 @@ io.on("connection", (socket) => {
     if (oa && oa.hostId === target.id) endAuction(room, true);
     // A pending stage request from the target dies with them.
     const pend = stageRequests.get(socket.id);
-    if (pend) { pend.delete(target.id); if (!pend.size) stageRequests.delete(socket.id); }
+    if (pend) { pend.delete(target.id); if (!pend.size) stageRequests.delete(socket.id); stageReqPush773(socket.id); } // [RP-V7.773] count push
     releaseFloorsHeldBy(floorHolderId(target.id), target.id);
     io.to(target.id).emit("live-kicked", { room, byName: me.name });
     io.to(room).emit("player-left", { id: target.id });
@@ -45680,13 +45680,56 @@ io.on("connection", (socket) => {
       pend = new Map();
       stageRequests.set(hostSid, pend);
     }
-    if (pend.has(socket.id)) return; // already asked — no duplicates
+    if (pend.has(socket.id)) { // already asked — no duplicates (still ack with the live count so a reopened sheet syncs)
+      socket.emit("stage-request-ack", { ok: true, count: pend.size });
+      return;
+    }
     pend.set(socket.id, Date.now());
     io.to(hostSid).emit("stage-request", {
       fromId: socket.id,
       fromName: p.name,
     });
-    socket.emit("stage-request-ack", { ok: true });
+    socket.emit("stage-request-ack", { ok: true, count: pend.size }); // [RP-V7.773] the count rides the ack
+    stageReqPush773(hostSid); // [RP-V7.773] everyone in the room sees the true requesting count
+  });
+
+  // [RP-V7.773] Guest-sheet count plumbing: the sheet's "N viewers are
+  // requesting" line reads the SERVER's stageRequests map — the only
+  // honest source — broadcast to the live's room whenever it changes,
+  // and answerable on demand (stage-req-sync) when a sheet opens.
+  const stageReqPush773 = (hostSid) => {
+    const hp = players.get(hostSid);
+    if (!hp) return;
+    const pend = stageRequests.get(hostSid);
+    io.to(hp.room).emit("stage-req-count", { hostId: hostSid, count: pend ? pend.size : 0 });
+  };
+
+  socket.on("stage-cancel", () => { // [RP-V7.773] a viewer withdrew: clear the server entry the proto withdraw used to leave behind
+    for (const [hid, pend] of [...stageRequests]) {
+      if (pend.delete(socket.id)) {
+        if (!pend.size) stageRequests.delete(hid);
+        stageReqPush773(hid);
+      }
+    }
+  });
+
+  socket.on("stage-req-sync", () => { // [RP-V7.773] a guest sheet just opened: answer with this live's current count
+    const p = players.get(socket.id);
+    if (!p) return;
+    let hostSid = null;
+    if (p.room.indexOf("live-") === 0)
+      hostSid = socketIdForKey(p.room.slice(5));
+    if (!hostSid) {
+      for (const e of liveRegistry.values()) {
+        if (e.room === p.room) {
+          hostSid = socketIdForKey(e.key);
+          break;
+        }
+      }
+    }
+    if (!hostSid) return;
+    const pend = stageRequests.get(hostSid);
+    socket.emit("stage-req-count", { hostId: hostSid, count: pend ? pend.size : 0 });
   });
 
   // [RP-V7.186] SOUNDBOARD relay: HOST-ONLY. The sender must be
@@ -45713,6 +45756,7 @@ io.on("connection", (socket) => {
     if (!pend || !pend.has(to)) return;
     pend.delete(to);
     if (!pend.size) stageRequests.delete(socket.id);
+    stageReqPush773(socket.id); // [RP-V7.773] the room's requesting count drops with the answer
     const me = players.get(socket.id);
     // [RP-V7.299] An accepted stage guest is exempt from the ticket
     // door for the rest of this live (they were invited on stage).
@@ -46431,8 +46475,10 @@ io.on("connection", (socket) => {
     // [RP-V7.52] Stage-request bookkeeping dies with either side.
     stageRequests.delete(socket.id);
     for (const [hid, pend] of [...stageRequests]) {
-      pend.delete(socket.id);
-      if (!pend.size) stageRequests.delete(hid);
+      if (pend.delete(socket.id)) { // [RP-V7.773] keep the room's requesting count honest
+        if (!pend.size) stageRequests.delete(hid);
+        stageReqPush773(hid);
+      }
     }
   });
 });
