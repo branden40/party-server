@@ -21608,8 +21608,9 @@ app.post("/api/social/find-friends", (req, res) => {
 //     "not found" (the standing mutual-block invisibility rule) and
 //     can never exchange requests; no duplicate outgoing request; a
 //     request sent while the OTHER side's request is already pending
-//     accepts theirs instead (the pair becomes friends). Outgoing
-//     pending is capped at FRIENDS761_OUT_CAP.
+//     changes NOTHING (RP-V7.778: no auto-accept — the pair becomes
+//     friends only on an explicit Accept). Outgoing pending is
+//     capped at FRIENDS761_OUT_CAP.
 //   BELLS — a request notifies the target (kind "friendreq761") and
 //     an acceptance notifies the requester (kind "friendaccept761");
 //     both kinds ride the "follows" notifications switch (see
@@ -21756,12 +21757,14 @@ app.post("/api/friends/request", (req, res) => {
   const mine = friendRec761(db, me.id);
   if (mine.friends[target.id])
     return res.status(409).json({ ok: false, error: "You are already friends" });
-  // The other side already asked me: this send accepts theirs.
+  // [RP-V7.778] The other side already asked me — a send NEVER
+  // accepts, not even theirs (Branden, Dec 20, 2026: "Friend request
+  // should not auto accept"). No write, no bell: their request stays
+  // pending in my incoming for me to accept or decline, and the
+  // client repaints this member into the incoming (Accept/Decline)
+  // state and says so.
   if (mine.incoming[target.id]) {
-    friendLink761(db, me.id, target.id);
-    writeFriends761(db);
-    friendNotify761("friendaccept761", target, me, true);
-    return res.json({ ok: true, friends: true, autoAccepted: true });
+    return res.json({ ok: true, they_already_requested_you: true });
   }
   if (mine.outgoing[target.id])
     return res.status(409).json({ ok: false, error: "Request already sent" });
