@@ -29197,6 +29197,97 @@ const CHARM_PACKS = {
   pack2500: { priceCents: 1999, charms: 2500, label: "2,500 charms" },
   pack7000: { priceCents: 4999, charms: 7000, label: "7,000 charms" },
 };
+// ---------------------------------------------------------------------------
+// [RP-V7.771] NEXT-PACK DISCOUNT UNLOCKS (Branden's idea, Dec 19, 2026 —
+// approved from the combined shop + Rizz Road demo the same day, with
+// his guardrail below). Buying a charm pack opens ONE 24-hour window in
+// which the member can buy ONE more pack at a discount; the Rizz Road
+// (RP-V7.767) grants the same single window at stops 4 / 8 / 12 with
+// bigger percents. The settled rules:
+//   ONE SLOT: at most one window per member (db.packUnlocks, keyed by
+//     account id). Windows never stack and never accumulate. A
+//     full-price purchase while a window is open still settles as a
+//     normal full-price purchase — it does NOT open a second window
+//     and does NOT touch the open one's terms; a Road claim while a
+//     window is open is refused 409 and the claim is NOT consumed.
+//   SHOP WINDOW: a full-price charm-pack purchase stamps the window in
+//     the Stripe webhook (never at checkout, never client-side):
+//     pct 25, source "shop", and the GUARDRAIL — the discount applies
+//     only to a pack the same size or smaller than the pack that
+//     opened it (pack price <= the opening pack's price), so a 99c
+//     pack can never unlock $12.50 off the $49.99 pack.
+//   ROAD WINDOWS: claimed via POST /api/road767/claim-unlock (stop
+//     reached, bonus unclaimed this month, no window open). Earned by
+//     play, so NO size guardrail — usable on any pack, one use. The
+//     Road itself still pays play charms only; the bonus is a shop
+//     offer, never charms, never cash.
+//   ENFORCEMENT: the discount exists only server-side. The discounted
+//     checkout mints a one-time Stripe coupon (percent_off = the
+//     window's pct, duration "once", max_redemptions 1, redeem_by =
+//     window expiry, metadata-bound to member + unlock id) and passes
+//     discounts:[{coupon}] on the session; charms credit in FULL on
+//     settlement and the purchase tx records what was actually paid
+//     (session amount_total) + discountCents.
+//   REFUNDS: refunding the pack that opened a shop window cancels the
+//     still-open window and deletes its coupon in Stripe; refunding a
+//     discounted purchase never restores the unlock (it stays used).
+//     Charms are never clawed back (the standing RP-V7.293 rule).
+//   READS: GET /api/pack-unlock/me (alias /api/money/pack-unlock/me)
+//     serves the shop UI; GET /api/road767/state derives each bonus
+//     stop's state from the shared record; the owner board's
+//     rpSalesStreams counts opens / uses / discount cents.
+// ---------------------------------------------------------------------------
+const PACK_UNLOCK_PCT771 = 25;
+const PACK_UNLOCK_WINDOW_MS771 = 24 * 3600 * 1000;
+const ROAD767_BONUS_PCT771 = { 4: 25, 8: 35, 12: 50 };
+function packUnlockNorm771(db) {
+  if (!db.packUnlocks || typeof db.packUnlocks !== "object" || Array.isArray(db.packUnlocks)) db.packUnlocks = {};
+  return db.packUnlocks;
+}
+function packUnlockRec771(db, acctId) {
+  const all = packUnlockNorm771(db);
+  const r = all[acctId];
+  return r && typeof r === "object" && r.acctId === acctId ? r : null;
+}
+// The member's OPEN window at `now`, or null. An open-but-lapsed record
+// is flipped to "expired" in the passed db copy (lazy expiry — the
+// caller's next writeMoney persists it; readers that never write are
+// still correct because the flip is recomputed from expiresAt).
+function packUnlockOpen771(db, acctId, now) {
+  const r = packUnlockRec771(db, acctId);
+  if (!r || r.state !== "open") return null;
+  if (!(Date.parse(r.expiresAt) > now)) { r.state = "expired"; return null; }
+  return r;
+}
+function packUnlockPublic771(r, now) {
+  if (!r) return { active: false, pct: 0, source: null, roadStop: null, packId: null, capCents: null, expiresAt: null, secondsLeft: 0, packs: {} };
+  const cap771 = r.source === "shop" ? (CHARM_PACKS[String(r.packId || "")] || null) : null;
+  const packs771 = {};
+  for (const pid771 of Object.keys(CHARM_PACKS)) {
+    const pk771 = CHARM_PACKS[pid771];
+    const eligible771 = r.source === "road" || !cap771 || pk771.priceCents <= cap771.priceCents;
+    packs771[pid771] = {
+      eligible: eligible771,
+      priceCents: pk771.priceCents,
+      offCents: eligible771 ? Math.floor((pk771.priceCents * (100 - r.pct)) / 100) : pk771.priceCents,
+    };
+  }
+  return {
+    active: true,
+    pct: r.pct,
+    source: r.source || "shop",
+    roadStop: r.roadStop || null,
+    packId: r.packId || null,
+    capCents: cap771 ? cap771.priceCents : null,
+    expiresAt: r.expiresAt,
+    secondsLeft: Math.max(0, Math.floor((Date.parse(r.expiresAt) - now) / 1000)),
+    packs: packs771,
+  };
+}
+async function packUnlockDeleteCoupon771(couponId) {
+  if (!couponId || !stripeConfigured()) return;
+  try { await stripeApi("DELETE", "/coupons/" + encodeURIComponent(String(couponId))); } catch (e) { /* already gone is fine */ }
+}
 const PREMIUM_PLANS = {
   monthly: { priceCents: 999, interval: "month", label: "Premium monthly" },
   yearly: { priceCents: 5999, interval: "year", label: "Premium yearly" },
@@ -29749,6 +29840,7 @@ function emptyMoney() {
     shoutoutIdem: {}, // [RP-V7.300] shoutout-request idempotency keys -> original responses
     giftPasses714: {}, // [RP-V7.714] gift pass records by pass id — see the RP-V7.714 block at GIFTPASS_TIERS714
     giftPassDaily714: {}, // [RP-V7.714] per-buyer daily pass-gift unit counts ("buyerId:YYYY-MM-DD" UTC -> units)
+    packUnlocks: {}, // [RP-V7.771] next-pack discount windows by account id (ONE open window per member) — see the RP-V7.771 block at CHARM_PACKS
     giftBals: {}, // [RP-V7.74] under-18 earned/won gift balance (charms) — see giftBalMirrorWin
     postGifts: {}, // [RP-V7.262] gift counts per post ("reel:<id>" / "photo:<id>") -> gift UNITS received; written only by the gift handler, in the same write as the settlement it counts
     postGiftDetail: {}, // [RP-V7.325] per-gift breakdown per post ("reel:<id>" / "photo:<id>") -> { <giftId>: { n: units, name } }; written by the gift handler in the SAME write as postGifts, from this build onward — posts gifted before it have totals only, never an invented breakdown
@@ -29821,6 +29913,8 @@ function readMoney() {
     d.giftPasses714 = {}; // [RP-V7.714]
   if (!d.giftPassDaily714 || typeof d.giftPassDaily714 !== "object" || Array.isArray(d.giftPassDaily714))
     d.giftPassDaily714 = {}; // [RP-V7.714]
+  if (!d.packUnlocks || typeof d.packUnlocks !== "object" || Array.isArray(d.packUnlocks))
+    d.packUnlocks = {}; // [RP-V7.771]
   // [RP-V7.81] owner sales board: the pushed Magniphiscents store total
   // ({ storeCents, at } from POST /api/owner/store-sales) or null until
   // the first push lands — never a fabricated number.
@@ -30235,9 +30329,29 @@ app.post("/api/money/checkout", async (req, res) => {
   if (!pack)
     return res.status(400).json({ ok: false, error: "Unknown charm pack" });
   if (!stripeConfigured()) return stripeNotConfigured(res);
+  // [RP-V7.771] Discounted checkout: useUnlock asks to spend the
+  // member's open next-pack window. The window is validated entirely
+  // from server state (member, state, expiry, and — for shop windows —
+  // the same-size-or-smaller guardrail); a client-supplied price,
+  // percent or unlock id is never read. An unavailable window is a
+  // 409 so the client re-opens the shop honestly instead of silently
+  // selling at the wrong price.
+  let unlock771 = null;
+  if ((req.body || {}).useUnlock) {
+    const mdb771 = readMoney();
+    const rec771 = packUnlockOpen771(mdb771, ctx.user.id, Date.now());
+    if (!rec771)
+      return res.status(409).json({ ok: false, error: "unlock-not-available" });
+    if (rec771.source === "shop") {
+      const cap771 = CHARM_PACKS[String(rec771.packId || "")];
+      if (!cap771 || pack.priceCents > cap771.priceCents)
+        return res.status(409).json({ ok: false, error: "unlock-pack-too-big", capCents: cap771 ? cap771.priceCents : 0 });
+    }
+    unlock771 = rec771;
+  }
   try {
     const origin = siteOrigin(req);
-    const session = await stripeApi("POST", "/checkout/sessions", {
+    const sessionParams771 = {
       mode: "payment",
       success_url: origin + "/?money=ok",
       cancel_url: origin + "/?money=cancel",
@@ -30258,7 +30372,52 @@ app.post("/api/money/checkout", async (req, res) => {
         charms: String(pack.charms),
         priceCents: String(pack.priceCents),
       },
-    });
+    };
+    if (unlock771) {
+      // Mint (or reuse) the window's one-time Stripe coupon. The
+      // coupon id is written back to the record BEFORE the session is
+      // created, so a retry after an abandoned session reuses the
+      // same coupon — its single redemption is only consumed by a
+      // completed payment.
+      let cid771 = unlock771.couponId || null;
+      if (!cid771) {
+        const cp771 = await stripeApi("POST", "/coupons", {
+          percent_off: unlock771.pct,
+          duration: "once",
+          max_redemptions: 1,
+          redeem_by: Math.floor(Date.parse(unlock771.expiresAt) / 1000),
+          name: "Rizz Plaza next-pack " + unlock771.pct + "% off",
+          metadata: {
+            kind: "pack-unlock", acctId: ctx.user.id, unlockId: unlock771.id,
+            source: unlock771.source || "shop",
+            roadStop: unlock771.roadStop ? String(unlock771.roadStop) : "",
+          },
+        });
+        cid771 = String(cp771.id || "");
+        const mdb771w = readMoney();
+        const rec771w = packUnlockRec771(mdb771w, ctx.user.id);
+        if (rec771w && rec771w.id === unlock771.id && rec771w.state === "open") {
+          if (rec771w.couponId && rec771w.couponId !== cid771) {
+            // A concurrent checkout minted first — use its coupon and
+            // drop ours unused, so the window never has two live
+            // coupons in Stripe.
+            packUnlockDeleteCoupon771(cid771);
+            cid771 = rec771w.couponId;
+          } else {
+            rec771w.couponId = cid771;
+            writeMoney(mdb771w);
+          }
+        }
+      }
+      if (!cid771) throw new Error("pack-unlock coupon mint failed");
+      sessionParams771.discounts = [{ coupon: cid771 }];
+      sessionParams771.metadata.unlockId = unlock771.id;
+      sessionParams771.metadata.couponId = cid771;
+      sessionParams771.metadata.unlockPct = String(unlock771.pct);
+      sessionParams771.metadata.unlockSource = unlock771.source || "shop";
+      if (unlock771.roadStop) sessionParams771.metadata.roadStop = String(unlock771.roadStop);
+    }
+    const session = await stripeApi("POST", "/checkout/sessions", sessionParams771);
     res.json({ ok: true, url: session.url });
   } catch (e) {
     console.error("[money] checkout failed", e.message);
@@ -30352,6 +30511,27 @@ app.get("/api/money/giftpass/me", (req, res) => {
     })),
   });
 });
+// [RP-V7.771] The signed-in member's next-pack discount window — the
+// charm shop renders its banner, countdown and discounted prices from
+// this alone (server-computed eligibility + prices; the client never
+// invents a discount). Lazy expiry flips a lapsed record here and the
+// flip is persisted. Registered under both the task path and the
+// /api/money/* family path the Gift Pass read uses.
+function packUnlockMe771(req, res) {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const db = readMoney();
+  const now = Date.now();
+  let rec = packUnlockRec771(db, ctx.user.id);
+  if (rec && rec.state === "open" && !(Date.parse(rec.expiresAt) > now)) {
+    rec.state = "expired";
+    writeMoney(db);
+    rec = null;
+  }
+  res.json(Object.assign({ ok: true }, packUnlockPublic771(rec && rec.state === "open" ? rec : null, now)));
+}
+app.get("/api/pack-unlock/me", packUnlockMe771);
+app.get("/api/money/pack-unlock/me", packUnlockMe771);
 app.post("/api/money/subscribe", async (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
@@ -32533,12 +32713,52 @@ function handleStripeEvent(event) {
     if (md.kind === "charms") {
       const charms = parseInt(md.charms, 10) || 0;
       if (charms > 0) {
+        // [RP-V7.771] Next-pack unlock settlement, inside this same
+        // writeMoney. A session carrying md.unlockId is a DISCOUNTED
+        // purchase: charms credit in FULL (the discount is on price,
+        // never on charms), the tx records what was actually paid
+        // (session amount_total) + discountCents, and the window is
+        // marked used — a discounted purchase never opens the next
+        // window. A session with NO unlockId is a full-price purchase:
+        // it stamps a fresh shop window ONLY when no window is
+        // currently open (one slot; an open window's terms stand).
+        const listCents771 = parseInt(md.priceCents, 10) || 0;
+        const unlockId771 = String(md.unlockId || "");
+        let paidCents771 = listCents771, usedRec771 = null;
+        if (unlockId771) {
+          const amt771 = Math.round(Number(obj.amount_total) || 0);
+          if (amt771 > 0 && amt771 <= listCents771) paidCents771 = amt771;
+          const rec771 = packUnlockRec771(db, acctId);
+          if (rec771 && rec771.id === unlockId771 && rec771.state === "open") usedRec771 = rec771;
+        }
         db.balances[acctId] = (db.balances[acctId] || 0) + charms;
-        moneyTx(db, {
+        const tx771 = {
           type: "purchase", from: null, to: acctId,
-          charms, cents: parseInt(md.priceCents, 10) || 0, cut: 0, ref: obj.id,
+          charms, cents: paidCents771, cut: 0, ref: obj.id,
           pi: obj.payment_intent || null, // [RP-V7.293] refund resolution (charge.refunded matches on this)
-        });
+        };
+        if (usedRec771) {
+          usedRec771.state = "used";
+          usedRec771.usedBySession = obj.id;
+          tx771.unlockId = usedRec771.id;
+          tx771.unlockSource = usedRec771.source || "shop";
+          if (usedRec771.roadStop) tx771.roadStop = usedRec771.roadStop;
+          tx771.discountCents = Math.max(0, listCents771 - paidCents771);
+        } else if (!unlockId771) {
+          if (!packUnlockOpen771(db, acctId, Date.now())) {
+            packUnlockNorm771(db)[acctId] = {
+              id: "pu" + crypto.randomBytes(8).toString("hex"),
+              acctId, source: "shop", pct: PACK_UNLOCK_PCT771,
+              packId: String(md.packId || ""), roadStop: null,
+              openedBySession: obj.id, openedByPi: obj.payment_intent || null,
+              openedAt: new Date().toISOString(),
+              expiresAt: new Date(Date.now() + PACK_UNLOCK_WINDOW_MS771).toISOString(),
+              state: "open", usedBySession: null, couponId: null,
+            };
+            tx771.unlockOpened = true;
+          }
+        }
+        moneyTx(db, tx771);
         console.log("[money] charms credited", charms, "to", user.name);
       }
     } else if (md.kind === "premium") {
@@ -32783,6 +33003,23 @@ function handleStripeEvent(event) {
       for (const pid714 of Object.keys(db.giftPasses714)) {
         const p714 = db.giftPasses714[pid714];
         if (p714 && p714.sessionRef === orig.ref) p714.revoked = true;
+      }
+    }
+    // [RP-V7.771] Pack-unlock refund rules: refunding the pack that
+    // OPENED a shop window cancels the still-open window with its sale
+    // (and deletes its Stripe coupon, so it can never be redeemed);
+    // if the discounted pack was already bought, that sale stands —
+    // only this revenue reversal applies. Refunding the DISCOUNTED
+    // purchase (orig.unlockId) never restores the unlock: the record
+    // stays "used", so this branch deliberately does nothing for it.
+    if (orig.type === "purchase" && db.packUnlocks && !orig.unlockId) {
+      const rec771 = db.packUnlocks[orig.to];
+      if (rec771 && typeof rec771 === "object" && rec771.openedBySession === orig.ref && rec771.state === "open") {
+        rec771.state = "cancelled";
+        if (rec771.couponId) {
+          packUnlockDeleteCoupon771(rec771.couponId);
+          rec771.couponId = null;
+        }
       }
     }
     writeMoney(db);
@@ -33695,7 +33932,7 @@ function road767PrizeLabel(p) {
   return parts.join(" + ");
 }
 function road767EmptyStats() {
-  return { claimsFree: 0, claimsPremium: 0, playIssued: 0, premTaps: 0 };
+  return { claimsFree: 0, claimsPremium: 0, playIssued: 0, premTaps: 0, unlockClaims771: 0 }; // [RP-V7.771] unlockClaims771 = Road Bonus discount windows claimed this month (archived with the month's stats, so the owner board can total all-time road opens)
 }
 function road767Empty() {
   return { month: prem692MonthKey(), members: {}, badges: {}, stats: road767EmptyStats(), archive: {} };
@@ -33739,6 +33976,7 @@ function road767Rec(db, acctId) {
   let r = db.members[acctId];
   if (!r || typeof r !== "object") r = db.members[acctId] = { pts: 0, day: "", chkDay: "", livePts: 0, giftPts: 0, liveMin: 0, claims: {} };
   if (!r.claims || typeof r.claims !== "object" || Array.isArray(r.claims)) r.claims = {};
+  if (!r.bonusClaimed || typeof r.bonusClaimed !== "object" || Array.isArray(r.bonusClaimed)) r.bonusClaimed = {}; // [RP-V7.771] Road Bonus claims this month: { "4"|"8"|"12" -> pack-unlock id }
   const today = etDayKey422(Date.now());
   if (r.day !== today) { r.day = today; r.livePts = 0; r.giftPts = 0; r.liveMin = 0; }
   if (!isFinite(Number(r.pts))) r.pts = 0;
@@ -33793,9 +34031,32 @@ function road767OnLiveBeat(socket, e) {
     if (road767Credit(db, acctId, "live", (totalMin - done) * ROAD767_LIVE_PTS_PER_MIN) >= 0) writeRoad767(db);
   } catch (err) { /* road bookkeeping never breaks a live */ }
 }
-function road767StateFor(db, acctId, user) {
+function road767StateFor(db, acctId, user, mdb771) {
   const r = road767Rec(db, acctId);
   const premium = prem692Active(acctId);
+  // [RP-V7.771] Road Bonus state per bonus stop, derived from the
+  // shared pack-unlock record: the claim stored this unlock's id, so
+  // the record's own state IS the bonus state (open / used / expired /
+  // cancelled). A claim whose record has since been replaced was spent
+  // or lapsed — the claim stays consumed either way ("used").
+  const bonus771 = {};
+  {
+    let rec771 = null;
+    try { rec771 = packUnlockRec771(mdb771 || readMoney(), acctId); } catch (e) { rec771 = null; }
+    const now771 = Date.now();
+    for (const s771 of [4, 8, 12]) {
+      const claimedId771 = r.bonusClaimed ? r.bonusClaimed[String(s771)] : null;
+      let st771 = "unclaimed";
+      if (claimedId771) {
+        if (rec771 && rec771.id === claimedId771) {
+          st771 = rec771.state === "open"
+            ? (Date.parse(rec771.expiresAt) > now771 ? "open" : "expired")
+            : rec771.state;
+        } else st771 = "used";
+      }
+      bonus771[s771] = { pct: ROAD767_BONUS_PCT771[s771], state: st771 };
+    }
+  }
   const mkStep = (track, i) => {
     const p = ROAD767_PRIZES[track][i];
     const key = (track === "premium" ? "p" : "f") + (i + 1);
@@ -33836,6 +34097,7 @@ function road767StateFor(db, acctId, user) {
       free: ROAD767_PRIZES.free.map((_, i) => mkStep("free", i)),
       premium: ROAD767_PRIZES.premium.map((_, i) => mkStep("premium", i)),
     },
+    bonus: bonus771, // [RP-V7.771] { "4"|"8"|"12" -> { pct, state } } — the road renders its bonus boxes from this, no second fetch
     badges: Array.isArray(db.badges[acctId]) ? db.badges[acctId] : [],
   };
 }
@@ -33921,6 +34183,50 @@ app.post("/api/road767/claim", (req, res) => {
   db.stats.playIssued += granted.play;
   writeRoad767(db);
   res.json({ ok: true, granted, state: road767StateFor(db, ctx.user.id, ctx.user) });
+});
+// [RP-V7.771] ROAD BONUS CLAIM — stops 4 / 8 / 12 grant a next-pack
+// discount window (25 / 35 / 50%) into the SAME single slot the charm
+// shop uses (db.packUnlocks). All gates are server state: the stop
+// must be reached on server-counted points, the stop must be a bonus
+// stop, the bonus must be unclaimed this month, and NO window may be
+// open — otherwise 409 and the claim is NOT consumed (the member uses
+// the open window first, then claims). Nothing is stamped by the
+// client, on a page view, or at any "reach" moment — only here. The
+// bonus is an offer only: no charms, no cash, and the Road's track
+// prizes are untouched.
+app.post("/api/road767/claim-unlock", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (ageFromDob(ctx.user.dob) < 18) return res.status(403).json({ ok: false, error: "adults-only" });
+  const step = Math.floor(Number((req.body || {}).step));
+  const pct771 = ROAD767_BONUS_PCT771[step];
+  if (!pct771) return res.status(400).json({ ok: false, error: "bad-step" });
+  const db = readRoad767();
+  const r = road767Rec(db, ctx.user.id);
+  if (r.pts < ROAD767_STEPS[step - 1])
+    return res.status(400).json({ ok: false, error: "step-locked", need: ROAD767_STEPS[step - 1], pts: r.pts });
+  if (r.bonusClaimed[String(step)])
+    return res.status(400).json({ ok: false, error: "already-claimed" });
+  const mdb = readMoney();
+  const open771 = packUnlockOpen771(mdb, ctx.user.id, Date.now());
+  if (open771)
+    return res.status(409).json({ ok: false, error: "unlock-not-available", activePct: open771.pct, source: open771.source || "shop" });
+  const now771 = Date.now();
+  const rec771 = {
+    id: "pu" + crypto.randomBytes(8).toString("hex"),
+    acctId: ctx.user.id, source: "road", pct: pct771,
+    packId: null, roadStop: step,
+    openedBySession: null, openedByPi: null,
+    openedAt: new Date(now771).toISOString(),
+    expiresAt: new Date(now771 + PACK_UNLOCK_WINDOW_MS771).toISOString(),
+    state: "open", usedBySession: null, couponId: null,
+  };
+  packUnlockNorm771(mdb)[ctx.user.id] = rec771;
+  writeMoney(mdb);
+  r.bonusClaimed[String(step)] = rec771.id;
+  db.stats.unlockClaims771 = (db.stats.unlockClaims771 || 0) + 1;
+  writeRoad767(db);
+  res.json({ ok: true, unlock: packUnlockPublic771(rec771, now771), state: road767StateFor(db, ctx.user.id, ctx.user, mdb) });
 });
 
 // Party state for one live instance (snapshot seam): the host's
@@ -40251,6 +40557,7 @@ function rpSalesStreams(mdb) {
   let charmPacksCents = 0, premiumSubsCents = 0, giftsVolumeCents = 0, auctionsVolumeCents = 0, bizadsCents = 0, plazaStoreSalesCents = 0, plazaStoreCutCents = 0; // [RP-V7.240] plazaStore* = the member Plaza Store ("store-sale" tx: cents = gross sale, cut = the Plaza's 10%)
   let plazaStorePromoteCents = 0;
   let giftPassCents714 = 0, giftPassPayoutCents714 = 0, giftPassCount714 = 0, giftPassActiveCount714 = 0; // [RP-V7.714] gift pass revenue ("giftpass714" tx) + host payouts (pass714 "gift-received" rows) + passes sold + passes live now
+  let packUnlockOpenedShop771 = 0, packUnlockUsed771 = 0, packUnlockUsedShop771 = 0, packUnlockUsedRoad771 = 0, packUnlockDiscountCents771 = 0; // [RP-V7.771] next-pack unlocks: shop windows opened (purchase tx unlockOpened), windows spent (purchase tx unlockId, split by unlockSource), discount cents given (tx discountCents)
   let plazaAdsBoostCents = 0; // [RP-V7.673] Rizz Ads boost fees, net of removal refunds // [RP-V7.640] Marketplace Promote fees ("store-promote" tx: cents = the whole fee — 100% Plaza revenue, no seller split)
   let avatarPowerupsCents = 0, avatarPowerupsCharms = 0; // [RP-V7.680 expansion] avatar power-up fees ("avatar-powerup-680" tx: 50 main charms per rival power state / MUSCLE MODE — 100% Plaza revenue)
   let timedBoostsCents681 = 0; // [RP-V7.681] Timed Boosts total fee stream ("boost681" tx: cents = the charm price at 100 = $1, cut = the whole fee)
@@ -40284,7 +40591,7 @@ function rpSalesStreams(mdb) {
   for (const tx of mdb.txlog || []) {
     if (!tx || typeof tx !== "object") continue;
     const c = Math.round(Number(tx.cents) || 0);
-    if (tx.type === "purchase") charmPacksCents += c;
+    if (tx.type === "purchase") { charmPacksCents += c; if (c > 0 && tx.unlockOpened) packUnlockOpenedShop771++; if (tx.unlockId) { packUnlockUsed771++; packUnlockDiscountCents771 += Math.round(Number(tx.discountCents) || 0); if (tx.unlockSource === "road") packUnlockUsedRoad771++; else packUnlockUsedShop771++; } } // [RP-V7.771] unlock opens/uses ride the purchase rows (refund reversals are negative rows of the same type and net the cents; only positive rows count as opens)
     else if (tx.type === "premium" || tx.type === "premium-renew") premiumSubsCents += c;
     else if (tx.type === "gift-sent") giftsVolumeCents += c;
     else if (tx.type === "giftpass714") { giftPassCents714 += c; if (c > 0) giftPassCount714++; } // [RP-V7.714] pass sales — refund reversals ride the same type negative and net out; only a positive row counts as a sale
@@ -40314,7 +40621,7 @@ function rpSalesStreams(mdb) {
   // [RP-V7.714] passes live right now (window open, not revoked) —
   // read off the pass records, never the ledger.
   { const now714s = Date.now(); for (const pid714s of Object.keys(mdb.giftPasses714 || {})) { const p714s = (mdb.giftPasses714 || {})[pid714s]; if (p714s && !p714s.revoked && Date.parse(p714s.expiresAt) > now714s) giftPassActiveCount714++; } }
-  return { giftPassCents714, giftPassPayoutCents714, giftPassCount714, giftPassActive714: giftPassActiveCount714, charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents, timedBoostsCents681, timedBoosts681, avatarPowerupsCents, avatarPowerupsCharms }; // [RP-V7.681] Timed Boosts stream + per-kind breakdown ride the streams object // [RP-V7.680 expansion] + avatar power-up fees // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
+  return { packUnlockOpenedShop771, packUnlockUsed771, packUnlockUsedShop771, packUnlockUsedRoad771, packUnlockDiscountCents771, giftPassCents714, giftPassPayoutCents714, giftPassCount714, giftPassActive714: giftPassActiveCount714, charmPacksCents, premiumSubsCents, giftsVolumeCents, auctionsVolumeCents, bizadsCents, plazaStoreSalesCents, plazaStoreCutCents, profileTipsVolumeCents, profileTipsCharms, profileTipsCreatorCents, profileTipsCutCents, fanSubsVolumeCents, fanSubsCharms, fanSubsCreatorCents, fanSubsCutCents, fanClubsVolumeCents, fanClubsCharms, fanClubsCreatorCents, fanClubsCutCents, ticketsVolumeCents, ticketsCharms, ticketsCreatorCents, ticketsCutCents, ticketsSold, shoutoutsVolumeCents, shoutoutsCharms, shoutoutsCreatorCents, shoutoutsCutCents, plazaStorePromoteCents, plazaAdsBoostCents, timedBoostsCents681, timedBoosts681, avatarPowerupsCents, avatarPowerupsCharms }; // [RP-V7.681] Timed Boosts stream + per-kind breakdown ride the streams object // [RP-V7.680 expansion] + avatar power-up fees // [RP-V7.673] Rizz Ads boost fees ride the streams object // [RP-V7.240] // [RP-V7.640] + marketplace promote fees // [RP-V7.294] + profile tips // [RP-V7.296] + fan subscriptions // [RP-V7.298] + fan clubs // [RP-V7.299] + ticketed lives // [RP-V7.300] + paid shoutouts
 }
 // [RP-V7.224] How many Business Ads subscriptions are active right now
 // (state-checked, so a lapsed sub never counts).
@@ -41036,9 +41343,15 @@ app.get("/api/owner/sales", (req, res) => {
   // claims by track, play issued, and Premium sheet opens from the
   // road (locked-prize taps + refused premium claims).
   let road767Board = { month: prem692MonthKey(), members: 0, claimsFree: 0, claimsPremium: 0, playIssued: 0, premTaps: 0 };
+  let packUnlockOpenedRoad771 = 0; // [RP-V7.771] Road Bonus windows claimed, all time (current month's stats + every archived month)
   try {
     const rdb767 = readRoad767();
     road767Board = { month: rdb767.month, members: Object.keys(rdb767.members).length, claimsFree: rdb767.stats.claimsFree, claimsPremium: rdb767.stats.claimsPremium, playIssued: rdb767.stats.playIssued, premTaps: rdb767.stats.premTaps };
+    packUnlockOpenedRoad771 = Math.round(Number(rdb767.stats.unlockClaims771) || 0);
+    for (const ak771 of Object.keys(rdb767.archive || {})) {
+      const ast771 = (rdb767.archive[ak771] || {}).stats || {};
+      packUnlockOpenedRoad771 += Math.round(Number(ast771.unlockClaims771) || 0);
+    }
   } catch (e) { }
   const stepDollars = 10000, capDollars = 3000000;
   const totalDollars = totalCents / 100;
@@ -41097,6 +41410,12 @@ app.get("/api/owner/sales", (req, res) => {
       storeCents,
       storeAsOf,
       road767: road767Board, // [RP-V7.767]
+      packUnlockOpenedShop771: s.packUnlockOpenedShop771, // [RP-V7.771] shop windows opened by full-price pack purchases, all time
+      packUnlockOpenedRoad771, // [RP-V7.771] Road Bonus windows claimed, all time
+      packUnlockUsed771: s.packUnlockUsed771, // [RP-V7.771] discounted purchases settled, all time
+      packUnlockUsedShop771: s.packUnlockUsedShop771, // [RP-V7.771]
+      packUnlockUsedRoad771: s.packUnlockUsedRoad771, // [RP-V7.771]
+      packUnlockDiscountCents771: s.packUnlockDiscountCents771, // [RP-V7.771] total discount given, cents
     },
     marks: { step: stepDollars, cap: capDollars, crossed, next },
     // [RP-V7.263] UNDERAGE — priority: open "Under 18" reports for
