@@ -3788,7 +3788,7 @@ function rpSwitch528Link(user, deviceId) {
     return {
       deviceId,
       credential: cred,
-      user: { id: user.id, name: user.name, username: user.username || "", photo: user.photo || null },
+      user: { id: user.id, name: user.name, username: user.username || "", photo: rpAvatarThumb776(user.photo || null) }, // [RP-V7.776] small slot: avatar thumb when minted
     };
   } catch (e) {
     return null;
@@ -3808,7 +3808,7 @@ function rpSwitch528ListFor(store, db, deviceId) {
       pruned = true;
       continue;
     }
-    out.push({ id: u.id, name: u.name, username: u.username || "", photo: u.photo || null });
+    out.push({ id: u.id, name: u.name, username: u.username || "", photo: rpAvatarThumb776(u.photo || null) }); // [RP-V7.776] small slot: avatar thumb when minted
   }
   if (pruned) {
     store.links[dk] = dev;
@@ -5907,6 +5907,7 @@ app.post("/api/account/photo", photoUpload(async (req, res) => {
     const gal62 = accountPhotos(ctx.user).filter((x) => x !== publicUrl);
     gal62.unshift(publicUrl);
     ctx.user.photos = gal62;
+    try { rpAvatarThumbEnqueue776(publicUrl); } catch (e) { } // [RP-V7.776] mint the avatar thumb at upload time
     writeAccounts(ctx.db);
     // Best-effort: if this account is live in a room right now, refresh
     // its player record + room broadcast exactly like the legacy route.
@@ -5964,6 +5965,7 @@ app.post("/api/account/photos", photoUpload(async (req, res) => {
     }
     list.push(publicUrl);
     rpThumbEnqueue485(publicUrl); // [RP-V7.485] mint the gallery variant at upload time
+    rpAvatarThumbEnqueue776(publicUrl); // [RP-V7.776] mint the avatar thumb at upload time
     ctx.user.photos = list;
     // [RP-V7.88] The gallery main tracks into photoOrig (the member's
     // own photo); the EFFECTIVE face only follows the gallery while
@@ -6024,6 +6026,7 @@ app.post("/api/account/photos/set", (req, res) => {
   if (faceModeOf(ctx.user) === "photo") {
     ctx.user.photo = galleryMain;
   }
+  if (galleryMain) rpAvatarThumbEnqueue776(galleryMain); // [RP-V7.776] the new main photo gets its thumb minted
   writeAccounts(ctx.db);
   if (mainChanged && ctx.user.photo) refreshPlayerPhoto(ctx.user.id, ctx.user.photo);
   return res.json({ ok: true, photos: list, user: publicAccount(ctx.user) });
@@ -6114,6 +6117,7 @@ app.post("/api/account/face", (req, res) => {
     u.faceMode = mode;
     u.photo = u.faceImg;
   }
+  if (u.photo) rpAvatarThumbEnqueue776(u.photo); // [RP-V7.776] the newly-chosen face gets its thumb minted
   writeAccounts(ctx.db);
   if (u.photo) refreshPlayerPhoto(u.id, u.photo);
   return res.json({ ok: true, user: publicAccount(u) });
@@ -6164,6 +6168,7 @@ app.post("/api/account/face/upload", photoUpload(async (req, res) => {
     u.faceImgMode = mode;
     if (mode === "build") u.faceBuild = spec;
     u.photo = publicUrl;
+    rpAvatarThumbEnqueue776(publicUrl); // [RP-V7.776] mint the avatar thumb at upload time
     writeAccounts(ctx.db);
     refreshPlayerPhoto(u.id, publicUrl);
     return res.json({ ok: true, photoUrl: publicUrl, user: publicAccount(u) });
@@ -6268,6 +6273,7 @@ app.post("/api/profile-photo", photoUpload(async (req, res) => {
         lgal.unshift(publicUrl);
         au.photos = lgal;
         try { rpThumbEnqueue485(publicUrl); } catch (e) { } // [RP-V7.485]
+        try { rpAvatarThumbEnqueue776(publicUrl); } catch (e) { } // [RP-V7.776] mint the avatar thumb at upload time
         writeAccounts(adb);
       }
     } catch (e) { /* the upload already succeeded */ }
@@ -6768,6 +6774,116 @@ function sweepThumbs485() {
   try { const adb = readAccounts(); const users = Array.isArray(adb) ? adb : (adb && adb.users) || []; for (const u of users) for (const ph of (u && u.photos) || []) rpThumbEnqueue485(ph); } catch (e) {}
 }
 setTimeout(() => { try { sweepThumbs485(); } catch (e) {} }, 25000); // [RP-V7.485] photo-variant backfill
+// ---------------------------------------------------------------------------
+// [RP-V7.776] AVATAR THUMBNAILS — 256px webp copies for SMALL avatar
+// slots (Branden, Dec 20, 2026: approved the 256px demo — "~11 KB vs
+// ~95 KB" — after rejecting 112px as blurry). The V7.485 pattern,
+// specialized for the member FACE (user.photo):
+//
+//   - The variant is a NEW sibling file, <name>.t256.webp beside the
+//     original in PHOTO_DIR: square center-crop, 256x256, webp q82
+//     (the demo's proven settings). ORIGINALS ARE NEVER MODIFIED,
+//     MOVED OR REPLACED — the profile picture lock is absolute; the
+//     full original remains the only thing profile pages and the
+//     photo viewer serve.
+//   - Serializers on SMALL surfaces (directory rows, comments, chat
+//     and friend lists, viewer lists, leaderboards, feed/story
+//     author chips — see AUDIT.md) hand out the thumb ONLY when it
+//     is stamped in rpAvatarThumbSet776, and the stamp lands only
+//     after the file is on disk (the V7.485 discipline). The emitted
+//     value is the direct R2 URL when the media engine has the
+//     variant registered, else the local /photos path (which the
+//     mount serves and the interceptor upgrades once registered).
+//   - NO thumb (not minted yet, source missing, non-/photos/ face
+//     such as a rack avatar or an external URL) -> the serializer
+//     emits the ORIGINAL value byte-identical. A thumb can never
+//     produce a broken or blank image.
+//   - Minting: upload-time enqueue on every route that sets the
+//     face (account photo, gallery upload, face upload, profile-
+//     photo bind, face/gallery switches) + the boot backfill sweep
+//     below; the variant is forgotten with its original on delete.
+const rpAvatarThumbSet776 = new Set();
+const rpAvatarThumbQueue776 = [];
+let rpAvatarThumbActive776 = false;
+let rpAvatarThumbWatch776 = null;
+function rpAvatarThumbPath776(srcUrl) {
+  const u = String(srcUrl || "");
+  const i = u.indexOf("/photos/");
+  if (i < 0) return null;
+  const p = u.slice(i);
+  if (p.includes("..") || !/\.(jpe?g|png|webp)$/i.test(p)) return null;
+  return p;
+}
+function rpAvatarThumbVariantUrl776(srcUrl) {
+  const p = rpAvatarThumbPath776(srcUrl);
+  return p ? p.replace(/\.(jpe?g|png|webp)$/i, ".t256.webp") : null;
+}
+function rpAvatarThumbAbs776(variantUrl) {
+  const rel = String(variantUrl || "").slice("/photos/".length);
+  if (!rel || rel.includes("..")) return null;
+  return path.join(PHOTO_DIR, rel);
+}
+function rpAvatarThumbUrl776(srcUrl) {
+  const v = rpAvatarThumbVariantUrl776(srcUrl);
+  if (!v || !rpAvatarThumbSet776.has(v)) return null;
+  return rpR2Direct772(v.slice("/photos/".length)) || v;
+}
+// The SMALL-surface avatar value: thumb when minted, else the
+// original value exactly as it was emitted before this build.
+function rpAvatarThumb776(srcUrl) {
+  if (!srcUrl) return srcUrl || null;
+  return rpAvatarThumbUrl776(srcUrl) || srcUrl;
+}
+// The thumb twin of avatarResolver497: same live-face resolution,
+// mapped through the thumb rule. Used ONLY by small-surface
+// serializers (comment bylines, post bylines, member chips).
+function avatarThumbResolver776(accountsDb) {
+  const inner = avatarResolver497(accountsDb);
+  return (id) => rpAvatarThumb776(inner(id));
+}
+function rpAvatarThumbEnqueue776(srcUrl) {
+  const v = rpAvatarThumbVariantUrl776(srcUrl);
+  if (!v || rpAvatarThumbSet776.has(v)) return;
+  const srcAbs = rpAvatarThumbAbs776(rpAvatarThumbPath776(srcUrl));
+  const outAbs = rpAvatarThumbAbs776(v);
+  if (!srcAbs || !outAbs) return;
+  if (fs.existsSync(outAbs)) { rpAvatarThumbSet776.add(v); return; }
+  if (!fs.existsSync(srcAbs)) return;
+  if (rpAvatarThumbQueue776.some((j) => j.out === v)) return;
+  rpAvatarThumbQueue776.push({ out: v, srcAbs, outAbs });
+  if (!rpAvatarThumbWatch776) {
+    rpAvatarThumbWatch776 = setInterval(() => {
+      if (!rpAvatarThumbQueue776.length) { clearInterval(rpAvatarThumbWatch776); rpAvatarThumbWatch776 = null; return; }
+      rpAvatarThumbPump776();
+    }, 2000);
+  }
+  rpAvatarThumbPump776();
+}
+function rpAvatarThumbPump776() {
+  if (rpAvatarThumbActive776 || rpThumbActive485 || rpPosterActive482 || feedPosterActive484) return;
+  const job = rpAvatarThumbQueue776.shift();
+  if (!job) return;
+  rpAvatarThumbActive776 = true;
+  const done = () => { rpAvatarThumbActive776 = false; setTimeout(() => { rpAvatarThumbPump776(); rpThumbPump485(); rpPosterPump482(); rpFeedPosterPump484(); }, 300); };
+  try {
+    crExecFile286(crFfmpeg286, ["-nostdin", "-v", "error", "-i", job.srcAbs, "-vf", "crop='min(iw,ih)':'min(iw,ih)',scale=256:256:flags=lanczos", "-frames:v", "1", "-c:v", "libwebp", "-quality", "82", "-threads", "2", job.outAbs, "-y"], { timeout: 30000 }, (err) => {
+      if (!err && fs.existsSync(job.outAbs)) rpAvatarThumbSet776.add(job.out);
+      done();
+    });
+  } catch (e) { done(); }
+}
+function rpAvatarThumbForget776(srcUrl) {
+  const v = rpAvatarThumbVariantUrl776(srcUrl);
+  if (!v) return;
+  rpAvatarThumbSet776.delete(v);
+  const abs = rpAvatarThumbAbs776(v);
+  if (abs) fs.unlink(abs, () => {});
+}
+function sweepAvatarThumbs776() {
+  try { const adb = readAccounts(); const users = Array.isArray(adb) ? adb : (adb && adb.users) || []; for (const u of users) { if (!u) continue; rpAvatarThumbEnqueue776(u.photo); rpAvatarThumbEnqueue776(u.photoOrig); rpAvatarThumbEnqueue776(u.faceImg); for (const ph of (u.photos || [])) rpAvatarThumbEnqueue776(ph); } } catch (e) {}
+}
+setTimeout(() => { try { sweepAvatarThumbs776(); } catch (e) {} }, 25000); // [RP-V7.776] avatar-thumb backfill (beside the V7.485 sweep)
+
 
 // ---------------------------------------------------------------------------
 // [RP-V7.438] GAMING AUTO-ROUTE (Branden, Nov 19, 2026: "Make sure when
@@ -7232,7 +7348,7 @@ app.get("/api/reels", (req, res) => {
       giftCount: postGiftCountOf262(pg262, "reel", r.id),
       // [RP-V7.89] Reposts ride the payload like heart-likes do.
       reposts: Array.isArray(r.reposts) ? r.reposts.length : 0,
-      comments: reelPublicComments(r, nameOf313r, { viewerId: fyUser ? fyUser.id : null, authorId: aKey313r || null, avatarOf: avatarResolver497(adb296r) }), // [RP-V7.313] // [RP-V7.497]
+      comments: reelPublicComments(r, nameOf313r, { viewerId: fyUser ? fyUser.id : null, authorId: aKey313r || null, avatarOf: avatarThumbResolver776(adb296r) }), // [RP-V7.313] // [RP-V7.497]
       commentCount: Array.isArray(r.comments) ? r.comments.length : 0,
       ...(fyUser
         ? {
@@ -7768,7 +7884,7 @@ app.get("/api/tag/:tag", (req, res) => {
     likesDb, commentsDb
   )
     .slice(0, 60)
-    .map((x) => photoPublicPost(x, uid, likesDb, commentsDb, repostsDb, pg262, fanAccess296tag, clubAccess298tag, nameOf313tag, avatarResolver497(adb296tag))); // [RP-V7.298] club set rides along // [RP-V7.313] byline resolver rides too // [RP-V7.497]
+    .map((x) => photoPublicPost(x, uid, likesDb, commentsDb, repostsDb, pg262, fanAccess296tag, clubAccess298tag, nameOf313tag, avatarThumbResolver776(adb296tag))); // [RP-V7.298] club set rides along // [RP-V7.313] byline resolver rides too // [RP-V7.497]
   res.json({ ok: true, tag, reels, photos, count606: rpTagCount606(tag) }); // [RP-V7.606] the registry's real count for this tag — every live public post/reel carrying it, not just the 60-per-kind slice above
 });
 
@@ -12750,7 +12866,7 @@ app.get("/api/channels/:id/members", (req, res) => {
         id: u.id,
         name: u.name || "",
         username: u.username || "",
-        photo: u.photo || null,
+        photo: rpAvatarThumb776(u.photo || null), // [RP-V7.776] small slot: avatar thumb when minted
         joinedAt: map[uid] || null,
       };
     })
@@ -13155,7 +13271,7 @@ function boardPublic740(db, host, viewer) {
     host: {
       name: host.name || "",
       username: host.username || "",
-      photo: host.photo || null,
+      photo: rpAvatarThumb776(host.photo || null), // [RP-V7.776] small slot: avatar thumb when minted
     },
     posts: b.posts
       .slice(-BOARD_POSTS_KEEP740)
@@ -13641,7 +13757,7 @@ function publicComment497(comment, accountsDb, authorId, viewerId) {
   const out = reelPublicComments({ comments: [comment] }, accountsDb ? nameResolver313(accountsDb) : null, {
     viewerId: viewerId || null,
     authorId: authorId || null,
-    avatarOf: accountsDb ? avatarResolver497(accountsDb) : null,
+    avatarOf: accountsDb ? avatarThumbResolver776(accountsDb) : null,
   });
   return out[0];
 }
@@ -13830,7 +13946,7 @@ app.get("/api/comment/member", (req, res) => {
   } catch (e) { story = null; }
   res.json({
     ok: true,
-    member: { id: u.id, name: (nameOf && nameOf(u.id)) || u.name || "Someone", username: u.username || "", avatar: avatarResolver497(ctx.db)(u.id) },
+    member: { id: u.id, name: (nameOf && nameOf(u.id)) || u.name || "Someone", username: u.username || "", avatar: avatarThumbResolver776(ctx.db)(u.id) },
     story,
     meId: ctx.user.id,
     isPostAuthor: commentPostAuthor604(ctx, r.t) === ctx.user.id,
@@ -16354,7 +16470,7 @@ app.get("/api/photo/posts", (req, res) => {
   const clubAccess298pp = fanClubAccessSet298(mdb296pp, uid); // [RP-V7.298]
   const posts = rawPosts99
     .slice(0, PHOTO_POSTS_RETURN)
-    .map((p) => photoPublicPost(p, uid, likesDb, commentsDb, repostsDb, pg262, fanAccess296pp, clubAccess298pp, nameResolver313(adb313pp), avatarResolver497(adb313pp))); // [RP-V7.313] // [RP-V7.497]
+    .map((p) => photoPublicPost(p, uid, likesDb, commentsDb, repostsDb, pg262, fanAccess296pp, clubAccess298pp, nameResolver313(adb313pp), avatarThumbResolver776(adb313pp))); // [RP-V7.313] // [RP-V7.497]
   for (const pp673 of posts) if (pp673 && (adsPhotoMap673.has(pp673.id) || adsPhotoOwn673.has(pp673.id))) pp673.boosted = true; // [RP-V7.673] the Boosted label rides the payload
   res.json({ ok: true, posts, ...(ranked276 ? { ranked: true } : {}) });
 });
@@ -16404,7 +16520,7 @@ app.get("/api/photo/extras", (req, res) => {
     const set = Array.isArray(likesDb.photos[id]) ? likesDb.photos[id] : [];
     const rset = photoRepostSet(repostsDbE, id);
     posts[id] = {
-      comments: reelPublicComments({ comments: list }, nameResolver313(adb313e), { viewerId: uid || null, authorId: recE296 && recE296.owner ? recE296.owner : null, avatarOf: avatarResolver497(adb313e) }), // [RP-V7.313] // [RP-V7.497]
+      comments: reelPublicComments({ comments: list }, nameResolver313(adb313e), { viewerId: uid || null, authorId: recE296 && recE296.owner ? recE296.owner : null, avatarOf: avatarThumbResolver776(adb313e) }), // [RP-V7.313] // [RP-V7.497]
       commentCount: list.length,
       likes: set.length,
       myLiked: !!uid && set.includes(uid),
@@ -16853,7 +16969,7 @@ app.get("/api/media/viewers", (req, res) => {
     const u = byId[s.uid];
     if (!u || u.deletionAt || accountLockedOut(u)) continue; // only currently visible members are named
     if (viewers.length >= RP_VIEWERS_CAP_303) { truncated = true; break; }
-    viewers.push({ id: u.id, name: u.name, username: u.username || "", photo: u.photo || null, viewedDay: s.day });
+    viewers.push({ id: u.id, name: u.name, username: u.username || "", photo: rpAvatarThumb776(u.photo || null), viewedDay: s.day }); // [RP-V7.776] small slot: avatar thumb when minted
   }
   res.json({ ok: true, kind, id: itemId, total, viewers, truncated });
 });
@@ -16948,7 +17064,7 @@ function mediaSearchReelItem(r, all, vdb, uid, adb, pg262, fanAccess296, clubAcc
     heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0,
     giftCount: postGiftCountOf262(pg262, "reel", r.id), // [RP-V7.262]
     reposts: Array.isArray(r.reposts) ? r.reposts.length : 0,
-    comments: reelPublicComments(r, nameOf313s, { viewerId: uid || null, authorId: adb ? reelAuthorKeyFor(adb, r) : (r.authorId || null), avatarOf: avatarResolver497(adb) }), // [RP-V7.313] // [RP-V7.497]
+    comments: reelPublicComments(r, nameOf313s, { viewerId: uid || null, authorId: adb ? reelAuthorKeyFor(adb, r) : (r.authorId || null), avatarOf: avatarThumbResolver776(adb) }), // [RP-V7.313] // [RP-V7.497]
     commentCount: Array.isArray(r.comments) ? r.comments.length : 0,
     ...(uid
       ? {
@@ -20784,7 +20900,7 @@ function profileTileForPost(kind, id, vdb, likesDb, commentsDb, repostsDb, uid) 
       ...(r.titleText ? { titleText: r.titleText, titleStyle: r.titleStyle || "bold" } : {}), // [RP-V7.549]
       ...(r.sticker && r.sticker.g ? { sticker: r.sticker } : {}), // [RP-V7.549]
       ...(r.look ? { look: r.look } : {}), // [RP-V7.549]
-      comments: reelPublicComments(r, nameOf313t, { viewerId: uid || null, authorId: adb313t ? reelAuthorKeyFor(adb313t, r) : (r.authorId || null), avatarOf: avatarResolver497(adb313t) }), commentCount: Array.isArray(r.comments) ? r.comments.length : 0, // [RP-V7.313] comment bylines resolve live too // [RP-V7.497]
+      comments: reelPublicComments(r, nameOf313t, { viewerId: uid || null, authorId: adb313t ? reelAuthorKeyFor(adb313t, r) : (r.authorId || null), avatarOf: avatarThumbResolver776(adb313t) }), commentCount: Array.isArray(r.comments) ? r.comments.length : 0, // [RP-V7.313] comment bylines resolve live too // [RP-V7.497]
       reposts: Array.isArray(r.reposts) ? r.reposts.length : 0,
       myReposted: !!uid && ((Array.isArray(r.reposts) && r.reposts.some((x) => x && x.u === uid)) || (Array.isArray(r.reshares) && r.reshares.some((x) => x && x.u === uid))) };
   }
@@ -20792,7 +20908,7 @@ function profileTileForPost(kind, id, vdb, likesDb, commentsDb, repostsDb, uid) 
     const p = readPhotoPosts().posts.find((x) => x && x.id === id);
     if (!p || !p.photo) return null;
     const mdb296tile = readMoney();
-    const pub = photoPublicPost(p, uid || "", likesDb, commentsDb, repostsDb || { photos: {}, reshares: {} }, mdb296tile.postGifts || {}, fanSubAccessSet296(mdb296tile, uid || null), fanClubAccessSet298(mdb296tile, uid || null), nameOf313t, avatarResolver497(adb313t)); // [RP-V7.262] // [RP-V7.296] // [RP-V7.298] // [RP-V7.313] // [RP-V7.497]
+    const pub = photoPublicPost(p, uid || "", likesDb, commentsDb, repostsDb || { photos: {}, reshares: {} }, mdb296tile.postGifts || {}, fanSubAccessSet296(mdb296tile, uid || null), fanClubAccessSet298(mdb296tile, uid || null), nameOf313t, avatarThumbResolver776(adb313t)); // [RP-V7.262] // [RP-V7.296] // [RP-V7.298] // [RP-V7.313] // [RP-V7.497]
     return { kind: "photopost", id: p.id, src: pub.photo, views: 0, caption: pub.caption || "", likes: pub.likes || 0, giftCount: pub.giftCount || 0, // [RP-V7.262] // [RP-V7.296] src/caption ride the GATED payload — a locked post tiles without its photo or words
       ...(pub.locked ? { ...(pub.subsOnly ? { subsOnly: true } : {}), ...(pub.clubOnly ? { clubOnly: true } : {}), locked: true } : {}), // [RP-V7.296] // [RP-V7.298]
       photoCount: (pub.urls || []).length || 1, // [RP-V7.123] set size for the grid's multi-photo badge
@@ -20956,7 +21072,7 @@ app.get("/api/social/profile", (req, res) => {
         heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0,
         giftCount: postGiftCountOf262(pg262, "reel", r.id), // [RP-V7.262]
         myHeart: Array.isArray(r.heartLikes) && r.heartLikes.includes(ctx.user.id),
-        comments: reelPublicComments(r, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: reelAuthorKeyFor(ctx.db, r), avatarOf: avatarResolver497(ctx.db) }), // [RP-V7.313] // [RP-V7.497]
+        comments: reelPublicComments(r, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: reelAuthorKeyFor(ctx.db, r), avatarOf: avatarThumbResolver776(ctx.db) }), // [RP-V7.313] // [RP-V7.497]
         commentCount: Array.isArray(r.comments) ? r.comments.length : 0,
         reposts: Array.isArray(r.reposts) ? r.reposts.length : 0,
         crMuted: r.crMuted || null, // [RP-V7.286]
@@ -20992,7 +21108,7 @@ app.get("/api/social/profile", (req, res) => {
   try {
     const pg262 = readMoney().postGifts || {}; // [RP-V7.262]
     photoPosts = readPhotoPosts().posts.filter((p) => p && (p.owner === target.id || collabAccId453(p) === target.id)).slice(0, 30) // [RP-V7.453] an accepted collab post joins the partner's grid too
-      .map((p) => { const mdb298pp2 = readMoney(); return photoPublicPost(p, ctx.user.id, likesDb86, commentsDb86, repostsDb86, pg262, fanSubAccessSet296(mdb298pp2, ctx.user.id), fanClubAccessSet298(mdb298pp2, ctx.user.id), nameResolver313(ctx.db), avatarResolver497(ctx.db)); }); // [RP-V7.296] // [RP-V7.298] // [RP-V7.313] // [RP-V7.497]
+      .map((p) => { const mdb298pp2 = readMoney(); return photoPublicPost(p, ctx.user.id, likesDb86, commentsDb86, repostsDb86, pg262, fanSubAccessSet296(mdb298pp2, ctx.user.id), fanClubAccessSet298(mdb298pp2, ctx.user.id), nameResolver313(ctx.db), avatarThumbResolver776(ctx.db)); }); // [RP-V7.296] // [RP-V7.298] // [RP-V7.313] // [RP-V7.497]
     for (const p of photoPosts) likesTotal += p.likes || 0;
   } catch (e) { }
   try {
@@ -21022,7 +21138,7 @@ app.get("/api/social/profile", (req, res) => {
       .filter((fp) => fp && fp.authorId === target.id && fp.file)
       .map((fp) => ((fp.subsOnly && !canSeeSubsFeed296) || (fp.clubOnly && !canSeeClubFeed298))
         ? { id: fp.id, kind: fp.kind === "video" ? "video" : "photo", src: null, views: 0, likes: Array.isArray(fp.likes) ? fp.likes.length : 0, createdAt: fp.createdAt || "", crMuted: null, allowDownloads: false, ...(fp.subsOnly ? { subsOnly: true } : {}), ...(fp.clubOnly ? { clubOnly: true } : {}), locked: true, authorId: target.id } // [RP-V7.296] locked feed tile: no media URL rides the payload // [RP-V7.298] // [RP-V7.316] allowDownloads
-        : { id: fp.id, kind: fp.kind === "video" ? "video" : "photo", src: "/photos/feed/" + fp.file, poster: rpFeedPosterUrl484(fp), /* [RP-V7.484] feed-video poster for the profile grid tiles */ thumb: fp.kind === "photo" ? rpThumbUrl485("/photos/feed/" + fp.file) : null, /* [RP-V7.485] feed-photo variant for the tile */ views: fp.views || 0, likes: Array.isArray(fp.likes) ? fp.likes.length : 0, createdAt: fp.createdAt || "", crMuted: fp.crMuted || null, allowDownloads: fp.allowDownloads !== false, ...(fp.clubOnly ? { clubOnly: true } : {}), ...(fp.subsOnly ? { subsOnly: true } : {}), ...(fp.shoutoutFor ? { shoutoutFor: fp.shoutoutFor } : {}), text: fp.text || "", likedByMe: Array.isArray(fp.likes) ? fp.likes.includes(ctx.user.id) : false, comments: reelPublicComments({ comments: Array.isArray(fp.comments) ? fp.comments : [] }, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: fp.authorId || null, avatarOf: avatarResolver497(ctx.db) }), commentCount: Array.isArray(fp.comments) ? fp.comments.length : 0, reposts: Array.isArray(fp.reposts) ? fp.reposts.length : 0, myReposted: (Array.isArray(fp.reposts) && fp.reposts.some((x) => x && x.u === ctx.user.id)) || (Array.isArray(fp.reshares) && fp.reshares.some((x) => x && x.u === ctx.user.id)), giftCount: pgFeed409["feed:" + fp.id] || 0 /* [RP-V7.409] the profile Feed rail paints the full canonical row */ }) // [RP-V7.286] // [RP-V7.298] // [RP-V7.300] fulfilled-shoutout marker // [RP-V7.316] allowDownloads
+        : { id: fp.id, kind: fp.kind === "video" ? "video" : "photo", src: "/photos/feed/" + fp.file, poster: rpFeedPosterUrl484(fp), /* [RP-V7.484] feed-video poster for the profile grid tiles */ thumb: fp.kind === "photo" ? rpThumbUrl485("/photos/feed/" + fp.file) : null, /* [RP-V7.485] feed-photo variant for the tile */ views: fp.views || 0, likes: Array.isArray(fp.likes) ? fp.likes.length : 0, createdAt: fp.createdAt || "", crMuted: fp.crMuted || null, allowDownloads: fp.allowDownloads !== false, ...(fp.clubOnly ? { clubOnly: true } : {}), ...(fp.subsOnly ? { subsOnly: true } : {}), ...(fp.shoutoutFor ? { shoutoutFor: fp.shoutoutFor } : {}), text: fp.text || "", likedByMe: Array.isArray(fp.likes) ? fp.likes.includes(ctx.user.id) : false, comments: reelPublicComments({ comments: Array.isArray(fp.comments) ? fp.comments : [] }, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: fp.authorId || null, avatarOf: avatarThumbResolver776(ctx.db) }), commentCount: Array.isArray(fp.comments) ? fp.comments.length : 0, reposts: Array.isArray(fp.reposts) ? fp.reposts.length : 0, myReposted: (Array.isArray(fp.reposts) && fp.reposts.some((x) => x && x.u === ctx.user.id)) || (Array.isArray(fp.reshares) && fp.reshares.some((x) => x && x.u === ctx.user.id)), giftCount: pgFeed409["feed:" + fp.id] || 0 /* [RP-V7.409] the profile Feed rail paints the full canonical row */ }) // [RP-V7.286] // [RP-V7.298] // [RP-V7.300] fulfilled-shoutout marker // [RP-V7.316] allowDownloads
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
       .slice(0, 60);
   } catch (e) { }
@@ -21548,7 +21664,7 @@ function friendCard761(u) {
     id: u.id,
     name: u.name,
     username: u.username || "",
-    photo: u.photo || null,
+    photo: rpAvatarThumb776(u.photo || null), // [RP-V7.776] small slot: avatar thumb when minted
     prem692: prem692Active(u.id) ? 1 : 0,
   };
 }
@@ -22105,7 +22221,7 @@ app.get("/api/profile-views/mine", (req, res) => {
       id: u.id,
       name: u.name,
       username: u.username || "",
-      photo: photo || null,
+      photo: rpAvatarThumb776(photo || null), // [RP-V7.776] small slot: avatar thumb when minted
       at: new Date(at).toISOString(),
       iFollow: iFollowSet.has(u.id),
       followsMe: followsMeSet.has(u.id),
@@ -22790,7 +22906,7 @@ app.get("/api/story/tray", (req, res) => {
     list.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     const stories = list.map((s) => storyPublic(s, vdb, ctx.user.id, pgTray409, db.cd450 && db.cd450[s.id])); // [RP-V7.450]
     authors.push({
-      author: { id: authorId, name: brief.name, photo: (acct && acct.photo) || photos[0] || null }, // [RP-V7.89] the FACE is user.photo — gallery[0] showed the old photo after an avatar pick
+      author: { id: authorId, name: brief.name, photo: rpAvatarThumb776((acct && acct.photo) || photos[0] || null) /* [RP-V7.776] small slot: avatar thumb when minted */ }, // [RP-V7.89] the FACE is user.photo — gallery[0] showed the old photo after an avatar pick
       iFollow: following.has(authorId),
       isSelf: authorId === ctx.user.id,
       allViewed: stories.every((s) => s.viewedByMe),
@@ -22827,7 +22943,7 @@ app.get("/api/story/tray", (req, res) => {
           const racct = ctx.db.users.find((u) => u.id === e.u);
           const rphotos = racct ? accountPhotos(racct) : [];
           g = {
-            author: { id: e.u, name: rb.name, photo: (racct && racct.photo) || rphotos[0] || null },
+            author: { id: e.u, name: rb.name, photo: rpAvatarThumb776((racct && racct.photo) || rphotos[0] || null) /* [RP-V7.776] small slot: avatar thumb when minted */ },
             iFollow: following.has(e.u),
             isSelf: e.u === ctx.user.id,
             allViewed: false,
@@ -22877,7 +22993,7 @@ app.get("/api/story/tray", (req, res) => {
     canPost: storyCanPost(ctx.user),
     canLike: storyCanLike(ctx.user),
     canGift: storyCanGift(ctx.user),
-    me: { id: ctx.user.id, name: ctx.user.name, photo: ctx.user.photo || mePhotos[0] || null }, // [RP-V7.89] face, not gallery[0]
+    me: { id: ctx.user.id, name: ctx.user.name, photo: rpAvatarThumb776(ctx.user.photo || mePhotos[0] || null) /* [RP-V7.776] small slot: avatar thumb when minted */ }, // [RP-V7.89] face, not gallery[0]
     authors: authors.slice(0, STORY_TRAY_MAX_AUTHORS),
   });
 });
@@ -23052,7 +23168,7 @@ app.get("/api/story/poll-voters", (req, res) => {
     total++;
     const u = byId[uid];
     if (u && !u.deletionAt && !accountLockedOut(u) && options[ix].voters.length < RP_VIEWERS_CAP_303)
-      options[ix].voters.push({ id: u.id, name: u.name, username: u.username || "", photo: u.photo || null });
+      options[ix].voters.push({ id: u.id, name: u.name, username: u.username || "", photo: rpAvatarThumb776(u.photo || null) }); // [RP-V7.776] small slot: avatar thumb when minted
   }
   res.json({ ok: true, storyId: s.id, question: st.question || "", total, options });
 });
@@ -23217,7 +23333,7 @@ function feedPublic(ctx, p, following, fanAccess296, clubAccess298, pg409) { // 
   if ((p.subsOnly || p.clubOnly) && p.authorId !== ctx.user.id && ((p.subsOnly && !(fanAccess296 && fanAccess296.has(p.authorId))) || (p.clubOnly && !(clubAccess298 && clubAccess298.has(p.authorId))))) { // [RP-V7.298]
     return {
       id: p.id,
-      author: { id: p.authorId, name: brief.name, photo: (acct && acct.photo) || photos[0] || null },
+      author: { id: p.authorId, name: brief.name, photo: rpAvatarThumb776((acct && acct.photo) || photos[0] || null) /* [RP-V7.776] small slot: avatar thumb when minted */ },
       ...(p.subsOnly ? { subsOnly: true } : {}), ...(p.clubOnly ? { clubOnly: true } : {}), locked: true, // [RP-V7.298]
       text: "",
       kind: p.kind || (p.file ? "photo" : "text"),
@@ -23239,7 +23355,7 @@ function feedPublic(ctx, p, following, fanAccess296, clubAccess298, pg409) { // 
   }
   return {
     id: p.id,
-    author: { id: p.authorId, name: brief.name, photo: (acct && acct.photo) || photos[0] || null }, // [RP-V7.89] face, not gallery[0]
+    author: { id: p.authorId, name: brief.name, photo: rpAvatarThumb776((acct && acct.photo) || photos[0] || null) /* [RP-V7.776] small slot: avatar thumb when minted */ }, // [RP-V7.89] face, not gallery[0]
     text: p.text || "",
     kind: p.kind || (p.file ? "photo" : "text"),
     url: p.file ? "/photos/feed/" + p.file : null,
@@ -23249,7 +23365,7 @@ function feedPublic(ctx, p, following, fanAccess296, clubAccess298, pg409) { // 
     // [RP-V7.95] engagement counts ride the feed payload (public, like
     // the like count): comments in the public name/text shape, repost
     // count + the caller's own state, share and view counters.
-    comments: reelPublicComments({ comments: Array.isArray(p.comments) ? p.comments : [] }, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: p.authorId || null, avatarOf: avatarResolver497(ctx.db) }), // [RP-V7.313] comment bylines resolve live too (the post's own byline above already rides socialBrief) // [RP-V7.497]
+    comments: reelPublicComments({ comments: Array.isArray(p.comments) ? p.comments : [] }, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: p.authorId || null, avatarOf: avatarThumbResolver776(ctx.db) }), // [RP-V7.313] comment bylines resolve live too (the post's own byline above already rides socialBrief) // [RP-V7.497]
     commentCount: Array.isArray(p.comments) ? p.comments.length : 0,
     reposts: Array.isArray(p.reposts) ? p.reposts.length : 0,
     myReposted: (Array.isArray(p.reposts) && p.reposts.some((x) => x && x.u === ctx.user.id)) || (Array.isArray(p.reshares) && p.reshares.some((x) => x && x.u === ctx.user.id)), // [RP-V7.101] own reshare shows as my repost state; the public count above stays reposts-only
@@ -23677,7 +23793,7 @@ app.post("/api/feed/comment", photoUpload(async (req, res) => { // [RP-V7.498] t
       go: { screen: "ownprofile" },
     });
   brainLearn577(ctx, "photo", postId, p, "comment"); // [RP-V7.577] a comment teaches the brain
-  res.json({ ok: true, comment: publicComment497(comment, ctx.db, p.authorId, ctx.user.id), comments: reelPublicComments({ comments: p.comments }, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: p.authorId, avatarOf: avatarResolver497(ctx.db) }), commentCount: p.comments.length }); // [RP-V7.313] the returned list's bylines resolve live // [RP-V7.497] full comment shape + opts
+  res.json({ ok: true, comment: publicComment497(comment, ctx.db, p.authorId, ctx.user.id), comments: reelPublicComments({ comments: p.comments }, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: p.authorId, avatarOf: avatarThumbResolver776(ctx.db) }), commentCount: p.comments.length }); // [RP-V7.313] the returned list's bylines resolve live // [RP-V7.497] full comment shape + opts
 }));
 // [RP-V7.497] Feed comment like toggle — the feed-store twin of
 // POST /api/reel/comment/like (same stored likes array + derived
@@ -23980,7 +24096,7 @@ app.delete("/api/photo/:id", (req, res) => {
   if (ownerRec) accountPhotos(ownerRec).forEach((u) => { const f = fileOf(u); if (f) stillUsed.add(f); });
   photoUrlsOf123(p).forEach((u) => {
     const f = fileOf(u);
-    if (f && !f.includes("/") && !stillUsed.has(f)) { fs.unlink(path.join(PHOTO_DIR, f), () => {}); rpThumbForget485(u); } // [RP-V7.485] the variant goes with its original
+    if (f && !f.includes("/") && !stillUsed.has(f)) { fs.unlink(path.join(PHOTO_DIR, f), () => {}); rpThumbForget485(u); rpAvatarThumbForget776(u); } // [RP-V7.485] the variant goes with its original // [RP-V7.776] the avatar thumb goes with it too
   });
   res.json({ ok: true });
 });
@@ -24774,7 +24890,7 @@ app.get("/api/members", (req, res) => {
       profileTypeLabel: profileTypeLabel(u),
       // [RP-V7.50] the account's stored photo wins; the live-player
       // name match remains as the fallback for accounts without one.
-      photo: u.photo || (nameCount[k] === 1 ? photoByName[k] || null : null),
+      photo: rpAvatarThumb776(u.photo || (nameCount[k] === 1 ? photoByName[k] || null : null)), // [RP-V7.776] small slot: avatar thumb when minted
       followers,
       via: via || null, // [RP-V7.248] { network, handle } when this row matched on a linked handle
       socials: ffLinkedSocials248(u), // [RP-V7.248] accounts this member linked — found cards show them
@@ -24922,7 +25038,7 @@ function stampRemActor270(rem, o, adb) {
     rem.fromId = o.actorId;
     rem.fromName = String(o.actorName || "").slice(0, 60);
     const au = (adb.users || []).find((x) => x && x.id === o.actorId);
-    if (au && au.photo) rem.fromPhoto = String(au.photo).slice(0, 500);
+    if (au && au.photo) rem.fromPhoto = String(rpAvatarThumb776(au.photo) || au.photo).slice(0, 500); // [RP-V7.776] the bell row is a small slot: stamp the thumb when minted
     else delete rem.fromPhoto;
   } catch (e) { /* actor stamps must never break a notification */ }
 }
@@ -28108,12 +28224,12 @@ function battle517GifterList(b, side) {
 }
 function battle517Top(b, side, misted) {
   if (misted) return []; // Mist hides the score — the podium must not leak it back as gifter totals
-  return battle517GifterList(b, side).slice(0, 3).map((g) => ({ name: g.name, photo: g.photo || null, glv: g.glv || 0, charms: g.charms, pts: g.pts }));
+  return battle517GifterList(b, side).slice(0, 3).map((g) => ({ name: g.name, photo: rpAvatarThumb776(g.photo || null), glv: g.glv || 0, charms: g.charms, pts: g.pts })); // [RP-V7.776] small slot: avatar thumb when minted
 }
 function battle517Mvp(b, side) {
   if (!side) return null;
   const top = battle517GifterList(b, side)[0];
-  return top ? { name: top.name, photo: top.photo || null, glv: top.glv || 0, charms: top.charms, pts: top.pts } : null;
+  return top ? { name: top.name, photo: rpAvatarThumb776(top.photo || null), glv: top.glv || 0, charms: top.charms, pts: top.pts } : null; // [RP-V7.776] small slot: avatar thumb when minted
 }
 // The payload for ONE audience: "forSide" is the side whose room / host
 // is receiving (their own score is always true; the opponent's score
@@ -33285,7 +33401,7 @@ function saved349ResolveReel(r, c) {
     heartLikes: hl,
     giftCount: postGiftCountOf262(c.pg, "reel", r.id),
     myHeart: Array.isArray(r.heartLikes) && r.heartLikes.includes(c.uid),
-    comments: reelPublicComments(r, c.nameOf, { viewerId: c.uid || null, authorId: reelAuthorKeyFor(c.adb, r), avatarOf: avatarResolver497(c.adb) }), // [RP-V7.497]
+    comments: reelPublicComments(r, c.nameOf, { viewerId: c.uid || null, authorId: reelAuthorKeyFor(c.adb, r), avatarOf: avatarThumbResolver776(c.adb) }), // [RP-V7.497]
     commentCount: Array.isArray(r.comments) ? r.comments.length : 0,
     reposts: rp,
     myReposted:
@@ -33312,7 +33428,7 @@ function saved349ResolvePhoto(p, c) {
   if (aud !== "everyone" && p.owner !== c.uid) {
     if (aud !== "followers" || !p.owner || !c.following.has(p.owner)) return null;
   }
-  const pub = photoPublicPost(p, c.uid, c.likesDb, c.commentsDb, c.repostsDb, c.pg, c.fanAccess, c.clubAccess, c.nameOf, avatarResolver497(c.adb)); // [RP-V7.497]
+  const pub = photoPublicPost(p, c.uid, c.likesDb, c.commentsDb, c.repostsDb, c.pg, c.fanAccess, c.clubAccess, c.nameOf, avatarThumbResolver776(c.adb)); // [RP-V7.497]
   return {
     kind: "photopost", id: p.id, owner: p.owner || null, ownerName: pub.author || "",
     src: pub.photo, views: 0, caption: pub.caption || "",
@@ -36430,7 +36546,7 @@ app.get("/api/fanclub/club", (req, res) => {
         if (locked) {
           return { id: r.id, author: recipient.name || r.author, authorId: recipient.id, ...(r.subsOnly ? { subsOnly: true } : {}), clubOnly: true, locked: true, allowDownloads: false, caption: "", createdAt: r.createdAt, url: null, kind: r.kind || null, views: 0, heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0, giftCount: postGiftCountOf262(pg298, "reel", r.id), comments: [], commentCount: 0, reposts: Array.isArray(r.reposts) ? r.reposts.length : 0, crMuted: null };
         }
-        return { id: r.id, author: recipient.name || r.author, authorId: recipient.id, ...(r.subsOnly ? { subsOnly: true } : {}), clubOnly: true, allowDownloads: r.allowDownloads !== false, caption: r.caption || "", createdAt: r.createdAt, url: r.url || (r.file ? rpReelUrl772(r.file) : null) /* [RP-V7.774] direct R2 URL when registered */, poster: rpReelPoster772(r), kind: r.kind || null, views: mediaViewCount(vdb, "reel:" + r.id), heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0, giftCount: postGiftCountOf262(pg298, "reel", r.id), myHeart: Array.isArray(r.heartLikes) && r.heartLikes.includes(ctx.user.id), comments: reelPublicComments(r, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: recipient.id, avatarOf: avatarResolver497(ctx.db) }), commentCount: Array.isArray(r.comments) ? r.comments.length : 0, reposts: Array.isArray(r.reposts) ? r.reposts.length : 0, crMuted: r.crMuted || null, myReposted: (Array.isArray(r.reposts) && r.reposts.some((x) => x && x.u === ctx.user.id)) || (Array.isArray(r.reshares) && r.reshares.some((x) => x && x.u === ctx.user.id)) };
+        return { id: r.id, author: recipient.name || r.author, authorId: recipient.id, ...(r.subsOnly ? { subsOnly: true } : {}), clubOnly: true, allowDownloads: r.allowDownloads !== false, caption: r.caption || "", createdAt: r.createdAt, url: r.url || (r.file ? rpReelUrl772(r.file) : null) /* [RP-V7.774] direct R2 URL when registered */, poster: rpReelPoster772(r), kind: r.kind || null, views: mediaViewCount(vdb, "reel:" + r.id), heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0, giftCount: postGiftCountOf262(pg298, "reel", r.id), myHeart: Array.isArray(r.heartLikes) && r.heartLikes.includes(ctx.user.id), comments: reelPublicComments(r, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: recipient.id, avatarOf: avatarThumbResolver776(ctx.db) }), commentCount: Array.isArray(r.comments) ? r.comments.length : 0, reposts: Array.isArray(r.reposts) ? r.reposts.length : 0, crMuted: r.crMuted || null, myReposted: (Array.isArray(r.reposts) && r.reposts.some((x) => x && x.u === ctx.user.id)) || (Array.isArray(r.reshares) && r.reshares.some((x) => x && x.u === ctx.user.id)) };
       });
   } catch (e) { }
   let photoPosts = [];
@@ -36438,7 +36554,7 @@ app.get("/api/fanclub/club", (req, res) => {
     photoPosts = readPhotoPosts().posts
       .filter((x) => x && x.owner === recipient.id && x.clubOnly)
       .slice(0, 60)
-      .map((x) => photoPublicPost(x, ctx.user.id, readPhotoLikes(), readPhotoComments(), readPhotoReposts(), pg298, fanSet, clubSet, nameResolver313(ctx.db), avatarResolver497(ctx.db))); // [RP-V7.313] // [RP-V7.497]
+      .map((x) => photoPublicPost(x, ctx.user.id, readPhotoLikes(), readPhotoComments(), readPhotoReposts(), pg298, fanSet, clubSet, nameResolver313(ctx.db), avatarThumbResolver776(ctx.db))); // [RP-V7.313] // [RP-V7.497]
   } catch (e) { }
   let feedPosts = [];
   try {
@@ -37728,7 +37844,7 @@ app.get("/api/leaderboard", (req, res) => {
       if (!u || u.deletionAt || accountLockedOut(u)) continue;
       list.push({
         id: u.id, name: u.name, username: u.username || "",
-        photo: u.photo || null, total, glv: gifterLevelOf338(u.id),
+        photo: rpAvatarThumb776(u.photo || null), total, glv: gifterLevelOf338(u.id), // [RP-V7.776] small slot: avatar thumb when minted
       });
     }
     list.sort((a, b) => (b.total - a.total) || String(a.name || "").localeCompare(String(b.name || "")));
@@ -38798,7 +38914,7 @@ function eventPublic554(ev, adb, meId, following) {
       id: fid,
       name: fu ? fu.name || fu.username || "Member" : "Member",
       username: fu ? fu.username || "" : "",
-      photo: fu && fu.photo ? String(fu.photo).slice(0, 500) : null,
+      photo: fu && fu.photo ? rpAvatarThumb776(String(fu.photo).slice(0, 500)) : null, // [RP-V7.776] small slot: avatar thumb when minted
       following: !!(meId && following && following.indexOf(fid) >= 0),
       mine: !!(meId && fid === meId),
     };
