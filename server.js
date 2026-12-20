@@ -1784,7 +1784,35 @@ app.get("/avatar680/locked/:file", (req, res) => {
   }
   res.sendFile(path.join(__dirname, "public", "avatar680", "models", rec.file));
 });
-app.use(express.static(path.join(__dirname, "public")));
+/* [RP-V7.772] PERF PASS — app-shell + static caching, made deliberate.
+   Through V7.770 this mount ran on serve-static defaults and the live
+   shell response carried `Cache-Control: public, max-age=0` with NO
+   ETag at the edge (Cloudflare strips it when it gzips — the origin
+   does send a weak ETag and honours both validators with a 304,
+   rig-verified). The policy is now explicit: ETag + Last-Modified on,
+   and the two files whose freshness decides what build a phone runs —
+   index.html (the shell) and sw.js (the worker that precaches it) —
+   are pinned to `no-cache`: every open revalidates, an unchanged build
+   costs a 304 round trip instead of the 3,423,045 B gzip wire Branden's
+   Dec 19 recording crawled through, and a NEW build still lands on
+   the very next open (no versioned-URL scheme, nothing extra to bump
+   at ship time — the ship workflow is untouched). Everything else on
+   this mount keeps the historical default (max-age=0 + validators);
+   the dedicated media mounts (/photos, /reel-files — immutable 30 d)
+   are separate and untouched, and the V7.464 gift-film rule is NOT
+   overridden here: its middleware runs before this mount and
+   setHeaders stays silent for giftfx-*.mp4 / trex-roar5.mp4 so their
+   forced `no-cache` survives exactly as before. */
+app.use(express.static(path.join(__dirname, "public"), {
+  etag: true,
+  lastModified: true,
+  setHeaders: (res, filePath772) => {
+    const base772 = path.basename(filePath772);
+    if (base772 === "index.html" || base772 === "sw.js") {
+      res.setHeader("Cache-Control", "no-cache");
+    }
+  },
+}));
 
 // ---------------------------------------------------------------------------
 // Email/phone signups for reminders & special-event invites.
@@ -6344,6 +6372,33 @@ function rpPosterUrl482(r) {
     ? "/reel-files/" + rpPosterName482(r.file)
     : null;
 }
+/* [RP-V7.772] PERF PASS — direct R2 URLs for the reels feed. Through
+   V7.770 every serializer handed out /reel-files/<file> URLs, and the
+   [RP-R2-1202] interceptor 302-redirected each one to its R2 public
+   URL — measured Dec 19, 2026: one 38 KB poster ≈ 0.99 s end to end,
+   the Render-origin redirect hop dominating (the black tiles filling
+   one by one in Branden's recording). When the R2 engine has the file
+   registered (copied), the feed now carries the direct R2 URL and the
+   hop is gone; when it has not (engine off, copy pending), the URL is
+   the /reel-files/ path exactly as before, and that route — local
+   mount + interceptor — keeps working for every URL ever handed out.
+   publicUrlForRel reads only the registry (no network), so this costs
+   nothing per record. */
+function rpR2Direct772(rel) {
+  try {
+    if (rpR2Inst1202 && rpR2Inst1202.enabled()) return rpR2Inst1202.publicUrlForRel(rel) || null;
+  } catch (e) { }
+  return null;
+}
+function rpReelUrl772(file) {
+  if (!file) return null;
+  return rpR2Direct772("reels/" + file) || ("/reel-files/" + file);
+}
+function rpReelPoster772(r) {
+  const local = rpPosterUrl482(r);
+  if (!local || !r || !r.file) return local;
+  return rpR2Direct772("reels/" + rpPosterName482(r.file)) || local;
+}
 function rpPosterUnlink482(file) {
   if (!file) return;
   try {
@@ -6909,11 +6964,24 @@ function rxToggle(map, uid, emoji) {
   return true;
 }
 app.get("/api/reels", (req, res) => {
+  // [RP-V7.772] PERF PASS — feed pagination. ?limit=1..100&offset=N
+  // page the ranked list at the slice point below; ranking, filters
+  // and the V7.673 boost partition all run over the full list first,
+  // exactly as before, so a page is a window onto the SAME order the
+  // unpaginated route has always returned. With neither param the
+  // route is byte-identical to V7.770 (limit 100, offset 0) — the
+  // profile top-up, the Home rails and the Friends fetches that read
+  // this route whole are untouched; only the main feed client pages.
+  let pgLim772 = parseInt(req.query.limit, 10);
+  if (!Number.isFinite(pgLim772)) pgLim772 = 100;
+  pgLim772 = Math.min(100, Math.max(1, pgLim772));
+  let pgOff772 = parseInt(req.query.offset, 10);
+  if (!Number.isFinite(pgOff772) || pgOff772 < 0) pgOff772 = 0;
   // [RP-V7.487] Guest payload cache: headerless requests are the
   // guest path; serve the serialized body while it is fresh
   // (<=3000 ms, no store write since it was built).
   if (!req.headers.authorization) {
-    const gk487 = "reels|" + (req.query.friends || "") + "|" + (req.query.category || "");
+    const gk487 = "reels|" + (req.query.friends || "") + "|" + (req.query.category || "") + "|" + pgLim772 + "|" + pgOff772; // [RP-V7.772] the page rides the cache key — pages can never serve each other's bodies
     const gh487 = rpGuestHit487(gk487);
     if (gh487 !== null) { res.setHeader("Content-Type", "application/json; charset=utf-8"); return res.send(gh487); }
     const oj487 = res.json.bind(res);
@@ -7051,7 +7119,7 @@ app.get("/api/reels", (req, res) => {
     } catch (e) { sig451 = null; urec451 = null; }
   }
   const now451 = Date.now();
-  const list = all.slice(0, 100).map((r) => {
+  const list = all.slice(pgOff772, pgOff772 + pgLim772).map((r) => { // [RP-V7.772] was slice(0, 100) — the defaults reproduce it exactly
     // [RP-V7.313] the byline is the author's CURRENT display name,
     // resolved by author key; the stored snapshot is the fallback.
     const aKey313r = adb296r ? reelAuthorKeyFor(adb296r, r) : (r.authorId || null);
@@ -7123,12 +7191,12 @@ app.get("/api/reels", (req, res) => {
       audience: r.audience || "everyone",
       category: r.category === "gaming" ? "gaming" : null, // [RP-GAMING]
       createdAt: r.createdAt,
-      url: "/reel-files/" + r.file,
-      poster: rpPosterUrl482(r), // [RP-V7.482] the grid tile's instant picture (null until minted)
+      url: rpReelUrl772(r.file), // [RP-V7.772] direct R2 URL when the copy is registered — no Render redirect hop (was "/reel-files/" + r.file)
+      poster: rpReelPoster772(r), // [RP-V7.482] the grid tile's instant picture (null until minted) // [RP-V7.772] direct R2 URL when registered
       kind: r.kind || null,
       sourceId: r.sourceId || null,
       sourceAuthor: src ? ((adb296r ? nameOf313r(reelAuthorKeyFor(adb296r, src)) : null) || src.author || r.sourceAuthor || null) : (r.sourceAuthor || null), // [RP-V7.313] the source author's CURRENT name when the source reel rides this page
-      sourceUrl: src ? "/reel-files/" + src.file : null,
+      sourceUrl: src ? rpReelUrl772(src.file) : null, // [RP-V7.772] direct R2 URL when registered (was "/reel-files/" + src.file)
       stitchStart: typeof r.stitchStart === "number" ? r.stitchStart : null,
       stitchDur: typeof r.stitchDur === "number" ? r.stitchDur : null,
       trimStart: typeof r.trimStart === "number" ? r.trimStart : null,
@@ -7183,7 +7251,7 @@ app.get("/api/reels", (req, res) => {
     };
   });
   for (const r673o of list) if (r673o && adsReelMap673.has(r673o.id)) r673o.boosted = true; // [RP-V7.673] the Boosted flag rides the payload
-  res.json({ ok: true, reels: list, ranked: true }); // [RP-BRAIN] every caller gets a brain-ordered list now; ranked:true tells clients to keep the server order
+  res.json({ ok: true, reels: list, ranked: true, total: all.length, offset: pgOff772, limit: pgLim772, hasMore: (pgOff772 + list.length) < all.length }); // [RP-BRAIN] every caller gets a brain-ordered list now; ranked:true tells clients to keep the server order // [RP-V7.772] total/offset/limit/hasMore ride along for the paging client; older clients ignore them
 });
 
 // ---------------------------------------------------------------------------
