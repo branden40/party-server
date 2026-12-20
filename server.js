@@ -7441,7 +7441,7 @@ function rpShareReel511(req, res) {
       // "everyone" is gated, and a share card must never leak it.
       if (rec && rec.file && !rec.subsOnly && !rec.clubOnly && (rec.audience || "everyone") === "everyone") { // [RP-V7.296] a subscriber-only reel never rides the public share card // [RP-V7.298] nor does a club-only reel
         const origin = siteOrigin(req);
-        const video = origin + "/reel-files/" + rec.file;
+        const video = rpR2Direct772("reels/" + rec.file) || (origin + "/reel-files/" + rec.file); // [RP-V7.774] direct R2 URL when registered — no Render redirect hop (fallback byte-identical)
         const ext = String(rec.file).split(".").pop().toLowerCase();
         const videoType =
           ext === "mp4" ? "video/mp4"
@@ -7456,11 +7456,11 @@ function rpShareReel511(req, res) {
         let adb511 = null;
         try { adb511 = readAccounts(); } catch (e) {}
         const handle511 = rpShareHandle511(adb511, adb511 ? reelAuthorKeyFor(adb511, rec) : (rec.authorId || null), rec.author);
-        const poster511 = rpPosterUrl482(rec);
+        const poster511 = rpReelPoster772(rec); // [RP-V7.774] direct R2 URL when registered
         let image511 = origin + "/logo-poster.jpg";
         let dims511 = rpImgDims511(path.join(__dirname, "public", "logo-poster.jpg"));
         if (poster511) {
-          image511 = origin + poster511;
+          image511 = poster511.startsWith("http") ? poster511 : origin + poster511; // [RP-V7.774] an R2 poster URL is already absolute
           dims511 = rpImgDims511(path.join(REELS_DIR, rpPosterName482(rec.file)));
         }
         return rpSharePage269(res, {
@@ -7679,6 +7679,21 @@ app.get("/story/:id", (req, res) => {
 // captions carry that hashtag, newest first. Public counts; the
 // caller's own like/repost state rides with a valid token, exactly
 // like the surfaces these posts normally ride.
+// ---------------------------------------------------------------------------
+// [RP-V7.774] DIRECT STORAGE, EVERYWHERE THE FEED'S TREATMENT REACHES.
+// V7.772 gave GET /api/reels direct R2 URLs (rpReelUrl772 /
+// rpReelPoster772: the direct URL when the R2 engine has the file
+// registered, the /reel-files/ path exactly as before when it has
+// not). Every other serializer that hands out a reel url/poster
+// still built the /reel-files/ path, so tag pages, profiles, guest
+// profiles, search, sound pages, saved tiles, share cards and the
+// club room each paid the Render 302 hop per video and poster.
+// This build applies the same two helpers at those call sites —
+// nothing else: same fields, same values, same order, same counts.
+// When a file is not R2-registered the emitted value is
+// byte-identical to V7.773. The /reel-files/ route itself is
+// untouched and keeps resolving every URL ever handed out.
+// ---------------------------------------------------------------------------
 app.get("/api/tag/:tag", (req, res) => {
   const tag = String(req.params.tag || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40);
   if (!tag) return res.status(400).json({ ok: false, error: "Bad tag" });
@@ -7728,7 +7743,7 @@ app.get("/api/tag/:tag", (req, res) => {
       author: author313tag, // [RP-V7.313]
       caption: r.caption,
       createdAt: r.createdAt,
-      url: "/reel-files/" + r.file,
+      url: rpReelUrl772(r.file), // [RP-V7.774] direct R2 URL when registered (was "/reel-files/" + r.file)
       views: mediaViewCount(readViews(), "reel:" + r.id),
       heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0,
       giftCount: postGiftCountOf262(pg262, "reel", r.id), // [RP-V7.262]
@@ -8532,7 +8547,7 @@ function origSoundUsable335(snd) {
 }
 function origSoundUrl335(snd) {
   if (!snd || !snd.sourceFile) return null;
-  return snd.sourceKind === "feed" ? "/photos/feed/" + snd.sourceFile : "/reel-files/" + snd.sourceFile;
+  return snd.sourceKind === "feed" ? "/photos/feed/" + snd.sourceFile : rpReelUrl772(snd.sourceFile); // [RP-V7.774] reel-sourced sound: direct R2 URL when registered
 }
 function origName335(adb, id, fallback) {
   try {
@@ -8557,7 +8572,7 @@ function origLivePosts335(snd, adb) {
       if (!u) continue;
       if (u.kind === "reel") {
         const r = reelMap[u.id]; if (!r || !r.file) continue;
-        out.push({ kind: "reel", id: r.id, url: "/reel-files/" + r.file, poster: rpPosterUrl482(r), caption: r.caption || "", author: origName335(adb, r.authorId, r.author), authorId: r.authorId || null, views: mediaViewCount(vdb, "reel:" + r.id), createdAt: r.createdAt || null });
+        out.push({ kind: "reel", id: r.id, url: rpReelUrl772(r.file), poster: rpReelPoster772(r), /* [RP-V7.774] direct R2 URLs when registered */ caption: r.caption || "", author: origName335(adb, r.authorId, r.author), authorId: r.authorId || null, views: mediaViewCount(vdb, "reel:" + r.id), createdAt: r.createdAt || null });
       } else if (u.kind === "feed") {
         const p = feedPosts[u.id]; if (!p || !p.file) continue;
         out.push({ kind: "feed", id: p.id, url: "/photos/feed/" + p.file, caption: p.text || "", author: origName335(adb, p.authorId, p.authorName), authorId: p.authorId || null, views: typeof p.views === "number" ? p.views : 0, createdAt: p.createdAt || null, allowDownloads: p.allowDownloads !== false }); // [RP-V7.512] the tile's player gates its download on this
@@ -9170,7 +9185,7 @@ function trackPosts548(trackId, adb) {
     const vdb = readViews();
     for (const r of listReels()) {
       if (!r || r.musicTrackId !== trackId || !r.file) continue;
-      out.push({ kind: "reel", id: r.id, url: "/reel-files/" + r.file, poster: rpPosterUrl482(r), caption: r.caption || "", author: origName335(adb, r.authorId, r.author), authorId: r.authorId || null, views: mediaViewCount(vdb, "reel:" + r.id), createdAt: r.createdAt || null });
+      out.push({ kind: "reel", id: r.id, url: rpReelUrl772(r.file), poster: rpReelPoster772(r), /* [RP-V7.774] direct R2 URLs when registered */ caption: r.caption || "", author: origName335(adb, r.authorId, r.author), authorId: r.authorId || null, views: mediaViewCount(vdb, "reel:" + r.id), createdAt: r.createdAt || null });
     }
     const feedPosts = readFeed().posts || {};
     for (const pid of Object.keys(feedPosts)) {
@@ -9722,11 +9737,11 @@ app.post("/api/reel", (req, res) => {
           if (so300 && so300.ok) {
             try { updateReelEntry(entry.id, { shoutoutFor: { id: so300.requestId, name: so300.buyerName || "" }, shoutoutRequestId: so300.requestId }); } catch (e) { }
           }
-          res.json({ ok: true, id: entry.id, url: "/reel-files/" + entry.file, shoutout: so300 });
+          res.json({ ok: true, id: entry.id, url: rpReelUrl772(entry.file), shoutout: so300 }); // [RP-V7.774]
         })
-        .catch(() => res.json({ ok: true, id: entry.id, url: "/reel-files/" + entry.file }));
+        .catch(() => res.json({ ok: true, id: entry.id, url: rpReelUrl772(entry.file) })); // [RP-V7.774]
     }
-    res.json({ ok: true, id: entry.id, url: "/reel-files/" + entry.file });
+    res.json({ ok: true, id: entry.id, url: rpReelUrl772(entry.file) }); // [RP-V7.774]
   });
 });
 
@@ -13734,7 +13749,7 @@ function commentReelReplyRows604(c, viewerId, nameOf313) {
       }
     } catch (e) { locked = true; } // an access check that cannot run never leaks the URL
     if (locked) { rows.push({ reelId: String(r.id), name: String(nm).slice(0, 40), ts: rr.ts || null, locked: true }); continue; }
-    rows.push({ reelId: String(r.id), name: String(nm).slice(0, 40), ts: rr.ts || null, url: r.url || (r.file ? "/reel-files/" + r.file : ""), poster: rpPosterUrl482(r) });
+    rows.push({ reelId: String(r.id), name: String(nm).slice(0, 40), ts: rr.ts || null, url: r.url || (r.file ? rpReelUrl772(r.file) : ""), poster: rpReelPoster772(r) /* [RP-V7.774] direct R2 URLs when registered */ });
   }
   return rows;
 }
@@ -16144,7 +16159,7 @@ async function aiVideoRun562(job, style, srcPath, srcMime) {
     const st = fs.statSync(job.outPath);
     if (!st.size) throw new Error("empty result video");
     job.status = "done";
-    job.url = job.baseUrl + "/reel-files/" + job.file;
+    job.url = rpR2Direct772("reels/" + job.file) || (job.baseUrl + "/reel-files/" + job.file); // [RP-V7.774] direct R2 URL when registered (fallback byte-identical)
   } catch (e) {
     console.log("AI VIDEO RESTYLE ERROR:", job.uid, job.styleId, e.message);
     try { fs.unlink(job.outPath, () => {}); } catch (e2) {}
@@ -16909,12 +16924,12 @@ function mediaSearchReelItem(r, all, vdb, uid, adb, pg262, fanAccess296, clubAcc
     ...(r.subsOnly ? { subsOnly: true } : {}), // [RP-V7.296]
     ...(r.clubOnly ? { clubOnly: true } : {}), // [RP-V7.298]
     createdAt: r.createdAt,
-    url: "/reel-files/" + r.file,
-    poster: rpPosterUrl482(r), // [RP-V7.482]
+    url: rpReelUrl772(r.file), // [RP-V7.774] direct R2 URL when registered (was "/reel-files/" + r.file)
+    poster: rpReelPoster772(r), // [RP-V7.482]
     kind: r.kind || null,
     sourceId: r.sourceId || null,
     sourceAuthor: src ? ((adb ? nameOf313s(reelAuthorKeyFor(adb, src)) : null) || src.author || r.sourceAuthor || null) : (r.sourceAuthor || null), // [RP-V7.313] the source author's CURRENT name when the source reel is in the result set
-    sourceUrl: src ? "/reel-files/" + src.file : null,
+    sourceUrl: src ? rpReelUrl772(src.file) : null, // [RP-V7.774] direct R2 URL when registered
     stitchStart: typeof r.stitchStart === "number" ? r.stitchStart : null,
     stitchDur: typeof r.stitchDur === "number" ? r.stitchDur : null,
     trimStart: typeof r.trimStart === "number" ? r.trimStart : null,
@@ -20758,7 +20773,7 @@ function profileTileForPost(kind, id, vdb, likesDb, commentsDb, repostsDb, uid) 
           heartLikes: hl241, giftCount: postGiftCountOf262(mdb296r.postGifts || {}, "reel", r.id),
           myHeart: false, comments: [], commentCount: 0, reposts: Array.isArray(r.reposts) ? r.reposts.length : 0, myReposted: false };
     }
-    return { kind: "reel", id: r.id, src: "/reel-files/" + r.file, poster: rpPosterUrl482(r), views: mediaViewCount(vdb, "reel:" + r.id), caption: r.caption || "", likes: hl241,
+    return { kind: "reel", id: r.id, src: rpReelUrl772(r.file) /* [RP-V7.774] direct R2 URL when registered */, poster: rpReelPoster772(r), views: mediaViewCount(vdb, "reel:" + r.id), caption: r.caption || "", likes: hl241,
       // [RP-V7.241] author + social state for the lightbox rail
       owner: r.authorId || null, ownerName: (adb313t ? (nameOf313t(reelAuthorKeyFor(adb313t, r)) || r.author || "") : (r.author || "")), // [RP-V7.313]
       ...collabPayload453(r, nameOf313t), // [RP-V7.453]
@@ -20934,7 +20949,7 @@ app.get("/api/social/profile", (req, res) => {
             crMuted: null,
             myReposted: false };
         }
-        return { id: r.id, url: r.url || (r.file ? "/reel-files/" + r.file : null), poster: rpPosterUrl482(r), kind: r.kind || "video", caption: r.caption || "", createdAt: r.createdAt || null, views: mediaViewCount(vdb, "reel:" + r.id), allowDownloads: r.allowDownloads !== false, ...(r.clubOnly ? { clubOnly: true } : {}), ...(r.subsOnly ? { subsOnly: true } : {}), ...(r.shoutoutFor ? { shoutoutFor: r.shoutoutFor } : {}), ...(r.replyTo604 ? { replyTo: r.replyTo604 } : {}), // [RP-V7.604] comment-reply context // [RP-V7.298] // [RP-V7.300] fulfilled-shoutout marker // [RP-V7.316] allowDownloads
+        return { id: r.id, url: r.url || (r.file ? rpReelUrl772(r.file) : null) /* [RP-V7.774] direct R2 URL when registered */, poster: rpReelPoster772(r), kind: r.kind || "video", caption: r.caption || "", createdAt: r.createdAt || null, views: mediaViewCount(vdb, "reel:" + r.id), allowDownloads: r.allowDownloads !== false, ...(r.clubOnly ? { clubOnly: true } : {}), ...(r.subsOnly ? { subsOnly: true } : {}), ...(r.shoutoutFor ? { shoutoutFor: r.shoutoutFor } : {}), ...(r.replyTo604 ? { replyTo: r.replyTo604 } : {}), // [RP-V7.604] comment-reply context // [RP-V7.298] // [RP-V7.300] fulfilled-shoutout marker // [RP-V7.316] allowDownloads
         // [RP-V7.241] author + social state for the lightbox rail
         authorId: reelAuthorKeyFor(ctx.db, r) || target.id, // [RP-V7.453] a collab tile keeps its real author id
         ...collabPayload453(r, nameResolver313(ctx.db)), // [RP-V7.453]
@@ -21202,7 +21217,7 @@ app.get("/api/guest/profile", (req, res) => {
       if ((r.audience || "everyone") !== "everyone" || r.subsOnly || r.clubOnly) continue;
       const likes = Array.isArray(r.heartLikes) ? r.heartLikes.length : 0;
       likesTotal += likes;
-      posts.push({ kind: "reel", id: r.id, url: r.url || (r.file ? "/reel-files/" + r.file : null), poster: rpPosterUrl482(r), caption: r.caption || "", createdAt: r.createdAt || null, views: mediaViewCount(vdb, "reel:" + r.id), likes, commentCount: Array.isArray(r.comments) ? r.comments.length : 0 });
+      posts.push({ kind: "reel", id: r.id, url: r.url || (r.file ? rpReelUrl772(r.file) : null) /* [RP-V7.774] direct R2 URL when registered */, poster: rpReelPoster772(r), caption: r.caption || "", createdAt: r.createdAt || null, views: mediaViewCount(vdb, "reel:" + r.id), likes, commentCount: Array.isArray(r.comments) ? r.comments.length : 0 });
     }
   } catch (e) { }
   try {
@@ -23457,7 +23472,7 @@ app.get("/api/feed", (req, res) => {
         const aKey = reelAuthorKeyFor(ctx.db, r);
         if (hidden99.has(rp.u) || (aKey && hidden99.has(aKey))) continue; // [RP-V7.99]
         const aUser = aKey ? ctx.db.users.find((u) => u.id === aKey) : null;
-        scored.push({ pub: { kind: "repost", id: "rp:reel:" + r.id + ":" + rp.u, repostBy: { id: rp.u, name: by.name }, repostedAt: rp.at || null, createdAt: rp.at || null, post: { kind: "reel", id: r.id, author: { id: aKey || null, name: (aUser && aUser.name) || r.author || "" }, url: "/reel-files/" + r.file, caption: r.caption || "" } }, _t: Date.parse(rp.at || "") || 0 });
+        scored.push({ pub: { kind: "repost", id: "rp:reel:" + r.id + ":" + rp.u, repostBy: { id: rp.u, name: by.name }, repostedAt: rp.at || null, createdAt: rp.at || null, post: { kind: "reel", id: r.id, author: { id: aKey || null, name: (aUser && aUser.name) || r.author || "" }, url: rpReelUrl772(r.file), caption: r.caption || "" } /* [RP-V7.774] direct R2 URL when registered */ }, _t: Date.parse(rp.at || "") || 0 });
       }
     }
     for (const pp of readPhotoPosts().posts) {
@@ -33263,8 +33278,8 @@ function saved349ResolveReel(r, c) {
       });
   }
   return Object.assign(base, {
-    src: "/reel-files/" + r.file,
-    poster: rpPosterUrl482(r), // [RP-V7.482]
+    src: rpReelUrl772(r.file) /* [RP-V7.774] direct R2 URL when registered */,
+    poster: rpReelPoster772(r), // [RP-V7.482]
     views: mediaViewCount(c.vdb, "reel:" + r.id),
     caption: r.caption || "",
     heartLikes: hl,
@@ -36415,7 +36430,7 @@ app.get("/api/fanclub/club", (req, res) => {
         if (locked) {
           return { id: r.id, author: recipient.name || r.author, authorId: recipient.id, ...(r.subsOnly ? { subsOnly: true } : {}), clubOnly: true, locked: true, allowDownloads: false, caption: "", createdAt: r.createdAt, url: null, kind: r.kind || null, views: 0, heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0, giftCount: postGiftCountOf262(pg298, "reel", r.id), comments: [], commentCount: 0, reposts: Array.isArray(r.reposts) ? r.reposts.length : 0, crMuted: null };
         }
-        return { id: r.id, author: recipient.name || r.author, authorId: recipient.id, ...(r.subsOnly ? { subsOnly: true } : {}), clubOnly: true, allowDownloads: r.allowDownloads !== false, caption: r.caption || "", createdAt: r.createdAt, url: r.url || (r.file ? "/reel-files/" + r.file : null), poster: rpPosterUrl482(r), kind: r.kind || null, views: mediaViewCount(vdb, "reel:" + r.id), heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0, giftCount: postGiftCountOf262(pg298, "reel", r.id), myHeart: Array.isArray(r.heartLikes) && r.heartLikes.includes(ctx.user.id), comments: reelPublicComments(r, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: recipient.id, avatarOf: avatarResolver497(ctx.db) }), commentCount: Array.isArray(r.comments) ? r.comments.length : 0, reposts: Array.isArray(r.reposts) ? r.reposts.length : 0, crMuted: r.crMuted || null, myReposted: (Array.isArray(r.reposts) && r.reposts.some((x) => x && x.u === ctx.user.id)) || (Array.isArray(r.reshares) && r.reshares.some((x) => x && x.u === ctx.user.id)) };
+        return { id: r.id, author: recipient.name || r.author, authorId: recipient.id, ...(r.subsOnly ? { subsOnly: true } : {}), clubOnly: true, allowDownloads: r.allowDownloads !== false, caption: r.caption || "", createdAt: r.createdAt, url: r.url || (r.file ? rpReelUrl772(r.file) : null) /* [RP-V7.774] direct R2 URL when registered */, poster: rpReelPoster772(r), kind: r.kind || null, views: mediaViewCount(vdb, "reel:" + r.id), heartLikes: Array.isArray(r.heartLikes) ? r.heartLikes.length : 0, giftCount: postGiftCountOf262(pg298, "reel", r.id), myHeart: Array.isArray(r.heartLikes) && r.heartLikes.includes(ctx.user.id), comments: reelPublicComments(r, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: recipient.id, avatarOf: avatarResolver497(ctx.db) }), commentCount: Array.isArray(r.comments) ? r.comments.length : 0, reposts: Array.isArray(r.reposts) ? r.reposts.length : 0, crMuted: r.crMuted || null, myReposted: (Array.isArray(r.reposts) && r.reposts.some((x) => x && x.u === ctx.user.id)) || (Array.isArray(r.reshares) && r.reshares.some((x) => x && x.u === ctx.user.id)) };
       });
   } catch (e) { }
   let photoPosts = [];
@@ -38824,7 +38839,7 @@ function eventRelated554(evId) {
   try {
     for (const r of listReels()) {
       if (r && r.eventId === evId && r.file)
-        out.push({ kind: "reel", id: r.id, caption: r.caption || "", authorName: r.author || "", thumb: rpPosterUrl482(r), at: r.createdAt || "" });
+        out.push({ kind: "reel", id: r.id, caption: r.caption || "", authorName: r.author || "", thumb: rpReelPoster772(r) /* [RP-V7.774] direct R2 URL when registered */, at: r.createdAt || "" });
     }
   } catch (e) { }
   try {
