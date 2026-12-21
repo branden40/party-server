@@ -31607,7 +31607,7 @@ function mktPromoted640(l, nowMs) {
   return isFinite(t) && t > (nowMs || Date.now());
 }
 function emptyStore240() {
-  return { listings: [], orders: [], reports: [], connections: {}, pendingOAuth: {}, promotions: [] }; // [RP-V7.640] promotions
+  return { listings: [], orders: [], reports: [], connections: {}, pendingOAuth: {}, promotions: [], ratings: [], ratingAgg: {} }; // [RP-V7.640] promotions // [RP-V7.783] ratings + precomputed aggregates
 }
 function readStore240() {
   const d = storeReadJson(
@@ -31620,6 +31620,8 @@ function readStore240() {
   if (!d.connections || typeof d.connections !== "object" || Array.isArray(d.connections)) d.connections = {};
   if (!d.pendingOAuth || typeof d.pendingOAuth !== "object" || Array.isArray(d.pendingOAuth)) d.pendingOAuth = {};
   if (!Array.isArray(d.promotions)) d.promotions = []; // [RP-V7.640]
+  if (!Array.isArray(d.ratings)) d.ratings = []; // [RP-V7.783]
+  if (!d.ratingAgg || typeof d.ratingAgg !== "object" || Array.isArray(d.ratingAgg)) d.ratingAgg = {}; // [RP-V7.783]
   return d;
 }
 function writeStore240(db) {
@@ -31629,7 +31631,7 @@ function writeStore240(db) {
 // CURRENT name/@username (resolved from the accounts db at read
 // time, so a rename follows the listing), never an email or id the
 // client has no business with beyond the seller's account id.
-function storePublicListing240(l, adb) {
+function storePublicListing240(l, adb, sdb) { // [RP-V7.783] sdb (optional store db) fills the seller-rating aggregate
   let name = l.sellerName || "", username = l.sellerUsername || "";
   if (adb) {
     const u = (adb.users || []).find((x) => x && x.id === l.sellerId);
@@ -31654,6 +31656,7 @@ function storePublicListing240(l, adb) {
     playOk: l.playOk !== false, // [RP-V7.726] the seller's play-charms switch — read-time default ON for pre-V7.726 listings
     parcel: storeParcel780(l.parcel), // [RP-V7.780-LBL] default parcel (weight/size) used to quote prepaid labels
     location: mktLocationOf636(l), // [RP-V7.636] {city, state} or null
+    sellerRating: sdb ? storeRatingAgg783(sdb, l.sellerId, "seller") : null, // [RP-V7.783] ★ average + count from delivered-order ratings (null = no ratings yet)
     promoted: mktPromoted640(l), // [RP-V7.640] derived from promotedUntil at read time — an expired boost reads false
     promotedUntil: mktPromoted640(l) ? l.promotedUntil : null, // [RP-V7.640]
     promoteDaily: mktPromoted640(l) ? (l.promoteDaily || 0) : 0, // [RP-V7.640] $/day tier while live
@@ -31768,7 +31771,7 @@ app.get("/api/store/listings", (req, res) => {
     for (const l of list) (mktPromoted640(l, nowP640) ? prom640 : rest640).push(l);
     if (prom640.length) list = prom640.concat(rest640);
   }
-  res.json({ ok: true, listings: list.slice(0, 200).map((l) => storePublicListing240(l, ctx.db)) });
+  res.json({ ok: true, listings: list.slice(0, 200).map((l) => storePublicListing240(l, ctx.db, db)) });
 });
 app.get("/api/store/listing/:id", (req, res) => {
   const ctx = storeAdultGate240(req, res);
@@ -31783,7 +31786,7 @@ app.get("/api/store/listing/:id", (req, res) => {
     l.views = (l.views || 0) + 1;
     try { writeStore240(db); } catch (e) { /* a lost view count never breaks the page */ }
   }
-  res.json({ ok: true, listing: storePublicListing240(l, ctx.db) });
+  res.json({ ok: true, listing: storePublicListing240(l, ctx.db, db) });
 });
 // Create a listing. The no-counterfeits confirmation is REQUIRED
 // (genuine === true) — the standing day-one seller rule. Photos must
@@ -31836,7 +31839,7 @@ app.post("/api/store/listings", lockedHandler("store-create", (req, res) => {
   };
   db.listings.push(listing);
   writeStore240(db);
-  res.json({ ok: true, listing: storePublicListing240(listing, ctx.db) });
+  res.json({ ok: true, listing: storePublicListing240(listing, ctx.db, db) });
 }));
 // Edit price / quantity / title / description of your own listing.
 app.post("/api/store/listings/update", lockedHandler("store-update", (req, res) => {
@@ -31879,7 +31882,7 @@ app.post("/api/store/listings/update", lockedHandler("store-update", (req, res) 
     return res.status(400).json({ ok: false, error: "Pickup listings need a pickup city and state" });
   l.updatedAt = new Date().toISOString();
   writeStore240(db);
-  res.json({ ok: true, listing: storePublicListing240(l, ctx.db) });
+  res.json({ ok: true, listing: storePublicListing240(l, ctx.db, db) });
 }));
 // Remove your own listing (it leaves browse immediately; orders and
 // reports that reference it stay on the record).
@@ -31999,7 +32002,7 @@ app.post("/api/store/promote/end", lockedHandler("store-promote-end640", (req, r
   l.promoteDaily = 0;
   l.updatedAt = new Date().toISOString();
   writeStore240(db);
-  res.json({ ok: true, listing: storePublicListing240(l, ctx.db) });
+  res.json({ ok: true, listing: storePublicListing240(l, ctx.db, db) });
 }));
 // [RP-V7.632] A Message-seller tap on a listing: a REAL inquiry
 // signal, counted on the listing and fed to the browse ranker. The
@@ -32057,7 +32060,7 @@ app.get("/api/store/mine", (req, res) => {
   const listings = db.listings
     .filter((l) => l && l.sellerId === me)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-    .map((l) => storePublicListing240(l, ctx.db));
+    .map((l) => storePublicListing240(l, ctx.db, db));
   const nameOf = (id) => {
     const u = (ctx.db.users || []).find((x) => x && x.id === id);
     return u ? (u.name || "") : "";
@@ -32072,7 +32075,7 @@ app.get("/api/store/mine", (req, res) => {
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
     .slice(0, 100)
     .map((o) => ({ id: o.id, title: o.title, qty: o.qty, grossCents: o.grossCents, sellerName: nameOf(o.sellerId), at: o.paidAt || o.at }));
-  res.json({ ok: true, listings, sales, purchases });
+  res.json({ ok: true, listings, sales, purchases, rating783: { asSeller: storeRatingAgg783(db, me, "seller"), asBuyer: storeRatingAgg783(db, me, "buyer") } }); // [RP-V7.783] my aggregates for the My Store header
 });
 // Buy: fixed price, buy-it-now. The price is read from the LISTING
 // server-side (a client-sent price is never trusted), a pending
@@ -32334,7 +32337,7 @@ function storeUser780(adb, id) {
 // The ONE projection every 780 surface reads. Role "seller" is the
 // only projection that carries shipTo — the address never rides the
 // buyer's copy or any other endpoint.
-function storeOrderPublic780(o, listing, adb, role) {
+function storeOrderPublic780(o, listing, adb, role, sdb) { // [RP-V7.783] sdb (optional store db) fills the rating state
   const f = o.fulfill || null;
   const st = storeOrderStatus780(o);
   const now = Date.now();
@@ -32396,6 +32399,7 @@ function storeOrderPublic780(o, listing, adb, role) {
       : null;
     out.labelRefundDue = !!o.labelRefundDue;
   }
+  out.rating783 = storeOrderRating783(sdb, o, role); // [RP-V7.783] the viewer's rating state + the counterpart's aggregate
   return out;
 }
 function storeShipByText780(ms) {
@@ -32489,6 +32493,7 @@ function storeFulfillSweep780() {
   storeRefundSend780().catch(() => {});
   try { storeReminderSweep782(); } catch (e) {} // [RP-V7.780-LBL] due drop-off reminders fire on this cadence
   storeLabelSweep782().catch(() => {}); // [RP-V7.780-LBL] pending label buys + carrier tracking polls
+  try { storeRatePromptSweep783(); } catch (e) {} // [RP-V7.783] one rate prompt per side when an order first reads delivered
 }
 // Send any due Stripe refunds for cancelled store orders (the
 // ads-boost V7.673 discipline: recorded "due" at cancel, sent here,
@@ -32536,7 +32541,7 @@ app.get("/api/store/orders", (req, res) => {
   res.json({
     ok: true,
     counts,
-    orders: mine.slice(0, 200).map((o) => storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller")),
+    orders: mine.slice(0, 200).map((o) => storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller", db)),
   });
 });
 app.get("/api/store/purchases", (req, res) => {
@@ -32549,7 +32554,7 @@ app.get("/api/store/purchases", (req, res) => {
     .sort((a, b) => String(b.paidAt || b.at || "").localeCompare(String(a.paidAt || a.at || "")));
   res.json({
     ok: true,
-    orders: mine.slice(0, 200).map((o) => storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "buyer")),
+    orders: mine.slice(0, 200).map((o) => storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "buyer", db)),
   });
 });
 app.get("/api/store/orders/:id", (req, res) => {
@@ -32561,7 +32566,7 @@ app.get("/api/store/orders/:id", (req, res) => {
   if (!o || o.status === "pending") return res.status(404).json({ ok: false, error: "order-not-found" });
   const role = o.sellerId === ctx.user.id ? "seller" : (o.buyerId === ctx.user.id ? "buyer" : null);
   if (!role) return res.status(404).json({ ok: false, error: "order-not-found" });
-  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, role) });
+  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, role, db) });
 });
 app.post("/api/store/orders/:id/ship", (req, res) => {
   const ctx = storeAdultGate240(req, res);
@@ -32589,7 +32594,7 @@ app.post("/api/store/orders/:id/ship", (req, res) => {
   o.fulfill.carrier = carrier || null;
   writeStore240(db);
   storeNotifyShipped780(o);
-  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller") });
+  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller", db) });
 });
 app.post("/api/store/orders/:id/received", (req, res) => {
   const ctx = storeAdultGate240(req, res);
@@ -32609,7 +32614,8 @@ app.post("/api/store/orders/:id/received", (req, res) => {
   o.fulfill.status = "delivered";
   o.fulfill.deliveredAt = Date.now();
   writeStore240(db);
-  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "buyer") });
+  try { storeRatePromptSweep783(); } catch (e) {} // [RP-V7.783] prompt both sides to rate, once
+  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "buyer", db) });
 });
 app.post("/api/store/orders/:id/cancel", (req, res) => {
   const ctx = storeAdultGate240(req, res);
@@ -32670,8 +32676,219 @@ app.post("/api/store/orders/:id/cancel", (req, res) => {
   writeStore240(db);
   storeNotifyCancelled780(o);
   storeRefundSend780().catch(() => {}); // try to send a due refund right away; the sweep retries
-  res.json({ ok: true, order: storeOrderPublic780(o, listing, ctx.db, "seller") });
+  res.json({ ok: true, order: storeOrderPublic780(o, listing, ctx.db, "seller", db) });
 });
+// ---------------------------------------------------------------------------
+// [RP-V7.783] MARKETPLACE RATINGS (Branden, Dec 20, 2026 — a Facebook
+// Marketplace chat screenshot circling the buyer's "★ 4.5 (8 reviews)":
+// "Let people rate"). Buyer <-> seller ratings on Plaza Marketplace
+// orders, in the store's own store.json:
+//
+//   - WHO CAN RATE: the two parties of a DELIVERED order, once each
+//     per order. The server verifies on every submit: the order is
+//     paid (never cancelled/refunded), its fulfillment state is
+//     delivered, the caller is that order's buyer or seller, and the
+//     buyer is not the seller (a self-trade can never be rated).
+//     Rating early, twice, a cancelled order, or a stranger's order
+//     all refuse.
+//   - WHAT'S STORED: db.ratings[] — one record per (order, rater):
+//     { id, orderId, raterId, rateeId, role (the rater's side),
+//     rateeAs (the side the ratee is rated AS), stars, text,
+//     itemTitle, createdAt, editedAt }. Aggregates are PRECOMPUTED
+//     on write into db.ratingAgg[userId] = { asSeller: {sum,count},
+//     asBuyer: {sum,count} } — read paths never scan the ratings
+//     list to total anything (cheap-and-fast law).
+//   - DISPLAY (the FB pattern): "★ 4.5 (8)" — one-decimal average +
+//     count — on the listing page's seller card, the seller's
+//     reviews section there, My Store's header, and the order pages
+//     (the counterpart's aggregate beside their name; the buyer's
+//     aggregate shown to a seller is their as-buyer record, the
+//     seller's shown to a buyer is their as-seller record). The
+//     public profile carries no commerce area, so ratings live on
+//     the commerce surfaces — documented choice. Written reviews
+//     list newest-first from the seller reviews endpoint. Honest
+//     empty state everywhere: "No ratings yet". Ratings are NEVER
+//     seeded or faked (no-fake-content law) — every row traces to a
+//     real delivered order.
+//   - PROMPTS: the buyer's Order status view and the seller order
+//     page both carry the rate block once an order delivers, the
+//     order rows hint "★ Rate your seller/buyer" while a rating is
+//     outstanding, and ONE notifyActivity (kind "order") per side
+//     fires when an order first reads delivered (the rate-prompt
+//     sweep below rides the V7.780 sweep cadence; a per-order flag
+//     makes it fire exactly once — no spam, no repeats).
+//   - EDITING: a rating may be edited by its author within 48 hours
+//     of posting (same endpoint; the aggregate adjusts by the star
+//     delta); after that it is final. There is no self-service
+//     delete in v1 — a rating stands like a delivered order's
+//     record; removal is an owner action, as with other store
+//     records.
+//   - TEXT: optional, capped at 300 chars, HTML-stripped, and run
+//     through the app's existing profanity filter (filterProfanity,
+//     the chat rail) — no new moderation system. Reviews are public
+//     by design on commerce surfaces and carry no private data
+//     (name/@/avatar are the public account identity, the same the
+//     order pages already show).
+//   - RANKING: ratings are NOT wired into the ranking brain in v1
+//     (future option, noted here per the build order).
+// ---------------------------------------------------------------------------
+const STORE_RATING_TEXT_MAX783 = 300;
+const STORE_RATING_EDIT_MS783 = 48 * 60 * 60 * 1000; // a rating can be edited for 48h, then it is final
+function storeRatingText783(v) {
+  let t = String(v == null ? "" : v).replace(/[<>&"']/g, "").replace(/\s+/g, " ").trim().slice(0, STORE_RATING_TEXT_MAX783);
+  try { t = filterProfanity(t); } catch (e) {}
+  return t;
+}
+function storeRatingAgg783(db, userId, asRole) {
+  const a = db && db.ratingAgg && typeof db.ratingAgg === "object" ? db.ratingAgg[userId] : null;
+  const r = a ? (asRole === "buyer" ? a.asBuyer : a.asSeller) : null;
+  if (!r || !r.count) return null;
+  return { avg: Math.round((Number(r.sum) || 0) / r.count * 10) / 10, count: r.count };
+}
+function storeRatingAggRec783(db, userId, asRole) {
+  if (!db.ratingAgg || typeof db.ratingAgg !== "object" || Array.isArray(db.ratingAgg)) db.ratingAgg = {};
+  let a = db.ratingAgg[userId];
+  if (!a || typeof a !== "object") a = db.ratingAgg[userId] = { asSeller: { sum: 0, count: 0 }, asBuyer: { sum: 0, count: 0 } };
+  if (!a.asSeller || typeof a.asSeller !== "object") a.asSeller = { sum: 0, count: 0 };
+  if (!a.asBuyer || typeof a.asBuyer !== "object") a.asBuyer = { sum: 0, count: 0 };
+  return asRole === "buyer" ? a.asBuyer : a.asSeller;
+}
+// The viewer's rating state for one order, for the order projection:
+// their own rating (if any), whether they may still rate (or edit),
+// and the counterpart's aggregate in the role this order rates them
+// as. Needs no store db for the canRate truth (delivered + not a
+// self-trade); the db only fills mine/other.
+function storeOrderRating783(db, o, role) {
+  const st = storeOrderStatus780(o);
+  const selfTrade = !!o && o.buyerId === o.sellerId;
+  const delivered = !!o && o.status === "paid" && st === "delivered";
+  let mine = null;
+  if (db && Array.isArray(db.ratings) && o) {
+    const raterId = role === "seller" ? o.sellerId : o.buyerId;
+    const rec = db.ratings.find((r) => r && r.orderId === o.id && r.raterId === raterId);
+    if (rec) {
+      mine = {
+        stars: rec.stars, text: rec.text || "", at: rec.createdAt, editedAt: rec.editedAt || null,
+        editable: Date.now() - (Date.parse(rec.createdAt) || 0) <= STORE_RATING_EDIT_MS783,
+      };
+    }
+  }
+  const other = db && o
+    ? storeRatingAgg783(db, role === "seller" ? o.buyerId : o.sellerId, role === "seller" ? "buyer" : "seller")
+    : null;
+  return { canRate: delivered && !selfTrade && (!mine || mine.editable), mine, other };
+}
+// One gentle prompt per side when an order first reads delivered.
+// Rides the V7.780 sweep cadence (and the Mark-received handler);
+// the per-order flag makes it exactly-once — no spam, no repeats.
+function storeRatePromptSweep783() {
+  const db = readStore240();
+  const due = [];
+  for (const o of db.orders || []) {
+    if (!o || o.status !== "paid" || o.ratePrompt783) continue;
+    if (!o.fulfill || o.fulfill.status !== "delivered") continue;
+    o.ratePrompt783 = 1;
+    if (o.buyerId !== o.sellerId) due.push(o);
+  }
+  if (due.length) writeStore240(db);
+  for (const o of due) {
+    try {
+      const adb = readAccounts();
+      const buyer = storeUser780(adb, o.buyerId);
+      const seller = storeUser780(adb, o.sellerId);
+      const item = String(o.title || "item").slice(0, 60);
+      notifyActivity({
+        toId: o.buyerId, kind: "order", actorId: o.sellerId, actorName: seller.name,
+        text: "📦 Your order was delivered — rate your seller ★ (" + item + ")",
+        emailSubject: "Your Rizz Plaza order was delivered",
+        emailText: "Your order — " + item + " — was delivered. Open Rizz Plaza to rate your seller.\n\n— The Rizz Plaza team",
+        go: { screen: "store" },
+      });
+      notifyActivity({
+        toId: o.sellerId, kind: "order", actorId: o.buyerId, actorName: buyer.name,
+        text: "📦 Order delivered — rate your buyer ★ (" + item + ")",
+        emailSubject: "Your Rizz Plaza order was delivered",
+        emailText: "Your order — " + item + " — was delivered. Open Rizz Plaza to rate your buyer.\n\n— The Rizz Plaza team",
+        go: { screen: "store" },
+      });
+    } catch (e) { /* a prompt must never break the sweep */ }
+  }
+}
+app.post("/api/store/orders/:id/rate", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "account-pending-deletion" });
+  const b = req.body || {};
+  const stars = Math.round(Number(b.stars));
+  if (!(stars >= 1 && stars <= 5))
+    return res.status(400).json({ ok: false, error: "Pick 1 to 5 stars" });
+  const db = readStore240();
+  const o = db.orders.find((x) => x && x.id === String(req.params.id || ""));
+  if (!o || o.status === "pending") return res.status(404).json({ ok: false, error: "order-not-found" });
+  const me = ctx.user.id;
+  const role = o.buyerId === me ? "buyer" : (o.sellerId === me ? "seller" : null);
+  if (!role) return res.status(404).json({ ok: false, error: "order-not-found" }); // a stranger's order reads as not found, like the order page
+  if (o.buyerId === o.sellerId)
+    return res.status(409).json({ ok: false, error: "self-rating" });
+  if (o.status === "cancelled")
+    return res.status(409).json({ ok: false, error: "order-cancelled" });
+  if (o.status !== "paid")
+    return res.status(409).json({ ok: false, error: "not-paid", status: o.status });
+  if (storeOrderStatus780(o) !== "delivered")
+    return res.status(409).json({ ok: false, error: "not-delivered", status: storeOrderStatus780(o) });
+  const rateeId = role === "buyer" ? o.sellerId : o.buyerId;
+  const rateeAs = role === "buyer" ? "seller" : "buyer";
+  const text = storeRatingText783(b.text);
+  if (!Array.isArray(db.ratings)) db.ratings = [];
+  const now = Date.now();
+  let rec = db.ratings.find((r) => r && r.orderId === o.id && r.raterId === me);
+  if (rec) {
+    // One rating per side per order: inside the 48h window this is
+    // an EDIT (the aggregate moves by the star delta only); after
+    // the window the rating is final.
+    if (now - (Date.parse(rec.createdAt) || 0) > STORE_RATING_EDIT_MS783)
+      return res.status(409).json({ ok: false, error: "already-rated" });
+    const agg = storeRatingAggRec783(db, rateeId, rateeAs);
+    agg.sum += stars - (Number(rec.stars) || 0);
+    rec.stars = stars;
+    rec.text = text;
+    rec.editedAt = new Date(now).toISOString();
+  } else {
+    rec = {
+      id: "rt783" + now.toString(36) + Math.floor(Math.random() * 1e6).toString(36),
+      orderId: o.id, raterId: me, rateeId, role, rateeAs,
+      stars, text, itemTitle: o.title || "",
+      createdAt: new Date(now).toISOString(), editedAt: null,
+    };
+    db.ratings.push(rec);
+    const agg = storeRatingAggRec783(db, rateeId, rateeAs);
+    agg.sum += stars; agg.count += 1;
+  }
+  writeStore240(db);
+  res.json({ ok: true, agg: storeRatingAgg783(db, rateeId, rateeAs), order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, role, db) });
+});
+// A member's marketplace reviews: newest first, public by design on
+// commerce surfaces. ?as=buyer reads the reviews they earned as a
+// buyer (from sellers); default is as a seller (from buyers).
+app.get("/api/store/seller/:id/reviews", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  const id = String(req.params.id || "");
+  const asRole = req.query && req.query.as === "buyer" ? "buyer" : "seller";
+  const db = readStore240();
+  const member = storeUser780(ctx.db, id);
+  const reviews = (db.ratings || [])
+    .filter((r) => r && r.rateeId === id && r.rateeAs === asRole)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, 100)
+    .map((r) => {
+      const u = storeUser780(ctx.db, r.raterId);
+      return { id: r.id, stars: r.stars, text: r.text || "", reviewerName: u.name, reviewerUsername: u.username, reviewerPhoto: u.photo, itemTitle: r.itemTitle || "", at: r.createdAt, editedAt: r.editedAt || null };
+    });
+  res.json({ ok: true, member, as: asRole, agg: storeRatingAgg783(db, id, asRole), reviews });
+});
+
 // ---------------------------------------------------------------------------
 // [RP-V7.780-LBL] MARKETPLACE SELLER ORDERS v2 — PREPAID LABELS +
 // FULL ORDER PAGE (Branden, Dec 20, 2026, with a screen recording of
@@ -33039,7 +33256,7 @@ app.post("/api/store/orders/:id/reminder", (req, res) => {
     o.fulfill.reminderFired = false;
   }
   writeStore240(db);
-  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller") });
+  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller", db) });
 });
 app.post("/api/store/orders/:id/label/resend", (req, res) => {
   const ctx = storeAdultGate240(req, res);
