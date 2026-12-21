@@ -32642,6 +32642,135 @@ app.post("/api/store/checkout", async (req, res) => {
     res.status(502).json({ ok: false, error: "stripe-error" });
   }
 });
+// ---------------------------------------------------------------------------
+// [RP-V7.787] DELIVERY-HOLD PAYOUTS (Branden, Dec 21, 2026 — from the
+// Facebook Marketplace order screen he sent: "Payouts are released
+// after delivery confirmation", extended by his word the same day to
+// auction sellers too). Until this build a Marketplace sale credited
+// the seller's spendable earnings the moment it sold
+// (settleStoreOrder240) and an auction win credited the host the
+// moment it settled (recordAuctionEarning) — a seller who never
+// shipped already had the money. From this build, on BOTH rails:
+//
+//   - HOLD AT SALE: the seller's net (the existing 90/10 math,
+//     unchanged) lands in the earnings record's HELD bucket as a
+//     per-sale entry { cents, unlockAt: far future, reason, ref }
+//     instead of availableCents. totalEarnedCents still counts it
+//     at sale time (the gift-hold precedent). The far-future
+//     unlockAt means the time-based unlockMoneyHolds can NEVER
+//     mature a delivery hold — only the release paths below move it.
+//   - RELEASE on the first of: the buyer confirms receipt, or the
+//     existing 14-day auto-deliver backstop — the same transitions
+//     that flip the order to delivered on each rail (store:
+//     /received + storeFulfillSweep780; auction: /api/orders/:id/
+//     delivered + orderSweep386). The held entry is removed and
+//     availableCents credited in the same write; the order /
+//     settlement record is stamped released + releasedAt.
+//   - VOID on cancel/refund: the held entry is removed and
+//     totalEarnedCents drops back; no credit ever lands. A sale
+//     already RELEASED before a refund keeps the pre-787 behavior
+//     (the reversal debits availableCents, negative flagged,
+//     never clamped) — exactly what the 780 cancel and
+//     executeAuctionRefund383 always did.
+//   - NO RETROACTIVE CHANGE: orders/settlements settled before
+//     this build carry no payout787 record and behave byte-
+//     identically to before (credited at sale; cancel/refund
+//     reverses availableCents). Only sales settled after this
+//     ships are held. No balances are clawed back or migrated.
+//   - Play rails never hold: play charms never cash out, and the
+//     test-funds promo auction settle (charms, no earnings) is
+//     untouched — holds guard cash-outs only (the V7.321 rule).
+// ---------------------------------------------------------------------------
+const PAYOUT_HOLD_UNLOCK_787 = "9999-12-31T23:59:59.999Z"; // never time-matures; release is event-driven only
+const STORE_PAYOUT_REASON_787 = "store-delivery-hold";
+const AUCTION_PAYOUT_REASON_787 = "auction-delivery-hold";
+function payoutHoldPush787(earn, cents, reason, ref) {
+  earn.held.push({ cents: Math.round(Number(cents) || 0), unlockAt: PAYOUT_HOLD_UNLOCK_787, reason: reason, ref: String(ref || "") });
+}
+// Remove the held entry for (reason, ref). Returns its cents, or 0
+// when no such hold exists (legacy sale / already moved).
+function payoutHoldTake787(earn, reason, ref) {
+  if (!earn || !Array.isArray(earn.held)) return 0;
+  const ix = earn.held.findIndex((h) => h && h.reason === reason && h.ref === String(ref || ""));
+  if (ix < 0) return 0;
+  const cents = Math.round(Number(earn.held[ix].cents) || 0);
+  earn.held.splice(ix, 1);
+  return cents;
+}
+// RELEASE: move a held payout into the seller's available balance.
+// Idempotent — a second call finds no hold and moves nothing.
+// mdb is mutated; the CALLER writes it.
+function payoutRelease787(mdb, acctId, reason, ref) {
+  const earn = moneyEarningsFor(mdb, acctId);
+  const cents = payoutHoldTake787(earn, reason, ref);
+  if (cents > 0) earn.availableCents += cents;
+  return cents;
+}
+// VOID: drop a held payout without crediting (cancel/refund of a
+// still-held sale); totalEarnedCents drops back by the amount the
+// settle added. mdb is mutated; the CALLER writes it.
+function payoutVoid787(mdb, acctId, reason, ref) {
+  const earn = moneyEarningsFor(mdb, acctId);
+  const cents = payoutHoldTake787(earn, reason, ref);
+  if (cents > 0) earn.totalEarnedCents -= cents;
+  return cents;
+}
+// Marketplace release: fires on the two transitions that flip a
+// store order to delivered (buyer mark-received + the 14-day
+// auto-deliver sweep). Self-contained and idempotent: re-reads both
+// dbs, no-ops unless the order carries a HELD payout787 record.
+function storePayoutRelease787(orderId) {
+  try {
+    const sdb = readStore240();
+    const o = (sdb.orders || []).find((x) => x && x.id === String(orderId || ""));
+    if (!o || !o.payout787 || o.payout787.state !== "held") return false;
+    const mdb = readMoney();
+    const moved = payoutRelease787(mdb, o.sellerId, STORE_PAYOUT_REASON_787, o.id);
+    if (moved <= 0) return false;
+    writeMoney(mdb);
+    o.payout787.state = "released";
+    o.payout787.releasedAt = Date.now();
+    writeStore240(sdb);
+    console.log("[store787] payout released", o.id, moved, "to seller", o.sellerId);
+    return true;
+  } catch (e) { console.log("[store787] payout release failed", orderId, e.message); return false; }
+}
+// Auction release: the settlement record carries the payout state;
+// the orders-db row mirrors it (orderSync386 also re-mirrors on any
+// orders read, so the row can never drift from the settlement).
+function auctionPayoutRelease787(auctionId) {
+  try {
+    const mdb = readMoney();
+    const s = mdb.auctionSettlements && mdb.auctionSettlements[String(auctionId || "")];
+    if (!s || !s.payout787 || s.payout787.state !== "held") return false;
+    const moved = payoutRelease787(mdb, s.hostId, AUCTION_PAYOUT_REASON_787, String(auctionId || ""));
+    if (moved <= 0) return false;
+    s.payout787.state = "released";
+    s.payout787.releasedAt = new Date().toISOString();
+    writeMoney(mdb);
+    try {
+      const odb = readOrders386();
+      const o = (odb.orders || []).find((x) => x && x.id === String(auctionId || ""));
+      if (o) {
+        o.payout787 = { state: "released", heldAt: s.payout787.heldAt ? Date.parse(s.payout787.heldAt) || null : null, releasedAt: Date.parse(s.payout787.releasedAt) || Date.now() };
+        writeOrders386(odb);
+      }
+    } catch (e) {}
+    console.log("[auction787] payout released", auctionId, moved, "to host", s.hostId);
+    return true;
+  } catch (e) { console.log("[auction787] payout release failed", auctionId, e.message); return false; }
+}
+// Owner-board readout: auction payouts currently HELD (read off the
+// settlement records in the money db the caller already holds).
+function auctionPayoutHeld787(mdb) {
+  let count = 0, cents = 0;
+  const sets = (mdb && mdb.auctionSettlements) || {};
+  for (const id of Object.keys(sets)) {
+    const s = sets[id];
+    if (s && s.payout787 && s.payout787.state === "held") { count++; cents += Math.round(Number(s.hostShareCents) || 0); }
+  }
+  return { count, cents };
+}
 // Webhook settle for a store sale — called from handleStripeEvent
 // (checkout.session.completed, kind "store") with the money db in
 // hand. The pending order is found by SESSION ID (server-side truth
@@ -32671,8 +32800,13 @@ function settleStoreOrder240(mdb, sessionObj) {
   order.buyerTotalCents = sessionObj.amount_total != null ? Math.round(Number(sessionObj.amount_total) || 0) : null; // [RP-V7.780-LBL] everything the buyer actually paid
   if (order.labelQuote && shippoEnabled780()) order.label = { status: "pending", attempts: 0 }; // [RP-V7.780-LBL] bought just below, retried by the sweep
   const earn = moneyEarningsFor(mdb, order.sellerId);
-  earn.availableCents += net;
+  // [RP-V7.787] DELIVERY HOLD: the seller's net is HELD, not
+  // credited — it releases on delivery confirmation or the 14-day
+  // auto-deliver (storePayoutRelease787). totalEarnedCents counts
+  // it now (the gift-hold precedent); availableCents does not move.
+  payoutHoldPush787(earn, net, STORE_PAYOUT_REASON_787, order.id);
   earn.totalEarnedCents += net;
+  order.payout787 = { state: "held", heldAt: Date.now(), releasedAt: null };
   moneyTx(mdb, {
     type: "store-sale", from: order.buyerId, to: order.sellerId,
     charms: 0, cents: gross, cut, ref: order.id,
@@ -32833,6 +32967,10 @@ function storeOrderPublic780(o, listing, adb, role, sdb) { // [RP-V7.783] sdb (o
       : null;
     out.labelRefundDue = !!o.labelRefundDue;
   }
+  // [RP-V7.787] the real payout state (money rail only; play orders
+  // never hold). null on pre-787 orders — they were credited at sale
+  // and keep the old behavior on every surface.
+  out.payout787 = o.currency === "play" ? null : (o.payout787 ? { state: o.payout787.state || "held", heldAt: o.payout787.heldAt || null, releasedAt: o.payout787.releasedAt || null } : null);
   out.rating783 = storeOrderRating783(sdb, o, role); // [RP-V7.783] the viewer's rating state + the counterpart's aggregate
   return out;
 }
@@ -32894,16 +33032,21 @@ function storeNotifyCancelled780(o) {
   } catch (e) { /* a notification must never break the action that caused it */ }
 }
 function storeFulfillCounts780() {
-  let toShip = 0, overdue = 0;
+  let toShip = 0, overdue = 0, heldCount = 0, heldCents = 0; // [RP-V7.787] held totals ride along
   try {
     const db = readStore240();
     const now = Date.now();
     for (const o of db.orders || []) {
-      if (!o || o.status !== "paid" || !o.fulfill) continue;
+      if (!o) continue;
+      // [RP-V7.787] a HELD payout counts whatever the fulfillment
+      // state (the hold voids on cancel, so a held state is never
+      // a cancelled order).
+      if (o.payout787 && o.payout787.state === "held") { heldCount++; heldCents += Math.round(Number(o.netCents) || 0); }
+      if (o.status !== "paid" || !o.fulfill) continue;
       if (o.fulfill.status === "to_ship") { toShip++; if (now > o.fulfill.shipBy) overdue++; }
     }
   } catch (e) {}
-  return { toShip, overdue };
+  return { toShip, overdue, heldCount, heldCents };
 }
 // Sync half of the sweep: auto-deliver shipped store orders 14 days
 // after shipping (the auction rule). Called from orderSweep386, so
@@ -32913,6 +33056,7 @@ function storeFulfillCounts780() {
 function storeFulfillSweep780() {
   const db = readStore240();
   let changed = false;
+  const delivered787 = []; // [RP-V7.787] orders this pass auto-delivers (their payout holds release below)
   const now = Date.now();
   for (const o of db.orders || []) {
     if (!o || o.status !== "paid" || !o.fulfill) continue;
@@ -32921,9 +33065,11 @@ function storeFulfillSweep780() {
       o.fulfill.deliveredAt = now;
       o.fulfill.autoDelivered = true;
       changed = true;
+      delivered787.push(o.id); // [RP-V7.787] auto-delivery releases the payout hold
     }
   }
   if (changed) writeStore240(db);
+  for (const id787 of delivered787) storePayoutRelease787(id787); // [RP-V7.787]
   storeRefundSend780().catch(() => {});
   try { storeReminderSweep782(); } catch (e) {} // [RP-V7.780-LBL] due drop-off reminders fire on this cadence
   storeLabelSweep782().catch(() => {}); // [RP-V7.780-LBL] pending label buys + carrier tracking polls
@@ -33048,6 +33194,7 @@ app.post("/api/store/orders/:id/received", (req, res) => {
   o.fulfill.status = "delivered";
   o.fulfill.deliveredAt = Date.now();
   writeStore240(db);
+  storePayoutRelease787(o.id); // [RP-V7.787] buyer confirmed receipt — release the seller's held payout
   try { storeRatePromptSweep783(); } catch (e) {} // [RP-V7.783] prompt both sides to rate, once
   res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "buyer", db) });
 });
@@ -33099,9 +33246,20 @@ app.post("/api/store/orders/:id/cancel", (req, res) => {
     const mdb = readMoney();
     const earn = moneyEarningsFor(mdb, o.sellerId);
     const net = Math.round(Number(o.netCents) || 0);
-    earn.availableCents -= net;
-    earn.totalEarnedCents -= net;
-    if (earn.availableCents < 0) o.refundShortfall = true;
+    if (o.payout787 && o.payout787.state === "held") {
+      // [RP-V7.787] still HELD: void the hold — the money never
+      // landed, so availableCents is untouched and only the
+      // all-time earned count drops back. The negative mirror row
+      // below still nets the owner-board stream exactly as before.
+      payoutVoid787(mdb, o.sellerId, STORE_PAYOUT_REASON_787, o.id);
+      o.payout787.state = "void";
+    } else {
+      // Pre-787 sale (credited at sale), or already released: the
+      // original reversal — may go negative, flagged, never clamped.
+      earn.availableCents -= net;
+      earn.totalEarnedCents -= net;
+      if (earn.availableCents < 0) o.refundShortfall = true;
+    }
     moneyTx(mdb, { type: "store-sale", from: o.sellerId, to: o.buyerId, charms: 0, cents: -Math.round(Number(o.grossCents) || 0), cut: -Math.round(Number(o.cutCents) || 0), ref: o.id, reversal780: true });
     writeMoney(mdb);
     o.refundStatus = "due";
@@ -39373,11 +39531,16 @@ app.get("/api/leaderboard", (req, res) => {
 // call this when a winner's payment clears; for now it is also how an
 // auction earning can be recorded against a seller's account. Credits
 // the CALLER's earnings — a seller only ever records their own sales.
-function recordAuctionEarning(db, acctId, grossCents, ref) {
+function recordAuctionEarning(db, acctId, grossCents, ref, hold787) {
   const hostShare = Math.floor((grossCents * AUCTION_HOST_PCT) / 100);
   const cut = grossCents - hostShare;
   const earn = moneyEarningsFor(db, acctId);
-  earn.availableCents += hostShare;
+  // [RP-V7.787] DELIVERY HOLD: from settleAuctionMoney the share is
+  // HELD (released on delivery confirmation / the 14-day
+  // auto-deliver), not credited. totalEarnedCents counts it now,
+  // exactly as the at-sale credit did.
+  if (hold787) payoutHoldPush787(earn, hostShare, AUCTION_PAYOUT_REASON_787, ref);
+  else earn.availableCents += hostShare;
   earn.totalEarnedCents += hostShare;
   moneyTx(db, {
     type: "auction", from: null, to: acctId, charms: 0,
@@ -39519,7 +39682,7 @@ function settleAuctionMoney(adb, mdb, opts) {
       winnerBalance: mdb.balances[winnerId],
     });
   }
-  const { hostShare, cut } = recordAuctionEarning(mdb, hostId, bidCharms, auctionId);
+  const { hostShare, cut } = recordAuctionEarning(mdb, hostId, bidCharms, auctionId, true); // [RP-V7.787] held until delivery
   moneyTx(mdb, {
     type: "auction-paid",
     from: winnerId,
@@ -39535,6 +39698,7 @@ function settleAuctionMoney(adb, mdb, opts) {
     hostShareCents: hostShare,
     cutCents: cut,
     winnerBalance: mdb.balances[winnerId],
+    payout787: { state: "held", heldAt: new Date().toISOString(), releasedAt: null }, // [RP-V7.787] released on delivery (auctionPayoutRelease787)
   });
   try { rcEvaluate393(adb, mdb, winnerId, hostId); } catch (e) {} // [RP-V7.393] rewards-club tier check on the settled purchase (after record(), so this purchase counts)
   return settledRec393;
@@ -39626,9 +39790,21 @@ function executeAuctionRefund383(mdb, settlement, by) {
   const hostShareCents = Math.round(Number(settlement.hostShareCents) || 0);
   const cutCents = Math.round(Number(settlement.cutCents) || 0);
   const earn = moneyEarningsFor(mdb, hostId);
-  earn.availableCents -= hostShareCents;
-  earn.totalEarnedCents -= hostShareCents;
-  if (earn.availableCents < 0) shortfall = true;
+  if (settlement.payout787 && settlement.payout787.state === "held") {
+    // [RP-V7.787] still HELD: void the hold — no credit ever
+    // landed, so availableCents is untouched and the host cannot
+    // go negative over money they never received. The winner's
+    // full-bid return above and the ledger rows below are
+    // unchanged; totalEarnedCents drops back inside the void.
+    payoutVoid787(mdb, hostId, AUCTION_PAYOUT_REASON_787, auctionId);
+    settlement.payout787.state = "void";
+  } else {
+    // Released already, or a pre-787 settle (credited at sale):
+    // the original reversal — may go negative, flagged, unclamped.
+    earn.availableCents -= hostShareCents;
+    earn.totalEarnedCents -= hostShareCents;
+    if (earn.availableCents < 0) shortfall = true;
+  }
   moneyTx(mdb, {
     type: "auction-refund", from: hostId, to: winnerId, charms: bidCharms,
     cents: bidCharms, cut: 0, ref: auctionId,
@@ -40863,6 +41039,17 @@ function orderSync386(odb, mdb, adb) {
         (s.refunded && s.refunded.at) || new Date().toISOString();
       changed = true;
     }
+    // [RP-V7.787] mirror the settlement's payout-hold state onto
+    // the order row (ms stamps — the order vocabulary), so the
+    // seller's orders list reads the truth without a money read.
+    if (s.payout787) {
+      const p787 = {
+        state: s.payout787.state || "held",
+        heldAt: s.payout787.heldAt ? Date.parse(s.payout787.heldAt) || null : null,
+        releasedAt: s.payout787.releasedAt ? Date.parse(s.payout787.releasedAt) || null : null,
+      };
+      if (!o.payout787 || o.payout787.state !== p787.state || o.payout787.releasedAt !== p787.releasedAt) { o.payout787 = p787; changed = true; }
+    }
   }
   return changed;
 }
@@ -40919,6 +41106,7 @@ function orderPublic386(o, settings) {
     bundleId: o.bundleId || null,
     deliveredAt: o.deliveredAt || null,
     refundedAt: o.refundedAt || null,
+    payout787: o.payout787 ? { state: o.payout787.state || "held", releasedAt: o.payout787.releasedAt || null } : null, // [RP-V7.787] delivery-hold payout state (null on pre-787 wins)
     signatureRequired: settings ? !!settings.signatureRequired : false,
   };
   if (o.via) out390.via = o.via; // [RP-V7.390] only offer orders carry it
@@ -41081,6 +41269,7 @@ app.post("/api/orders/:id/delivered", (req, res) => {
   o.deliveredAt = Date.now();
   orderRatePrompt387(o); // [RP-V7.387] one-time "rate your purchase" prompt (flag persists with this write)
   writeOrders386(odb);
+  auctionPayoutRelease787(o.id); // [RP-V7.787] buyer confirmed receipt — release the host's held payout
   res.json({
     ok: true,
     order: orderPublic386(o, orderSettings386(odb, o.hostId)),
@@ -41150,6 +41339,7 @@ app.post("/api/orders/settings", (req, res) => {
 function orderSweep386() {
   const odb = readOrders386();
   let changed = orderSync386(odb, readMoney(), readAccounts());
+  const delivered787 = []; // [RP-V7.787] orders this pass auto-delivers (their payout holds release below)
   const now = Date.now();
   for (const o of odb.orders) {
     if (
@@ -41162,9 +41352,11 @@ function orderSweep386() {
       o.autoDelivered = true;
       orderRatePrompt387(o); // [RP-V7.387] same one-time prompt on auto-delivery
       changed = true;
+      delivered787.push(o.id); // [RP-V7.787]
     }
   }
   if (changed) writeOrders386(odb);
+  for (const id787 of delivered787) auctionPayoutRelease787(id787); // [RP-V7.787] auto-delivery releases the payout hold
   try { storeFulfillSweep780(); } catch (e) {} // [RP-V7.780] Marketplace auto-deliver + due-refund sends ride this cadence
 }
 // ---------------------------------------------------------------------------
@@ -43110,6 +43302,8 @@ app.get("/api/owner/sales", (req, res) => {
       plazaStoreCutCents: s.plazaStoreCutCents, // [RP-V7.240]
       plazaStoreToShip780: sfc780.toShip, // [RP-V7.780] Marketplace orders waiting to ship right now
       plazaStoreOverdue780: sfc780.overdue, // [RP-V7.780] …of those, past their ship-by
+      plazaStorePayoutHeld787: { count: sfc780.heldCount, cents: sfc780.heldCents }, // [RP-V7.787] Marketplace payouts currently HELD awaiting delivery (count + seller-net cents)
+      auctionPayoutHeld787: auctionPayoutHeld787(mdb), // [RP-V7.787] auction payouts currently HELD awaiting delivery (count + host-share cents)
       plazaStorePromoteCents: s.plazaStorePromoteCents, // [RP-V7.640] Marketplace Promote fees, all time
       plazaAdsBoostCents: s.plazaAdsBoostCents, // [RP-V7.673] Rizz Ads boost fees, all time (net of removal refunds)
       avatarPowerupsCents: s.avatarPowerupsCents, // [RP-V7.680 expansion] avatar power-up fees, all time
