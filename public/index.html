@@ -82952,6 +82952,9 @@ function stageStreakBump(key, add) {
         if (typeof show === "function") show("screen-profile");
       } else if (go.screen === "auctions") { // [RP-V7.387] rate-your-purchase prompts land on the Auctions screen (My purchases)
         if (typeof show === "function") show("screen-auctions");
+      } else if (go.screen === "store") { // [RP-V7.780] a Marketplace order alert opens the Store (My Store carries the orders)
+        if (typeof window.rpStoreOpen === "function") window.rpStoreOpen();
+        else if (typeof show === "function") show("screen-store");
       } else if (go.screen === "plaza") {
         if (typeof show === "function") show("screen-plaza");
       } else if (go.screen === "channels") { // [RP-V7.455] a channel-post alert opens the channel (or Discovery)
@@ -95125,7 +95128,8 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         '<div class="rp-os-note" style="margin-top:2px">' + Number(st.packUnlockOpenedShop771 || 0).toLocaleString("en-US") + " shop + " + Number(st.packUnlockOpenedRoad771 || 0).toLocaleString("en-US") + " road opened (" + (Number(st.packUnlockOpenedShop771 || 0) + Number(st.packUnlockOpenedRoad771 || 0)).toLocaleString("en-US") + " total) · " + Number(st.packUnlockUsed771 || 0).toLocaleString("en-US") + " used (" + Number(st.packUnlockUsedShop771 || 0).toLocaleString("en-US") + " shop · " + Number(st.packUnlockUsedRoad771 || 0).toLocaleString("en-US") + " road) · " + money(st.packUnlockDiscountCents771 || 0) + " given in discounts</div>") + /* [RP-V7.771] next-pack unlocks row (Branden's every-stream rule): opens split by source, uses, discount cents — figures ride /api/owner/sales */
       row(rpT("own_store_row"), st.plazaStoreSalesCents == null ? null : st.plazaStoreSalesCents,
         ((typeof st.plazaStoreListings === "number") ? '<div class="rp-os-note" style="margin-top:2px">' + rpTf("own_store_note", { n: st.plazaStoreListings, s: st.plazaStoreListings === 1 ? "" : "s", cut: money(st.plazaStoreCutCents || 0) }) + "</div>" : "") +
-        ((typeof st.plazaStoreReports === "number" && st.plazaStoreReports > 0) ? '<div class="rp-os-note" style="margin-top:2px">' + rpTf("own_store_reports", { n: st.plazaStoreReports, s: st.plazaStoreReports === 1 ? "" : "s" }) + "</div>" : "")) +
+        ((typeof st.plazaStoreReports === "number" && st.plazaStoreReports > 0) ? '<div class="rp-os-note" style="margin-top:2px">' + rpTf("own_store_reports", { n: st.plazaStoreReports, s: st.plazaStoreReports === 1 ? "" : "s" }) + "</div>" : "") +
+        ((typeof st.plazaStoreToShip780 === "number") ? '<div class="rp-os-note" style="margin-top:2px">📦 ' + Number(st.plazaStoreToShip780 || 0).toLocaleString("en-US") + " Marketplace order" + (st.plazaStoreToShip780 === 1 ? "" : "s") + " to ship" + (st.plazaStoreOverdue780 ? " · " + Number(st.plazaStoreOverdue780).toLocaleString("en-US") + " overdue" : "") + "</div>" : "")) + /* [RP-V7.780] fulfillment counts beside the store stream */
       row(rpT("own_magni_row"), st.storeCents == null ? null : st.storeCents,
         st.storeCents == null ? "" : '<div class="rp-os-note" style="margin-top:2px">' + rpTf("own_store_asof", { d: esc2(st.storeAsOf || "") }) + "</div>") +
       poolRows293 +
@@ -99451,6 +99455,48 @@ html, body { overflow-x: clip; }
 .store-row .grow span{ color:var(--ink-soft); font-weight:600; font-size:12.5px; display:block; }
 .store-row input[type="number"]{ width:86px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); border-radius:8px; padding:7px 9px; color:#fff; font:inherit; font-weight:700; }
 .store-sec{ margin:22px 0 6px; font-size:17px; }
+.so780-badge{ background:#fe2c2c; color:#fff; border-radius:999px; padding:1px 9px; font-size:12.5px; font-weight:800; vertical-align:2px; }
+.so780-badge.over{ background:#b3001b; }
+.so780-shipby{ color:#fe2c2c; font-weight:800; }
+.so780-row{ cursor:pointer; }
+.so780-av{ width:52px; height:52px; border-radius:10px; background:rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center; font-size:24px; flex:none; }
+.so780-addrbox{ border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:12px 14px; }
+.so780-addrbox b{ display:block; font-size:15px; }
+.so780-addrbox span{ display:block; color:var(--ink-soft); font-weight:600; font-size:13.5px; }
+.so780-status{ font-weight:800; font-size:15px; margin:2px 0; }
+.so780-actions{ margin-top:14px; }
+.so780-lab{ display:block; margin:10px 0; font-weight:800; font-size:13.5px; }
+.so780-lab input, .so780-addr input{ width:100%; margin-top:5px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); border-radius:10px; padding:10px 12px; color:#fff; font:inherit; font-size:15px; font-weight:600; box-sizing:border-box; }
+.so780-addr{ border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:12px 14px; margin-top:14px; }
+.so780-addr h4{ margin:0 0 4px; font-size:15px; }
+.so780-addr label{ display:block; margin:8px 0; font-weight:800; font-size:13.5px; }
+.so780-addrrow{ display:flex; gap:8px; }
+.so780-addrrow label{ flex:1 1 0; min-width:0; }
+.so782-tl{ margin:10px 0 4px; }
+.so782-step{ display:flex; align-items:center; gap:10px; }
+.so782-dot{ width:22px; height:22px; border-radius:999px; border:2px solid rgba(255,255,255,.3); color:#fff; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:900; flex:none; background:rgba(255,255,255,.06); }
+.so782-step.done .so782-dot{ background:#2ee06f; border-color:#2ee06f; color:#06280f; }
+.so782-step.current .so782-dot{ border-color:#2ee06f; background:rgba(46,224,111,.18); }
+.so782-step.todo{ opacity:.55; }
+.so782-step-tx b{ font-size:14.5px; }
+.so782-step-tx span{ display:block; color:var(--ink-soft); font-size:12.5px; font-weight:600; }
+.so782-rail{ width:2px; height:16px; margin:2px 0 2px 11px; background:rgba(255,255,255,.18); }
+.so782-rail.done{ background:#2ee06f; }
+.so782-money{ border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:6px 14px; }
+.so782-mrow{ display:flex; justify-content:space-between; gap:12px; padding:7px 0; font-weight:600; }
+.so782-mrow.total{ border-top:1px solid rgba(255,255,255,.14); font-weight:900; }
+.so782-labelbox{ border:1px solid rgba(46,224,111,.5); border-radius:12px; padding:12px 14px; }
+.so782-labelbox b{ display:block; font-size:15px; }
+.so782-labelbox span{ display:block; color:var(--ink-soft); font-weight:600; font-size:13.5px; margin-top:2px; }
+.so782-btnrow{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
+.so782-help details{ border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:10px 14px; margin:8px 0; }
+.so782-help summary{ font-weight:800; cursor:pointer; }
+.so782-help p{ color:var(--ink-soft); font-weight:600; margin:8px 0 2px; }
+.so782-help a{ color:#2ee06f; font-weight:800; }
+.so782-reminder{ border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:12px 14px; margin-top:12px; display:flex; flex-direction:column; gap:7px; }
+.so782-reminder b{ font-size:14.5px; }
+.so782-reminder span{ color:var(--ink-soft); font-weight:600; font-size:13.5px; }
+.so782-reminder input[type="date"]{ background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); border-radius:10px; padding:9px 10px; color:#fff; font:inherit; }
 .store-conn{ padding:14px 0; border-top:1px solid rgba(255,255,255,.09); }
 .store-conn h4{ margin:0 0 4px; font-size:16px; }
 .store-conn p{ margin:0 0 10px; color:var(--ink-soft); font-weight:600; font-size:13.5px; }
@@ -99729,6 +99775,12 @@ html, body { overflow-x: clip; }
               (mine ? '<span class="store-note" style="margin:0;">' + rpT("sto_own_listing") + '</span>' : '<button class="btn-primary" style="width:auto; padding:12px 28px;" id="storeBuyBtn" type="button">' + rpTf("sto_buy_now", { price: fmt$(l.priceCents) }) + '</button>') +
               '</div><p class="store-note" style="margin:0;">' + rpTf("sto_prod_note", { qty: l.qty }) + '</p>')
           : '<p class="store-note">' + rpT("sto_soldout_note") + '</p>') +
+        ((mine || pickupOnly636 || !(l.qty > 0)) ? '' : '<div class="so780-addr" id="storeAddr780"><h4>📦 Shipping address</h4><p class="store-note" style="margin:0;">The seller ships your order to this address — only the seller of this item ever sees it.</p>' +
+          '<label>Full name<input autocomplete="name" id="rp780AddrName" type="text" maxlength="80"></label>' +
+          '<label>Street address<input autocomplete="street-address" id="rp780AddrStreet" type="text" maxlength="120"></label>' +
+          '<div class="so780-addrrow"><label>City<input autocomplete="address-level2" id="rp780AddrCity" type="text" maxlength="60"></label>' +
+          '<label>State<input autocomplete="address-level1" id="rp780AddrState" type="text" maxlength="30"></label>' +
+          '<label>ZIP<input autocomplete="postal-code" id="rp780AddrZip" type="text" maxlength="10" inputmode="numeric"></label></div></div>') + // [RP-V7.780]
         '<div id="storeBuyMsg"></div>' +
         ((mine || pickupOnly636) ? '' : '<input autocomplete="off" id="rp392StoreCpn" type="text" maxlength="24" placeholder="' + rpT("sto_coupon_ph") + '" style="text-transform:uppercase;width:100%;box-sizing:border-box;margin-top:8px">') + // [RP-V7.392] (+ [RP-V7.636] coupons ride checkout, so pickup-only hides it)
         ((mine || pickupOnly636) ? '' : '<div id="rp393StoreClub" data-rp393-seller="' + esc(String(l.sellerId || "")) + '"></div>') + // [RP-V7.393] rewards-club standing + credit with this seller
@@ -99743,11 +99795,14 @@ html, body { overflow-x: clip; }
       var buy = $("storeBuyBtn");
       if (buy) buy.addEventListener("click", function () {
         var qty = parseInt(($("storeQty") || {}).value || "1", 10) || 1;
+        var shipTo780c = storeAddr780(); // [RP-V7.780] null = the address form is up but incomplete
+        if (shipTo780c === null) { toast2("Add your full shipping address first — the seller ships to it.", 3800); return; }
         buy.disabled = true; buy.textContent = rpT("sto_opening_stripe");
-        api("/api/store/checkout", "POST", { listingId: l.id, qty: qty, couponCode: String((document.getElementById("rp392StoreCpn") || {}).value || "").trim().toUpperCase() || undefined }, 30000).then(function (r2) { // [RP-V7.392]
+        api("/api/store/checkout", "POST", { listingId: l.id, qty: qty, shipTo: shipTo780c, couponCode: String((document.getElementById("rp392StoreCpn") || {}).value || "").trim().toUpperCase() || undefined }, 30000).then(function (r2) { // [RP-V7.392]
           if (r2.json && r2.json.ok && r2.json.url) { location.href = r2.json.url; return; }
           buy.disabled = false; buy.textContent = rpTf("sto_buy_now", { price: fmt$(l.priceCents) });
           var msg = $("storeBuyMsg");
+          if (r2.json && r2.json.error === "shipping-address-required") { toast2("Add your full shipping address first — the seller ships to it.", 3800); return; } // [RP-V7.780]
           if (r2.json && r2.json.error === "payments-not-configured") {
             if (msg) msg.innerHTML = '<p class="store-note">' + rpT("sto_checkout_pending") + '</p>';
             return;
@@ -99864,6 +99919,11 @@ html, body { overflow-x: clip; }
       '<p class="store-note" style="margin:0;">Buyers meet you in this city for pickup — your exact address stays private; arrange the spot in messages.</p></div>' +
       '<label>' + rpT("sto_price_label") + '<input type="number" id="storeSellPrice" min="0.50" max="10000" step="0.01" inputmode="decimal" placeholder="25.00"/></label>' +
       '<label>' + rpT("sto_qty_label") + '<input type="number" id="storeSellQty" min="1" max="100000" step="1" value="1"/></label>' +
+      '<div class="so780-addr" style="margin-top:10px;"><h4>📦 Package (for prepaid shipping labels)</h4><p class="store-note" style="margin:0;">Used to price the prepaid USPS label the buyer pays for. Leave blank and the standard size applies: 16 oz, 10 x 8 x 4 in.' +
+      '<div class="so780-addrrow"><label>Weight (oz)<input type="number" id="storeSellParcelW782" min="1" max="1120" step="1" placeholder="16"></label>' +
+      '<label>Length (in)<input type="number" id="storeSellParcelL782" min="1" max="48" step="1" placeholder="10"></label>' +
+      '<label>Width (in)<input type="number" id="storeSellParcelWd782" min="1" max="48" step="1" placeholder="8"></label>' +
+      '<label>Height (in)<input type="number" id="storeSellParcelH782" min="1" max="48" step="1" placeholder="4"></label></div></div>' + // [RP-V7.780-LBL]
       '<p class="store-note" style="margin:0;">Listing policy: <b>no counterfeits, no illegal items.</b> List only genuine items you own.</p>' + // [RP-V7.632] the standing seller rule, on the form
       '<div class="store-genuine"><input type="checkbox" id="storeSellGenuine"/><span>' + rpT("sto_genuine") + '</span></div>' +
       '<button class="btn-primary" style="width:auto; padding:12px 28px;" id="storeSellGo" type="button">' + rpT("sto_list_btn") + '</button>' +
@@ -99916,7 +99976,8 @@ html, body { overflow-x: clip; }
       var locState636 = (($("storeSellState636") || {}).value || "").trim();
       if ((delivery636 === "pickup" || delivery636 === "both") && (!locCity636 || !locState636)) { toast2("Add the pickup city and state — buyers need to know where pickup is.", 3800); return; }
       go.disabled = true; go.textContent = rpT("sto_listing");
-      api("/api/store/listings", "POST", { title: title, desc: desc, priceCents: Math.round(dollars * 100), qty: qty, photos: S.sellPhotos, genuine: true, category: ($("storeSellCat632") || {}).value || "Other", condition: ($("storeSellCond632") || {}).value || "Good", delivery: delivery636, location: (locCity636 && locState636) ? { city: locCity636, state: locState636 } : null, playOk: ($("storeSellPlay726") || {}).checked !== false }, 30000).then(function (r) { // [RP-V7.636] delivery + pickup place ride along
+      var parcel782 = { weightOz: parseFloat(($("storeSellParcelW782") || {}).value || "") || undefined, lengthIn: parseFloat(($("storeSellParcelL782") || {}).value || "") || undefined, widthIn: parseFloat(($("storeSellParcelWd782") || {}).value || "") || undefined, heightIn: parseFloat(($("storeSellParcelH782") || {}).value || "") || undefined }; // [RP-V7.780-LBL] blank = the stated defaults server-side
+      api("/api/store/listings", "POST", { title: title, desc: desc, priceCents: Math.round(dollars * 100), qty: qty, photos: S.sellPhotos, genuine: true, category: ($("storeSellCat632") || {}).value || "Other", condition: ($("storeSellCond632") || {}).value || "Good", delivery: delivery636, location: (locCity636 && locState636) ? { city: locCity636, state: locState636 } : null, playOk: ($("storeSellPlay726") || {}).checked !== false, parcel: parcel782 }, 30000).then(function (r) { // [RP-V7.636] delivery + pickup place ride along
         go.disabled = false; go.textContent = rpT("sto_list_btn");
         if (gateBounce(r)) return;
         if (r.json && r.json.ok) { toast2("Listed 🛍️ — your item is live in the Plaza Store.", 4200); renderBrowse(); return; }
@@ -99924,6 +99985,312 @@ html, body { overflow-x: clip; }
       });
     });
   }
+
+  /* ---------------- [RP-V7.780] Marketplace orders ----------------
+     The fulfillment layer for store sales: the shipping-address
+     form on the product page (both buy rails read the same fields),
+     the seller orders list + buyer order-status list in My Store,
+     and the order page itself (buyer block, the address block —
+     which the server only ever sends to that order's seller —
+     status + ship-by, Mark shipped / Mark received, Cancel order,
+     and the honest "when you'll get paid" line). The server is the
+     truth for every state; this module only renders it. */
+  function storeAddr780() {
+    if (!$("storeAddr780")) return undefined; // no form on this page (pickup-only / own listing / sold out)
+    var g = function (id) { var n = $(id); return n ? String(n.value || "").trim() : ""; };
+    var a = { name: g("rp780AddrName"), street: g("rp780AddrStreet"), city: g("rp780AddrCity"), state: g("rp780AddrState"), zip: g("rp780AddrZip") };
+    return (a.name && a.street && a.city && a.state && /^\d{5}(-\d{4})?$/.test(a.zip)) ? a : null; // null = form shown but incomplete
+  }
+  window.rpStoreAddr780 = storeAddr780;
+  function so780StatusText(o, seller) {
+    if (o.status === "cancelled") return "Cancelled" + (o.refundStatus === "refunded" ? " · refunded" : (o.refundStatus === "due" ? " · refund on its way" : ""));
+    if (o.status === "to_ship") return seller ? "To ship" : "Paid — waiting for the seller to ship";
+    if (o.status === "shipped") return "Shipped" + (o.tracking ? " · Tracking: " + o.tracking : "") + (o.carrier ? " (" + o.carrier + ")" : "");
+    if (o.status === "delivered") return "Delivered" + (o.autoDelivered ? " (auto)" : "");
+    return "Paid";
+  }
+  function so780ShipByLine(o) {
+    if (o.status !== "to_ship" || !o.shipBy) return "";
+    var txt = "Ship by " + new Date(o.shipBy).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    return '<span class="so780-shipby">' + esc(txt) + (o.overdue ? " · OVERDUE" : "") + "</span>";
+  }
+  function so780Row(o) {
+    return '<div class="store-row so780-row" data-soid="' + esc(o.id) + '" role="button" tabindex="0">' +
+      (o.photo ? '<img src="' + esc(o.photo) + '" alt=""/>' : '<img alt=""/>') +
+      '<div class="grow"><b>' + esc(o.title) + "</b><span>" + esc(so780StatusText(o, o.role === "seller")) + "</span>" +
+      (o.status === "to_ship" ? "<span>" + so780ShipByLine(o) + "</span>" : "") + "</div>" +
+      "<b>" + (o.currency === "play" ? esc(String(o.grossPlay || 0)) + " play" : fmt$(o.grossCents)) + '</b><span aria-hidden="true">›</span></div>';
+  }
+  function wireStoreOrders780() {
+    var sBox = $("storeOrders780"), pBox = $("storePurchases780");
+    if (sBox) api("/api/store/orders", "GET").then(function (r) {
+      if (!r.json || !r.json.ok) { sBox.innerHTML = ""; return; }
+      var c = r.json.counts || {};
+      var h = '<h3 class="store-sec">📦 Orders to ship' + (c.toShip ? ' <span class="so780-badge">' + c.toShip + "</span>" : "") + (c.overdue ? ' <span class="so780-badge over">' + c.overdue + " overdue</span>" : "") + "</h3>";
+      if (!r.json.orders.length) h += '<p class="store-note">No orders yet — when someone buys one of your listings, it lands here with their shipping address and a ship-by date.</p>';
+      r.json.orders.forEach(function (o) { h += so780Row(o); });
+      sBox.innerHTML = h;
+      sBox.querySelectorAll("[data-soid]").forEach(function (row) { row.addEventListener("click", function () { renderStoreOrder780(row.getAttribute("data-soid")); }); });
+    });
+    if (pBox) api("/api/store/purchases", "GET").then(function (r) {
+      if (!r.json || !r.json.ok || !r.json.orders.length) { pBox.innerHTML = ""; return; }
+      var h = '<h3 class="store-sec">🧾 Order status</h3>';
+      r.json.orders.forEach(function (o) { h += so780Row(o); });
+      pBox.innerHTML = h;
+      pBox.querySelectorAll("[data-soid]").forEach(function (row) { row.addEventListener("click", function () { renderStoreOrder780(row.getAttribute("data-soid")); }); });
+    });
+  }
+  function renderStoreOrder780(id) {
+    S.view = "storeorder"; setSearchVisible(false);
+    var el = bodyEl(); if (!el) return;
+    el.innerHTML = '<p class="store-note">' + rpT("gen_loading") + "</p>";
+    api("/api/store/orders/" + encodeURIComponent(id), "GET").then(function (r) {
+      if (gateBounce(r)) return;
+      if (!r.json || !r.json.ok || !r.json.order) { toast2("That order isn't available.", 3200); renderMine(); return; }
+      var o = r.json.order;
+      var seller = o.role === "seller";
+      var otherName = seller ? o.buyerName : o.sellerName;
+      var otherId = seller ? o.buyerId : o.sellerId;
+      var otherPhoto = seller ? o.buyerPhoto : o.sellerPhoto;
+      var otherUsername = seller ? o.buyerUsername : o.sellerUsername;
+      var priceTxt = o.currency === "play" ? (String(o.grossPlay || 0) + " play charms") : fmt$(o.grossCents);
+      var h = '<button class="store-backlink" id="so780Back" type="button">' + rpT("sto_back") + "</button>";
+      h += '<h3 class="store-sec" style="margin-top:6px;">Order from ' + esc(otherName || "a member") + "</h3>";
+      h += '<div class="store-row">' + (o.photo ? '<img src="' + esc(o.photo) + '" alt=""/>' : '<img alt=""/>') +
+        '<div class="grow"><b>' + esc(o.title) + "</b><span>Quantity: " + (o.qty || 1) + "</span></div><b>" + esc(priceTxt) + "</b></div>";
+      h += '<h3 class="store-sec">' + (seller ? "Buyer information" : "Seller") + "</h3>" +
+        '<div class="store-row">' + (otherPhoto ? '<img src="' + esc(otherPhoto) + '" alt=""/>' : '<span class="so780-av">👤</span>') +
+        '<div class="grow"><b>' + esc(otherName || "") + "</b>" + (otherUsername ? "<span>@" + esc(otherUsername) + "</span>" : "") + "</div>" +
+        '<button class="btn-mini" id="so780Msg" type="button" style="padding:11px 18px;">💬 Message</button></div>';
+      if (seller && o.shipTo) {
+        var a = o.shipTo;
+        h += '<h3 class="store-sec">Shipping address</h3><div class="so780-addrbox"><b>' + esc(a.name) + "</b><span>" + esc(a.street) + "</span><span>" + esc(a.city) + ", " + esc(a.state) + " " + esc(a.zip) + "</span></div>";
+      } else if (seller && (o.status === "to_ship" || o.status === "paid")) {
+        h += '<h3 class="store-sec">Shipping address</h3><p class="store-note">No address on this order — message the buyer to arrange delivery.</p>';
+      }
+      // ---- Order status + ship-by consequence + timeline [RP-V7.780-LBL] ----
+      h += '<h3 class="store-sec">Order status</h3><p class="so780-status">' + esc(so780StatusText(o, seller)) + "</p>";
+      if (o.status === "to_ship" && o.shipBy) {
+        var svc782 = o.serviceName ? " · " + o.serviceName : "";
+        h += '<p style="margin:2px 0;">' + so780ShipByLine(o) + esc(svc782) + '</p>' +
+          '<p class="store-note" style="margin:2px 0;">If it isn\'t shipped by then, this order can be cancelled and the buyer refunded.</p>';
+      }
+      h += so782TimelineHtml(o);
+      if (o.shippedAt) h += '<p class="store-note">Shipped ' + esc(new Date(o.shippedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })) + (o.tracking ? " · Tracking: <b>" + esc(o.tracking) + "</b>" : "") + (o.carrier ? " · " + esc(o.carrier) : "") + "</p>";
+      // ---- Prepaid label (seller) [RP-V7.780-LBL] ----
+      if (seller) h += so782LabelHtml(o);
+      // ---- Ship actions + drop-off reminder ----
+      if (seller && (o.status === "to_ship" || o.status === "paid")) {
+        h += '<div class="so780-actions"><label class="so780-lab">Tracking number' + (o.labelState === "created" ? " (from your label)" : " (optional)") + '<input autocomplete="off" id="so780Tracking" type="text" maxlength="64" value="' + esc(o.tracking || "") + '"></label>' +
+          '<label class="so780-lab">Carrier (optional)<input autocomplete="off" id="so780Carrier" type="text" maxlength="30" placeholder="USPS, UPS, FedEx…" value="' + esc(o.carrier || "") + '"></label>' +
+          '<button class="btn-primary" id="so780Ship" type="button" style="width:100%; padding:13px;">Mark as shipped</button></div>';
+        if (o.reminderAt) {
+          var dl782 = Math.ceil((o.reminderAt - Date.now()) / 86400000);
+          h += '<div class="so782-reminder"><b>🔔 ' + (dl782 > 0 ? dl782 + (dl782 === 1 ? " day" : " days") + " left until drop-off reminder" : "Drop-off reminder day is here") + '</b><span>Reminder set for ' + esc(so782FmtDay(o.reminderAt)) + '</span>' +
+            '<button class="btn-mini" id="so782RemClear" type="button" style="padding:8px 14px;">Clear reminder</button></div>';
+        } else {
+          h += '<div class="so782-reminder"><b>🔔 Drop-off reminder</b><span>Pick a day and we\'ll remind you to drop this off.</span>' +
+            '<span style="display:flex; gap:8px; align-items:center;"><input type="date" id="so782RemDate" style="flex:1;"><button class="btn-mini" id="so782RemSet" type="button" style="padding:9px 14px;">Set reminder</button></span></div>';
+        }
+      }
+      if (!seller && o.status === "shipped") {
+        h += '<div class="so780-actions"><button class="btn-primary" id="so780Received" type="button" style="width:100%; padding:13px;">Mark received</button></div>';
+      }
+      // ---- Money blocks [RP-V7.780-LBL] ----
+      if (o.currency === "play") {
+        if (seller) {
+          h += '<h3 class="store-sec">When you\'ll get paid</h3><p class="store-note">Your 90% — ' + String(o.sellerPlay || 0) + " play charms — landed in your play balance the moment this sold. Play charms never cash out.</p>";
+        } else {
+          h += '<h3 class="store-sec">Payment</h3><p class="store-note">You paid ' + esc(priceTxt) + " on " + esc(String(o.paidAt || "").slice(0, 10)) + "." + (o.status === "cancelled" ? " Your play charms were returned to your balance." : "") + "</p>";
+        }
+      } else {
+        h += so782MoneyHtml(o, seller);
+        if (!seller) h += '<p class="store-note">You paid on ' + esc(String(o.paidAt || "").slice(0, 10)) + "." + (o.status === "cancelled" ? " Your refund is on its way back to your card." : "") + "</p>";
+      }
+      // ---- Help rows [RP-V7.780-LBL] ----
+      h += so782HelpHtml(o, seller);
+      // ---- Refund buyer (seller, pre-shipment) [RP-V7.780-LBL] ----
+      if (seller && (o.status === "to_ship" || o.status === "paid")) {
+        h += '<div class="so780-actions"><button class="btn-mini" id="so780Cancel" type="button" style="width:100%; padding:11px;">Refund buyer</button>' +
+          '<p class="store-note" style="margin:6px 0 0;">Cancels the order and refunds the buyer everything they paid; the item goes back in stock.</p></div>';
+      }
+      el.innerHTML = h;
+      var bk = $("so780Back"); if (bk) bk.addEventListener("click", renderMine);
+      var msg = $("so780Msg");
+      if (msg) msg.addEventListener("click", function () {
+        if (window.rpDm && window.rpDm.openWith) window.rpDm.openWith(String(otherId), otherName || "");
+        else toast2("Open the Inbox tab to message them.", 3200);
+      });
+      var ship = $("so780Ship");
+      if (ship) ship.addEventListener("click", function () {
+        ship.disabled = true; ship.textContent = "Marking…";
+        api("/api/store/orders/" + encodeURIComponent(o.id) + "/ship", "POST", { tracking: ($("so780Tracking") || {}).value || "", carrier: ($("so780Carrier") || {}).value || "" }).then(function (r2) {
+          if (r2.json && r2.json.ok) { toast2("Marked shipped 🚚 — the buyer was notified.", 3400); renderStoreOrder780(o.id); }
+          else { ship.disabled = false; ship.textContent = "Mark as shipped"; toast2((r2.json && r2.json.error) || "That didn't save — try again.", 3400); }
+        });
+      });
+      var cancel = $("so780Cancel");
+      if (cancel) cancel.addEventListener("click", function () {
+        if (cancel.getAttribute("data-arm") !== "1") { cancel.setAttribute("data-arm", "1"); cancel.textContent = "Tap again to confirm — this refunds the buyer"; return; }
+        cancel.disabled = true; cancel.textContent = "Refunding…";
+        api("/api/store/orders/" + encodeURIComponent(o.id) + "/cancel", "POST", {}).then(function (r2) {
+          if (r2.json && r2.json.ok) { toast2("Order cancelled — the buyer was refunded and the item is back in stock.", 4200); renderStoreOrder780(o.id); }
+          else { cancel.disabled = false; cancel.textContent = "Refund buyer"; cancel.removeAttribute("data-arm"); toast2((r2.json && r2.json.error) || "That didn't cancel — try again.", 3400); }
+        });
+      });
+      var rec = $("so780Received");
+      if (rec) rec.addEventListener("click", function () {
+        rec.disabled = true; rec.textContent = "Marking…";
+        api("/api/store/orders/" + encodeURIComponent(o.id) + "/received", "POST", {}).then(function (r2) {
+          if (r2.json && r2.json.ok) { toast2("Marked received ✓", 2800); renderStoreOrder780(o.id); }
+          else { rec.disabled = false; rec.textContent = "Mark received"; toast2((r2.json && r2.json.error) || "That didn't save — try again.", 3400); }
+        });
+      });
+      var resend = $("so782Resend");
+      if (resend) resend.addEventListener("click", function () {
+        resend.disabled = true; resend.textContent = "Sending…";
+        api("/api/store/orders/" + encodeURIComponent(o.id) + "/label/resend", "POST", {}).then(function (r2) {
+          resend.disabled = false; resend.textContent = "Resend shipping label";
+          if (r2.json && r2.json.ok) toast2("Label sent to your email again 🏷️", 3200);
+          else toast2((r2.json && r2.json.error) || "That didn't send — try again.", 3200);
+        });
+      });
+      var remSet = $("so782RemSet");
+      if (remSet) remSet.addEventListener("click", function () {
+        var dv = ($("so782RemDate") || {}).value || "";
+        if (!dv) { toast2("Pick a day first.", 2600); return; }
+        var at = new Date(dv + "T09:00:00").getTime();
+        remSet.disabled = true; remSet.textContent = "Setting…";
+        api("/api/store/orders/" + encodeURIComponent(o.id) + "/reminder", "POST", { at: at }).then(function (r2) {
+          if (r2.json && r2.json.ok) { toast2("Reminder set 🔔", 2600); renderStoreOrder780(o.id); }
+          else { remSet.disabled = false; remSet.textContent = "Set reminder"; toast2((r2.json && r2.json.error) || "That didn't save — try again.", 3200); }
+        });
+      });
+      var remClear = $("so782RemClear");
+      if (remClear) remClear.addEventListener("click", function () {
+        api("/api/store/orders/" + encodeURIComponent(o.id) + "/reminder", "POST", { at: null }).then(function () { renderStoreOrder780(o.id); });
+      });
+      var helpOpen = $("so782HelpOpen");
+      if (helpOpen) helpOpen.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        if (typeof openSupportSheet === "function") openSupportSheet();
+        else if (typeof window.openSupportSheet === "function") window.openSupportSheet();
+        else toast2("Email us at Rizzplaza01@gmail.com — we're glad to help.", 3400);
+      });
+    });
+  }
+
+  /* ---------------- [RP-V7.780-LBL] Order page v2: labels, timeline, money ----------------
+     The Facebook-order-page upgrade (Branden's recording, Dec 20,
+     2026): a prepaid USPS label on the order, an order-status
+     timeline, a drop-off reminder, the PAID BY BUYER and YOUR
+     EARNINGS blocks (Plaza canon: the fee is 10% of the listing
+     price ONLY), shipping help rows, and order help. The server
+     is the truth for every figure — the money block renders only
+     what the checkout record carries (a tax line appears only
+     when tax was actually charged; a label line only when the
+     buyer actually paid for a label). */
+  function so782FmtDay(ms) { return new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); }
+  function so782TimelineHtml(o) {
+    if (!o.timeline || !o.timeline.length) return "";
+    var h = '<div class="so782-tl">';
+    o.timeline.forEach(function (s, i) {
+      h += '<div class="so782-step ' + esc(s.state) + '"><span class="so782-dot">' + (s.state === "done" ? "✓" : "") + '</span><span class="so782-step-tx"><b>' + esc(s.label) + "</b>" +
+        (s.at ? '<span>' + esc(so782FmtDay(s.at)) + "</span>" : "") + "</span></div>" + (i < o.timeline.length - 1 ? '<div class="so782-rail ' + (s.state === "done" ? "done" : "") + '"></div>' : "");
+    });
+    return h + "</div>";
+  }
+  function so782MoneyHtml(o, seller) {
+    var m = o.money782;
+    if (!m) return "";
+    var h = '<h3 class="store-sec">Paid by buyer</h3><div class="so782-money">';
+    h += '<div class="so782-mrow"><span>Listing price</span><b>' + fmt$(m.priceCents) + "</b></div>";
+    if (m.labelCents > 0) h += '<div class="so782-mrow"><span>Shipping label</span><b>' + fmt$(m.labelCents) + "</b></div>";
+    if (m.taxCents !== null && m.taxCents !== undefined) h += '<div class="so782-mrow"><span>Sales tax</span><b>' + fmt$(m.taxCents) + "</b></div>";
+    h += '<div class="so782-mrow total"><span>Total paid by buyer</span><b>' + fmt$(m.totalCents) + "</b></div></div>";
+    if (seller) {
+      h += '<h3 class="store-sec">Your earnings</h3><div class="so782-money">';
+      h += '<div class="so782-mrow"><span>Listing price</span><b>' + fmt$(m.priceCents) + "</b></div>";
+      h += '<div class="so782-mrow"><span>Selling fee (10%)</span><b>−' + fmt$(o.cutCents) + "</b></div>";
+      h += '<div class="so782-mrow total"><span>Your earnings</span><b>' + fmt$(o.netCents) + "</b></div></div>";
+      h += '<p class="store-note">Your earnings were credited the moment this sold. They cash out through Stripe Connect once your balance reaches $20. Shipping-label money is the buyer\'s postage — it buys the label and is never part of your earnings.</p>';
+    }
+    return h;
+  }
+  function so782LabelHtml(o) {
+    if (o.currency === "play" || o.status === "cancelled") return "";
+    var st = o.labelState;
+    if (st === "created" && o.label) {
+      var L = o.label;
+      return '<h3 class="store-sec">Shipping label</h3><div class="so782-labelbox">' +
+        "<b>🏷️ Prepaid label — " + esc(L.service || "USPS") + "</b>" +
+        "<span>Tracking: <b>" + esc(L.tracking || "") + "</b> · " + esc(L.carrier || "USPS") + " · Label: " + fmt$(L.rateCents || 0) + " (paid by buyer)</span>" +
+        '<div class="so782-btnrow"><a class="btn-primary" style="padding:11px 16px; text-decoration:none;" href="' + esc(L.labelUrl) + '" target="_blank" rel="noopener">🖨️ Print label</a>' +
+        '<button class="btn-mini" id="so782Resend" type="button" style="padding:11px 16px;">Resend shipping label</button></div>' +
+        '<p class="store-note" style="margin:8px 0 0;">Print it, stick it on the box, and drop the package off — or schedule a pickup below.</p></div>';
+    }
+    if (st === "pending")
+      return '<h3 class="store-sec">Shipping label</h3><p class="store-note">⏳ Your prepaid label is being created — it lands here (and in your email) in a moment.</p>';
+    if (st === "failed")
+      return '<h3 class="store-sec">Shipping label</h3><p class="store-note">We couldn\'t create the prepaid label for this order' + (o.labelRefundDue ? " — the buyer\'s label charge is flagged for a refund" : "") + ". Ship with your own label and add the tracking below instead.</p>";
+    if (st === "no-ship-from")
+      return '<h3 class="store-sec">Shipping label</h3><p class="store-note">No prepaid label on this order — prepaid labels need your ship-from address (set it once in My Store) before a sale. Ship with your own label this time and add the tracking below.</p>';
+    return "";
+  }
+  function so782HelpHtml(o, seller) {
+    var h = "";
+    if (seller) {
+      h += '<h3 class="store-sec">Shipping help</h3><div class="so782-help">' +
+        '<details><summary>How to ship</summary><p>Pack the item so it survives the trip, print the prepaid label (or write your own), stick it flat on the biggest side of the box, and drop it at any USPS location — or schedule a free pickup and hand it to your mail carrier. Then tap Mark as shipped on this page.</p></details>' +
+        '<details><summary>Find a USPS store</summary><p><a href="https://tools.usps.com/find-location.htm" target="_blank" rel="noopener">Open the USPS store locator →</a></p></details>' +
+        '<details><summary>Schedule a USPS pickup</summary><p>USPS picks up free during regular mail delivery. <a href="https://tools.usps.com/go/ScheduleAPickupAction!input.action" target="_blank" rel="noopener">Schedule a pickup on usps.com →</a></p></details></div>' +
+        '<div class="so782-btnrow" style="margin-top:10px;"><a class="btn-mini" style="padding:11px 16px; text-decoration:none;" href="https://tools.usps.com/go/ScheduleAPickupAction!input.action" target="_blank" rel="noopener">Schedule pickup</a></div>';
+    }
+    h += '<h3 class="store-sec">Order help</h3><div class="so782-help">' +
+      '<details><summary>Contact Support</summary><p>Email the team at <a href="mailto:Rizzplaza01@gmail.com">Rizzplaza01@gmail.com</a> — include this order and what happened.</p></details>' +
+      '<details><summary>Help</summary><p>Guides and answers live in Help &amp; Support. <a href="#" id="so782HelpOpen">Open Help &amp; Support →</a></p></details></div>';
+    return h;
+  }
+  function wireShipFrom782() {
+    var box = $("storeShipFrom782");
+    if (!box) return;
+    api("/api/store/shipfrom", "GET").then(function (r) {
+      if (!r.json || !r.json.ok) { box.innerHTML = ""; return; }
+      var a = r.json.shipFrom;
+      var h = '<h3 class="store-sec">🚚 Ship-from address</h3>';
+      if (!r.json.labelsEnabled) {
+        h += '<p class="store-note">Prepaid shipping labels are not switched on yet — orders ship the manual way (you add tracking on the order page). Saving your address now means labels can quote the moment they\'re on.</p>';
+      } else {
+        h += '<p class="store-note">Saved once, used on every prepaid label — buyers never see it; it\'s the return address on the label. Without it, orders can\'t get a prepaid label.</p>';
+      }
+      h += '<div class="so780-addr" style="margin-top:8px;">' +
+        '<label>Full name<input autocomplete="name" id="sf782Name" type="text" maxlength="80" value="' + esc(a ? a.name : "") + '"></label>' +
+        '<label>Street address<input autocomplete="street-address" id="sf782Street" type="text" maxlength="120" value="' + esc(a ? a.street : "") + '"></label>' +
+        '<div class="so780-addrrow"><label>City<input id="sf782City" type="text" maxlength="60" value="' + esc(a ? a.city : "") + '"></label>' +
+        '<label>State<input id="sf782State" type="text" maxlength="30" value="' + esc(a ? a.state : "") + '"></label>' +
+        '<label>ZIP<input id="sf782Zip" type="text" maxlength="10" inputmode="numeric" value="' + esc(a ? a.zip : "") + '"></label></div>' +
+        '<button class="btn-primary" id="sf782Save" type="button" style="width:100%; padding:12px; margin-top:10px;">Save ship-from address</button>' +
+        (a ? '<button class="btn-mini" id="sf782Clear" type="button" style="width:100%; padding:10px; margin-top:8px;">Remove saved address</button>' : "") + "</div>";
+      box.innerHTML = h;
+      var sv = $("sf782Save");
+      if (sv) sv.addEventListener("click", function () {
+        var g = function (id) { var n = $(id); return n ? String(n.value || "").trim() : ""; };
+        var addr = { name: g("sf782Name"), street: g("sf782Street"), city: g("sf782City"), state: g("sf782State"), zip: g("sf782Zip") };
+        if (!addr.name || !addr.street || !addr.city || !addr.state || !/^\d{5}(-\d{4})?$/.test(addr.zip)) { toast2("Fill in the full ship-from address first.", 3400); return; }
+        sv.disabled = true; sv.textContent = "Saving…";
+        api("/api/store/shipfrom", "POST", { shipFrom: addr }).then(function (r2) {
+          if (r2.json && r2.json.ok) { toast2("Ship-from address saved 🚚", 3200); wireShipFrom782(); }
+          else { sv.disabled = false; sv.textContent = "Save ship-from address"; toast2((r2.json && r2.json.error) || "That didn't save — try again.", 3400); }
+        });
+      });
+      var cl = $("sf782Clear");
+      if (cl) cl.addEventListener("click", function () {
+        api("/api/store/shipfrom", "POST", { shipFrom: null }).then(function () { toast2("Ship-from address removed.", 2800); wireShipFrom782(); });
+      });
+    });
+  }
+  var wireStoreOrders780v1 = wireStoreOrders780; // [RP-V7.780-LBL] the ship-from form rides the same My Store render
+  wireStoreOrders780 = function () { wireStoreOrders780v1(); wireShipFrom782(); };
 
   /* ---------------- My store ---------------- */
   function renderMine() {
@@ -99955,6 +100322,8 @@ html, body { overflow-x: clip; }
             : '<span class="store-note" style="margin:0;">' + fmt$(l.priceCents) + '</span>') +
           '</div><div id="mktPromoteBox640-' + esc(l.id) + '"></div>'; // [RP-V7.640] promote sheet host for this row
       });
+      h += '<div id="storeOrders780"></div>'; // [RP-V7.780] seller orders (fulfillment) render here
+      h += '<div id="storeShipFrom782"></div>'; // [RP-V7.780-LBL] the seller's ship-from address (prepaid labels) renders here
       h += '<h3 class="store-sec">' + rpT("sto_my_sales") + '</h3>';
       if (!d.sales.length) h += '<p class="store-note">' + rpT("sto_no_sales") + '</p>';
       d.sales.forEach(function (o) {
@@ -99966,8 +100335,10 @@ html, body { overflow-x: clip; }
       d.purchases.forEach(function (o) {
         h += '<div class="store-row"><div class="grow"><b>' + esc(o.title) + '</b><span>' + rpTf("sto_from_line", { name: esc(o.sellerName || rpT("wo_a_member")), date: esc(String(o.at || "").slice(0, 10)) }) + '</span></div><b>' + fmt$(o.grossCents) + '</b></div>';
       });
+      h += '<div id="storePurchases780"></div>'; // [RP-V7.780] buyer order status renders here
       el.innerHTML = h;
       var bk = $("storeMineBack"); if (bk) bk.addEventListener("click", renderBrowse);
+      wireStoreOrders780(); // [RP-V7.780]
       el.querySelectorAll("[data-save]").forEach(function (b) {
         b.addEventListener("click", function () {
           var id = b.getAttribute("data-save");
