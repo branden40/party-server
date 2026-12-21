@@ -42671,7 +42671,7 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
      rpFilmStepDown drops to the gift's original giftfx-<id>.mp4,
      which stays on the server. */
   var RP_FILM_S2_704 = { /* [RP-V7.721] EMPTY — ALL gifts reverted to their ORIGINAL films (Branden, Dec 10, 2026: "make all gifts go back to the original"). Every sharpness remake is off, lion take-3 included. A gift re-enters this registry only on Branden's fresh direction, scene-locked to its original. */ }; // [RP-V7.715] +lion: 1 — the Golden Lion TAKE-3 film ships under the fresh name giftfx-lion-s2.mp4 and replaces the old stock film at giftfx-lion.mp4 through this same -s2 route (fresh URL per the cache rule; a failed load steps down to the original film). The lion was ALREADY in the catalog (id "lion", Golden Lion, 2500c, big) on both sides — no GIFT_SHOP/server row changes, catalog count unchanged (137). // [RP-V7.713] +2 SHARPNESS BATCH 10 (MOP-UP) ids (swagmouse, loveyousomuch) — same -s2 mechanism and step-down inheritance as batches 1-9; this closes the sharpness wiring (55 of 56 remade; plazaape stays on its original film — no -s2 exists for it). // [RP-V7.712] +6 SHARPNESS BATCH 9 ids (heartpuff, dolphinleap, poppal, showdog, bubblewand, honeybee) — same -s2 mechanism and step-down inheritance as batches 1-8. // [RP-V7.711] +6 SHARPNESS BATCH 8 ids (monkeycrew, handheart, peeklemur, biggbell, welcomemarquee, redglovepunch) — same -s2 mechanism and step-down inheritance as batches 1-7. // [RP-V7.710] +6 SHARPNESS BATCH 7 ids (hatandmustache, shellsensei, bubblegum, lovepainting, bigbow, hanginglights) — same -s2 mechanism and step-down inheritance as batches 1-6. // [RP-V7.709] +6 SHARPNESS BATCH 6 ids (mermaidkiss, heartbuddy, stargoggles, scarecrowpirate, laurelcrown, worldtree) — same -s2 mechanism and step-down inheritance as batches 1-5. // [RP-V7.708] +6 SHARPNESS BATCH 5 ids (kraken, crystalcrown, carousel, clocktea, goldmedal, pinkcowboy) — same -s2 mechanism and step-down inheritance as batches 1-4. // [RP-V7.707] +6 SHARPNESS BATCH 4 ids (ufobeam, rockstarset, holyyeah, shuriken, singingmushroom, nameinlights) — same -s2 mechanism and step-down inheritance as batches 1-3. // [RP-V7.706] +5 SHARPNESS BATCH 3 ids (meteorrun, foxshot, auraclash, astropup, treasurechest) — same -s2 mechanism and step-down inheritance as batches 1-2. // [RP-V7.705] +5 SHARPNESS BATCH 2 ids — same -s2 mechanism and the same rpFilmStepDown step-down to the original film (registry membership is the step-down's gate, so the five inherit it)
-  window.rpStdFilmUrl = function (id) { return rpFilmBase() + "giftfx-" + id + (RP_FILM_S2_704[id] ? "-s2" : "") + ".mp4" + RP_FILM_V464; };
+  window.rpStdFilmUrl = function (id) { if (window.RP_RESTORE785 && RP_RESTORE785[id]) return rpFilmBase() + "giftfx-" + id + "-orig785.mp4" + RP_FILM_V464; return rpFilmBase() + "giftfx-" + id + (RP_FILM_S2_704[id] ? "-s2" : "") + ".mp4" + RP_FILM_V464; };
   window.rpEventFilmUrl = function (id) { return rpEventSlug ? rpFilmBase() + "giftfx-" + id + "-" + rpEventSlug + ".mp4" + RP_FILM_V464 : window.rpStdFilmUrl(id); };
   /* [RP-V7.464] EVENT-FILM SESSION PROBE: an event film is handed to
      a hero ONLY after this session has proven it exists (one HEAD
@@ -42698,10 +42698,26 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
      on the server untouched and remain the step-down fallback
      (rpFilmStepDown) if a thanksgiving file ever fails. Art, prices,
      names and drops are unchanged — only the film source moves. */
-  var RP_TGIF529 = { universe: 1, lion: 1, phoenix: 1, dragon: 1, moneygun: 1, rocket: 1 };
-  window.rpTgFilmUrl529 = function (id) { return rpFilmBase() + "giftfx-" + id + "-thanksgiving.mp4" + RP_FILM_V464; };
+  /* [RP-V7.785] PUMPKIN PURGE + RESTORE (Branden, Dec 21, 2026: "That's
+     still showing Thanksgiving pumpkins" / "Anything that's showing
+     pumpkins delete it" / "Restore it."). The V7.529 standing
+     Thanksgiving override is GONE: universe / lion / phoenix / dragon /
+     moneygun / rocket play their ORIGINAL pre-Thanksgiving films again.
+     Per the media-cache rule the restored films ship under NEW file
+     names (giftfx-<id>-orig785.mp4, byte-identical to the original
+     giftfx-<id>.mp4 masters), wired through rpStdFilmUrl above, so no
+     phone or CDN cache can serve a Thanksgiving copy. Names, prices,
+     art and drops are unchanged. The Thanksgiving event chain is also
+     blocked in the resolver below, and the two frame-confirmed
+     jack-o'-lantern Halloween films (universe, dragon) are blocked the
+     same way, so no pumpkin film can come back through an event
+     window. */
+  var RP_RESTORE785 = { universe: 1, lion: 1, phoenix: 1, dragon: 1, moneygun: 1, rocket: 1 };
+  window.RP_RESTORE785 = RP_RESTORE785;
+  var RP_PUMPKIN_HW785 = { universe: 1, dragon: 1 };
   window.rpResolveGiftFilm = function (id) {
-    if (RP_TGIF529[id]) return window.rpTgFilmUrl529(id);
+    if (rpEventSlug === "thanksgiving") return window.rpStdFilmUrl(id);
+    if (rpEventSlug === "halloween" && RP_PUMPKIN_HW785[id]) return window.rpStdFilmUrl(id);
     if (!rpEventSlug) return window.rpStdFilmUrl(id);
     var st = rpEvProbe464[id];
     if (st === "ok") return window.rpEventFilmUrl(id);
@@ -42746,7 +42762,7 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
          to the gift's standard film, which stays on the server. */
       if (src.indexOf("-thanksgiving.mp4") >= 0) {
         var gid529 = v.getAttribute("data-gid");
-        if (!gid529 || !RP_TGIF529[gid529]) return false;
+        if (!gid529 || !RP_RESTORE785[gid529]) return false;
         v.setAttribute("data-evfb", "1");
         v.src = window.rpStdFilmUrl(gid529);
         return true;
