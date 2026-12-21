@@ -127282,5 +127282,102 @@ html.rp-day #sheet b.fx768-rollbal {
   -webkit-overflow-scrolling: auto;
 }
 </style>
+<style id="rp798Css">
+/* ================= [RP-V7.798] BOTTOM NAV — PIN A PLAIN WRAPPER, RETIRE THE GLASS PAINT =================
+   Branden, Dec 21, 2026, 6:35 PM — the bar is scrolling with the
+   screen AGAIN, hours after V7.784 shipped: his recording shows the
+   pill pinned at rest, then riding mid-screen (ghosted, content
+   bleeding through it) while the Home feed scrolls, snapping back at
+   rest. Same signature as the 784 recording, same screens.
+
+   DIAGNOSIS (full evidence in the 798 workdir DIAGNOSIS.md): NOTHING
+   in the 791 -> 792 -> 794 lineage touched the bar. The rp784Css
+   block is byte-identical in the 784 ship client, the 791 ship
+   client and this client; all 62 source lines that mention #tabbar
+   are an identical set in all three; the base rule, the pill rule,
+   the button markup, both JS call sites and the DOM placement are
+   unchanged. So 784's hardening simply never held on the real
+   WKWebView. Its own audit had already proven why a light touch
+   could fail: the displacement lives in the web view's anchoring of
+   the fixed layer itself (two unrelated fixed elements shifted by
+   the identical 564 device px in the 784 recording), and this bar is
+   still the hardest case for that anchor, because its PAINT is
+   invalidated by every scroll frame:
+
+   1) backdrop-filter: blur(20px) saturate(1.35) is painted on the
+      fixed element itself. Its backdrop IS the scrolling content,
+      so the compositor must re-sample and repaint the bar on every
+      scroll frame; when it cannot keep up, the bar is painted from
+      a stale snapshot at a stale anchor — mid-screen and ghosted,
+      exactly what the new recording shows. 784 named this as
+      aggravator #3 and kept it for the glass look; the phone has
+      now voted twice.
+   2) The fixed element is also a scroll container
+      (overflow-x: auto), a nested scrolling layer inside the fixed
+      layer — one more reason for the engine to restructure the
+      bar's layer tree mid-scroll.
+
+   THE FIX attacks both, structurally:
+   A) A plain fixed WRAPPER (#tabbarWrap798, created by the script
+      below) takes over the viewport anchoring: position: fixed,
+      the pill's exact geometry (left/right/bottom 10px), z-index
+      40, and NOTHING else — no backdrop-filter, no overflow, no
+      transform, no filter — the configuration a web view anchors
+      most reliably. It is pointer-events: none so its box can
+      never swallow a touch; the bar inside re-enables them.
+      Display follows the app's own switch: the wrapper is shown
+      exactly when body.has-tabs is set (the same class that has
+      always shown the bar), so every screen that shows/hides the
+      bar today behaves identically.
+   B) #tabbar inside the wrapper becomes position: relative — it
+      keeps its pill paint, padding (safe-area inset included),
+      glow, tab order and its horizontal tab scrolling, but it is
+      no longer the element the viewport has to anchor.
+   C) The backdrop-filter comes OFF the bar and the pill goes
+      near-opaque (night .97, day .97) so its layer is a static
+      bitmap the compositor can carry without repainting: over the
+      app's dark and white surfaces the pill reads the same solid
+      glass-dark / glass-white as before, minus the live blur.
+      784's identity transform and overflow-scrolling: auto stay in
+      force (rp784Css above is untouched), and will-change:
+      transform keeps the bar's own layer promoted inside the
+      wrapper. #tabbar.hiding's !important translateY still wins if
+      that class is ever applied. */
+#tabbarWrap798 {
+  position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 40;
+  display: none; pointer-events: none;
+}
+body.has-tabs #tabbarWrap798 { display: block; }
+#tabbarWrap798 > #tabbar {
+  position: relative; left: auto; right: auto; bottom: auto;
+  pointer-events: auto;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: rgba(12, 12, 16, .97);
+  will-change: transform;
+}
+html.rp-day #tabbarWrap798 > #tabbar { background: rgba(255, 255, 255, .97) !important; }
+</style>
+<script>
+/* [RP-V7.798] One-time structural wrap: move #tabbar inside the
+   plain fixed #tabbarWrap798 (see rp798Css above). Runs once, at
+   parse time — #tabbar is already in the DOM above this script, so
+   the bar is wrapped before first paint and before any app script
+   that queries it fresh. Not an observer; writes nothing else, and
+   never re-runs. The bar element itself is moved, not cloned, so
+   every listener already attached to it (tab sync, the V7.641
+   guest-door guard) keeps working on the same node. */
+(function () {
+  try {
+    var bar798 = document.getElementById("tabbar");
+    if (!bar798 || !bar798.parentNode) return;
+    if (document.getElementById("tabbarWrap798")) return;
+    var wrap798 = document.createElement("div");
+    wrap798.id = "tabbarWrap798";
+    bar798.parentNode.insertBefore(wrap798, bar798);
+    wrap798.appendChild(bar798);
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>
