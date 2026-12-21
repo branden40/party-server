@@ -82303,6 +82303,7 @@ function stageStreakBump(key, add) {
     if (typeof u.bio === "string") acct.bio = u.bio;
     if (typeof u.link === "string") acct.link = u.link; // [RP-V7.86]
     if (typeof u.likedPrivate === "boolean") acct.likedPrivate = u.likedPrivate; // [RP-V7.86]
+    if (typeof u.profilePrivate === "boolean") acct.profilePrivate = u.profilePrivate; // [RP-V7.794] the Private-account flag rides the saved session too — without it the Settings switch reads a field nothing ever writes, renders OFF for a private account, and every tap re-sends {private:true} (the account can never be made public from the app)
     if (u.extProfile && typeof u.extProfile === "object") acct.extProfile = u.extProfile; // [RP-V7.94] extended profile fields ride the saved session
     if (u.settings && typeof u.settings === "object") { acct.settings = u.settings; try { if (window.rpApplyAccountSettings) window.rpApplyAccountSettings(u.settings); } catch (e) { } } // [RP-V7.99] settings ride the saved session too
     if ("photo" in u) acct.photo = u.photo || "";
@@ -82574,7 +82575,7 @@ function stageStreakBump(key, add) {
     api("/api/account/switch", "POST", { deviceId: rpDeviceId528(), targetId: userId, credential: rec.cred }).then(function (r) {
       rpSwitchBusy528 = false;
       if (r.json && r.json.ok && r.json.token) {
-        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || "", phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [] };
+        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || "", phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate }; // [RP-V7.794]
         saveAcct();
         if (r.json.deletionCancelled) toast2(T528("toast_del_cancelled", "Welcome back — your scheduled deletion was cancelled."), 5000);
         else toast2("👋 " + T528("switch_done", "Switched to") + " " + (r.json.user.name || "") + "…", 2600);
@@ -82803,7 +82804,7 @@ function stageStreakBump(key, add) {
     api("/api/account/signup", "POST", { name: profileName(), username: un, email: em, phone: ph, password: pw, dob: dobOnFile(), lang: (window.rpI18nCurrent499 ? window.rpI18nCurrent499() : "en"), ref: (window.rpRefCode392 ? window.rpRefCode392() : ""), deviceId: rpDeviceId528() }).then(function (r) { // [RP-V7.499] the 🌐 pick rides the sign-up // [RP-V7.528] the device id rides it too, so the new account links for the switcher
       acctBusy = false;
       if (r.json && r.json.ok) {
-        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || un, phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [] }; // [RP-V7.61] bio rides the saved session too // [RP-V7.62] + the gallery // [RP-V7.499] lang rides it too
+        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || un, phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate }; // [RP-V7.794] // [RP-V7.61] bio rides the saved session too // [RP-V7.62] + the gallery // [RP-V7.499] lang rides it too
         saveAcct();
         if (r.json.switch528) rpSwitchRemember528(r.json.switch528); // [RP-V7.528] link this device for the switcher
         try { if (window.rpI18nAccountLang499) window.rpI18nAccountLang499(r.json.user.lang); } catch (e) { } // [RP-V7.499] the account's language is now the app's
@@ -82844,7 +82845,7 @@ function stageStreakBump(key, add) {
     api("/api/account/login", "POST", { id: idv, username: idv, email: idv, password: pw, deviceId: rpDeviceId528() }).then(function (r) { // [RP-V7.528] the device id rides the login, so a proven sign-in links the account for the switcher
       acctBusy = false;
       if (r.json && r.json.ok) {
-        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || "", phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [] }; // [RP-V7.61] bio rides the saved session too // [RP-V7.62] + the gallery // [RP-V7.499] lang rides it too
+        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || "", phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate }; // [RP-V7.794] // [RP-V7.61] bio rides the saved session too // [RP-V7.62] + the gallery // [RP-V7.499] lang rides it too
         saveAcct();
         if (r.json.switch528) rpSwitchRemember528(r.json.switch528); // [RP-V7.528] link this device for the switcher
         try { if (window.rpI18nAccountLang499) window.rpI18nAccountLang499(r.json.user.lang); } catch (e) { } // [RP-V7.499] the app comes up in the account's language
@@ -83005,7 +83006,7 @@ function stageStreakBump(key, add) {
   // first-time Google member gets the finish panel (username + DOB
   // only — no phone, no Plaza password).
   function adoptSession(j, isNew) {
-    acct = { token: j.token, userId: j.user.id, email: j.user.email, name: j.user.name, username: j.user.username || "", phone: j.user.phone || "", profileType: j.user.profileType || "member", lang: j.user.lang || "en", photo: j.user.photo || "", bio: j.user.bio || "", photos: Array.isArray(j.user.photos) ? j.user.photos.slice() : [] }; // [RP-V7.499] lang rides the session
+    acct = { token: j.token, userId: j.user.id, email: j.user.email, name: j.user.name, username: j.user.username || "", phone: j.user.phone || "", profileType: j.user.profileType || "member", lang: j.user.lang || "en", photo: j.user.photo || "", bio: j.user.bio || "", photos: Array.isArray(j.user.photos) ? j.user.photos.slice() : [], profilePrivate: !!j.user.profilePrivate }; // [RP-V7.794] // [RP-V7.499] lang rides the session
     saveAcct();
     if (j.switch528) rpSwitchRemember528(j.switch528); // [RP-V7.528] every door landing here (Google / passkey / reset) links the device when the server minted a credential
     try { if (window.rpI18nAccountLang499) window.rpI18nAccountLang499(j.user.lang); } catch (e) { } // [RP-V7.499] the app comes up in the account's language
