@@ -960,6 +960,8 @@ function rpR2DeleteRel1202(rel) {
   // throws, never blocks the delete that called it; the engine's
   // reconcile pass is the backstop for any removal missed here.
   try { if (rpR2Inst1202 && rpR2Inst1202.enabled()) rpR2Inst1202.deleteRel(rel).catch(() => {}); } catch (e) {}
+  rp786LedgerDrop(rel); // [RP-V7.786] a deleted direct post leaves the ledger in the same call
+  rp786DeleteObject(rel); // [RP-V7.786] and its R2 object goes with it (the registry engine never owned it)
 }
 // Serving interceptor — MUST stay registered before the three media
 // static mounts. A registered file redirects to its R2 public URL;
@@ -6317,7 +6319,7 @@ function saveReel(entry) {
   list.push(entry);
   while (list.length > 500) {
     const old = list.shift();
-    if (old && old.file) { fs.unlink(path.join(REELS_DIR, old.file), () => {}); rpPosterUnlink482(old.file); } // [RP-V7.482] the poster goes with the video
+    if (old && old.file) { fs.unlink(path.join(REELS_DIR, old.file), () => {}); rpPosterUnlink482(old.file); if (old.r2direct786) { try { rpR2DeleteRel1202("reels/" + old.file); } catch (e) {} } } // [RP-V7.482] the poster goes with the video // [RP-V7.786] an evicted direct post leaves R2 + the ledger too
   }
   const tmp = REELS_FILE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
@@ -6392,8 +6394,10 @@ function rpPosterUrl482(r) {
    nothing per record. */
 function rpR2Direct772(rel) {
   try {
-    if (rpR2Inst1202 && rpR2Inst1202.enabled()) return rpR2Inst1202.publicUrlForRel(rel) || null;
+    if (rpR2Inst1202 && rpR2Inst1202.enabled()) { const u772 = rpR2Inst1202.publicUrlForRel(rel); if (u772) return u772; }
   } catch (e) { }
+  const d786 = rp786LedgerUrl(rel); // [RP-V7.786] direct-to-R2 posts live in the 786 ledger, not the registry
+  if (d786) return d786;
   return null;
 }
 function rpReelUrl772(file) {
@@ -6415,6 +6419,7 @@ const rpPosterQ482 = [];
 let rpPosterActive482 = false;
 const rpPosterStats482 = { gen: 0, have: 0, fail: 0 };
 function rpPosterEnqueue482(entry) {
+  if (entry.r2direct786 && !fs.existsSync(path.join(REELS_DIR, entry.file))) return; // [RP-V7.786] direct-to-R2 post: no local file exists — the 786 probe job mints its poster
   if (!entry || !entry.file || entry.poster482 === 1 || entry.posterDead1130 === 1) return; // [RP-SRV-1130] dead-lettered posters never re-queue
   const id = entry.id, file = entry.file;
   if (rpPosterQ482.some((q) => q.id === id)) return;
@@ -9703,7 +9708,7 @@ app.post("/api/reel", (req, res) => {
     // [trimStart, trimEnd]; the window is hard-capped at the 180s reel cap.
     let trimStart = reelNum(rb.trimStart, 0, 86400),
       trimEnd = reelNum(rb.trimEnd, 0, 86400);
-    if (trimStart === null || trimEnd === null || trimEnd - trimStart < 1 || trimEnd - trimStart > 300.6 /* [RP-V7.179] 5-minute posts */) {
+    if (trimStart === null || trimEnd === null || trimEnd - trimStart < 1 || trimEnd - trimStart > (prem692Reel ? 900.6 : 300.6) /* [RP-V7.786 rev] tier window: Premium 900.6, free 300.6 as live (was a flat 300.6) */) {
       trimStart = null;
       trimEnd = null;
     }
@@ -9860,6 +9865,435 @@ app.post("/api/reel", (req, res) => {
     res.json({ ok: true, id: entry.id, url: rpReelUrl772(entry.file) }); // [RP-V7.774]
   });
 });
+
+// ---------------------------------------------------------------------------
+// [RP-V7.786] DIRECT-TO-R2 CHUNKED UPLOADS + LONG-VIDEO SPEED.
+// The single-POST /api/reel path makes a long Premium take transit this
+// 512 MB instance's disk in one multipart body — one dropped connection
+// restarts the whole file, and a long-rung 10-minute take is ~422 MB
+// before anyone uploads a raw phone clip. Large PLAIN posts now upload
+// straight to R2 in 8 MiB parts with presigned URLs minted here:
+//   POST /api/reel/r2-init786     {size, ext}        -> {uploadId, file, partSize, parts, urls}
+//   POST /api/reel/r2-parts786    {uploadId, file}   -> {done:[{n,etag}], urls:{n:url}}  (resume)
+//   POST /api/reel/r2-complete786 {uploadId, file, +post fields} -> {ok, id, url} (finalize)
+//   POST /api/reel/r2-abort786    {uploadId, file}   -> {ok}
+// The bytes never touch this server's disk. Posts carrying a server
+// trim (cutStart) or a bake (look / voiceFx) keep the legacy path —
+// the client routes only plain posts here, and complete re-checks the
+// tier caps (bytes via HEAD, seconds via the stream probe) so a direct
+// post can never smuggle past them. The finalized object is NOT in the
+// r2-media registry (the reconcile pass owns registry entries and
+// expects a local twin); it is recorded in the reel-direct786 ledger
+// below, which rpR2Direct772 consults and rpR2DeleteRel1202 prunes.
+// Poster mint / copyright scan / original-sound mint need a local file
+// the legacy path gets for free — the probe job under this block pulls
+// the object back once, runs the same three passes the legacy poster
+// pump runs, and deletes the temp copy when the scan settles.
+const RP786_PART_BYTES = 8 * 1024 * 1024; // 8 MiB parts (S3 minimum is 5 MiB; 8 keeps a 3 GB post at 384 parts)
+const RP786_MIN_BYTES = 32 * 1024 * 1024; // client routes files over 32 MiB direct; smaller keep the legacy POST
+const RP786_PRESIGN_EXPIRES = 3600;       // seconds a minted part URL stays valid; resume re-mints
+// SigV4 for the transport below. Mirrors the rp680 block's signing
+// (same credentials, same region) but speaks path-style when
+// R2_ENDPOINT_BASE is set (rigs point it at a local mock; production
+// leaves it unset and gets the virtual-hosted endpoint, exactly like
+// rp680EndpointFor). Query strings are supported: multipart control
+// calls carry ?uploads / ?uploadId= and presigns are query-signed.
+function rp786Cfg() {
+  const accountId = String(process.env.R2_ACCOUNT_ID || "").trim();
+  const accessKeyId = String(process.env.R2_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = String(process.env.R2_SECRET_ACCESS_KEY || "").trim();
+  const bucket = String(process.env.R2_BUCKET || "rizz-media").trim() || "rizz-media";
+  if (!accountId || !accessKeyId || !secretAccessKey) return null;
+  return { accountId, accessKeyId, secretAccessKey, bucket };
+}
+function rp786Endpoint(cfg, rel) {
+  const base = String(process.env.R2_ENDPOINT_BASE || "").trim();
+  if (base) return { url: base.replace(/\/+$/, "") + "/" + cfg.bucket + "/" + rel, host: null };
+  const host = cfg.bucket + "." + cfg.accountId + ".r2.cloudflarestorage.com";
+  return { url: "https://" + host + "/" + rel, host };
+}
+function rp786Sign(cfg, method, rel, query, payloadHash, presignExpires) {
+  const ep = rp786Endpoint(cfg, rel);
+  const u = new URL(ep.url);
+  const host = ep.host || u.host;
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const scope = dateStamp + "/auto/s3/aws4_request";
+  const cred = cfg.accessKeyId + "/" + scope;
+  const qp = new URLSearchParams(query || {});
+  let headers = {}, signedHeaders = "host", canonicalHeaders = "host:" + host + "\n", hash = payloadHash;
+  if (presignExpires) {
+    qp.set("X-Amz-Algorithm", "AWS4-HMAC-SHA256");
+    qp.set("X-Amz-Credential", cred);
+    qp.set("X-Amz-Date", amzDate);
+    qp.set("X-Amz-Expires", String(presignExpires));
+    qp.set("X-Amz-SignedHeaders", "host");
+    hash = "UNSIGNED-PAYLOAD";
+  } else {
+    headers = { "x-amz-content-sha256": payloadHash, "x-amz-date": amzDate };
+    signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+    canonicalHeaders = "host:" + host + "\n" + "x-amz-content-sha256:" + payloadHash + "\n" + "x-amz-date:" + amzDate + "\n";
+  }
+  const pairs = [...qp.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const canonicalQuery = pairs.map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
+  const canonicalRequest = [method, u.pathname, canonicalQuery, canonicalHeaders, signedHeaders, hash].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, crypto.createHash("sha256").update(canonicalRequest).digest("hex")].join("\n");
+  const kDate = crypto.createHmac("sha256", "AWS4" + cfg.secretAccessKey).update(dateStamp).digest();
+  const kRegion = crypto.createHmac("sha256", kDate).update("auto").digest();
+  const kService = crypto.createHmac("sha256", kRegion).update("s3").digest();
+  const kSigning = crypto.createHmac("sha256", kService).update("aws4_request").digest();
+  const signature = crypto.createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+  if (presignExpires) {
+    qp.set("X-Amz-Signature", signature);
+    return { url: ep.url + "?" + qp.toString(), headers: {} };
+  }
+  headers.Authorization = "AWS4-HMAC-SHA256 Credential=" + cred + ", SignedHeaders=" + signedHeaders + ", Signature=" + signature;
+  const qs = canonicalQuery ? "?" + canonicalQuery : "";
+  return { url: ep.url + qs, headers };
+}
+async function rp786Fetch(cfg, method, rel, query, bodyBuf) {
+  const hash = crypto.createHash("sha256").update(bodyBuf || Buffer.alloc(0)).digest("hex");
+  const s = rp786Sign(cfg, method, rel, query, hash, 0);
+  const r = await fetch(s.url, { method, headers: s.headers, body: bodyBuf && bodyBuf.length ? bodyBuf : undefined });
+  const text = r.status === 204 || method === "HEAD" ? "" : await r.text().catch(() => "");
+  return { status: r.status, headers: r.headers, text };
+}
+function rp786XmlTag(xml, tag) {
+  const m = String(xml || "").match(new RegExp("<" + tag + ">([\\s\\S]*?)</" + tag + ">"));
+  return m ? m[1] : "";
+}
+function rp786PartUrls(cfg, rel, uploadId, nums) {
+  const out = {};
+  for (const n of nums) {
+    const s = rp786Sign(cfg, "PUT", rel, { partNumber: String(n), uploadId }, null, RP786_PRESIGN_EXPIRES);
+    out[n] = s.url;
+  }
+  return out;
+}
+async function rp786ListParts(cfg, rel, uploadId) {
+  const parts = [];
+  let marker = "";
+  for (let page = 0; page < 10; page++) {
+    const q = { uploadId };
+    if (marker) q["part-number-marker"] = marker;
+    const r = await rp786Fetch(cfg, "GET", rel, q);
+    if (r.status !== 200) throw new Error("ListParts HTTP " + r.status);
+    const blocks = String(r.text).match(/<Part>[\s\S]*?<\/Part>/g) || [];
+    for (const b of blocks) parts.push({ n: parseInt(rp786XmlTag(b, "PartNumber"), 10) || 0, etag: rp786XmlTag(b, "ETag"), size: parseInt(rp786XmlTag(b, "Size"), 10) || 0 });
+    if (rp786XmlTag(r.text, "IsTruncated") !== "true" || !parts.length) break;
+    marker = String(parts[parts.length - 1].n);
+  }
+  return parts.filter(p => p.n > 0);
+}
+// --- the direct ledger: rel "reels/<file>" -> public URL, no registry ---
+const RP786_LEDGER_PATH = path.join(path.dirname(PHOTO_DIR), "reel-direct786.json");
+let rp786LedgerCache = null;
+function rp786LedgerLoad() {
+  if (rp786LedgerCache) return rp786LedgerCache;
+  try { rp786LedgerCache = JSON.parse(fs.readFileSync(RP786_LEDGER_PATH, "utf8")) || {}; } catch (e) { rp786LedgerCache = {}; }
+  if (!rp786LedgerCache.files || typeof rp786LedgerCache.files !== "object") rp786LedgerCache.files = {};
+  return rp786LedgerCache;
+}
+function rp786LedgerSave() {
+  try {
+    const tmp = RP786_LEDGER_PATH + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(rp786LedgerLoad()));
+    fs.renameSync(tmp, RP786_LEDGER_PATH);
+  } catch (e) { console.warn("[786] ledger save failed", e && e.message); }
+}
+function rp786LedgerUrl(rel) {
+  if (!rel || rel.indexOf("reels/") !== 0) return "";
+  const f = rel.slice("reels/".length);
+  const led = rp786LedgerLoad();
+  if (!led.files[f]) return "";
+  const base = String(process.env.R2_PUBLIC_BASE || "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/").replace(/\/*$/, "/");
+  return base + "media/" + rel;
+}
+function rp786LedgerDrop(rel) {
+  if (!rel || rel.indexOf("reels/") !== 0) return;
+  const f = rel.slice("reels/".length);
+  const led = rp786LedgerLoad();
+  if (led.files[f]) { delete led.files[f]; rp786LedgerSave(); }
+}
+// Object removal for direct posts, called from rpR2DeleteRel1202:
+// the r2-media engine only deletes objects it registered, and direct
+// posts are deliberately not in its registry — this is their delete.
+function rp786DeleteObject(rel) {
+  try {
+    if (!rel || rel.indexOf("reels/") !== 0) return;
+    const cfg = rp786Cfg();
+    if (!cfg) return;
+    rp786Fetch(cfg, "DELETE", "media/" + rel, {}).catch(() => {});
+  } catch (e) {}
+}
+// Session bookkeeping (in-memory; a server restart loses an in-flight
+// upload's session and the client simply inits a fresh one — parts
+// already in R2 are orphaned until R2 lifecycle rules sweep them).
+const rp786Sessions = new Map();
+function rp786SessionFor(req, body, res) {
+  const u = accountForToken(readAccounts(), req);
+  if (!u) { res.status(401).json({ ok: false, error: "Sign in to upload." }); return null; }
+  const file = String((body && body.file) || "");
+  const s = rp786Sessions.get(file);
+  if (!s || s.authorId !== u.id || String((body && body.uploadId) || "") !== s.uploadId) {
+    res.status(404).json({ ok: false, error: "That upload session is gone — start the upload again." });
+    return null;
+  }
+  return { u, s };
+}
+app.post("/api/reel/r2-init786", async (req, res) => {
+  try {
+    const u = accountForToken(readAccounts(), req);
+    if (!u) return res.status(401).json({ ok: false, error: "Sign in to upload." });
+    const cfg = rp786Cfg();
+    if (!cfg) return res.status(503).json({ ok: false, error: "Direct uploads are not available right now." });
+    const size = Math.floor(Number(req.body && req.body.size) || 0);
+    const caps = prem692CapsFor(u);
+    if (!(size > 0)) return res.status(400).json({ ok: false, error: "That video file looks empty." });
+    if (size > caps.reelDirectBytes) return res.status(413).json({ ok: false, error: prem692Active(u.id) ? "That video is over the 3 GB Premium upload limit." : "That video is over the 1 GB upload limit." });
+    const ALLOWED = new Set([".mp4", ".mov", ".webm", ".mkv", ".m4v"]);
+    let ext = String((req.body && req.body.ext) || ".mp4").toLowerCase();
+    if (!ALLOWED.has(ext)) ext = ".mp4";
+    const file = Date.now() + "-" + crypto.randomBytes(6).toString("hex") + ext;
+    const rel = "media/reels/" + file;
+    const r = await rp786Fetch(cfg, "POST", rel, { uploads: "" });
+    if (r.status !== 200) return res.status(502).json({ ok: false, error: "Storage refused the upload start (HTTP " + r.status + ")." });
+    const uploadId = rp786XmlTag(r.text, "UploadId");
+    if (!uploadId) return res.status(502).json({ ok: false, error: "Storage did not return an upload id." });
+    const parts = Math.max(1, Math.ceil(size / RP786_PART_BYTES));
+    const nums = []; for (let i = 1; i <= parts; i++) nums.push(i);
+    rp786Sessions.set(file, { uploadId, rel, size, authorId: u.id, at: Date.now() });
+    return res.json({ ok: true, uploadId, file, partSize: RP786_PART_BYTES, parts, urls: rp786PartUrls(cfg, rel, uploadId, nums) });
+  } catch (e) { console.error("[786] r2-init failed", e); return res.status(500).json({ ok: false, error: "Upload start failed — try again." }); }
+});
+app.post("/api/reel/r2-parts786", async (req, res) => {
+  try {
+    const cfg = rp786Cfg();
+    if (!cfg) return res.status(503).json({ ok: false, error: "Direct uploads are not available right now." });
+    const got = rp786SessionFor(req, req.body || {}, res); if (!got) return;
+    const { s } = got;
+    const done = await rp786ListParts(cfg, s.rel, s.uploadId);
+    const total = Math.max(1, Math.ceil(s.size / RP786_PART_BYTES));
+    const have = new Set(done.map(p => p.n));
+    const missing = []; for (let i = 1; i <= total; i++) if (!have.has(i)) missing.push(i);
+    return res.json({ ok: true, done, urls: rp786PartUrls(cfg, s.rel, s.uploadId, missing) });
+  } catch (e) { console.error("[786] r2-parts failed", e); return res.status(500).json({ ok: false, error: "Upload check failed — try again." }); }
+});
+app.post("/api/reel/r2-abort786", async (req, res) => {
+  try {
+    const cfg = rp786Cfg();
+    const got = rp786SessionFor(req, req.body || {}, res); if (!got) return;
+    const { s } = got;
+    rp786Sessions.delete(s.rel.split("/").pop());
+    if (cfg) { try { await rp786Fetch(cfg, "DELETE", s.rel, { uploadId: s.uploadId }); } catch (e) {} }
+    return res.json({ ok: true });
+  } catch (e) { return res.status(500).json({ ok: false, error: "Abort failed." }); }
+});
+app.post("/api/reel/r2-complete786", async (req, res) => {
+  try {
+    const cfg = rp786Cfg();
+    if (!cfg) return res.status(503).json({ ok: false, error: "Direct uploads are not available right now." });
+    const b = req.body || {};
+    const got = rp786SessionFor(req, b, res); if (!got) return;
+    const { u, s } = got;
+    const file = s.rel.split("/").pop();
+    const caps = prem692CapsFor(u);
+    // The object is authoritative: complete from S3's own part list,
+    // then HEAD for the true byte count before any entry exists.
+    const done = await rp786ListParts(cfg, s.rel, s.uploadId);
+    const total = Math.max(1, Math.ceil(s.size / RP786_PART_BYTES));
+    if (done.length !== total) return res.status(409).json({ ok: false, error: "The upload is not finished yet (" + done.length + "/" + total + " parts)." });
+    const xml = "<CompleteMultipartUpload>" + done.slice().sort((a, z) => a.n - z.n).map(p => "<Part><PartNumber>" + p.n + "</PartNumber><ETag>" + p.etag + "</ETag></Part>").join("") + "</CompleteMultipartUpload>";
+    const rc = await rp786Fetch(cfg, "POST", s.rel, { uploadId: s.uploadId }, Buffer.from(xml, "utf8"));
+    if (rc.status !== 200 || /<Error>/.test(rc.text)) return res.status(502).json({ ok: false, error: "Storage refused to finish the upload." });
+    rp786Sessions.delete(file);
+    const head = await rp786Fetch(cfg, "HEAD", s.rel, {});
+    const size = parseInt(head.headers.get("content-length") || "0", 10) || 0;
+    const drop786 = async (msg) => { try { await rp786Fetch(cfg, "DELETE", s.rel, {}); } catch (e) {} return res.status(400).json({ ok: false, error: msg }); };
+    if (size !== s.size) return drop786("That upload arrived incomplete — nothing was posted.");
+    if (size > caps.reelDirectBytes) return drop786("That video is over your upload limit — nothing was posted.");
+    // Duration is probed off the public stream (the bytes never land
+    // on this disk); an unreadable or over-cap video is deleted from
+    // R2 again — the same honest refusal the legacy probe gives.
+    const pubUrl = rp786LedgerUrl("reels/" + file) || ((String(process.env.R2_PUBLIC_BASE || "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/").replace(/\/*$/, "/")) + "media/reels/" + file);
+    const probedSec786 = await crDuration286(pubUrl).catch(() => null);
+    if (probedSec786 == null) return drop786("That video couldn't be read — try a different file.");
+    if (probedSec786 > caps.reelSec + 2) return drop786("That video runs " + Math.round(probedSec786) + "s — over your " + caps.reelSec + "s limit. Trim it and try again.");
+    // --- finalize: mirrors the legacy POST /api/reel entry build
+    // field-for-field (same helpers, same gates), minus the parts a
+    // plain post cannot carry (no proc587 hold — trims/bakes never
+    // route here — and the poster pump, which the probe job replaces).
+    const rb = {};
+    try { const m786 = JSON.parse(String(b.meta || "{}")) || {}; for (const k of Object.keys(m786)) rb[k] = m786[k]; } catch (e) {}
+    if (b.caption != null && rb.caption == null) rb.caption = b.caption;
+    const author = u.name;
+    const caption = String(rb.caption || "Fresh Reel from the Plaza 🎬").slice(0, 300);
+    let kind = ["duet", "stitch"].includes(rb.kind) ? rb.kind : null;
+    let sourceId = kind ? String(rb.sourceId || "").slice(0, 80) : null;
+    let sourceAuthor = kind ? String(rb.sourceAuthor || "").slice(0, 80) : null;
+    let stitchStart = null, stitchDur = null;
+    if (kind === "stitch") {
+      stitchStart = reelNum(rb.stitchStart, 0, 86400);
+      stitchDur = reelNum(rb.stitchDur, 0.1, 86400);
+      if (stitchStart === null) stitchStart = 0;
+      if (stitchDur === null) stitchDur = 5;
+      if (stitchDur > 60) stitchDur = 60; // a stitch quotes at most 60 s of the source
+    }
+    if (kind && sourceId) {
+      const src316 = listReels().find((x) => x.id === sourceId);
+      if (src316 && src316.allowRemix === false) {
+        const mineSrc316 = (src316.authorId && src316.authorId === u.id) || src316.author === u.name;
+        if (!mineSrc316) { try { await rp786Fetch(cfg, "DELETE", s.rel, {}); } catch (e) {} return res.status(403).json({ ok: false, error: "The creator turned off duets & stitches for this video" }); }
+      }
+    }
+    let trimStart = reelNum(rb.trimStart, 0, 86400), trimEnd = reelNum(rb.trimEnd, 0, 86400);
+    if (trimStart === null || trimEnd === null || trimEnd - trimStart < 1 || trimEnd - trimStart > (prem692Active(u.id) ? 900.6 : 300.6)) { trimStart = null; trimEnd = null; }
+    const musicTrackId = soundCleanId(rb.musicTrackId);
+    let origSoundId335 = musicTrackId ? null : origCleanId335(rb.origSoundId);
+    let origDur649 = null;
+    if (origSoundId335) {
+      const v335 = origValidateUse335(origSoundId335, u);
+      if (!v335.snd) { try { await rp786Fetch(cfg, "DELETE", s.rel, {}); } catch (e) {} return res.status(403).json({ ok: false, error: v335.error }); }
+      if (typeof v335.snd.dur === "number") origDur649 = v335.snd.dur;
+    }
+    const anySnd335 = !!(musicTrackId || origSoundId335);
+    const eventId554 = eventAttach554(rb.eventId, u);
+    const musicStart = anySnd335 ? (reelNum(rb.musicStart, 0, 3600) || 0) : null;
+    const musicVol = anySnd335 ? (reelNum(rb.musicVol, 0, 1) ?? 0.8) : null;
+    const origVol = anySnd335 ? (reelNum(rb.origVol, 0, 1) ?? 1) : null;
+    const musicDur649 = anySnd335 ? sndDur649(rb.musicDur, musicStart || 0, origDur649) : null;
+    const allowRemix = !(rb.allowRemix === false || rb.allowRemix === "false");
+    const allowDownloads = !(rb.allowDownloads === false || rb.allowDownloads === "false");
+    const entry = saveReel({
+      id: file.replace(/\.[^.]+$/, ""),
+      author,
+      authorId: u.id,
+      caption,
+      createdAt: new Date().toISOString(),
+      file,
+      size,
+      ...(kind ? { kind } : {}),
+      ...(sourceId ? { sourceId } : {}),
+      ...(sourceAuthor ? { sourceAuthor } : {}),
+      ...(stitchStart !== null ? { stitchStart } : {}),
+      ...(stitchDur !== null ? { stitchDur } : {}),
+      ...(trimStart !== null ? { trimStart, trimEnd } : {}),
+      allowRemix,
+      allowDownloads,
+      ...((rb.allowComments === false || rb.allowComments === "false") ? { allowComments: false } : {}),
+      ...(rb.aiLabel ? { aiLabel: true } : {}),
+      ...(typeof rb.coverSec === "number" && isFinite(rb.coverSec) ? { coverSec: Math.max(0, Math.min(30, rb.coverSec)) } : {}),
+      ...(rb.titleText ? { titleText: String(rb.titleText).slice(0, 90), titleStyle: String(rb.titleStyle || "bold").slice(0, 24) } : {}),
+      ...(rb.sticker && rb.sticker.g ? { sticker: String(rb.sticker.g).slice(0, 8) } : {}),
+      ...(rb.tplShare ? { tplShare: true } : {}),
+      ...(rb.location ? { location: String(rb.location).slice(0, 60) } : {}),
+      ...(rb.link ? { link: String(rb.link).slice(0, 300) } : {}),
+      ...(rb.audience === "followers" ? { audience: "followers" } : {}),
+      ...((rb.subsOnly === true || rb.subsOnly === "1" || rb.subsOnly === "true") ? { subsOnly: true } : {}),
+      ...((rb.clubOnly === true || rb.clubOnly === "1" || rb.clubOnly === "true") ? { clubOnly: true } : {}),
+      ...((rb.gaming || rpCaptionIsGaming438(caption)) ? { category: "gaming" } : {}),
+      ...(musicTrackId ? { musicTrackId, musicStart, musicVol, origVol, ...(musicDur649 ? { musicDur: musicDur649 } : {}) } : {}),
+      ...(eventId554 ? { eventId: eventId554 } : {}),
+      ...(origSoundId335 ? { origSoundId: origSoundId335, musicStart, musicVol, origVol, ...(musicDur649 ? { musicDur: musicDur649 } : {}) } : {}),
+      r2direct786: 1, // [RP-V7.786] bytes live only in R2 — see the ledger below
+    });
+    {
+      const led = rp786LedgerLoad(); led.files[file] = { size, at: Date.now() }; rp786LedgerSave();
+    }
+    if (rb.collabUser) {
+      try {
+        const adb453r = readAccounts();
+        const target453r = collabResolveMember453(adb453r, rb.collabUser);
+        if (target453r && !collabInviteError453({ user: u, db: adb453r }, "reel", entry, target453r)) {
+          const c453r = collabStamp453(target453r);
+          updateReelEntry(entry.id, { collab: c453r });
+          entry.collab = c453r;
+          collabNotify453(target453r.id, u, "reel", entry.id, "\uD83D\uDD17 " + (u.name || "Someone") + " invited you to collaborate on their reel — accept and it lands on your profile too, with both names on it.");
+        }
+      } catch (e) { /* a collab invite must never break a post */ }
+    }
+    if (musicTrackId) soundTouchUse(u.id, musicTrackId);
+    if (origSoundId335) origRecordUse335(origSoundId335, { kind: "reel", id: entry.id, by: u.id });
+    try { rp786ProbeQueue.push({ id: entry.id, file, authorId: u.id, authorName: author, coverSec: entry.coverSec || 0, musicTrackId: musicTrackId || "", origSoundId: origSoundId335 || "", trimStart, origVol }); rp786ProbeKick(); } catch (e) {}
+    try { rpTagBump606(entry.caption, 1); rpTagCapHeal606(listReels().length, 500); } catch (e) {}
+    console.log("[reels] new reel (direct786)", entry.id, "by", author, size, "bytes");
+    try { notifyFollowersOfPost129(u, "reel", entry.id); } catch (e) {}
+    const shoutoutId300r = String(rb.shoutoutId || "").slice(0, 64);
+    if (shoutoutId300r) {
+      return shoutoutFulfillForPost300({ user: u, db: readAccounts() }, { id: entry.id, kind: "reel", authorId: u.id }, shoutoutId300r)
+        .then((so300) => {
+          if (so300 && so300.ok) { try { updateReelEntry(entry.id, { shoutoutFor: { id: so300.requestId, name: so300.buyerName || "" }, shoutoutRequestId: so300.requestId }); } catch (e) {} }
+          res.json({ ok: true, id: entry.id, url: pubUrl, shoutout: so300 });
+        })
+        .catch(() => res.json({ ok: true, id: entry.id, url: pubUrl }));
+    }
+    return res.json({ ok: true, id: entry.id, url: pubUrl });
+  } catch (e) { console.error("[786] r2-complete failed", e); return res.status(500).json({ ok: false, error: "Finish failed — try again." }); }
+});
+// --- probe job: poster + copyright scan + original-sound mint for
+// direct posts, off one temp download (deleted when the scan settles) ---
+const rp786ProbeQueue = [];
+let rp786ProbeBusy = false;
+function rp786ProbeKick() {
+  if (rp786ProbeBusy) return;
+  const job = rp786ProbeQueue.shift();
+  if (!job) return;
+  rp786ProbeBusy = true;
+  rp786ProbeRun(job).catch(e => console.warn("[786] probe job failed", job && job.file, e && e.message)).finally(() => { rp786ProbeBusy = false; rp786ProbeKick(); });
+}
+async function rp786ProbeRun(job) {
+  const dir = path.join(require("os").tmpdir(), "rp786-probe");
+  try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+  const tmp = path.join(dir, job.file);
+  const url = rp786LedgerUrl("reels/" + job.file);
+  if (!url) return;
+  const r = await fetch(url);
+  if (!r.ok || !r.body) { console.warn("[786] probe download HTTP " + r.status + " for " + job.file); return; }
+  await new Promise((resolve, reject) => {
+    const ws = fs.createWriteStream(tmp);
+    const rs = require("stream").Readable.fromWeb(r.body);
+    rs.pipe(ws); ws.on("finish", resolve); ws.on("error", reject); rs.on("error", reject);
+  });
+  // Poster: the same minter the legacy pump uses, off the temp copy.
+  try {
+    const out = path.join(REELS_DIR, rpPosterName482(job.file));
+    if (!fs.existsSync(out)) {
+      await new Promise(resolve => {
+        try { rpPosterMint482(tmp, out, job.coverSec || 0, ok => resolve(ok)); }
+        catch (e) { resolve(false); }
+      });
+      if (fs.existsSync(out) && rpPosterJpegOk486(out, 200)) {
+        try { updateReelEntry(job.id, { poster482: 1 }); } catch (e) {}
+        try { apprScreenPoster505("reel", job.id, "/reel-files/" + rpPosterName482(job.file)); } catch (e) {}
+      }
+    } else {
+      try { updateReelEntry(job.id, { poster482: 1 }); } catch (e) {}
+    }
+  } catch (e) { console.warn("[786] probe poster failed", job.file, e && e.message); }
+  // Original-sound mint (a pick with no attached track), as legacy does.
+  if (!job.musicTrackId && !job.origSoundId) {
+    try { origProbeAndMint335({ kind: "reel", postId: job.id, ownerId: job.authorId, ownerName: job.authorName, filePath: tmp }); } catch (e) {}
+  }
+  // Copyright scan — enqueued with the temp path; the temp file is
+  // deleted once the scan record leaves "pending" (checked below), so
+  // the asynchronous fingerprint read always finds it in time.
+  try { crEnqueue286({ surface: "reel", mediaId: job.id, authorId: job.authorId, filePath: tmp, trimStart: job.trimStart, musicTrackId: job.musicTrackId || undefined, origVol: (job.origVol != null ? job.origVol : undefined) }); } catch (e) {}
+  const started = Date.now();
+  const sweep = setInterval(() => {
+    let settled = false;
+    try {
+      const scans = crReadScans286();
+      const rec = scans && scans["reel:" + job.id];
+      settled = !rec || rec.state !== "pending";
+    } catch (e) { settled = true; }
+    if (settled || Date.now() - started > 20 * 60 * 1000) {
+      clearInterval(sweep);
+      try { fs.unlinkSync(tmp); } catch (e) {}
+    }
+  }, 15000);
+  if (sweep.unref) sweep.unref();
+}
 
 // ---------------------------------------------------------------------------
 // [RP-V7.133] Share INTO the Plaza (Web Share Target). Another app's
@@ -35061,9 +35495,10 @@ function goldenTouchActive681(acctId) {
 const BG692_LUXURY_IDS = ["yacht", "penthouse", "mansion", "jet", "casino", "limo", "rooftop", "winecellar"];
 const PREM692_GIFT_IDS = { goldencrown: 1 };
 const PREM692_DROP_PLAY = 25000;
+// [RP-V7.786 rev] Branden's final ruling (Dec 21, 2026): FREE stays 5 minutes — reelSec 300, reelBytes 500 MB, both exactly as live. PREMIUM is the long tier: reelSec 900 (10-15 min), reelBytes 1500 MB. reelDirectBytes (new — the direct-to-R2 cap): free 1024 MB = 300 s at up to ~27 Mbps, ~2.3x a full-rung 5-min take (~450 MB at 12 Mbps) — the same per-second headroom as Premium's 3072 MB over 900 s.
 const PREM692_CAPS = {
-  free:    { reelSec: 300, reelBytes: 500 * 1024 * 1024, feedPhoto: 10 * 1024 * 1024, feedVideo: 50 * 1024 * 1024, storyPhoto: 10 * 1024 * 1024, storyVideo: 50 * 1024 * 1024, dmPhoto: 10 * 1024 * 1024, dmVideo: 50 * 1024 * 1024 },
-  premium: { reelSec: 900, reelBytes: 1500 * 1024 * 1024, feedPhoto: 30 * 1024 * 1024, feedVideo: 150 * 1024 * 1024, storyPhoto: 30 * 1024 * 1024, storyVideo: 150 * 1024 * 1024, dmPhoto: 30 * 1024 * 1024, dmVideo: 150 * 1024 * 1024 },
+  free:    { reelSec: 300, reelBytes: 500 * 1024 * 1024, reelDirectBytes: 1024 * 1024 * 1024, feedPhoto: 10 * 1024 * 1024, feedVideo: 50 * 1024 * 1024, storyPhoto: 10 * 1024 * 1024, storyVideo: 50 * 1024 * 1024, dmPhoto: 10 * 1024 * 1024, dmVideo: 50 * 1024 * 1024 },
+  premium: { reelSec: 900, reelBytes: 1500 * 1024 * 1024, reelDirectBytes: 3072 * 1024 * 1024, feedPhoto: 30 * 1024 * 1024, feedVideo: 150 * 1024 * 1024, storyPhoto: 30 * 1024 * 1024, storyVideo: 150 * 1024 * 1024, dmPhoto: 30 * 1024 * 1024, dmVideo: 150 * 1024 * 1024 },
 };
 const PREM692_QUALITY = {
   free:    { tier: "standard", camW: 1280, camH: 720, liveMaxBitrate: 2500000, liveMaxFramerate: 30, avatarTier: "standard", encCrf: "21", encPreset: "veryfast", encBAudio: "160k" },
