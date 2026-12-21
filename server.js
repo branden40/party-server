@@ -347,7 +347,7 @@ function livesPayloadFor(socket, snap, pre) {
   // [RP-V7.138] Private lives are filtered out BEFORE ranking/lifting:
   // a socket that isn't the host or an invited member never learns the
   // live exists — not even as a slot in its For You order.
-  const shot = (snap || livesSnapshot()).filter((e) => liveVisibleTo138(socket, e));
+  const shot = (snap || livesSnapshot()).filter((e) => liveVisibleTo138(socket, e) && liveHostPrivVisible791(socket, e, pre)); // [RP-V7.791] private hosts list for followers only
   const acctId = socket && socket.data && socket.data.accountId;
   if (!acctId) return { lives: boost681Spotlight(brainGuestLiveOrder(shot)) }; // [RP-V7.681] paid Spotlight pins to the top of the feed (marked spot681)
   const user = ((pre && pre.accounts) || readAccounts()).users.find((u) => u.id === acctId);
@@ -421,6 +421,22 @@ function sanitizeDevKey138(k) {
 }
 // May this socket SEE the registry entry in its lives list? Public
 // lives: everyone. Private lives: the host and invited members only.
+// [RP-V7.791] PRIVATE-account hosts: their live lists ONLY for
+// the host and their accepted followers. Guest sockets (no account)
+// never see it. Applied inside livesPayloadFor next to the V7.138
+// private-LIVE filter, before any ranking runs.
+function liveHostPrivVisible791(socket, e, pre) {
+  if (!e || !e.hostAccountId) return true; // guest host — no account, nothing to gate
+  const acctId = socket && socket.data && socket.data.accountId;
+  if (acctId && acctId === e.hostAccountId) return true; // the host
+  try {
+    const adb = (pre && pre.accounts) || readAccounts();
+    const host = adb.users.find((u) => u.id === e.hostAccountId);
+    if (!accountPrivate791(host)) return true;
+    if (!acctId) return false;
+    return socialFollowingIds((pre && pre.social) || readSocial(), acctId).includes(e.hostAccountId);
+  } catch (err) { return true; } // a lookup failure must never break Live Now
+}
 function liveVisibleTo138(socket, e) {
   if (!e || !e.priv) return true;
   if (!socket) return false;
@@ -2402,6 +2418,9 @@ function reservedName698(name, userId, adb) {
   try { return rpOwnerUserId(adb || readAccounts()) !== userId; } catch (e) { return true; }
 }
 function publicAccount(u) {
+  // [RP-V7.791] profilePrivate rides along (own payloads only — this
+  // function serves the account owner) so the Settings "Private
+  // account" switch restores correctly on any device.
   // [RP-V7.50] photo: the account record is the source of truth for the
   // profile photo — login / signup / /me all carry it back.
   // [RP-V7.61] bio rides along too: the account record owns the whole
@@ -2415,7 +2434,7 @@ function publicAccount(u) {
   // [RP-V7.88] face rides along too: photo stays the EFFECTIVE face
   // (every surface already reads it); facePhoto is the member's own
   // uploaded photo, kept apart so switching back never loses it.
-  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, ...(founder698(u) ? { founder: true } : {}), bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
+  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, ...(founder698(u) ? { founder: true } : {}), bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, profilePrivate: !!u.profilePrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
 }
 // [RP-V7.62] The gallery as the rest of the app sees it: the stored
 // array when the record has one. A legacy account that only ever set
@@ -7197,6 +7216,32 @@ app.get("/api/reels", (req, res) => {
       });
     }
   } catch (e) { /* the hold must never break reels */ }
+
+  // [RP-V7.791] PRIVATE-account content filter: a private author's
+  // reels leave every non-follower's list (guests included), and so
+  // does a reel whose accepted collaborator is private and hidden
+  // from this viewer. Runs at the same post-ranking payload layer
+  // as the block/audience/proc filters above — it only REMOVES, so
+  // the survivors keep their ranked order and ranked:true stands.
+  try {
+    const adb791 = readAccounts();
+    const byId791 = new Map();
+    for (const u791 of adb791.users) if (u791 && u791.id) byId791.set(u791.id, u791);
+    const fol791 = fyUser ? new Set(socialFollowingIds(readSocial(), fyUser.id)) : new Set();
+    const privGate791 = (acctId) => {
+      if (!acctId) return true;
+      if (!accountPrivate791(byId791.get(acctId))) return true;
+      return !!fyUser && (fyUser.id === acctId || fol791.has(acctId));
+    };
+    all = all.filter((r) => {
+      if (!r) return false;
+      const k = reelAuthorKeyFor(adb791, r);
+      if (!privGate791(k)) return false;
+      const ck = collabAccId453(r);
+      if (ck && ck !== k && !privGate791(ck)) return false;
+      return true;
+    });
+  } catch (e) { /* privacy filtering must never break reels */ }
 
   var adsReelMap673 = new Map(); // [RP-V7.673] running reel boosts aimed at this member (declared before the partition below)
   try {
@@ -17528,6 +17573,18 @@ app.get("/api/media/search", (req, res) => {
     const nk = String(u.name || "").toLowerCase();
     if (nk && !byName.has(nk)) byName.set(nk, u);
   }
+  // [RP-V7.791] PRIVATE-account media never surfaces in search for
+  // a non-follower (guests included): precomputed gates for the
+  // reel + gallery-photo passes below.
+  const privViewer791 = viewer241 ? viewer241.id : null;
+  const privFol791 = viewer241 ? new Set(socialFollowingIds(readSocial(), viewer241.id)) : new Set();
+  const privById791 = new Map();
+  for (const u791s of adb.users) if (u791s && u791s.id) privById791.set(u791s.id, u791s);
+  const privReelOk791 = (r) => {
+    const k = reelAuthorKeyFor(adb, r);
+    if (!accountPrivate791(k ? privById791.get(k) : null)) return true;
+    return !!privViewer791 && (privViewer791 === k || privFol791.has(k));
+  };
   const allReels = listReels().filter((r) => r && r.id);
   const reelHit = (r) => {
     if (!q) return true;
@@ -17567,7 +17624,7 @@ app.get("/api/media/search", (req, res) => {
     return Math.max(-15, Math.min(75, v));
   };
   let reelPairs = allReels
-    .filter(reelHit)
+    .filter((r) => privReelOk791(r) && reelHit(r)) // [RP-V7.791]
     .map((r) => { const mdb298s = readMoney(); const vid298s = viewer241 ? viewer241.id : null; return { r, item: mediaSearchReelItem(r, allReels, vdb, vid298s, adb, pg262s, fanSubAccessSet296(mdb298s, vid298s), fanClubAccessSet298(mdb298s, vid298s)) }; }); // [RP-V7.296] // [RP-V7.298] club set rides along
   if (q && urec276s) {
     for (const p of reelPairs)
@@ -17594,6 +17651,7 @@ app.get("/api/media/search", (req, res) => {
   const photos = [];
   for (const u of adb.users) {
     if (!u || u.deletionAt) continue; // pending deletion = invisible
+    if (accountPrivate791(u) && (!privViewer791 || (privViewer791 !== u.id && !privFol791.has(u.id)))) continue; // [RP-V7.791] a private account's gallery photos are followers-only
     if (
       q &&
       !String(u.name || "").toLowerCase().includes(q) &&
@@ -21093,6 +21151,170 @@ function socialSetFollow(db, followerId, followeeId, on) {
   }
   return false;
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.791] PRIVATE ACCOUNTS (Branden, Dec 21, 2026 — "Just put
+// a1thrils page private"; built Plaza-wide on the TikTok model and
+// switched ON for @A1Thrills by the boot migration at the bottom of
+// this file).
+//   DATA — `profilePrivate` (boolean) on the account record; absent
+//     reads as public, so every legacy account is untouched until
+//     its owner flips the switch in Settings (POST /api/account/
+//     privacy, owner-only by construction — requireAccount's own
+//     record is the only one it can write).
+//   GATING — a private account's content is followers-only,
+//     enforced HERE on the server at the same payload layer the
+//     block/audience filters already use: the profile route returns
+//     a locked card (identity + counts + request state, nothing
+//     else), and the home feed, reels feed, media search, story
+//     tray and Live Now listings drop the account's posts/media
+//     for anyone who isn't the owner or an accepted follower.
+//     Ranking is never touched: filters only REMOVE items, the
+//     survivors keep their brain order (feeds stay ranked:true).
+//   FOLLOW = REQUEST — following a private account records a
+//     pending request instead of a follow (mirrors the V7.761
+//     friend-request pattern: mirrored state, a bell, explicit
+//     Accept/Decline, never an auto-accept). Requests live on the
+//     social store as db.followReqs791 = { <targetId>: {
+//     <requesterId>: "<iso ts>" } }. Going public auto-approves
+//     every pending request (TikTok behavior).
+// ---------------------------------------------------------------------------
+function accountPrivate791(u) {
+  return !!(u && u.profilePrivate === true);
+}
+function followReqs791(db) {
+  if (!db.followReqs791 || typeof db.followReqs791 !== "object" || Array.isArray(db.followReqs791)) db.followReqs791 = {};
+  return db.followReqs791;
+}
+function followReqHas791(db, requesterId, targetId) {
+  const m = followReqs791(db)[targetId];
+  return !!(m && typeof m === "object" && !Array.isArray(m) && m[requesterId]);
+}
+function followReqAdd791(db, requesterId, targetId) {
+  const all = followReqs791(db);
+  if (!all[targetId] || typeof all[targetId] !== "object" || Array.isArray(all[targetId])) all[targetId] = {};
+  if (all[targetId][requesterId]) return false;
+  all[targetId][requesterId] = new Date().toISOString();
+  writeSocial(db);
+  return true;
+}
+function followReqClear791(db, requesterId, targetId) {
+  const all = followReqs791(db);
+  const m = all[targetId];
+  if (!m || typeof m !== "object" || !m[requesterId]) return false;
+  delete m[requesterId];
+  if (!Object.keys(m).length) delete all[targetId];
+  writeSocial(db);
+  return true;
+}
+function followReqList791(db, targetId) {
+  const m = followReqs791(db)[targetId];
+  if (!m || typeof m !== "object" || Array.isArray(m)) return [];
+  return Object.keys(m).map((id) => ({ id, at: m[id] })).sort((a, b) => String(b.at).localeCompare(String(a.at))); // newest first
+}
+function privNotify791(kind, toUser, actorUser, accepted) {
+  try {
+    if (accepted) {
+      notifyActivity({
+        toId: toUser.id,
+        kind: "followaccept791",
+        actorId: actorUser.id,
+        actorName: actorUser.name,
+        text: "🤝 " + actorUser.name + " accepted your follow request",
+        emailSubject: actorUser.name + " accepted your follow request on Rizz Plaza",
+        emailText: actorUser.name + " accepted your follow request on Rizz Plaza.\n\nCome see their posts: https://rizzplaza.com\n\n— The Rizz Plaza team",
+        go: { screen: "profile", id: actorUser.id, name: actorUser.name },
+      });
+    } else {
+      notifyActivity({
+        toId: toUser.id,
+        kind: "followreq791",
+        actorId: actorUser.id,
+        actorName: actorUser.name,
+        text: "👋 " + actorUser.name + " asked to follow you",
+        emailSubject: actorUser.name + " asked to follow you on Rizz Plaza",
+        emailText: actorUser.name + " asked to follow you on Rizz Plaza.\n\nSee it under Friends on your profile: https://rizzplaza.com\n\n— The Rizz Plaza team",
+        go: { screen: "friends761" },
+      });
+    }
+  } catch (e) { /* a bell must never break the action that caused it */ }
+}
+// POST /api/account/privacy { private: bool } — the Settings →
+// "Private account" switch. Only the caller's OWN record can change
+// (ctx.user IS the record). Turning OFF (going public) auto-approves
+// every pending follow request, TikTok-style: each requester becomes
+// a follower in the same write pass.
+app.post("/api/account/privacy", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const want = (req.body || {}).private;
+  if (typeof want !== "boolean")
+    return res.status(400).json({ ok: false, error: "Say whether the account is private" });
+  const was = accountPrivate791(ctx.user);
+  ctx.user.profilePrivate = want;
+  writeAccounts(ctx.db);
+  let approved791 = 0;
+  if (was && !want) {
+    try {
+      const sdb = readSocial();
+      for (const r of followReqList791(sdb, ctx.user.id)) {
+        if (socialSetFollow(sdb, r.id, ctx.user.id, true)) approved791++;
+        followReqClear791(sdb, r.id, ctx.user.id);
+      }
+    } catch (e) { /* the flag flip already landed; approvals are best-effort on top */ }
+  }
+  res.json({ ok: true, private791: want, approvedRequests: approved791, user: publicAccount(ctx.user) });
+});
+// GET /api/social/follow-requests — MY incoming follow requests
+// (only ever non-empty while my account is private). Cards resolve
+// from the account records at read time through the same visibility
+// line as the friend lists, so departed accounts drop out.
+app.get("/api/social/follow-requests", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const sdb = readSocial();
+  const byId = {};
+  for (const u of ctx.db.users || []) if (u && u.id) byId[u.id] = u;
+  const requests = followReqList791(sdb, ctx.user.id)
+    .map((r) => ({ u: byId[r.id], at: r.at }))
+    .filter((e) => friendVisible761(e.u))
+    .map((e) => Object.assign(friendCard761(e.u), { since: e.at }));
+  res.json({ ok: true, private791: accountPrivate791(ctx.user), requests });
+});
+// Shared requester resolution for accept/decline: body names the
+// requester by accountId (the list's own key) or username.
+function followReqTarget791(req, res) {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return null;
+  const b = req.body || {};
+  let requester = null;
+  const rid = String(b.accountId || "");
+  if (rid) requester = ctx.db.users.find((u) => u.id === rid) || null;
+  if (!requester && b.username) requester = friendByUsername761(ctx.db, b.username);
+  if (!requester || requester.id === ctx.user.id) {
+    res.status(404).json({ ok: false, error: "Member not found" });
+    return null;
+  }
+  return { ctx, requester };
+}
+app.post("/api/social/follow-requests/accept", (req, res) => {
+  const fc = followReqTarget791(req, res);
+  if (!fc) return;
+  const sdb = readSocial();
+  if (!followReqHas791(sdb, fc.requester.id, fc.ctx.user.id))
+    return res.status(404).json({ ok: false, error: "No pending follow request from that member" });
+  socialSetFollow(sdb, fc.requester.id, fc.ctx.user.id, true);
+  followReqClear791(sdb, fc.requester.id, fc.ctx.user.id);
+  privNotify791("followaccept791", fc.requester, fc.ctx.user, true);
+  res.json({ ok: true, accepted: true, followersCount: socialFollowerIds(sdb, fc.ctx.user.id).length });
+});
+app.post("/api/social/follow-requests/decline", (req, res) => {
+  const fc = followReqTarget791(req, res);
+  if (!fc) return;
+  const sdb = readSocial();
+  if (!followReqClear791(sdb, fc.requester.id, fc.ctx.user.id))
+    return res.status(404).json({ ok: false, error: "No pending follow request from that member" });
+  res.json({ ok: true, declined: true });
+});
 app.post("/api/social/follow", (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
@@ -21108,7 +21330,23 @@ app.post("/api/social/follow", (req, res) => {
       error: "Account not found",
     });
   const db = readSocial();
+  // [RP-V7.791] A PRIVATE target turns the follow into a pending
+  // REQUEST (idempotent — a second tap just re-reads the state).
+  if (!socialFollowingIds(db, ctx.user.id).includes(targetId) && accountPrivate791(target)) {
+    if (followReqAdd791(db, ctx.user.id, targetId))
+      privNotify791("followreq791", target, ctx.user, false);
+    return res.json({
+      ok: true,
+      following: false,
+      requested: true,
+      private791: true,
+      id: target.id,
+      name: target.name,
+      followersCount: socialFollowerIds(db, targetId).length,
+    });
+  }
   const followChanged = socialSetFollow(db, ctx.user.id, targetId, true);
+  if (followChanged) followReqClear791(db, ctx.user.id, targetId); // [RP-V7.791] a real follow supersedes any stale request
   if (followChanged)
     notifyActivity({
       toId: targetId,
@@ -21141,6 +21379,7 @@ app.post("/api/social/unfollow", (req, res) => {
     return res.status(404).json({ ok: false, error: "Account not found" });
   const db = readSocial();
   socialSetFollow(db, ctx.user.id, targetId, false);
+  followReqClear791(db, ctx.user.id, targetId); // [RP-V7.791] unfollow also withdraws my pending request to them
   res.json({
     ok: true,
     following: false,
@@ -21169,7 +21408,15 @@ app.post("/api/social/follow-name", (req, res) => {
   }
   if (matches.length !== 1) return res.json({ ok: false, resolved: false });
   const db = readSocial();
+  // [RP-V7.791] same private rule on the by-name door: a request,
+  // never a silent follow.
+  if (!socialFollowingIds(db, ctx.user.id).includes(matches[0].id) && accountPrivate791(matches[0])) {
+    if (followReqAdd791(db, ctx.user.id, matches[0].id))
+      privNotify791("followreq791", matches[0], ctx.user, false);
+    return res.json({ ok: true, resolved: true, requested: true, private791: true, id: matches[0].id, name: matches[0].name });
+  }
   const followChanged = socialSetFollow(db, ctx.user.id, matches[0].id, true);
+  if (followChanged) followReqClear791(db, ctx.user.id, matches[0].id); // [RP-V7.791]
   if (followChanged)
     notifyActivity({
       toId: matches[0].id,
@@ -21238,6 +21485,8 @@ app.get("/api/social/user/:id", (req, res) => {
     followersCount: socialFollowerIds(db, target.id).length,
     followingCount: socialFollowingIds(db, target.id).length,
     iFollow: socialFollowingIds(db, ctx.user.id).includes(target.id),
+    private791: accountPrivate791(target), // [RP-V7.791]
+    followPending791: followReqHas791(db, ctx.user.id, target.id), // [RP-V7.791]
     presence: presenceOf471(target, ctx.user.id), // [RP-V7.471]
   });
 });
@@ -21266,7 +21515,7 @@ app.get("/api/social/directory", (req, res) => {
   } catch (e) { /* directory order must never break the directory */ }
   const users = dir276
     .slice(0, 500)
-    .map((u) => ({ id: u.id, name: u.name, presence: presenceOf471(u, ctx.user.id) })); // [RP-V7.471]
+    .map((u) => ({ id: u.id, name: u.name, presence: presenceOf471(u, ctx.user.id), ...(accountPrivate791(u) ? { private791: true } : {}) })); // [RP-V7.471] // [RP-V7.791] the lock rides the directory card; the account still lists (its posts never do)
   res.json({ ok: true, users });
 });
 // [RP-V7.28] Full public profile for the person card + profile page.
@@ -21420,6 +21669,28 @@ app.get("/api/social/profile", (req, res) => {
     return res.status(404).json({ ok: false, error: "Account not found" });
   }
   const sdb = readSocial();
+  // [RP-V7.791] PRIVATE account + a viewer who is neither the owner
+  // nor an accepted follower: the LOCKED CARD ONLY — avatar, display
+  // name, @username, follow counts, the private marker and the
+  // viewer's own request state. No posts, photos, reels, gallery,
+  // bio, testimony or dating details ever ride this branch.
+  if (accountPrivate791(target) && ctx.user.id !== target.id && !socialFollowingIds(sdb, ctx.user.id).includes(target.id)) {
+    return res.json({
+      ok: true,
+      id: target.id,
+      name: target.name,
+      username: target.username || null,
+      prem692: prem692Active(target.id) ? 1 : 0,
+      profileType: profileTypeOf(target),
+      profileTypeLabel: profileTypeLabel(target),
+      photo: target.photo || livePhotoForAccount(target),
+      followersCount: socialFollowerIds(sdb, target.id).length,
+      followingCount: socialFollowingIds(sdb, target.id).length,
+      iFollow: false,
+      private791: true,
+      followPending791: followReqHas791(sdb, ctx.user.id, target.id),
+    });
+  }
   // Today's Daily Ranking position (same computation as
   // /api/rankings/daily: entries sorted by total charms desc).
   let dailyRank = null, dailyCharms = 0;
@@ -21755,6 +22026,25 @@ app.get("/api/guest/profile", (req, res) => {
     return res.status(404).json({ ok: false, error: "Account not found" });
   }
   const sdb = readSocial();
+  // [RP-V7.791] A private account's guest card is the locked card:
+  // identity + counts only — a signed-out visitor can never follow,
+  // so there is no request state to report.
+  if (accountPrivate791(target)) {
+    return res.json({
+      ok: true,
+      id: target.id,
+      name: target.name,
+      username: target.username || null,
+      profileType: profileTypeOf(target),
+      photo: target.photo || livePhotoForAccount(target),
+      followersCount: socialFollowerIds(sdb, target.id).length,
+      followingCount: socialFollowingIds(sdb, target.id).length,
+      private791: true,
+      followPending791: false,
+      likesTotal: 0,
+      posts: [],
+    });
+  }
   const vdb = readViews();
   const likesDb641 = readPhotoLikes();
   const commentsDb641 = readPhotoComments();
@@ -21832,6 +22122,17 @@ function guestLiveRefusal642(e) {
   let org = "";
   try { org = liveOrg391(e) || ""; } catch (err) { }
   if (GUEST_LIVE_DATING_ORGS642.has(org)) return "live-dating";
+  // [RP-V7.791] a private account's live is followers-only — a
+  // guest never gets a seat token for it.
+  try {
+    const hs642 = guestLiveHostSocket642(e.key);
+    const gs642 = hs642 ? io.sockets.sockets.get(hs642) : null;
+    const ha642 = gs642 && gs642.data && gs642.data.accountId;
+    if (ha642) {
+      const hu642 = readAccounts().users.find((u) => u.id === ha642);
+      if (accountPrivate791(hu642)) return "live-private";
+    }
+  } catch (err) { }
   return null;
 }
 function guestLiveHostSocket642(key) {
@@ -22714,6 +23015,8 @@ app.get("/api/social/search", (req, res) => {
   const people = rows.slice(0, 30).map(({ u }) => {
     const p = ffPerson144(u, "");
     p.iFollow = iFollowSet.has(u.id);
+    p.private791 = accountPrivate791(u); // [RP-V7.791] a private account still surfaces in search — locked, with its request state
+    p.followPending791 = followReqHas791(sdb, ctx.user.id, u.id); // [RP-V7.791]
     return p;
   });
   res.json({ ok: true, people });
@@ -23336,6 +23639,7 @@ app.get("/api/story/tray", (req, res) => {
   const authors = [];
   for (const [authorId, list] of byAuthor) {
     if (authorId !== ctx.user.id && hidden99.has(authorId)) continue; // [RP-V7.99]
+    if (authorId !== ctx.user.id && !following.has(authorId) && accountPrivate791(ctx.db.users.find((u) => u.id === authorId))) continue; // [RP-V7.791] a private author's stories are followers-only
     const brief = socialBrief(ctx.db, authorId);
     if (!brief) continue; // pending-deletion / gone accounts don't show
     const acct = ctx.db.users.find((u) => u.id === authorId);
@@ -23391,6 +23695,7 @@ app.get("/api/story/tray", (req, res) => {
           authors.push(g);
           groupById409.set(e.u, g);
         }
+        if (authorId !== ctx.user.id && !following.has(authorId) && accountPrivate791(ctx.db.users.find((u) => u.id === authorId))) continue; // [RP-V7.791] a repost never carries a private author's story to a non-follower
         if (g.stories.some((x) => x.id === s.id)) continue;
         const pub = storyPublic(s, vdb, ctx.user.id, pgTray409, db.cd450 && db.cd450[s.id]); // [RP-V7.450]
         const ab = socialBrief(ctx.db, authorId);
@@ -23985,6 +24290,16 @@ app.get("/api/feed", (req, res) => {
   const sdb = readSocial();
   const following = new Set(socialFollowingIds(sdb, ctx.user.id));
   const hidden99 = blockHiddenIds(ctx.user.id); // [RP-V7.99] mutual block invisibility
+  // [RP-V7.791] PRIVATE-account gate for every feed pass below: a
+  // private author's posts (and reposts of them, and a private
+  // member's repost attributions) never surface to a non-follower.
+  const privById791 = new Map();
+  for (const u791f of ctx.db.users) if (u791f && u791f.id) privById791.set(u791f.id, u791f);
+  const privFeedOk791 = (authorId) => {
+    if (!authorId || authorId === ctx.user.id) return true;
+    if (!accountPrivate791(privById791.get(authorId))) return true;
+    return following.has(authorId);
+  };
   const sig = readReelSignals();
   const urec = fyUserRec(sig, ctx.user.id, false);
   const aff = (urec && urec.authorAff) || {};
@@ -23995,6 +24310,7 @@ app.get("/api/feed", (req, res) => {
   for (const p of Object.values(db.posts)) {
     if (!p || !p.authorId) continue;
     if (hidden99.has(p.authorId)) continue; // [RP-V7.99]
+    if (!privFeedOk791(p.authorId)) continue; // [RP-V7.791]
     const pub = feedPublic(ctx, p, following, fanAccess296f, clubAccess298f); // [RP-V7.298]
     if (!pub) continue;
     const bst673 = adsFeedMap673.get(p.id) || null; // [RP-V7.673]
@@ -24024,6 +24340,7 @@ app.get("/api/feed", (req, res) => {
         const by = byId(rp.u); if (!by) continue;
         const aKey = reelAuthorKeyFor(ctx.db, r);
         if (hidden99.has(rp.u) || (aKey && hidden99.has(aKey))) continue; // [RP-V7.99]
+        if (!privFeedOk791(aKey) || !privFeedOk791(rp.u)) continue; // [RP-V7.791] the author's privacy and the reposter's both gate the surfacing
         const aUser = aKey ? ctx.db.users.find((u) => u.id === aKey) : null;
         scored.push({ pub: { kind: "repost", id: "rp:reel:" + r.id + ":" + rp.u, repostBy: { id: rp.u, name: by.name }, repostedAt: rp.at || null, createdAt: rp.at || null, post: { kind: "reel", id: r.id, author: { id: aKey || null, name: (aUser && aUser.name) || r.author || "" }, url: rpReelUrl772(r.file), caption: r.caption || "" } /* [RP-V7.774] direct R2 URL when registered */ }, _t: Date.parse(rp.at || "") || 0 });
       }
@@ -24034,6 +24351,7 @@ app.get("/api/feed", (req, res) => {
         if (pp.subsOnly || pp.clubOnly) break; // [RP-V7.296] a subscriber-only photo post is never reposted into other members' feeds // [RP-V7.298] same for club-only
         if (!rp || rp.u === ctx.user.id || !following.has(rp.u)) continue;
         if (hidden99.has(rp.u) || hidden99.has(pp.owner)) continue; // [RP-V7.99]
+        if (!privFeedOk791(pp.owner) || !privFeedOk791(rp.u)) continue; // [RP-V7.791]
         const by = byId(rp.u); if (!by) continue;
         scored.push({ pub: { kind: "repost", id: "rp:photopost:" + pp.id + ":" + rp.u, repostBy: { id: rp.u, name: by.name }, repostedAt: rp.at || null, createdAt: rp.at || null, post: { kind: "photopost", id: pp.id, author: { id: pp.owner, name: byline313(ctx.db, pp.owner, pp.name) }, url: pp.photo, caption: pp.caption || "" } }, _t: Date.parse(rp.at || "") || 0 });
       }
@@ -24045,11 +24363,13 @@ app.get("/api/feed", (req, res) => {
     for (const fp of Object.values(db.posts)) {
       if (!fp || (!Array.isArray(fp.reposts) && !Array.isArray(fp.reshares))) continue; // [RP-V7.101] reshare-only posts surface too
       if (hidden99.has(fp.authorId)) continue; // [RP-V7.99]
+      if (!privFeedOk791(fp.authorId)) continue; // [RP-V7.791]
       const fpub0 = feedPublic(ctx, fp, following, fanAccess296f, clubAccess298f); // [RP-V7.298]
       if (!fpub0 || fpub0.locked) continue; // [RP-V7.296] a locked feed post is never reposted into other members' feeds
       for (const rp of (fp.reposts || []).concat(fp.reshares || [])) { // [RP-V7.101] own reshares resurface to followers, attributed to the author
         if (!rp || rp.u === ctx.user.id || !following.has(rp.u)) continue;
         if (hidden99.has(rp.u)) continue; // [RP-V7.99]
+        if (!privFeedOk791(rp.u)) continue; // [RP-V7.791]
         const by = byIdSafe(rp.u);
         if (!by) continue;
         scored.push({ pub: { kind: "repost", id: "rp:feedpost:" + fp.id + ":" + rp.u, repostBy: { id: rp.u, name: by.name }, repostedAt: rp.at || null, createdAt: rp.at || null, post: { kind: fp.kind || "text", id: fp.id, author: { id: fp.authorId, name: fpub0.author.name }, url: fpub0.url, caption: fp.text || "" } }, _t: Date.parse(rp.at || "") || 0 });
@@ -25368,7 +25688,7 @@ app.get("/api/members", (req, res) => {
 // must not break the action that caused it.
 // ---------------------------------------------------------------------------
 const NOTIFY_SETTING_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", // [RP-V7.390] offer + saved-search alerts ride the "gifts" switch like order, never SMS // [RP-V7.386] order updates ride the "gifts" switch like tips, never SMS // [RP-V7.298] fanclub rides "gifts" like fansub/tip, never SMS // [RP-V7.299] ticket rides "gifts" the same way, never SMS // [RP-V7.300] shoutout rides "gifts" the same way, never SMS
- like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows" }; // [RP-V7.761] friend request + acceptance bells ride the "follows" switch, never SMS // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
+ like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows", followreq791: "follows", followaccept791: "follows" }; // [RP-V7.761] friend request + acceptance bells ride the "follows" switch, never SMS // [RP-V7.791] follow request + acceptance bells ride the same "follows" switch, never SMS // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
 const NOTIFY_SMS_KINDS = { dm: true, potwin: true, signup: true }; // [RP-V7.307] signup alerts text too — the kind only ever targets the owner, and only once Twilio is configured (notifySmsReady)
 const NOTIFY_COOLDOWN_MS = 15 * 60 * 1000;
 // [RP-V7.129] NEW-POST ALERTS: when a member posts, every follower gets
@@ -42309,7 +42629,12 @@ function catLivePublic391(s) {
   };
 }
 function catLives391() {
-  return livesSnapshot().filter((s) => !s.priv).map(catLivePublic391);
+  // [RP-V7.791] These rails are PUBLIC (signed-out readers reach
+  // them), so a private account's live never lists here at all —
+  // its followers find it in the personalized Live Now payload.
+  let privHosts791 = new Set();
+  try { privHosts791 = new Set(readAccounts().users.filter((u) => accountPrivate791(u)).map((u) => u.id)); } catch (e) { privHosts791 = new Set(); }
+  return livesSnapshot().filter((s) => !s.priv && !(s.hostAccountId && privHosts791.has(s.hostAccountId))).map(catLivePublic391);
 }
 function catShowsPayload391(req) {
   // the GET /api/shows payload, verbatim — same filter, same renderer
@@ -48373,6 +48698,36 @@ function sweepSeedDemo94() {
   return removed;
 }
 try { sweepSeedDemo94(); } catch (e) { console.log("[seed-sweep] failed", e && e.message); }
+
+/* ---------- [RP-V7.791] @A1Thrills PRIVATE turn-on (boot, one-time) ----------
+   Branden's explicit order (Dec 21, 2026): "Build it and turn it on
+   for @A1Thrills" — his OWN account. This migration finds the
+   account whose username is "A1Thrills" (case-insensitive; an
+   account with NO username set yet falls back to its display name)
+   and, the FIRST time only, sets profilePrivate = true when the
+   flag is still unset. The one-time stamp `priv791Mig` is written
+   in the same pass: if Branden later turns the switch OFF himself
+   in Settings, every later boot sees the stamp and NEVER re-fires.
+   No other account is read for change or touched. Idempotent: a
+   second boot finds the stamp and writes nothing. */
+(function privA1ThrillsMigration791() {
+  try {
+    const db = readAccounts();
+    let changed = false;
+    for (const u of db.users || []) {
+      if (!u || u.priv791Mig) continue;
+      const hit = usernameKey(u.username) === "a1thrills" || (!u.username && usernameKey(u.name) === "a1thrills");
+      if (!hit) continue;
+      if (typeof u.profilePrivate !== "boolean") u.profilePrivate = true; // turn ON only when unset — a choice he already made is never overridden
+      u.priv791Mig = 1;
+      changed = true;
+    }
+    if (changed) {
+      writeAccounts(db);
+      console.log("[private791] @A1Thrills private-account turn-on applied (owner order Dec 21, 2026; one-time, stamped)");
+    }
+  } catch (e) { console.log("[private791] A1Thrills turn-on failed", e && e.message); }
+})();
 
 // [RP-V7.438] GAMING AUTO-ROUTE backfill (boot, idempotent — the
 // sweepSeedDemo94 pattern): flag EXISTING reels whose captions match
