@@ -16888,6 +16888,33 @@ app.get("/api/photo/posts", (req, res) => {
       return a === "followers" && (fol156.has(p.owner) || (!!ck && fol156.has(ck)));
     });
   } catch (e) { /* audience filtering must never break photo posts */ }
+  // [RP-V7.793] PRIVATE-account filter (follow-up to V7.791): the
+  // in-app surfaces were gated in 791, but this raw endpoint kept
+  // serving a private author's photo posts — captions + photo URLs —
+  // to signed-out callers. Same gate as the V7.791 reels filter: a
+  // private author's posts leave every non-follower's list (guests
+  // included), and so does a post whose accepted collaborator is
+  // private and hidden from this viewer. It sits with the block /
+  // audience filters above and only REMOVES, so the survivors keep
+  // their order and ranked:true stands.
+  try {
+    const adb793 = adb313pp || readAccounts();
+    const byId793 = new Map();
+    for (const u793 of ((adb793 && adb793.users) || [])) if (u793 && u793.id) byId793.set(u793.id, u793);
+    const fol793 = uid ? new Set(socialFollowingIds(readSocial(), uid)) : new Set();
+    const privGate793 = (acctId) => {
+      if (!acctId) return true;
+      if (!accountPrivate791(byId793.get(acctId))) return true;
+      return !!uid && (uid === acctId || fol793.has(acctId));
+    };
+    rawPosts99 = rawPosts99.filter((p) => {
+      if (!p) return false;
+      if (!privGate793(p.owner)) return false;
+      const ck793 = collabAccId453(p);
+      if (ck793 && ck793 !== p.owner && !privGate793(ck793)) return false;
+      return true;
+    });
+  } catch (e) { /* privacy filtering must never break photo posts */ }
   const pg262 = readMoney().postGifts || {}; // [RP-V7.262] one money read per request feeds every post's gift count
   const adsViewer673pp = uid && adb313pp ? (adb313pp.users || []).find((u) => u && u.id === uid) : null; // [RP-V7.673]
   const adsPhotoMap673 = adsViewer673pp ? adsDeliveryMap673(adsViewer673pp, "photo") : new Map(); // [RP-V7.673] running photo boosts aimed at this member
@@ -16976,12 +17003,48 @@ app.get("/api/photo/extras", (req, res) => {
   // [RP-V7.296] Extras are a payload too: for a subscriber-only
   // post, a viewer without access gets counts only — no comments.
   const postsDbE296 = readPhotoPosts().posts;
+  // [RP-V7.793] PRIVATE-author gate (follow-up to V7.791): extras
+  // ride arbitrary post ids, so a private author's comments would
+  // leak here even with /api/photo/posts gated. Same gate as the
+  // V7.791 filters; a hidden author's entry below returns the same
+  // locked, counts-only shape the V7.296 gate returns — no comment
+  // text, no captions ride it.
+  const byId793e = new Map();
+  let fol793e = new Set();
+  try {
+    for (const u793e of ((adb313e && adb313e.users) || [])) if (u793e && u793e.id) byId793e.set(u793e.id, u793e);
+    if (uid) fol793e = new Set(socialFollowingIds(readSocial(), uid));
+  } catch (e) { /* privacy gating must never break extras */ }
+  const privGate793e = (acctId) => {
+    if (!acctId) return true;
+    if (!accountPrivate791(byId793e.get(acctId))) return true;
+    return !!uid && (uid === acctId || fol793e.has(acctId));
+  };
+  const privHidden793e = (rec) => {
+    if (!rec) return false;
+    if (!privGate793e(rec.owner)) return true;
+    const ck793e = collabAccId453(rec);
+    return !!(ck793e && ck793e !== rec.owner && !privGate793e(ck793e));
+  };
   const mdb298e = readMoney(); // [RP-V7.298]
   const fanAccess296e = fanSubAccessSet296(mdb298e, uid);
   const clubAccess298e = fanClubAccessSet298(mdb298e, uid); // [RP-V7.298]
   const posts = {};
   for (const id of ids) {
     const recE296 = postsDbE296.find((x) => x && x.id === id);
+    if (privHidden793e(recE296)) { // [RP-V7.793] private author hidden from this viewer: locked, counts only
+      const setP793 = Array.isArray(likesDb.photos[id]) ? likesDb.photos[id] : [];
+      const rsetP793 = photoRepostSet(repostsDbE, id);
+      posts[id] = {
+        comments: [], commentCount: 0,
+        likes: setP793.length,
+        myLiked: !!uid && setP793.includes(uid),
+        reposts: rsetP793.length,
+        myReposted: !!uid && (rsetP793.some((x) => x && x.u === uid) || photoReshareSet(repostsDbE, id).some((x) => x && x.u === uid)),
+        locked: true, private791: true, // [RP-V7.793]
+      };
+      continue;
+    }
     if (recE296 && (recE296.subsOnly || recE296.clubOnly) && uid !== recE296.owner && ((recE296.subsOnly && !fanAccess296e.has(recE296.owner)) || (recE296.clubOnly && !clubAccess298e.has(recE296.owner)))) { // [RP-V7.298]
       const setE = Array.isArray(likesDb.photos[id]) ? likesDb.photos[id] : [];
       const rsetE = photoRepostSet(repostsDbE, id);
@@ -24768,6 +24831,26 @@ app.get("/api/photo/:id/download", (req, res) => {
     }
     if (!ok507) return res.status(403).json({ ok: false, error: "That photo isn't available for download" });
   }
+  // [RP-V7.793] PRIVATE-author gate (follow-up to V7.791): an
+  // "everyone"-audience photo by a private author is still
+  // followers-only, and so is one whose accepted collaborator is
+  // private — a viewer hidden from either gets the same refusal
+  // the audience gate above returns.
+  try {
+    const fol793d = user ? new Set(socialFollowingIds(readSocial(), user.id)) : new Set();
+    const privGate793d = (acctId) => {
+      if (!acctId) return true;
+      const a793d = adb ? (adb.users || []).find((x) => x && x.id === acctId) : null;
+      if (!accountPrivate791(a793d)) return true;
+      return !!user && (user.id === acctId || fol793d.has(acctId));
+    };
+    let privOk793d = privGate793d(p.owner);
+    if (privOk793d) {
+      const ck793d = collabAccId453(p);
+      if (ck793d && ck793d !== p.owner) privOk793d = privGate793d(ck793d);
+    }
+    if (!privOk793d) return res.status(403).json({ ok: false, error: "That photo isn't available for download" });
+  } catch (e) { /* privacy gating must never break downloads */ }
   const url507 = p.photo || (Array.isArray(p.urls) ? p.urls[0] : null);
   if (!url507) return res.status(404).json({ ok: false, error: "That photo's file is gone" });
   const base507 = path.basename(String(url507).split("?")[0]);
