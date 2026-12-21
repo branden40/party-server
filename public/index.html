@@ -126582,5 +126582,35 @@ html.rp-day #sheet b.fx768-rollbal {
   }
 })();
 </script>
+<style id="rp784Css">
+/* ================= [RP-V7.784] BOTTOM NAV — KEEP THE PILL PINNED =================
+   Branden's Dec 21, 2026 recording: on his iPhone the floating tab
+   pill (#tabbar) lets go of the viewport bottom while the Home feed
+   scrolls and hangs mid-screen over the posts, snapping back when
+   the scroll settles. The bar's own CSS is sound (position: fixed,
+   bottom: 10px, direct child of body, no transformed ancestor —
+   measured in the rig DOM), and in Chromium its rect never moves a
+   tenth of a pixel across a 3,900 px scroll. The drift is the phone
+   web view re-anchoring the fixed layer mid-scroll; the pill is the
+   hardest possible case for it: no composited layer of its own (rest
+   transform: none), a backdrop-filter painted on the fixed element
+   itself, and the bar doubling as a momentum scroll container
+   (overflow-x: auto + -webkit-overflow-scrolling: touch, V7.624-era
+   rule in the rpRizz570Css block). Two surgical changes, look and
+   layout untouched:
+   1) translate3d(0,0,0) — an identity transform: the pill does not
+      move a single pixel, but it now lives on its own composited
+      layer, so the compositor keeps it pinned to the viewport
+      without a main-thread repaint/re-anchor per scroll frame.
+      (#tabbar.hiding keeps its !important translateY and still wins
+      whenever that class is applied.)
+   2) -webkit-overflow-scrolling: auto — the pill stops being a
+      momentum scroll container; its overflow-x: auto sizing rule is
+      otherwise unchanged. */
+#tabbar {
+  transform: translate3d(0, 0, 0);
+  -webkit-overflow-scrolling: auto;
+}
+</style>
 </body>
 </html>
