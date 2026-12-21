@@ -99700,6 +99700,16 @@ html, body { overflow-x: clip; }
 .so782-help summary{ font-weight:800; cursor:pointer; }
 .so782-help p{ color:var(--ink-soft); font-weight:600; margin:8px 0 2px; }
 .so782-help a{ color:#2ee06f; font-weight:800; }
+/* [RP-V7.787] Payouts block — theme vars only, so it renders in both
+   Appearance modes (dark :root and html.rp-day white palette define them all) */
+.so787-paybox{ border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+.so787-paybox p{ margin:0; font-weight:600; color:var(--ink-soft); font-size:14.5px; line-height:1.45; }
+.so787-paybox p.so787-status{ margin:10px 0 0; color:var(--ink); font-weight:800; }
+.so787-viewbtn{ width:100%; padding:12px; margin-top:12px; font-size:15px; }
+.so787-backdrop{ position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:9990; display:flex; align-items:flex-end; justify-content:center; }
+.so787-sheet{ background:var(--panel); color:var(--ink); width:100%; max-width:520px; max-height:82dvh; overflow:auto; border-radius:22px 22px 0 0; padding:18px 18px 26px; box-shadow:var(--shadow); box-sizing:border-box; }
+.so787-sheet h3{ margin:2px 0 12px; font-size:18px; }
+.so787-x{ float:right; }
 .so782-reminder{ border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:12px 14px; margin-top:12px; display:flex; flex-direction:column; gap:7px; }
 .so782-reminder b{ font-size:14.5px; }
 .so782-reminder span{ color:var(--ink-soft); font-weight:600; font-size:13.5px; }
@@ -100325,6 +100335,7 @@ html, body { overflow-x: clip; }
         h += '<div class="so780-actions"><button class="btn-mini" id="so780Cancel" type="button" style="width:100%; padding:11px;">Refund buyer</button>' +
           '<p class="store-note" style="margin:6px 0 0;">Cancels the order and refunds the buyer everything they paid; the item goes back in stock.</p></div>';
       }
+      if (seller) h += so787PayoutsHtml(o); // [RP-V7.787] Payouts block — after the earnings/refund area, seller + real-charms orders
       el.innerHTML = h;
       var bk = $("so780Back"); if (bk) bk.addEventListener("click", renderMine);
       var msg = $("so780Msg");
@@ -100382,6 +100393,8 @@ html, body { overflow-x: clip; }
         api("/api/store/orders/" + encodeURIComponent(o.id) + "/reminder", "POST", { at: null }).then(function () { renderStoreOrder780(o.id); });
       });
       rate783Wire(o); // [RP-V7.783]
+      var vp787 = $("so787ViewPayout"); // [RP-V7.787]
+      if (vp787) vp787.addEventListener("click", function () { so787OpenPayout(o); });
       var helpOpen = $("so782HelpOpen");
       if (helpOpen) helpOpen.addEventListener("click", function (ev) {
         ev.preventDefault();
@@ -100425,10 +100438,68 @@ html, body { overflow-x: clip; }
       h += '<div class="so782-mrow"><span>Listing price</span><b>' + fmt$(m.priceCents) + "</b></div>";
       h += '<div class="so782-mrow"><span>Selling fee (10%)</span><b>−' + fmt$(o.cutCents) + "</b></div>";
       h += '<div class="so782-mrow total"><span>Your earnings</span><b>' + fmt$(o.netCents) + "</b></div></div>";
-      h += '<p class="store-note">Your earnings were credited the moment this sold. They cash out through Stripe Connect once your balance reaches $20. Shipping-label money is the buyer\'s postage — it buys the label and is never part of your earnings.</p>';
+      // [RP-V7.787] the note tells the order's own truth: held,
+      // released, or (pre-787) credited at sale.
+      if (o.payout787 && o.payout787.state === "held")
+        h += '<p class="store-note">Your earnings are held until delivery is confirmed — then they land in your balance (see Payouts below). They cash out through Stripe Connect once your balance reaches $20. Shipping-label money is the buyer\'s postage — it buys the label and is never part of your earnings.</p>';
+      else if (o.payout787 && o.payout787.state === "released")
+        h += '<p class="store-note">Your earnings were released to your balance when delivery was confirmed. They cash out through Stripe Connect once your balance reaches $20. Shipping-label money is the buyer\'s postage — it buys the label and is never part of your earnings.</p>';
+      else
+        h += '<p class="store-note">Your earnings were credited the moment this sold. They cash out through Stripe Connect once your balance reaches $20. Shipping-label money is the buyer\'s postage — it buys the label and is never part of your earnings.</p>';
     }
     return h;
   }
+
+  /* ---------------- [RP-V7.787] Payouts block (seller order page) ----------------
+     The state is the SERVER's truth now: o.payout787 rides the order
+     (held at sale, released on delivery confirmation / the 14-day
+     auto-deliver, void on cancel). A pre-787 order carries no
+     payout787 — it was credited at sale and this block stays off. */
+  function so787PayoutState(o) {
+    var p = o.payout787;
+    if (!p) return null;
+    if (p.state === "released") return { released: true, when: p.releasedAt || o.deliveredAt || null };
+    if (p.state === "void") return { released: false, isVoid: true, when: null };
+    return { released: false, when: null };
+  }
+  function so787PayoutsHtml(o) {
+    if (!o || o.currency === "play") return ""; // play orders carry their own "When you'll get paid" block; play charms never cash out
+    if (!o.payout787) return ""; // pre-787 order: credited at sale — the money-block note tells that story
+    var h = '<h3 class="store-sec">Payouts</h3><div class="so787-paybox">';
+    if (o.status === "cancelled" || o.payout787.state === "void") {
+      return h + '<p>This order was cancelled and the buyer was refunded — there\'s no payout on this order.</p></div>';
+    }
+    var st = so787PayoutState(o);
+    h += '<p>Payouts are released after delivery is confirmed. Your earnings land in your real-charms balance, and cash out through Stripe Connect once your balance is over $20.</p>';
+    h += '<p class="so787-status">' + (st.released
+      ? "✅ Released" + (st.when ? " · " + esc(so782FmtDay(st.when)) : "") + " — it's in your real-charms balance."
+      : "⏳ Pending — releases as soon as delivery is confirmed.") + "</p>";
+    h += '<button class="btn-mini so787-viewbtn" id="so787ViewPayout" type="button">View payout</button></div>';
+    return h;
+  }
+  function so787OpenPayout(o) {
+    so787ClosePayout();
+    var m = o.money782 || { priceCents: o.grossCents || 0 };
+    var st = so787PayoutState(o);
+    var sheet = document.createElement("div");
+    sheet.className = "so787-backdrop";
+    sheet.id = "so787Sheet";
+    sheet.innerHTML = '<div class="so787-sheet" role="dialog" aria-label="Payout details">' +
+      '<button class="btn-mini so787-x" id="so787Close" type="button" style="padding:8px 14px;">✕</button>' +
+      "<h3>Payout details</h3>" +
+      '<div class="so782-money">' +
+      '<div class="so782-mrow"><span>Listing price</span><b>' + fmt$(m.priceCents) + "</b></div>" +
+      '<div class="so782-mrow"><span>Selling fee (10%)</span><b>−' + fmt$(o.cutCents) + "</b></div>" +
+      '<div class="so782-mrow total"><span>Your earnings</span><b>' + fmt$(o.netCents) + "</b></div></div>" +
+      '<div class="so782-mrow" style="margin-top:10px;"><span>Payout status</span><b>' + (st && st.released ? "Released" + (st.when ? " · " + esc(so782FmtDay(st.when)) : "") : "Pending — until delivery is confirmed") + "</b></div>" +
+      '<div class="so782-mrow"><span>Order</span><b>' + esc(o.id) + "</b></div>" +
+      '<p class="store-note" style="margin:10px 0 0;">Earnings land in your real-charms balance; cash out through Stripe Connect once your balance is over $20.</p></div>';
+    document.body.appendChild(sheet);
+    sheet.addEventListener("click", function (ev) { if (ev.target === sheet) so787ClosePayout(); });
+    var cl = document.getElementById("so787Close");
+    if (cl) cl.addEventListener("click", so787ClosePayout);
+  }
+  function so787ClosePayout() { var n = document.getElementById("so787Sheet"); if (n) n.remove(); }
   function so782LabelHtml(o) {
     if (o.currency === "play" || o.status === "cancelled") return "";
     var st = o.labelState;
@@ -107624,6 +107695,12 @@ window.rpOpenSavedSheet349 = function () {
     if (o.status === "shipped") h += '<div class="rp386-meta">🚚 Shipped ' + esc(fmtWhen(o.shippedAt)) + (o.tracking ? " · Tracking: <b>" + esc(o.tracking) + "</b>" : " · no tracking") + "</div>";
     if (o.status === "delivered") h += '<div class="rp386-meta">✅ Delivered ' + esc(fmtWhen(o.deliveredAt)) + (o.tracking ? " · Tracking: " + esc(o.tracking) : "") + "</div>";
     if (o.status === "refunded") h += '<div class="rp386-meta">↩️ Refunded ' + esc(o.refundedAt ? fmtWhen(Date.parse(o.refundedAt) || o.settledAt) : "") + " — buyer protection closed this order.</div>";
+    // [RP-V7.787] delivery-hold payout state, seller rows only
+    // (pre-787 wins carry no payout787 — they were credited at settle).
+    if (ctx === "sell" && o.payout787 && o.status !== "refunded") {
+      if (o.payout787.state === "held") h += '<div class="rp386-meta">💰 Payout held — your 90% releases as soon as delivery is confirmed.</div>';
+      else if (o.payout787.state === "released") h += '<div class="rp386-meta">✅ Payout released' + (o.payout787.releasedAt ? " " + esc(fmtWhen(o.payout787.releasedAt)) : "") + " — it's in your earnings balance.</div>";
+    }
     if (o.bundleId && o.status !== "refunded") h += '<div class="rp386-meta">Bundle: ' + esc(o.bundleId) + "</div>";
     h += '<div class="rp386-actions">';
     if (ctx === "sell" && o.status === "to-ship") {
