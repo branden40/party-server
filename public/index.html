@@ -1690,6 +1690,13 @@
       .pprof-more { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--chip); color: var(--ink); font: inherit; font-weight: 900; cursor: pointer; }
       .pprof-menu { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
       .pprof-gridtitle { text-align: left; margin: 20px 0 8px; }
+      /* [RP-V7.791] locked private profile block — inherits the
+         sheet's ink colors, so it reads right in both appearance
+         modes (lives/profiles sit on the same themed surfaces). */
+      .rp-locked791 { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 34px 18px 30px; color: inherit; }
+      .rp-locked791 svg { width: 44px; height: 44px; opacity: .85; margin-bottom: 4px; }
+      .rp-locked791 b { font-size: 17px; }
+      .rp-locked791 span { font-size: 13.5px; opacity: .72; max-width: 260px; }
       /* ---------- [RP-V7.86] profile build: live badge, link, tabs, pins, collections ---------- */
       .pprof-avatar { position: relative; }
       .pprof-livebadge { position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%); background: #fe2c2c; color: #fff; font-size: 10.5px; font-weight: 900; padding: 2px 9px; border-radius: 999px; letter-spacing: .4px; white-space: nowrap; }
@@ -12684,6 +12691,38 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         });
       }
       window.rpOpenProfilePage417 = function (p) { try { if (p && p.name) openProfilePage(p); } catch (e) { } }; /* [RP-V7.417] public door to the full profile page — the member page's avatar tap uses it (the live card needs a live-room player object; this is the same door the card's own avatar takes) */
+      /* [RP-V7.791] Locked private profile, shared by this page and
+         the member sheet: the lock block that replaces the post
+         grid, and the Follow / Requested button that replaces the
+         action rack when the viewer doesn't follow a private
+         account. The server payload for such a profile is the
+         locked card only (private791) — nothing else exists to
+         render. Colors inherit, so both appearance modes work. */
+      window.rpLocked791Html = function () {
+        return '<div class="rp-locked791"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>' +
+          "<b>This account is private</b><span>Follow to see their photos and videos</span></div>";
+      };
+      window.rpPaintLockedActions791 = function (box, accountId, j) {
+        if (!box || !accountId) return;
+        var requested = !!(j && j.followPending791);
+        box.innerHTML = '<button type="button" class="follow-btn big' + (requested ? " on" : "") + '" id="rpLockFollow791">' + (requested ? "Requested" : "Follow") + "</button>";
+        var fb = document.getElementById("rpLockFollow791");
+        if (!fb) return;
+        fb.addEventListener("click", function () {
+          var on = fb.classList.contains("on");
+          var a = null; try { a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); } catch (e) { }
+          var h = { "Content-Type": "application/json" };
+          if (a && a.token) h["Authorization"] = "Bearer " + a.token;
+          fetch(on ? "/api/social/unfollow" : "/api/social/follow", { method: "POST", headers: h, body: JSON.stringify({ accountId: accountId }) })
+            .then(function (r) { return r.json().catch(function () { return null; }); })
+            .then(function (jj) {
+              if (!jj || !jj.ok) return;
+              if (jj.requested) { fb.classList.add("on"); fb.textContent = "Requested"; }
+              else { fb.classList.toggle("on", !!jj.following); fb.textContent = jj.following ? "Following" : "Follow"; }
+              try { if (window.rpSocial && window.rpSocial.load) window.rpSocial.load(); } catch (e) { }
+            }).catch(function () { });
+        });
+      };
       function openProfilePage(p) { // [RP-V7.86] the profile page in the structure Branden picked (@sswurve's layout, our own code/branding): big avatar + LIVE badge, name, @username, Following · Followers · Likes, Follow / Message / Share / ••• (Report, Block) — Edit profile + Share on your own — bio + one tappable link, pinned posts first, collections row, Posts · Liked tabs with Liked privacy
         var isSelf = p.id === Online.myId;
         var hero = p.photoUrl
@@ -12805,6 +12844,21 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var grid = $("pprofGrid"); if (!grid) return; // sheet moved on
           if (!j) { grid.innerHTML = '<p class="age-note">' + rpTf("prof_no_account", { name: escHtml(p.name) }) + '</p>'; return; }
           var u = $("pprofUser"); if (u && j.username) { u.textContent = "@" + j.username; u.hidden = false; }
+          // [RP-V7.791] LOCKED private profile: the payload is the
+          // locked card only — paint identity + counts, swap the
+          // action rack for Follow / Requested, put the lock block
+          // where the grid goes, hide the tabs, and stop. No posts,
+          // bio, gallery or club surface exists in this payload.
+          if (j.private791 && !isSelf) {
+            $("pprofFollowing").textContent = j.followingCount;
+            $("pprofFollowers").textContent = j.followersCount;
+            var ltabs791 = document.querySelector("#sheet .pprof-tabs"); if (ltabs791) ltabs791.hidden = true;
+            var ltitle791 = document.querySelector("#sheet .pprof-gridtitle"); if (ltitle791) ltitle791.hidden = true;
+            if (window.rpPaintLockedActions791) window.rpPaintLockedActions791(document.querySelector("#sheet .pprof-actions"), j.id, j);
+            var lgrid791 = $("pprofGrid");
+            if (lgrid791 && window.rpLocked791Html) lgrid791.innerHTML = window.rpLocked791Html();
+            return;
+          }
           try { if (window.rpFriends761 && j.username) window.rpFriends761.paintInto($("pprofFriend761"), { username: j.username, name: p.name, id: p.id }); } catch (e) { } // [RP-V7.761]
           if (window.RPStories && j.id) window.RPStories.decorateHero(j.id, document.querySelector(".pprof-avatar"));
           var lv = $("pprofLive"); if (lv) lv.hidden = !j.liveNow;
@@ -86339,8 +86393,11 @@ button.rp72-chip{ cursor:pointer; }
     var on = el.classList.contains("on");
     api(on ? "/api/social/unfollow" : "/api/social/follow", "POST", { accountId: id }).then(function (r) {
       if (r.json && r.json.ok) {
-        el.classList.toggle("on", !!r.json.following);
-        el.textContent = r.json.following ? rpT("follow_btn_following") : rpT("follow_btn_follow");
+        if (r.json.requested) { el.classList.add("on"); el.textContent = "Requested"; } // [RP-V7.791] private account: the tap filed a request
+        else {
+          el.classList.toggle("on", !!r.json.following);
+          el.textContent = r.json.following ? rpT("follow_btn_following") : rpT("follow_btn_follow");
+        }
         try { if (window.rpSocial && window.rpSocial.load) window.rpSocial.load(); } catch (e) { }
       } else {
         toast2(rpT("toast_follow_update_fail"), 3000);
@@ -86408,6 +86465,19 @@ button.rp72-chip{ cursor:pointer; }
       if (window.RPStories) window.RPStories.decorateHero(accountId, av);
       var u = $("rpMpUser");
       if (u && j.username) { u.textContent = "@" + j.username; u.hidden = false; }
+      // [RP-V7.791] LOCKED private profile: the payload is the
+      // locked card only — paint identity + counts, swap the
+      // actions for Follow / Requested, put the lock block where
+      // the grid goes, and stop before anything content-shaped.
+      if (j.private791 && !self) {
+        var lf1 = $("rpMpFollowing"); if (lf1) lf1.textContent = j.followingCount;
+        var lf2 = $("rpMpFollowers"); if (lf2) lf2.textContent = j.followersCount;
+        var lt791 = document.querySelector("#sheet .pprof-gridtitle"); if (lt791) lt791.hidden = true;
+        var lmg791 = $("rpMpGrid");
+        if (lmg791 && window.rpLocked791Html) lmg791.innerHTML = window.rpLocked791Html();
+        if (window.rpPaintLockedActions791) window.rpPaintLockedActions791($("rpMpActions"), accountId, j);
+        return;
+      }
       if (window.RP471) { window.RP471.paintDot(document.querySelector("#sheet .pprof-avatar"), j.presence, "big"); window.RP471.paintLine($("rpMpPres"), j.presence); } // [RP-V7.471]
       if (j.prem692) { var nm692 = document.querySelector("#sheet .pprof-name"); if (nm692) { nm692.classList.add("prem692-gold"); nm692.innerHTML += '<span class="prem692-badge">⭐ PREMIUM</span>'; } } // [RP-V7.692]
       if (j.founder) { var fn698 = document.querySelector("#sheet .pprof-name"); if (fn698 && !fn698.querySelector(".founder698-badge")) { var fs698 = document.createElement("span"); fs698.className = "founder698-badge"; fs698.textContent = "FOUNDER & CEO"; fn698.appendChild(fs698); } } // [RP-V7.698] FOUNDER — server flag only (GET /api/social/profile), code-rendered, never an image
@@ -86525,8 +86595,11 @@ button.rp72-chip{ cursor:pointer; }
       var on = fb.classList.contains("on");
       api(on ? "/api/social/unfollow" : "/api/social/follow", "POST", { accountId: accountId }).then(function (r) {
         if (r.json && r.json.ok) {
-          fb.classList.toggle("on", !!r.json.following);
-          fb.textContent = r.json.following ? rpT("follow_btn_following") : rpT("dm_follow_plus");
+          if (r.json.requested) { fb.classList.add("on"); fb.textContent = "Requested"; } // [RP-V7.791] private account: the tap filed a request
+          else {
+            fb.classList.toggle("on", !!r.json.following);
+            fb.textContent = r.json.following ? rpT("follow_btn_following") : rpT("dm_follow_plus");
+          }
           var f2 = $("rpMpFollowers");
           if (f2 && typeof r.json.followersCount === "number") f2.textContent = r.json.followersCount;
           try { if (window.rpSocial && window.rpSocial.load) window.rpSocial.load(); } catch (e) { }
@@ -98475,6 +98548,8 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
     if (!acctRec()) { toast2(rpT("toast_set_need_acct"), 3800); return; }
     if (typeof window.openSheet !== "function") { toast2(rpT("toast_set_from_profile"), 3000); return; }
     var st = STYLE_BY_ID[cur.letterStyle] || STYLE_BY_ID["default"];
+    var privAcct791On = false; // [RP-V7.791] the account record (via /me) is the source of truth for the Private switch
+    try { var a791s = acctRec(); privAcct791On = !!(a791s && a791s.profilePrivate); } catch (e) { }
     var html = '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
       '<h3 style="margin:4px 0">' + (window.rpT ? window.rpT("settings_btn") : "⚙️ Settings") + '</h3>' + // [RP-V7.499]
       '<p class="rp-set-sec">' + rpT("set_letter_sec") + '</p>' +
@@ -98489,6 +98564,11 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
         privRow("everyone", rpT("set_priv_everyone"), "") +
         privRow("following", rpT("set_priv_following"), "") +
         privRow("noone", rpT("set_priv_noone"), rpT("set_priv_noone_sub"))) +
+      /* [RP-V7.791] Private account (TikTok model): followers-only
+         content + follow requests. Its own endpoint — the flag lives
+         on the account record, not in the settings record. */
+      '<p class="rp-set-sec">🔒 Account privacy</p>' +
+      '<button type="button" class="rp-set-row" data-privacct791="1"><span>Private account<span class="rp-set-sub">Only followers you approve can see your posts, photos and reels. New follows become requests you accept or decline.</span></span><span class="rp-set-tog' + (privAcct791On ? " on" : "") + '"></span></button>' +
       /* [RP-V7.316] Account default for the composer's downloads switch */
       '<p class="rp-set-sec">' + rpT("set_videos_sec") + '</p>' +
       '<button type="button" class="rp-set-row" data-dl316="1"><span>' + rpT("set_dl_row") + '<span class="rp-set-sub">' + rpT("set_dl_sub") + '</span></span><span class="rp-set-tog' + (cur.dlDefault !== false ? " on" : "") + '"></span></button>' +
@@ -98578,6 +98658,20 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
     document.querySelectorAll("[data-showactive471]").forEach(function (b) { // [RP-V7.471]
       b.addEventListener("click", function () {
         saveSettings({ showActive: cur.showActive === false }, rpT("set_saved_active")).then(function (ok) { if (ok) openSettings(); });
+      });
+    });
+    document.querySelectorAll("[data-privacct791]").forEach(function (b) { // [RP-V7.791] Private account switch — POST /api/account/privacy flips the flag on the account record; going public auto-approves pending requests server-side
+      b.addEventListener("click", function () {
+        var a = acctRec(); var on = !!(a && a.profilePrivate);
+        api("/api/account/privacy", "POST", { private: !on }).then(function (r) {
+          if (r.json && r.json.ok) {
+            if (r.json.user && window.rpAcctSyncUser) window.rpAcctSyncUser(r.json.user);
+            toast2(!on ? "Your account is now private 🔒" : "Your account is now public", 2600);
+            openSettings();
+          } else {
+            toast2((r.json && r.json.error) || "Couldn't save that setting — try again.", 3400);
+          }
+        });
       });
     });
     document.querySelectorAll("[data-chan]").forEach(function (b) {
@@ -125402,6 +125496,7 @@ html.rp-day #potSheetBody h3 { color: #ffffff !important; }
   "use strict";
   var data = null;      // last GET /api/friends payload
   var loading = null;   // in-flight load promise
+  var frData791 = null; // [RP-V7.791] last GET /api/social/follow-requests payload (private-account follow requests)
   var ovl = null, bodyBox = null;
   function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function token() { try { var a = JSON.parse(localStorage.getItem("rpAcct.v1") || "null"); return (a && a.token) || ""; } catch (e) { return ""; } }
@@ -125414,6 +125509,19 @@ html.rp-day #potSheetBody h3 { color: #ffffff !important; }
     return fetch(path, opt).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; });
     });
+  }
+  // [RP-V7.791] Follow requests ride this page beside friend
+  // requests — same surface the followreq791 bell opens. Only a
+  // private account ever has any; the section renders only when
+  // the list is non-empty.
+  function loadFr791() {
+    return api("/api/social/follow-requests").then(function (r) {
+      frData791 = (r.json && r.json.ok) ? r.json : null;
+      return frData791;
+    }).catch(function () { frData791 = null; return null; });
+  }
+  function actBtn791(kind, id, label) {
+    return '<button type="button" class="fr761-act' + (kind === "faccept" ? " acc" : "") + '" data-fr791-act="' + kind + '" data-fr791-id="' + esc(id) + '">' + label + "</button>";
   }
   function load(force) {
     if (data && !force) return Promise.resolve(data);
@@ -125543,7 +125651,8 @@ html.rp-day #potSheetBody h3 { color: #ffffff !important; }
     ovl.classList.add("open");
     bodyBox.innerHTML = '<div class="fr761-load">Loading…</div>';
     data = null;
-    load(true).then(function () { if (ovl.classList.contains("open")) renderPage(); })
+    loadFr791(); // [RP-V7.791] warm the follow-request list alongside
+    load(true).then(function () { return loadFr791(); }).then(function () { if (ovl.classList.contains("open")) renderPage(); })
       .catch(function () { if (ovl.classList.contains("open")) renderError(); });
   }
   function close() { if (ovl) ovl.classList.remove("open"); }
@@ -125569,6 +125678,14 @@ html.rp-day #potSheetBody h3 { color: #ffffff !important; }
   function renderPage() {
     if (!data) return;
     var h = "";
+    // [RP-V7.791] Follow requests (private account) sit at the top —
+    // rendered only when there are any.
+    if (frData791 && frData791.requests && frData791.requests.length) {
+      h += '<div class="fr761-sec">Follow requests</div>';
+      h += frData791.requests.map(function (p) {
+        return rowHtml(p, actBtn791("faccept", p.id, "Accept") + actBtn791("fdecline", p.id, "Decline"));
+      }).join("");
+    }
     h += '<div class="fr761-sec">Requests</div>';
     if (data.incoming.length) {
       h += data.incoming.map(function (p) {
@@ -125605,6 +125722,22 @@ html.rp-day #potSheetBody h3 { color: #ffffff !important; }
           if (kind === "accept") say("Friend request accepted 🤝");
           else if (kind === "remove") say("Friend removed.");
         });
+      });
+    });
+    // [RP-V7.791] follow-request Accept / Decline wiring
+    bodyBox.querySelectorAll("[data-fr791-act]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var kind = el.getAttribute("data-fr791-act"), rid = el.getAttribute("data-fr791-id");
+        el.disabled = true;
+        api(kind === "faccept" ? "/api/social/follow-requests/accept" : "/api/social/follow-requests/decline", { accountId: rid }).then(function (r) {
+          if (r.json && r.json.ok) {
+            say(kind === "faccept" ? "Follow request accepted 🤝" : "Follow request declined.");
+            loadFr791().then(function () { if (ovl && ovl.classList.contains("open")) renderPage(); });
+          } else {
+            el.disabled = false;
+            say((r.json && r.json.error) || "That didn't go through — try again.");
+          }
+        }).catch(function () { el.disabled = false; say("That didn't go through — try again."); });
       });
     });
   }
