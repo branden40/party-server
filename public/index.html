@@ -27633,7 +27633,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       function liveRecClock171(sec) { sec = Math.max(0, Math.round(sec || 0)); var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), q = sec % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (q < 10 ? "0" : "") + q; }
       function liveRecOpenSheet171() {
         var blob = LiveRec171.blob; if (!blob) return;
-        var canPost = blob.size <= REEL_MAX_BYTES;
+        var canPost = blob.size <= reelByteCap786(); // [RP-V7.786] tier byte cap (was the flat 500 MB)
         openSheet(
           '<div class="game-box" style="text-align:left;"><h3 style="text-align:center;">' + rpT("rec_sheet_h") + '</h3>' +
           '<p style="text-align:center; font-weight:800;">' + liveRecClock171(LiveRec171.secs) + " · " + (blob.size / 1048576).toFixed(1) + " MB</p>" +
@@ -27643,7 +27643,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             '<button class="btn-mini" id="lvRecPost" type="button"' + (canPost ? "" : " disabled") + ">🎬 Post as Reel</button>" +
             '<button class="btn-mini" id="lvRecDiscard" type="button"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.5 6.5h15M9.5 6.3V4.8A1.8 1.8 0 0 1 11.3 3h1.4a1.8 1.8 0 0 1 1.8 1.8v1.5M6.5 6.5l1 13.2h9l1-13.2\"/><path d=\"M10 10.5v6M14 10.5v6\"/></svg> Discard</button>' +
           "</div>" +
-          (canPost ? "" : '<p class="age-note" style="text-align:center; margin-top:8px;">Over the 500 MB reel cap — save it to your phone instead.</p>') +
+          (canPost ? "" : '<p class="age-note" style="text-align:center; margin-top:8px;">Over the ' + Math.round(reelByteCap786() / 1048576) + ' MB reel cap — save it to your phone instead.</p>') +
           "</div>"
         );
         var bS = $("lvRecSave"); if (bS) bS.addEventListener("click", function () {
@@ -27661,13 +27661,13 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           LiveRec171.blob = null; closeSheet();
           reelClearPending();
           var shrink589lv = window.rpShrink589 || function (x) { return Promise.resolve(x); }; /* [RP-V7.589] a big saved live shrinks before the composer, like any recording; any failure resolves the original */
-          shrink589lv(b).then(function (final589) {
+          (ss > 180 && reelPrem786() ? Promise.resolve(b) : shrink589lv(b)).then(function (final589) { // [RP-V7.786 rev] long Premium saved lives skip the realtime shrinker; free saves shrink exactly as live
           Reels.pendingBlob = final589;
           Reels.pendingSecs = ss;
           Reels.pendingUrl = URL.createObjectURL(final589);
           if (ss > ((window.Prem692 && window.Prem692.premium) ? 900 : REEL_MAX_SECS) + 0.6) { // long live: open straight into the trimmer // [RP-V7.692] Premium long-lives trim to 900 s
             Reels.mustTrim = true; Reels.trimOpen = true; Reels.trimStart = 0; Reels.trimEnd = (window.Prem692 && window.Prem692.premium) ? 900 : REEL_MAX_SECS; // [RP-V7.692]
-            toast("That live ran " + liveRecClock171(ss) + " — trim it to 5:00 or less with the ✂ Trim tool!", 4600);
+            toast("That live ran " + liveRecClock171(ss) + " — trim it to " + ((window.Prem692 && window.Prem692.premium) ? "15:00" : "5:00") + " or less with the ✂ Trim tool!", 4600); // [RP-V7.786 rev] the cap in words is the tier's (free 5:00, as live)
           }
           Reels.stage = "preview";
           openReelComposer();
@@ -34923,6 +34923,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       var REEL_META_KEY = "rpReelsMeta.v1";
       var REEL_LIKES_KEY = "rpReelLikes.v1";
       var REEL_COMMENTS_KEY = "rpReelComments.v1";
+      /* [RP-V7.786 rev] REEL_MAX_BYTES stays the free LEGACY (server-disk) byte cap, 500 MB, exactly as live — Branden's Dec 21 ruling keeps free at 5 minutes. Premium reads Prem692.caps (1500 MB); the direct-to-R2 caps (1 GB free / 3 GB Premium) ride the same caps payload. REEL_MAX_SECS below stays the free 300 s; the fit window is per-tier via reelFitSecs786() (Premium's 900 s gap closed, free untouched). REEL_FIT_SECS keeps its name for its remaining call sites. */
       var REEL_MAX_BYTES = 500 * 1024 * 1024; /* [RP-V7.126] was 25 MB; [RP-V7.179] 500 MB — a full 5-minute take at the camera's 12 Mbps top-HD rate is ~450 MB */
       var REEL_MAX_SECS = 300; /* [RP-V7.126] 3 minutes; [RP-V7.179] posts up to 5 minutes — Branden's ladder: 5 min first, raised again as the crowd grows; the in-app recorder offers 15s/60s/3min/5min (Reels.maxSecs) */
       var REEL_FIT_SECS = 300; /* [RP-TRIM] trim-to-fit cap for uploads: a picked video longer than this opens the start-point picker and the server cuts it to fit (5-minute max, Branden's call Nov 18) */
@@ -35766,6 +35767,157 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           } catch (e) { reject(e); }
         });
       }
+      /* [RP-V7.786] LONG VIDEO + FAST UPLOAD — tier helpers. The caps
+         ride the same /api/caps692 payload the pick gate already reads
+         (Prem692.caps now carries reelSec / reelBytes / reelDirectBytes
+         per tier); the fallbacks below mirror the server table so the
+         composer behaves identically before the payload lands. */
+      function reelPrem786() { return !!(window.Prem692 && window.Prem692.premium); }
+      function reelCapSecs786() { var c = window.Prem692 && window.Prem692.caps; return (c && c.reelSec) ? c.reelSec : (reelPrem786() ? 900 : REEL_MAX_SECS); }
+      function reelByteCap786() { var c = window.Prem692 && window.Prem692.caps; return (c && c.reelBytes) ? c.reelBytes : (reelPrem786() ? 1500 * 1024 * 1024 : REEL_MAX_BYTES); }
+      function reelDirectCap786() { var c = window.Prem692 && window.Prem692.caps; return (c && c.reelDirectBytes) ? c.reelDirectBytes : (reelPrem786() ? 3072 * 1024 * 1024 : 1024 * 1024 * 1024); }
+      /* The pick gate: signed-in members can reach the direct cap;
+         signed-out posts ride the server path and its cap. */
+      function reelAcceptCap786() { return reelToken() ? reelDirectCap786() : reelByteCap786(); }
+      /* The post window for THIS member: free 300 s (as live), Premium
+         900 s. REEL_FIT_SECS keeps its name (a dozen call sites read it)
+         but now resolves per tier — the V7.692 gap was Premium picks
+         trimming to the free 300 s; free was never the gap. */
+      function reelFitSecs786() { return reelPrem786() ? 900 : REEL_MAX_SECS; }
+      /* The recorder rung for a take of capSecs: Premium takes over
+         3 min drop to 5.5 Mbps video / 128 kbps audio — measured SSIM
+         0.9953 vs the 12 Mbps rung on a harsh synthetic source, and a
+         10-minute take lands ~422 MB instead of ~900 MB. Free takes
+         (5 min max) keep the full 12 Mbps rung exactly as live —
+         Branden's Dec 21 ruling keeps the free path unchanged; the
+         long rung serves Premium's 10/15-minute takes. Resolution is
+         never touched. */
+      function reelRecOpts786(capSecs) {
+        if (capSecs > 180 && reelPrem786()) return { videoBitsPerSecond: 5500000, audioBitsPerSecond: 128000 };
+        return { videoBitsPerSecond: 12000000, audioBitsPerSecond: 256000 };
+      }
+      /* [RP-V7.786] CHUNKED DIRECT-TO-R2 UPLOAD. Files over 32 MiB with
+         no server trim (fitStart) and no bake (look / voiceFx) upload
+         straight to R2 in 8 MiB parts against presigned URLs; the app
+         server only mints URLs and finalizes the post. Progress and
+         per-part ETags persist in localStorage keyed by the local post
+         id, so a dropped connection — or a closed app — resumes from
+         the parts already in R2 instead of restarting the file. */
+      var RP_UP786_MIN = 32 * 1024 * 1024;
+      function rpUp786ShouldDirect(localId, blob, meta) {
+        if (!blob || !(blob.size > RP_UP786_MIN)) return false;
+        if (Reels._up786Tries && Reels._up786Tries[localId] >= 2 && blob.size <= reelByteCap786()) return false; // direct kept dropping at the network layer: fall back to the server path when the file fits it
+        if (!meta || meta.fitStart != null) return false; // a server trim needs the file on the server
+        if (meta.look || meta.voiceFx) return false;      // a bake needs the file on the server
+        if (!reelToken()) return false;                  // the direct path is account-only
+        return true;
+      }
+      function rpUp786Show(localId, frac) {
+        try {
+          var u590 = Reels._up590 && Reels._up590[localId];
+          if (u590) { u590.prog = Math.max(u590.prog || 0, frac); u590.at = Date.now(); }
+          if (Reels._publishingPostfix) { // the same boolean gate rpXhrUpload587's progress uses
+            var bp = $("btnReelPublish");
+            if (bp) bp.textContent = "📤 Uploading " + Math.round(frac * 100) + "%" + (frac >= 0.995 ? " — finishing…" : " — keep the app open");
+          }
+        } catch (e) { }
+      }
+      function rpUp786Api(path, body) {
+        return fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + reelToken() },
+          body: JSON.stringify(body || {})
+        }).then(function (r) {
+          return r.json().catch(function () { return { ok: false }; }).then(function (j) { j._status = r.status; return j; });
+        });
+      }
+      function rpUp786PutPart(url, slice) {
+        return new Promise(function (resolve) {
+          var xhr = new XMLHttpRequest();
+          xhr.open("PUT", url, true);
+          xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              var et = "";
+              try { et = xhr.getResponseHeader("ETag") || xhr.getResponseHeader("etag") || ""; } catch (e) { }
+              resolve({ ok: true, etag: et });
+            } else resolve({ ok: false, status: xhr.status });
+          };
+          xhr.onerror = function () { resolve({ ok: false, network: true }); };
+          xhr.ontimeout = function () { resolve({ ok: false, network: true }); };
+          xhr.timeout = 120000;
+          try { xhr.send(slice); } catch (e) { resolve({ ok: false, network: true }); }
+        });
+      }
+      function rpUp786Upload(localId, blob, meta) {
+        var key = "rpUp786." + localId;
+        var state = null;
+        try { state = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { state = null; }
+        if (!state || state.size !== blob.size) state = null;
+        var ext = (String(blob.type || "").indexOf("webm") >= 0) ? ".webm" : (String(blob.type || "").indexOf("quicktime") >= 0 ? ".mov" : ".mp4");
+        function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) { } }
+        function drop() { try { localStorage.removeItem(key); } catch (e) { } }
+        function start() {
+          if (state && state.uploadId && state.file) return Promise.resolve(state);
+          return rpUp786Api("/api/reel/r2-init786", { size: blob.size, ext: ext }).then(function (j) {
+            if (!j || !j.ok) throw { direct786Fail: (j && j.error) || "Direct upload is unavailable." };
+            state = { uploadId: j.uploadId, file: j.file, partSize: j.partSize, size: blob.size, etags: {} };
+            state.urls = j.urls || {};
+            save();
+            return state;
+          });
+        }
+        function syncDone() {
+          return rpUp786Api("/api/reel/r2-parts786", { uploadId: state.uploadId, file: state.file }).then(function (j) {
+            if (!j || !j.ok) throw { direct786Fail: (j && j.error) || "Upload check failed." };
+            (j.done || []).forEach(function (p) { state.etags[p.n] = p.etag; });
+            state.urls = j.urls || {};
+            save();
+            return state;
+          });
+        }
+        return start().then(syncDone).then(function () {
+          var partSize = state.partSize || 8 * 1024 * 1024;
+          var total = Math.max(1, Math.ceil(blob.size / partSize));
+          var missing = [];
+          for (var n = 1; n <= total; n++) if (!state.etags[n]) missing.push(n);
+          var doneBytes = 0;
+          for (var m = 1; m <= total; m++) if (state.etags[m]) doneBytes += Math.min(partSize, blob.size - (m - 1) * partSize);
+          rpUp786Show(localId, doneBytes / blob.size);
+          var idx = 0, netErr = false;
+          function worker() {
+            if (idx >= missing.length || netErr) return Promise.resolve();
+            var pn = missing[idx++];
+            var url = state.urls[pn];
+            if (!url) { netErr = true; return Promise.resolve(); }
+            var slice = blob.slice((pn - 1) * partSize, Math.min(blob.size, pn * partSize));
+            return rpUp786PutPart(url, slice).then(function (r) {
+              if (!r.ok) { if (r.network) netErr = true; else throw { direct786Fail: "A part of the upload was refused (HTTP " + r.status + ")." }; return worker(); }
+              state.etags[pn] = r.etag || state.etags[pn] || "";
+              doneBytes += slice.size;
+              save();
+              rpUp786Show(localId, doneBytes / blob.size);
+              return worker();
+            });
+          }
+          var pool = [];
+          for (var w = 0; w < Math.min(3, missing.length); w++) pool.push(worker());
+          return Promise.all(pool).then(function () {
+            if (netErr) throw { network: true };
+            return rpUp786Api("/api/reel/r2-complete786", {
+              uploadId: state.uploadId, file: state.file,
+              caption: meta.caption || "", meta: JSON.stringify(meta)
+            }).then(function (j) {
+              if (!j || !j.ok) throw { direct786Fail: (j && j.error) || "Finish failed." };
+              drop();
+              return { ok: true, id: j.id, url: j.url };
+            });
+          });
+        }).catch(function (e) {
+          if (e && e.network) return { ok: false, network: true, error: "network" };
+          if (e && e.direct786Fail) return { ok: false, error: e.direct786Fail };
+          return { ok: false, network: true, error: "network" };
+        });
+      }
       function reelTryUpload(localId) {
         /* [RP-POSTFIX] Now returns a promise that RESOLVES a result —
            { ok:true, id, url } only when the server has confirmed the
@@ -35788,6 +35940,23 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           if (!blob) return { ok: false, error: "The video file is no longer on this device." };
           var type = blob.type || "video/mp4";
           var ext = type.indexOf("webm") >= 0 ? "webm" : (type.indexOf("quicktime") >= 0 ? "mov" : "mp4");
+          if (rpUp786ShouldDirect(localId, blob, meta)) { // [RP-V7.786] large plain posts go straight to R2 — no server disk, resumable parts
+            if (blob.size > reelDirectCap786()) return { ok: false, error: "That video is " + Math.round(blob.size / 1048576) + " MB — over the " + (reelDirectCap786() / 1073741824) + " GB upload limit." };
+            Reels._up590 = Reels._up590 || {}; Reels._up590[localId] = { at: Date.now(), prog: Date.now() };
+            return rpUp786Upload(localId, blob, meta).then(function (up) {
+              if (up && up.ok) {
+                delete (Reels._up786Tries || {})[localId];
+                reelUpdateMeta(localId, { serverId: up.id, url: up.url || "" });
+                var fd590d = reelMetaById(localId); if (fd590d && fd590d.fromDraft590) { reelRemoveMeta(fd590d.fromDraft590); reelDbDel(fd590d.fromDraft590); }
+                if (Reels._pubRetryId === localId && Reels._live590 !== localId) Reels._pubRetryId = null;
+                try { if (window.rpCmt604OnPosted) window.rpCmt604OnPosted(localId, up.id); } catch (e) { }
+                if (Reels.mode === "reels") reelFetchFeed();
+                return { ok: true, id: up.id, url: up.url || "" };
+              }
+              if (up && up.network) { Reels._up786Tries = Reels._up786Tries || {}; Reels._up786Tries[localId] = (Reels._up786Tries[localId] || 0) + 1; return { ok: false, error: "network" }; }
+              return { ok: false, error: (up && up.error) ? String(up.error) : "The Plaza server couldn't accept that video." };
+            });
+          }
           var fd = new FormData();
           fd.append("video", blob, "reel." + ext);
           fd.append("caption", meta.caption || "");
@@ -39323,7 +39492,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var s = Math.round(Reels.pendingFitStart * 10) / 10;
         s = Math.max(0, Math.min(s, Math.max(0, dur - 1)));
         Reels.trimStart = s;
-        Reels.trimEnd = Math.round(Math.min(dur, s + REEL_FIT_SECS) * 10) / 10;
+        Reels.trimEnd = Math.round(Math.min(dur, s + reelFitSecs786()) * 10) / 10; // [RP-V7.786 rev] per-tier window
         Reels.pendingFitStart = null;
       }
       function reelTrimLabels169() {
@@ -39391,6 +39560,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
               '<button class="reel-len' + (Reels.maxSecs === 60 ? " on" : "") + '" id="btnReelLen60" type="button">60s</button>' +
               '<button class="reel-len' + (Reels.maxSecs === 180 ? " on" : "") + '" id="btnReelLen180" type="button">3min</button>' + // [RP-V7.178]
               '<button class="reel-len' + (Reels.maxSecs === 300 ? " on" : "") + '" id="btnReelLen300" type="button">5min</button>' + // [RP-V7.179]
+              ((window.Prem692 && window.Prem692.premium) ? '<button class="reel-len' + (Reels.maxSecs === 600 ? " on" : "") + '" id="btnReelLen600" type="button">10min</button>' : "") + // [RP-V7.786 rev] the 10-minute recorder length is a Premium tier, painted exactly like the 15-min chip below
               ((window.Prem692 && window.Prem692.premium) ? '<button class="reel-len' + (Reels.maxSecs === 900 ? " on" : "") + '" id="btnReelLen900" type="button">15min ⭐</button>' : "") + // [RP-V7.692] the 15-minute recorder length is a Premium tier
               '<button class="reel-len' + (Reels.countdown ? " on" : "") + '" id="btnReelCountTgl" type="button">' + rpT("rc_timer") + '</button>' +
             "</div>" +
@@ -39474,6 +39644,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           $("btnReelLen60").addEventListener("click", function () { Reels.maxSecs = 60; openReelComposer(); });
           $("btnReelLen180").addEventListener("click", function () { Reels.maxSecs = 180; openReelComposer(); }); // [RP-V7.178]
           $("btnReelLen300").addEventListener("click", function () { Reels.maxSecs = 300; openReelComposer(); }); // [RP-V7.179]
+          var bl600 = $("btnReelLen600"); if (bl600) bl600.addEventListener("click", function () { Reels.maxSecs = 600; openReelComposer(); }); // [RP-V7.786 rev] Premium-only button — absent for free, like btnReelLen900
           var bl900 = $("btnReelLen900"); if (bl900) bl900.addEventListener("click", function () { Reels.maxSecs = 900; openReelComposer(); }); // [RP-V7.692]
           $("btnReelCountTgl").addEventListener("click", function () { Reels.countdown = !Reels.countdown; openReelComposer(); });
         } else if (stage === "preview" && Reels.fitTrim) {
@@ -39489,14 +39660,14 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             st = Math.max(0, Math.min(st, Math.max(0, ft.secs - 1)));
             st = Math.round(st * 10) / 10;
             ft.start = st;
-            var en = Math.min(ft.secs, st + REEL_FIT_SECS);
+            var en = Math.min(ft.secs, st + reelFitSecs786()); // [RP-V7.786 rev]
             if (fLblT) fLblT.textContent = reelTrimClock169(st) + " – " + reelTrimClock169(en);
             if (seek && fPvT) { try { fPvT.currentTime = st; var fpT = fPvT.play(); if (fpT && fpT.catch) fpT.catch(function () { }); } catch (e) { } }
           };
           if (fRgT) fRgT.addEventListener("input", function () { fitApplyT(true); });
           if (fPvT) {
             fPvT.addEventListener("loadedmetadata", function () { var ftL = Reels.fitTrim; if (ftL) { try { fPvT.currentTime = ftL.start; } catch (e) { } } });
-            fPvT.addEventListener("timeupdate", function () { var ftU = Reels.fitTrim; if (ftU && fPvT.currentTime >= Math.min(ftU.secs, ftU.start + REEL_FIT_SECS)) { try { fPvT.currentTime = ftU.start; } catch (e) { } } });
+            fPvT.addEventListener("timeupdate", function () { var ftU = Reels.fitTrim; if (ftU && fPvT.currentTime >= Math.min(ftU.secs, ftU.start + reelFitSecs786()) /* [RP-V7.786 rev] */) { try { fPvT.currentTime = ftU.start; } catch (e) { } } });
           }
           fitApplyT(false);
           $("btnFitUse").addEventListener("click", function () {
@@ -39876,12 +40047,12 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       function reelHQCons256(facing) {
         return { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: facing || "user" };
       }
-      function reelHQRec256(stream) {
+      function reelHQRec256(stream, capSecs) { // [RP-V7.786] capSecs picks the bitrate rung
         var mime = "";
         ["video/webm;codecs=vp9,opus", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"].forEach(function (m) {
           if (!mime) { try { if (MediaRecorder.isTypeSupported(m)) mime = m; } catch (e) { } }
         });
-        var opts = { videoBitsPerSecond: 12000000, audioBitsPerSecond: 256000 };
+        var opts = reelRecOpts786(capSecs != null ? capSecs : Reels.maxSecs); /* [RP-V7.256] 12 Mbps at short lengths; [RP-V7.786 rev] the tier-aware rung — 5.5 Mbps for Premium takes over 3 min, 12 Mbps otherwise */
         if (mime) opts.mimeType = mime;
         try { return new MediaRecorder(stream, opts); }
         catch (e) { try { return new MediaRecorder(stream); } catch (e2) { return null; } }
@@ -39914,7 +40085,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var stream = Reels.recStream;
         if (!stream) return; // the sheet closed during the countdown
         Reels.recChunks = [];
-        var rec = reelHQRec256(stream); // [RP-V7.256] was: bare new MediaRecorder(stream) — browser-default bitrate
+        var rec = reelHQRec256(stream, Reels.maxSecs); // [RP-V7.786] the sheet recorder takes the rung for the selected length
         if (!rec) {
           stream.getTracks().forEach(function (t) { t.stop(); });
           Reels.recStream = null;
@@ -39959,8 +40130,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (bR) bR.hidden = false;
         if (bS) bS.hidden = true;
         if (!blob.size) { var st0 = $("reelStatus"); if (st0) st0.textContent = "That recording came out empty — try again!"; return; }
-        if (blob.size > REEL_MAX_BYTES) { var st1 = $("reelStatus"); if (st1) st1.textContent = "That recording is over 500 MB — try a shorter one!"; return; } /* [RP-V7.593] honest number: the gate is REEL_MAX_BYTES (500 MB) */
-        rpShrink589(blob).then(function (final589) { /* [RP-V7.589] same shrink for an in-composer recording; any failure resolves the original take */
+        if (blob.size > reelByteCap786()) { var st1 = $("reelStatus"); if (st1) st1.textContent = "That recording is over " + Math.round(reelByteCap786() / 1048576) + " MB — try a shorter one!"; return; } /* [RP-V7.786] the gate is the tier byte cap (was a flat 500 MB that refused even Premium's own 15-min takes) */
+        (secs > 180 && reelPrem786() ? Promise.resolve(blob) : rpShrink589(blob)).then(function (final589) { /* [RP-V7.589] same shrink for an in-composer recording; [RP-V7.786 rev] Premium long takes skip it — they already recorded on the 5.5 Mbps rung; free takes shrink exactly as live */
           Reels.pendingBlob = final589;
           Reels.pendingSecs = secs;
           Reels.pendingUrl = URL.createObjectURL(final589);
@@ -40228,10 +40399,10 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         postMeta156.downloads = postDlDefault156(); // [RP-V7.316] a picked video starts a new post: re-arm the downloads switch from the account default (covers the camera upload-pick, which enters at preview and never sees the pick stage)
         var capEl = $("reelCapInput"); if (capEl) Reels.pendingCaption = (capEl.value || "").trim();
         if (!/^video\//.test(f.type || "") && !/\.(mp4|mov|webm|m4v)$/i.test(f.name || "")) { toast("That file is not a video — pick an MP4, MOV or WebM clip."); return; }
-        if (f.size > REEL_MAX_BYTES) { toast("That video is " + Math.round(f.size / 1048576) + " MB — too big for the app to shrink. Trim a shorter piece in Photos, then post that.", 5600); return; } /* [RP-V7.593] the gate itself is unchanged (REEL_MAX_BYTES has been 500 MB since V7.179, and everything under it already flows to rpShrink589 below); only the words lied — "cap at 100 MB" was pre-raise copy, and it read as a flat refusal of exactly the files the shrinker exists to post (Branden's 1,697 MB car-meet video, Nov 30) */
+        if (f.size > reelAcceptCap786()) { toast("That video is " + Math.round(f.size / 1048576) + " MB — over the " + Math.round(reelAcceptCap786() / 1048576) + " MB upload limit. Trim a shorter piece in Photos, then post that.", 5600); return; } /* [RP-V7.786] the gate is the tier accept cap now (was a flat REEL_MAX_BYTES) */ /* [RP-V7.593] the gate itself is unchanged (REEL_MAX_BYTES has been 500 MB since V7.179, and everything under it already flows to rpShrink589 below); only the words lied — "cap at 100 MB" was pre-raise copy, and it read as a flat refusal of exactly the files the shrinker exists to post (Branden's 1,697 MB car-meet video, Nov 30) */
         var url = URL.createObjectURL(f);
         reelProbeSecs(url).then(function (secs) {
-          if (isFinite(secs) && secs > REEL_FIT_SECS + 0.6) {
+          if (isFinite(secs) && secs > reelFitSecs786() + 0.6) { // [RP-V7.786 rev] the pick window honors the caller's tier (was a flat 300 that trimmed Premium picks too)
             // [RP-TRIM] Trim-to-fit (Branden, Nov 18, 2026): a video over
             // the 3:00 reel fit opens the start-point picker — the poster
             // picks where the clip starts and the SERVER cuts the file to
@@ -40248,11 +40419,11 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             Reels.pendingFitStart = null;
             Reels.stage = "preview";
             openReelComposer();
-            toast("That video is " + reelTrimClock169(secs) + " — pick where your 3:00 clip starts and we'll cut it to fit ✂", 4600);
+            toast("That video is " + reelTrimClock169(secs) + " — pick where your " + reelTrimClock169(reelFitSecs786()) + " clip starts and we'll cut it to fit ✂", 4600); // [RP-V7.786 rev] the window in words is the tier's (5:00 free, 15:00 Premium), not a hardcoded 3:00
             return;
           }
           reelClearPending();
-          rpShrink589(f).then(function (final589) { /* [RP-V7.589] a big pick is shrunk before it enters the pipeline — editor, draft, retries and upload all use the final file; any failure resolves the original pick */
+          (secs > 180 && reelPrem786() ? Promise.resolve(f) : rpShrink589(f)).then(function (final589) { // [RP-V7.786 rev] Premium long picks skip the realtime shrinker — it takes as long as the video itself; free picks keep the live shrinker flow /* [RP-V7.589] a big pick is shrunk before it enters the pipeline — editor, draft, retries and upload all use the final file; any failure resolves the original pick */
             if (final589 !== f) { try { URL.revokeObjectURL(url); } catch (e) { } url = URL.createObjectURL(final589); }
             Reels.pendingBlob = final589;
             Reels.pendingSecs = isFinite(secs) ? Math.round(secs) : 0;
@@ -40586,7 +40757,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var stream = Reels.duetStream;
         if (!stream) return;
         Reels.duetChunks = [];
-        var rec = reelHQRec256(stream); // [RP-V7.256] was: bare new MediaRecorder(stream) — browser-default bitrate
+        var rec = reelHQRec256(stream, 60); // [RP-V7.786] duets stay on the full-quality rung — the duet cap is 60 s, untouched
         if (!rec) {
           stream.getTracks().forEach(function (t) { t.stop(); });
           Reels.duetStream = null;
@@ -50946,7 +51117,7 @@ function stageStreakBump(key, add) {
     drafts_title_reel: "📂 Drafts ({n})",
     rc_back_preview: "← Preview",
     rc_end: "End",
-    rc_guidelines: "Reels follow the same community guidelines as live: no nudity or sexual content, ever. Max 5 minutes · 500 MB.",
+    rc_guidelines: "Reels follow the same community guidelines as live: no nudity or sexual content, ever. Max 5 minutes · 1 GB — Premium gets up to 15 minutes · 3 GB.",
     rc_length: "Length",
     rc_pick_note: "Record a short video or upload one. It posts to the Reels feed, where fans can like, comment and send you gifts right on the post.",
     rc_preview_note: "Here is your reel, looping. Happy with it?",
@@ -50958,7 +51129,7 @@ function stageStreakBump(key, add) {
     rc_timer: "⏱ 3s timer",
     rc_title: "🎬 Post a Reel",
     rc_trim: "Trim",
-    rc_trim_hint: "Drag to pick where your clip starts — it runs 3:00 from there, or to the end if less is left.",
+    rc_trim_hint: "Drag to pick where your clip starts — it runs to your length limit from there, or to the end if less is left.",
     rc_trim_hint2: "Drag Start and End to cut your clip — only the part between them posts.",
     rc_trim_note: "This video is {dur} — too long for a reel as-is. Pick where your clip starts and we cut it to fit when you post. ✂",
     rc_upload: "📁 Upload a video",
@@ -96339,6 +96510,8 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     <div class="cam-bottom">
       <div class="cam-mode-row">
         <span class="cam-len" id="camLenWrap">
+          <button type="button" data-len="900" data-prem786="1" hidden>15min ⭐</button> <!-- [RP-V7.786] Premium's 15-min chip — the camera screen never had it; paintModeRow581 unhides it for Premium -->
+          <button type="button" data-len="600" data-prem786="1" hidden>10min</button> <!-- [RP-V7.786 rev] Premium's 10-min chip — same Premium-only paint; free stays at 5 min (Branden's ruling, Dec 21) -->
           <button type="button" data-len="300">5min</button> <!-- [RP-V7.178] 15s/60s/3min; [RP-V7.179] + 5min -->
           <button type="button" data-len="180">3min</button>
           <button type="button" data-len="60" class="on">60s</button>
@@ -96958,6 +97131,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       camPaint550(); // [RP-V7.550] the look state rides the same repaint · [RP-V7.586] camPaint550 paints the Enhance state only (templates removed)
     }
     function paintModeRow581() { // [RP-V7.581]
+      document.querySelectorAll("#camLenWrap [data-prem786]").forEach(function (b) { b.hidden = !(window.Prem692 && window.Prem692.premium); }); // [RP-V7.786] the Premium length chips show for Premium only
       document.querySelectorAll("#camLenWrap [data-len]").forEach(function (b) { b.classList.toggle("on", Cam.mode === "video" && num(b.getAttribute("data-len"), 60) === Reels.maxSecs); });
       el("camModePhoto").classList.toggle("on", Cam.mode === "photo");
       el("camModeText").classList.toggle("on", Cam.mode === "text");
@@ -97205,7 +97379,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       var src = recordStream(); if (!src) return;
       var mimes = ["video/webm;codecs=vp9,opus", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"];
       var mime = ""; for (var i = 0; i < mimes.length; i++) { try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(mimes[i])) { mime = mimes[i]; break; } } catch (e) { } }
-      var opts = { videoBitsPerSecond: 12000000, audioBitsPerSecond: 256000 };
+      var opts = reelRecOpts786(Reels.maxSecs); // [RP-V7.786 rev] tier-aware rung: Premium selections over 3 min record at 5.5 Mbps; free takes keep the full 12 Mbps exactly as live (was a fixed 12 Mbps at every length for everyone)
       if (mime) opts.mimeType = mime;
       Cam.recOpts = opts;
       try { Cam.recorder = new MediaRecorder(src, opts); }
@@ -97246,7 +97420,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       if (!Cam.open) return;
       reelClearPending();
       var shrink589cam = window.rpShrink589 || function (b) { return Promise.resolve(b); }; /* [RP-V7.589] a big camera recording is shrunk before the Editor opens on it; any failure resolves the original take */
-      shrink589cam(blob).then(function (final589) {
+      (secs > 180 && reelPrem786() ? Promise.resolve(blob) : shrink589cam(blob)).then(function (final589) { // [RP-V7.786 rev] Premium long camera takes skip the realtime shrinker (the 5.5 Mbps rung was applied at record time); free takes shrink exactly as live
         Reels.pendingBlob = final589;
         Reels.pendingUrl = URL.createObjectURL(final589);
         Reels.pendingSecs = secs;
@@ -97759,6 +97933,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       el("camModeText").addEventListener("click", function () { setMode("text"); }); // [RP-V7.278]
       el("camLenWrap").querySelectorAll("button").forEach(function (b) {
         b.addEventListener("click", function () {
+          if (b.getAttribute("data-prem786") && !(window.Prem692 && window.Prem692.premium)) { camToast("⭐ " + (Number(b.getAttribute("data-len")) >= 900 ? "15" : "10") + "-minute videos are a Premium perk — free videos run up to 5 minutes."); return; } // [RP-V7.786 rev] the Premium refusal, per chip
           Reels.maxSecs = Number(b.getAttribute("data-len")) || 60;
           setMode("video"); // [RP-V7.581] also repaints the row's white pill
         });
