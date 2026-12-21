@@ -119488,12 +119488,14 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     entryTries++;
     if (installEntry() || entryTries > 40) clearInterval(entryIv);
   }, 500);
-  // ---- Store: "Pay with Play Charms" beside the store's Buy button ----
+  // ---- Store: real-charms only [RP-V7.781] ----
   // The store renders its product page internally; this module
-  // remembers the listing id from the browse tile the member tapped
-  // and adds the play-rail button next to #storeBuyBtn when the
-  // product page paints (never on own listings / pickup-only, where
-  // the store shows no Buy button at all).
+  // remembers the listing id from the browse tile the member tapped.
+  // It used to add a "Pay with Play Charms" button next to
+  // #storeBuyBtn (the V7.643 play rail); Branden closed that rail on
+  // Dec 20, 2026 — sellers were being paid in play charms, which
+  // never cash out, for real goods. The tracker below stays; no play
+  // button is ever added, and rpStoreBuyPlay643 refuses.
   var lastListing643 = null;
   var lastListingPlayOk643 = true; // [RP-V7.726] false when that seller takes money only
   document.addEventListener("click", function (e) {
@@ -119501,34 +119503,20 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     if (t) { lastListing643 = t.getAttribute("data-listing"); lastListingPlayOk643 = t.getAttribute("data-playok") !== "0"; }
   }, true);
   setInterval(function () {
-    var buy = $("storeBuyBtn");
-    if (!buy || !lastListing643) return;
-    if (!lastListingPlayOk643) { var old726 = $("storeBuyPlay643"); if (old726) old726.remove(); return; } // [RP-V7.726] money only — no play button
-    if ($("storeBuyPlay643")) return;
-    var b = document.createElement("button");
-    b.id = "storeBuyPlay643"; b.type = "button"; b.className = "btn-primary";
-    b.style.cssText = "width:auto;padding:12px 22px;background:#31517a;border:1px solid #5b84b8;margin-left:8px";
-    b.innerHTML = "";
-    var s = document.createElement("span"); s.innerHTML = frostCoin(15) + " Pay with Play Charms"; b.appendChild(s);
-    buy.parentNode.insertBefore(b, buy.nextSibling);
-    b.addEventListener("click", function () {
-      var qty = parseInt((($("storeQty") || {}).value || "1"), 10) || 1;
-      b.disabled = true;
-      window.rpStoreBuyPlay643(lastListing643, qty).then(function (j) {
-        b.disabled = false;
-        var msg = $("storeBuyMsg");
-        if (j && j.ok && msg) msg.innerHTML = '<p class="store-note">Bought with play charms \u2014 the seller was paid in play charms. Your play balance: ' + fmt(j.play) + ".</p>";
-      });
-    });
+    // [RP-V7.781] Store purchases are REAL-charms only — the "Pay
+    // with Play Charms" button is never added to a store product
+    // page again; the money Buy button is the only purchase path.
+    // This sweep's only job now is to take the button down if a
+    // page somehow still carries one.
+    var old781 = $("storeBuyPlay643"); if (old781) old781.remove();
   }, 900);
   window.rpStoreBuyPlay643 = function (listingId, qty) {
-    if (!isMember()) { if (typeof window.rpGuestJoin641 === "function") window.rpGuestJoin641(); return Promise.resolve(null); }
-    return api("/api/store/checkout-play", "POST", { listingId: listingId, qty: qty || 1 }).then(function (r) {
-      if (!r.j.ok) { toast643(r.j.error === "insufficient-play-charms" ? "Not enough play charms for that listing." : ("Couldn't buy: " + (r.j.error || "error"))); return r.j; }
-      S.play = r.j.play; renderWallets();
-      toast643("Bought with play charms \u2014 the seller was paid in play charms.");
-      return r.j;
-    });
+    // [RP-V7.781] The play rail is closed: store items are
+    // real-charms only. This stub stays so any stale caller gets the
+    // honest answer instead of a purchase attempt — it never calls
+    // the endpoint (the server refuses it too, belt and suspenders).
+    toast643("Store items are real-charms only \u2014 play charms can't be used for store purchases.");
+    return Promise.resolve({ ok: false, error: "store-real-charms-only" });
   };
   // Members: warm the play wallet so sheet/stage code has truth.
   if (isMember()) window.rpPlayRefresh643();
