@@ -99457,6 +99457,22 @@ html, body { overflow-x: clip; }
 .store-sec{ margin:22px 0 6px; font-size:17px; }
 .so780-badge{ background:#fe2c2c; color:#fff; border-radius:999px; padding:1px 9px; font-size:12.5px; font-weight:800; vertical-align:2px; }
 .so780-badge.over{ background:#b3001b; }
+.rate783-chip{ color:#ffb020; font-weight:800; }
+.rate783-none{ color:var(--ink-soft); font-weight:600; }
+.rate783-line{ display:block; margin-top:2px; }
+.rate783-aggline{ font-size:15px; margin:2px 0; }
+.rate783-rev{ border-top:1px solid rgba(127,127,127,.25); padding:10px 0; }
+.rate783-revhead{ display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+.rate783-revhead span{ color:var(--ink-soft); font-weight:600; font-size:12.5px; }
+.rate783-revhead .rate783-stars{ color:#ffb020; font-size:13px; }
+.rate783-stars{ color:#ffb020; font-weight:800; letter-spacing:2px; }
+.rate783-stars.big{ font-size:20px; }
+.rate783-text{ margin:4px 0 0; }
+.rate783-form textarea{ width:100%; margin-top:8px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); border-radius:10px; padding:10px 12px; color:#fff; font:inherit; font-size:15px; box-sizing:border-box; }
+.rate783-pick{ display:flex; gap:6px; }
+.rate783-star{ background:none; border:none; font-size:32px; line-height:1; color:var(--ink-soft); cursor:pointer; padding:2px; }
+.rate783-star.on{ color:#ffb020; }
+.rate783-hint{ color:#ffb020 !important; font-weight:800; }
 .so780-shipby{ color:#fe2c2c; font-weight:800; }
 .so780-row{ cursor:pointer; }
 .so780-av{ width:52px; height:52px; border-radius:10px; background:rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center; font-size:24px; flex:none; }
@@ -99758,7 +99774,8 @@ html, body { overflow-x: clip; }
         '<p class="mkt-condline">' + esc(l.condition || "Good") + ' · ' + esc(l.category || "Other") + '</p>' + // [RP-V7.632]
         '<p class="mkt-condline">' + esc(mktBadge636(l)) + '</p>' + // [RP-V7.636] delivery + pickup place, right under condition/category
         (l.promoted ? '<p class="mkt-condline"><span class="mkt-promobadge" style="margin-left:0;">Promoted</span></p>' : '') + // [RP-V7.640]
-        '<button class="mkt-sellercard" id="mktSellerCard632" type="button"><span class="av">👤</span><span class="who"><b>' + esc(l.sellerName || "") + '</b><span>@' + esc(l.sellerUsername || "") + ' · view profile</span></span><span aria-hidden="true">›</span></button>' + // [RP-V7.632]
+        '<button class="mkt-sellercard" id="mktSellerCard632" type="button"><span class="av">👤</span><span class="who"><b>' + esc(l.sellerName || "") + '</b><span>@' + esc(l.sellerUsername || "") + ' · view profile</span><span class="rate783-line">' + rate783Chip(l.sellerRating) + '</span></span><span aria-hidden="true">›</span></button>' + // [RP-V7.632] // [RP-V7.783] the seller's ★ aggregate rides the card
+        '<div id="mktReviews783"></div>' + // [RP-V7.783] the seller's reviews list renders here
         (mine ? '' : '<div class="mkt-msgrow">' + (pickupOnly636
           ? '<button class="btn-primary" id="mktMsgSeller632" type="button" style="width:auto; padding:12px 22px;">💬 Message seller — arrange pickup</button>'
           : '<button class="btn-mini" id="mktMsgSeller632" type="button" style="padding:11px 18px;">💬 Message seller</button>') + '</div>') + // [RP-V7.632] + [RP-V7.636] pickup-only makes it the primary action
@@ -99812,6 +99829,7 @@ html, body { overflow-x: clip; }
       });
       var sc632 = $("mktSellerCard632"); // [RP-V7.632] seller card → their Plaza profile (the existing door)
       if (sc632) sc632.addEventListener("click", function () { if (window.rpDm && window.rpDm.openProfile) window.rpDm.openProfile(String(l.sellerId), l.sellerName || ""); });
+      rate783LoadReviews(l.sellerId, $("mktReviews783"), "seller"); // [RP-V7.783]
       var ms632 = $("mktMsgSeller632"); // [RP-V7.632] Message seller: count the real inquiry, then open the existing DM
       if (ms632) ms632.addEventListener("click", function () {
         try { api("/api/store/inquire", "POST", { listingId: l.id }); } catch (e) { }
@@ -100018,7 +100036,8 @@ html, body { overflow-x: clip; }
     return '<div class="store-row so780-row" data-soid="' + esc(o.id) + '" role="button" tabindex="0">' +
       (o.photo ? '<img src="' + esc(o.photo) + '" alt=""/>' : '<img alt=""/>') +
       '<div class="grow"><b>' + esc(o.title) + "</b><span>" + esc(so780StatusText(o, o.role === "seller")) + "</span>" +
-      (o.status === "to_ship" ? "<span>" + so780ShipByLine(o) + "</span>" : "") + "</div>" +
+      (o.status === "to_ship" ? "<span>" + so780ShipByLine(o) + "</span>" : "") +
+      (o.rating783 && o.rating783.canRate && !o.rating783.mine ? '<span class="rate783-hint">★ Rate your ' + (o.role === "seller" ? "buyer" : "seller") + "</span>" : "") + "</div>" +
       "<b>" + (o.currency === "play" ? esc(String(o.grossPlay || 0)) + " play" : fmt$(o.grossCents)) + '</b><span aria-hidden="true">›</span></div>';
   }
   function wireStoreOrders780() {
@@ -100060,7 +100079,7 @@ html, body { overflow-x: clip; }
         '<div class="grow"><b>' + esc(o.title) + "</b><span>Quantity: " + (o.qty || 1) + "</span></div><b>" + esc(priceTxt) + "</b></div>";
       h += '<h3 class="store-sec">' + (seller ? "Buyer information" : "Seller") + "</h3>" +
         '<div class="store-row">' + (otherPhoto ? '<img src="' + esc(otherPhoto) + '" alt=""/>' : '<span class="so780-av">👤</span>') +
-        '<div class="grow"><b>' + esc(otherName || "") + "</b>" + (otherUsername ? "<span>@" + esc(otherUsername) + "</span>" : "") + "</div>" +
+        '<div class="grow"><b>' + esc(otherName || "") + "</b>" + (otherUsername ? "<span>@" + esc(otherUsername) + "</span>" : "") + (o.rating783 && o.rating783.other ? '<span>★ ' + Number(o.rating783.other.avg).toFixed(1) + " (" + o.rating783.other.count + ")</span>" : "") + "</div>" + // [RP-V7.783] the counterpart's ★ aggregate, FB-chat style
         '<button class="btn-mini" id="so780Msg" type="button" style="padding:11px 18px;">💬 Message</button></div>';
       if (seller && o.shipTo) {
         var a = o.shipTo;
@@ -100109,6 +100128,7 @@ html, body { overflow-x: clip; }
       }
       // ---- Help rows [RP-V7.780-LBL] ----
       h += so782HelpHtml(o, seller);
+      h += rate783BlockHtml(o, seller); // [RP-V7.783] Rate your seller / Rate your buyer on a delivered order
       // ---- Refund buyer (seller, pre-shipment) [RP-V7.780-LBL] ----
       if (seller && (o.status === "to_ship" || o.status === "paid")) {
         h += '<div class="so780-actions"><button class="btn-mini" id="so780Cancel" type="button" style="width:100%; padding:11px;">Refund buyer</button>' +
@@ -100170,6 +100190,7 @@ html, body { overflow-x: clip; }
       if (remClear) remClear.addEventListener("click", function () {
         api("/api/store/orders/" + encodeURIComponent(o.id) + "/reminder", "POST", { at: null }).then(function () { renderStoreOrder780(o.id); });
       });
+      rate783Wire(o); // [RP-V7.783]
       var helpOpen = $("so782HelpOpen");
       if (helpOpen) helpOpen.addEventListener("click", function (ev) {
         ev.preventDefault();
@@ -100289,6 +100310,98 @@ html, body { overflow-x: clip; }
       });
     });
   }
+  /* ---------------- [RP-V7.783] Marketplace ratings ----------------
+     Buyer <-> seller stars on delivered orders (Branden, Dec 20,
+     2026, with a Facebook Marketplace screenshot circling the
+     buyer's "★ 4.5 (8 reviews)": "Let people rate"). The server is
+     the truth for every figure: the chips render server aggregates,
+     the reviews list renders the seller reviews endpoint, and the
+     rate form posts to /api/store/orders/:id/rate — nothing here
+     invents a number, and an unrated member reads "No ratings yet"
+     (ratings come only from real delivered orders). */
+  function rate783StarsTxt(n) { var s = ""; for (var i = 1; i <= 5; i++) s += i <= n ? "★" : "☆"; return s; }
+  function rate783Chip(agg) {
+    if (!agg || !agg.count) return '<span class="rate783-none">No ratings yet</span>';
+    return '<span class="rate783-chip">★ ' + Number(agg.avg).toFixed(1) + " (" + agg.count + (agg.count === 1 ? " review" : " reviews") + ")</span>";
+  }
+  function rate783ReviewsHtml(reviews) {
+    if (!reviews || !reviews.length) return '<p class="store-note">No ratings yet — ratings come from real delivered orders.</p>';
+    var h = "";
+    reviews.forEach(function (r) {
+      h += '<div class="rate783-rev"><div class="rate783-revhead"><b>' + esc(r.reviewerName || "Member") + "</b>" + (r.reviewerUsername ? "<span>@" + esc(r.reviewerUsername) + "</span>" : "") +
+        '<span class="rate783-stars">' + rate783StarsTxt(r.stars) + "</span></div>" +
+        (r.text ? '<p class="rate783-text">' + esc(r.text) + "</p>" : "") +
+        '<p class="store-note" style="margin:2px 0 0;">' + esc(r.itemTitle || "") + " · " + esc(String(r.at || "").slice(0, 10)) + (r.editedAt ? " · edited" : "") + "</p></div>";
+    });
+    return h;
+  }
+  function rate783LoadReviews(sellerId, host, asRole, heading) {
+    if (!host) return;
+    api("/api/store/seller/" + encodeURIComponent(sellerId) + "/reviews?as=" + (asRole === "buyer" ? "buyer" : "seller"), "GET").then(function (r) {
+      if (!r.json || !r.json.ok) { host.innerHTML = ""; return; }
+      host.innerHTML = '<h3 class="store-sec">' + esc(heading || "Seller reviews") + "</h3>" +
+        (r.json.agg ? '<p class="rate783-aggline">' + rate783Chip(r.json.agg) + "</p>" : '<p class="store-note">No ratings yet — ratings come from real delivered orders.</p>') +
+        rate783ReviewsHtml(r.json.reviews);
+    });
+  }
+  function rate783FormHtml(stars, text) {
+    var h = '<div class="rate783-form"><div class="rate783-pick" role="radiogroup" aria-label="Your rating">';
+    for (var i = 1; i <= 5; i++) h += '<button type="button" class="rate783-star' + (i <= stars ? " on" : "") + '" data-rate783="' + i + '" aria-label="' + i + ' stars">' + (i <= stars ? "★" : "☆") + "</button>";
+    h += '</div><textarea id="rate783Text" maxlength="300" rows="3" placeholder="Say how it went (optional)">' + esc(text || "") + "</textarea>" +
+      '<button class="btn-primary" id="rate783Submit" type="button" style="width:100%; padding:12px;">Submit rating</button></div>';
+    return h;
+  }
+  function rate783BlockHtml(o, seller) {
+    var rt = o.rating783; if (!rt) return "";
+    var other = seller ? "buyer" : "seller";
+    var h = '<h3 class="store-sec">Rate your ' + other + "</h3>";
+    if (rt.mine) {
+      h += '<div class="rate783-mine"><span class="rate783-stars big">' + rate783StarsTxt(rt.mine.stars) + "</span>" +
+        (rt.mine.text ? '<p class="rate783-text">' + esc(rt.mine.text) + "</p>" : "") +
+        '<p class="store-note" style="margin:2px 0 0;">You rated this order' + (rt.mine.editedAt ? " · edited" : "") + ".</p>" +
+        (rt.mine.editable ? '<button class="btn-mini" id="rate783Edit" type="button" style="padding:9px 16px; margin-top:8px;">Edit rating</button>' : "") + "</div>" +
+        '<div id="rate783FormHost"></div>';
+    } else if (rt.canRate) {
+      h += '<div id="rate783FormHost">' + rate783FormHtml(0, "") + "</div>";
+    } else {
+      return "";
+    }
+    return h;
+  }
+  function rate783Wire(o) {
+    var host = $("rate783FormHost"); if (!host) return;
+    var mine = o.rating783 && o.rating783.mine;
+    var pick = mine ? mine.stars : 0;
+    function paint() {
+      host.querySelectorAll("[data-rate783]").forEach(function (b) {
+        var n = parseInt(b.getAttribute("data-rate783"), 10) || 0;
+        b.classList.toggle("on", n <= pick);
+        b.textContent = n <= pick ? "★" : "☆";
+      });
+    }
+    function wireForm() {
+      host.querySelectorAll("[data-rate783]").forEach(function (b) {
+        b.addEventListener("click", function () { pick = parseInt(b.getAttribute("data-rate783"), 10) || 0; paint(); });
+      });
+      var sub = $("rate783Submit");
+      if (sub) sub.addEventListener("click", function () {
+        if (!pick) { toast2("Tap the stars first — 1 to 5.", 2800); return; }
+        sub.disabled = true; sub.textContent = "Saving…";
+        api("/api/store/orders/" + encodeURIComponent(o.id) + "/rate", "POST", { stars: pick, text: (($("rate783Text") || {}).value || "") }).then(function (r2) {
+          if (r2.json && r2.json.ok) { toast2("Thanks — rating saved ★", 3000); renderStoreOrder780(o.id); }
+          else { sub.disabled = false; sub.textContent = "Submit rating"; toast2((r2.json && r2.json.error) || "That didn't save — try again.", 3400); }
+        });
+      });
+    }
+    wireForm();
+    var ed = $("rate783Edit");
+    if (ed) ed.addEventListener("click", function () {
+      host.innerHTML = rate783FormHtml(mine ? mine.stars : 0, mine ? mine.text : "");
+      pick = mine ? mine.stars : 0;
+      wireForm();
+    });
+  }
+
   var wireStoreOrders780v1 = wireStoreOrders780; // [RP-V7.780-LBL] the ship-from form rides the same My Store render
   wireStoreOrders780 = function () { wireStoreOrders780v1(); wireShipFrom782(); };
 
@@ -100302,6 +100415,7 @@ html, body { overflow-x: clip; }
       if (!r.json || !r.json.ok) { el.innerHTML = '<p class="store-note">' + rpT("sto_load_mine_fail") + '</p>'; return; }
       var d = r.json; S.mine = d;
       var h = '<button class="store-backlink" id="storeMineBack" type="button">' + rpT("sto_back") + '</button>';
+      h += '<div id="storeMyRatings783"></div>'; // [RP-V7.783] my ratings header + reviews render here
       h += '<h3 class="store-sec">' + rpT("sto_my_listings") + '</h3>';
       if (!d.listings.length) h += '<p class="store-note">' + rpT("sto_nothing_listed") + '</p>';
       d.listings.forEach(function (l) {
@@ -100339,6 +100453,16 @@ html, body { overflow-x: clip; }
       el.innerHTML = h;
       var bk = $("storeMineBack"); if (bk) bk.addEventListener("click", renderBrowse);
       wireStoreOrders780(); // [RP-V7.780]
+      (function () { // [RP-V7.783] my ratings: header aggregates + my seller reviews
+        var host783 = $("storeMyRatings783"); if (!host783) return;
+        var rt783 = d.rating783 || {};
+        host783.innerHTML = '<h3 class="store-sec">Your ratings</h3>' +
+          '<p class="rate783-aggline">As a seller: ' + rate783Chip(rt783.asSeller) + "</p>" +
+          (rt783.asBuyer ? '<p class="rate783-aggline">As a buyer: ' + rate783Chip(rt783.asBuyer) + "</p>" : "") +
+          '<div id="storeMyReviews783"></div>';
+        var me783 = acctRec() && acctRec().userId;
+        if (me783) rate783LoadReviews(me783, $("storeMyReviews783"), "seller", "Reviews of you as a seller");
+      })();
       el.querySelectorAll("[data-save]").forEach(function (b) {
         b.addEventListener("click", function () {
           var id = b.getAttribute("data-save");
