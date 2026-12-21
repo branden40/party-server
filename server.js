@@ -31652,6 +31652,7 @@ function storePublicListing240(l, adb) {
     inquiries: l.inquiries || 0, // [RP-V7.632]
     delivery: mktDeliveryOf636(l), // [RP-V7.636] read-time default "ship" for pre-V7.636 listings
     playOk: l.playOk !== false, // [RP-V7.726] the seller's play-charms switch — read-time default ON for pre-V7.726 listings
+    parcel: storeParcel780(l.parcel), // [RP-V7.780-LBL] default parcel (weight/size) used to quote prepaid labels
     location: mktLocationOf636(l), // [RP-V7.636] {city, state} or null
     promoted: mktPromoted640(l), // [RP-V7.640] derived from promotedUntil at read time — an expired boost reads false
     promotedUntil: mktPromoted640(l) ? l.promotedUntil : null, // [RP-V7.640]
@@ -31827,6 +31828,7 @@ app.post("/api/store/listings", lockedHandler("store-create", (req, res) => {
     category: mktCategory632(b.category), condition: mktCondition632(b.condition), // [RP-V7.632]
     delivery: delivery636, location: location636, // [RP-V7.636]
     playOk: b.playOk !== false, // [RP-V7.726] accept play charms (default) or money only — the seller's call
+    parcel: storeParcel780(b.parcel), // [RP-V7.780-LBL] the seller's default parcel for prepaid-label rates (defaults in the block header)
     views: 0, inquiries: 0, // [RP-V7.632]
     source: "manual", extId: null,
     status: "active", genuine: true,
@@ -31868,6 +31870,7 @@ app.post("/api/store/listings/update", lockedHandler("store-update", (req, res) 
   if (b.category !== undefined) l.category = mktCategory632(b.category); // [RP-V7.632]
   if (b.condition !== undefined) l.condition = mktCondition632(b.condition); // [RP-V7.632]
   if (b.playOk !== undefined) l.playOk = b.playOk !== false; // [RP-V7.726] the seller's play-charms switch
+  if (b.parcel !== undefined) l.parcel = storeParcel780(b.parcel); // [RP-V7.780-LBL]
   if (b.delivery !== undefined) l.delivery = mktDelivery636(b.delivery); // [RP-V7.636]
   if (b.location !== undefined) l.location = mktLocation636(b.location); // [RP-V7.636]
   // [RP-V7.636] the RESULTING listing must satisfy the pickup rule:
@@ -32095,6 +32098,12 @@ app.post("/api/store/checkout", async (req, res) => {
   if (qty < 1) return res.status(400).json({ ok: false, error: "Quantity must be at least 1" });
   if (qty > l.qty)
     return res.status(400).json({ ok: false, error: l.qty > 0 ? "Only " + l.qty + " left" : "That item just sold out" });
+  // [RP-V7.780] a shipped listing's checkout captures the buyer's
+  // shipping address IN-APP, before Stripe opens — the address lives
+  // on the Plaza's own order record (order.shipTo), never in Stripe.
+  const shipTo780 = storeShipAddr780(b.shipTo);
+  if (!shipTo780)
+    return res.status(400).json({ ok: false, error: "shipping-address-required" });
   if (!stripeConfigured()) return stripeNotConfigured(res);
   try {
     const origin = siteOrigin(req);
@@ -32115,22 +32124,49 @@ app.post("/api/store/checkout", async (req, res) => {
       if (!(cpnDisc392 > 0)) return res.status(400).json({ ok: false, error: "coupon-too-small" });
     }
     const effCents392 = grossCents - cpnDisc392;
-    const session = await stripeApi("POST", "/checkout/sessions", {
+    // [RP-V7.780-LBL] prepaid-label quote: with a provider key AND
+    // a saved seller ship-from address, the buyer pays the live
+    // USPS rate as its own checkout line. Any failure (or no key,
+    // or no ship-from) = no label line and no label charge — the
+    // order ships the V7.780 manual way. Never a fake rate.
+    let labelQuote782 = null, labelSkip782 = null;
+    if (shippoEnabled780()) {
+      const from782 = storeShipFrom780(db, l.sellerId);
+      if (!from782) labelSkip782 = "no-ship-from";
+      else {
+        try { labelQuote782 = await shippoQuote780(from782, shipTo780, storeParcel780(l.parcel)); } catch (e) { labelQuote782 = null; }
+        if (!labelQuote782) labelSkip782 = "quote-failed";
+      }
+    }
+    const lineItems782 = [
+      {
+        quantity: cpn392 ? 1 : qty, // [RP-V7.392] a coupon prices the whole order as one discounted line
+        price_data: {
+          currency: "usd",
+          unit_amount: cpn392 ? effCents392 : l.priceCents, // [RP-V7.392]
+          product_data: { name: "Plaza Store — " + l.title },
+        },
+      },
+    ];
+    if (labelQuote782)
+      lineItems782.push({ quantity: 1, price_data: { currency: "usd", unit_amount: labelQuote782.rateCents, product_data: { name: "Shipping — " + labelQuote782.provider + " " + labelQuote782.serviceName } } });
+    const sessionParams782 = {
       mode: "payment",
       success_url: origin + "/?store=ok",
       cancel_url: origin + "/?store=cancel",
-      line_items: [
-        {
-          quantity: cpn392 ? 1 : qty, // [RP-V7.392] a coupon prices the whole order as one discounted line
-          price_data: {
-            currency: "usd",
-            unit_amount: cpn392 ? effCents392 : l.priceCents, // [RP-V7.392]
-            product_data: { name: "Plaza Store — " + l.title },
-          },
-        },
-      ],
+      line_items: lineItems782,
       metadata: { kind: "store", acctId: ctx.user.id, listingId: l.id, qty: String(qty) },
-    });
+    };
+    // [RP-V7.780-LBL] sales tax ONLY through Stripe Tax, and only
+    // when the deployment explicitly enables it (STRIPE_TAX_ENABLED=1
+    // + Stripe Tax active on the account). Settle stamps the figure
+    // Stripe actually charged from the session record — the Plaza
+    // never computes or invents a tax number itself.
+    if (stripeTaxEnabled780()) {
+      sessionParams782.automatic_tax = { enabled: true };
+      sessionParams782.shipping_address_collection = { allowed_countries: ["US"] };
+    }
+    const session = await stripeApi("POST", "/checkout/sessions", sessionParams782);
     const sdb = readStore240();
     sdb.orders.push({
       id: "sto" + crypto.randomBytes(8).toString("hex"),
@@ -32146,6 +32182,10 @@ app.post("/api/store/checkout", async (req, res) => {
       status: "pending",
       at: new Date().toISOString(),
       paidAt: null,
+      shipTo: shipTo780, // [RP-V7.780]
+      labelQuote: labelQuote782, // [RP-V7.780-LBL] the quoted rate the buyer is paying (null = manual shipping)
+      labelCents: labelQuote782 ? labelQuote782.rateCents : 0, // [RP-V7.780-LBL] pass-through postage — never part of grossCents, never split
+      labelSkip780: labelSkip782, // [RP-V7.780-LBL] why there is no label (no-ship-from / quote-failed), when a key exists
     });
     if (cpn392) { // [RP-V7.392] stamp the order: settle splits the discounted gross
       const o392 = sdb.orders[sdb.orders.length - 1];
@@ -32188,6 +32228,11 @@ function settleStoreOrder240(mdb, sessionObj) {
   order.paidAt = new Date().toISOString();
   order.netCents = net;
   order.cutCents = cut;
+  order.pi = sessionObj.payment_intent || null; // [RP-V7.780] recorded so a pre-shipment cancel can refund this exact payment
+  order.fulfill = storeFulfillNew780(Date.parse(order.paidAt) || Date.now()); // [RP-V7.780] fulfillment opens: to_ship, ship-by = paid + 3 days
+  order.taxCents = sessionObj.total_details && sessionObj.total_details.amount_tax != null ? Math.round(Number(sessionObj.total_details.amount_tax) || 0) : null; // [RP-V7.780-LBL] only the tax the checkout record actually charged (null = none on record)
+  order.buyerTotalCents = sessionObj.amount_total != null ? Math.round(Number(sessionObj.amount_total) || 0) : null; // [RP-V7.780-LBL] everything the buyer actually paid
+  if (order.labelQuote && shippoEnabled780()) order.label = { status: "pending", attempts: 0 }; // [RP-V7.780-LBL] bought just below, retried by the sweep
   const earn = moneyEarningsFor(mdb, order.sellerId);
   earn.availableCents += net;
   earn.totalEarnedCents += net;
@@ -32199,8 +32244,816 @@ function settleStoreOrder240(mdb, sessionObj) {
   try { couponSettleStore392(order); } catch (e) {} // [RP-V7.392] a settled store order consumes its coupon
   writeStore240(sdb);
   try { rcEvaluate393(readAccounts(), mdb, order.buyerId, order.sellerId); } catch (e) {} // [RP-V7.393] rewards-club tier check on the settled store purchase
+  storeNotifySale780(order); // [RP-V7.780] the seller hears about the sale (bell + push + email per their settings)
+  if (order.label) storeLabelBuy782(order.id).catch(() => {}); // [RP-V7.780-LBL] buy the prepaid label the buyer paid for
   console.log("[store] sale settled", order.id, "gross", gross, "net", net, "to seller", order.sellerId);
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.780] MARKETPLACE SELLER ORDERS (Branden, Dec 20, 2026 —
+// pointing at a Mercari-style seller order page: "When someone order
+// something on the plaza have this"; scope call: v1 WITHOUT shipping
+// labels, $0 new services, payout timing UNCHANGED — the seller's
+// 90% still credits at sale, exactly as V7.240 built it).
+//
+// Until this build a Marketplace sale was a payment receipt and
+// nothing more: no address was collected anywhere, the order never
+// moved past "paid", and the seller was never even notified. This
+// build mirrors the AUCTION orders pattern (V7.386) onto store
+// orders, in the store's own store.json:
+//
+//   - ADDRESS: a shipped listing's checkout (money AND play rails)
+//     captures the buyer's shipping address IN-APP, before payment,
+//     and it lives on the Plaza's own order record (order.shipTo).
+//     Pickup-only listings have no checkout and never see a form.
+//     The address is projected ONLY to that order's seller — the
+//     buyer's own projection and every other surface omit it.
+//   - LIFECYCLE: order.status stays the PAYMENT status ("pending" ->
+//     "paid" -> "cancelled") so every pre-780 reader (the /api/store/
+//     mine sales list above all) behaves byte-identically; the
+//     fulfillment state rides order.fulfill.status: to_ship ->
+//     shipped -> delivered. shipBy = paid + 3 days (the auction
+//     precedent). Buyer Mark-received; a sweep auto-delivers 14 days
+//     after shipping (the auction rule), riding the V7.386 sweep
+//     cadence. The public projection exposes ONE status word:
+//     cancelled, else the fulfillment status, else "paid" (legacy).
+//   - SELLER ORDER PAGE data: buyer block (name/@/avatar), the
+//     address block, status + ship-by, tracking + Mark shipped,
+//     Cancel order, and the honest "when you'll get paid" facts.
+//   - SALE NOTIFICATION: settle (both rails) fires notifyActivity
+//     kind "order" — bell + push + email per the seller's settings,
+//     the orderNotifyShipped386 pattern.
+//   - CANCEL (seller, pre-shipment only): the earnings reversal
+//     follows the auction-refund convention — the seller's available
+//     + all-time earnings drop by exactly the net they were credited,
+//     going negative (flagged refundShortfall) if they already cashed
+//     out, never clamped; the ledger gets a NEGATIVE "store-sale"
+//     mirror row so the owner board nets the stream (the V7.299 /
+//     V7.714 same-type-negative refund convention), stock is
+//     restored, and the Stripe refund itself follows the ads-boost
+//     discipline (V7.673): recorded refundStatus "due" first, sent
+//     by the sweep when a payment intent + Stripe config exist, and
+//     only then marked "refunded" with a "store-refund" tx — a due
+//     refund is never dressed up as sent. Play-rail cancels are
+//     fully internal (buyer re-credited, seller's share debited)
+//     and read "refunded" immediately. A coupon consumed by a
+//     cancelled sale stays consumed — no store-side coupon restore
+//     exists (couponRefundRestore392 is offer-only); documented
+//     here rather than invented around.
+//   - OWNER BOARD: fulfillment counts (to-ship / overdue) ride
+//     /api/owner/sales beside the store money streams.
+// ---------------------------------------------------------------------------
+const STORE_ORDER_SHIP_MS780 = 3 * 24 * 60 * 60 * 1000; // ship-by: paid + 3 days (auction precedent)
+const STORE_ORDER_AUTODELIVER_MS780 = 14 * 24 * 60 * 60 * 1000; // shipped + 14d -> delivered (auction rule)
+function storeShipAddr780(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const clean = (x, n) => String(x == null ? "" : x).replace(/[<>&"']/g, "").trim().replace(/\s+/g, " ").slice(0, n);
+  const name = clean(v.name, 80);
+  const street = clean(v.street, 120);
+  const city = clean(v.city, 60);
+  const state = clean(v.state, 30);
+  const zip = clean(v.zip, 10).toUpperCase();
+  if (!name || !street || !city || !state || !/^\d{5}(-\d{4})?$/.test(zip)) return null;
+  return { name, street, city, state, zip };
+}
+function storeFulfillNew780(paidMs) {
+  const t = Number(paidMs) || Date.now();
+  return { status: "to_ship", shipBy: t + STORE_ORDER_SHIP_MS780, shippedAt: null, tracking: null, carrier: null, deliveredAt: null, autoDelivered: false };
+}
+function storeOrderStatus780(o) {
+  if (!o) return "";
+  if (o.status === "cancelled") return "cancelled";
+  if (o.fulfill && o.fulfill.status) return o.fulfill.status;
+  return o.status || ""; // legacy paid orders read "paid"
+}
+function storeUser780(adb, id) {
+  const u = ((adb && adb.users) || []).find((x) => x && x.id === id);
+  return u
+    ? { id: u.id, name: u.name || u.username || "Member", username: u.username || "", photo: u.photo || null }
+    : { id: String(id || ""), name: "Member", username: "", photo: null };
+}
+// The ONE projection every 780 surface reads. Role "seller" is the
+// only projection that carries shipTo — the address never rides the
+// buyer's copy or any other endpoint.
+function storeOrderPublic780(o, listing, adb, role) {
+  const f = o.fulfill || null;
+  const st = storeOrderStatus780(o);
+  const now = Date.now();
+  const buyer = storeUser780(adb, o.buyerId);
+  const seller = storeUser780(adb, o.sellerId);
+  const out = {
+    id: o.id,
+    role: role,
+    listingId: o.listingId,
+    title: o.title,
+    photo: listing && Array.isArray(listing.photos) && listing.photos.length ? listing.photos[0] : "",
+    qty: o.qty || 1,
+    currency: o.currency === "play" ? "play" : "money",
+    grossCents: Math.round(Number(o.grossCents) || 0),
+    netCents: Math.round(Number(o.netCents) || 0),
+    cutCents: Math.round(Number(o.cutCents) || 0),
+    grossPlay: Math.round(Number(o.grossPlay) || 0),
+    sellerPlay: Math.round(Number(o.sellerPlay) || 0),
+    status: st,
+    paidAt: o.paidAt || o.at || null,
+    shipBy: f ? f.shipBy : null,
+    overdue: st === "to_ship" && !!f && now > f.shipBy,
+    shippedAt: f ? (f.shippedAt || null) : null,
+    tracking: f ? (f.tracking || null) : null,
+    carrier: f ? (f.carrier || null) : null,
+    deliveredAt: f ? (f.deliveredAt || null) : null,
+    autoDelivered: f ? !!f.autoDelivered : false,
+    cancelledAt: o.cancelledAt || null,
+    refundStatus: o.refundStatus || null,
+    buyerId: buyer.id, buyerName: buyer.name, buyerUsername: buyer.username, buyerPhoto: buyer.photo,
+    sellerId: seller.id, sellerName: seller.name, sellerUsername: seller.username, sellerPhoto: seller.photo,
+  };
+  // [RP-V7.780-LBL] order-page v2: the timeline (carrier steps only
+  // from carrier data), the money truth (label = pass-through the
+  // buyer paid; tax only when the checkout record charged it), the
+  // drop-off reminder, and — for the seller only, like the address —
+  // the label itself (its PDF URL never rides the buyer's copy).
+  out.serviceName = o.label && o.label.service ? o.label.service : (o.labelQuote ? o.labelQuote.serviceName : null);
+  out.timeline = storeTimeline782(o);
+  out.reminderAt = f ? (f.reminderAt || null) : null;
+  out.reminderDaysLeft = out.reminderAt ? Math.ceil((out.reminderAt - now) / 86400000) : null;
+  out.money782 = o.currency === "play" ? null : {
+    priceCents: out.grossCents,
+    labelCents: Math.round(Number(o.labelCents) || 0),
+    taxCents: o.taxCents === null || o.taxCents === undefined ? null : Math.round(Number(o.taxCents) || 0),
+    totalCents: o.buyerTotalCents !== null && o.buyerTotalCents !== undefined
+      ? Math.round(Number(o.buyerTotalCents) || 0)
+      : out.grossCents + (Math.round(Number(o.labelCents) || 0)) + (o.taxCents ? Math.round(Number(o.taxCents) || 0) : 0),
+    totalFromRecord: o.buyerTotalCents !== null && o.buyerTotalCents !== undefined,
+  };
+  if (role === "seller") {
+    out.shipTo = o.shipTo || null;
+    out.labelState = o.label ? o.label.status
+      : (o.labelQuote ? "pending"
+      : (o.labelSkip780 === "no-ship-from" ? "no-ship-from"
+      : (shippoEnabled780() ? "none" : "off")));
+    out.label = o.label && o.label.status === "created"
+      ? { status: "created", tracking: o.label.tracking || null, carrier: o.label.carrier || "USPS", service: o.label.service || null, labelUrl: o.label.labelUrl || null, rateCents: Math.round(Number(o.label.rateCents) || 0) }
+      : null;
+    out.labelRefundDue = !!o.labelRefundDue;
+  }
+  return out;
+}
+function storeShipByText780(ms) {
+  try { return new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); } catch (e) { return ""; }
+}
+function storeNotifySale780(order) {
+  try {
+    if (!order || order.status !== "paid") return;
+    const adb = readAccounts();
+    const buyer = storeUser780(adb, order.buyerId);
+    const by = order.fulfill && order.fulfill.shipBy ? storeShipByText780(order.fulfill.shipBy) : "";
+    const text = "🛍️ " + buyer.name + " bought your “" + String(order.title || "item").slice(0, 60) + "”" + (by ? " — ship by " + by : "");
+    notifyActivity({
+      toId: order.sellerId,
+      kind: "order",
+      actorId: order.buyerId,
+      actorName: buyer.name,
+      text,
+      emailSubject: "You made a sale on Rizz Plaza",
+      emailText: text + "\n\nOpen My Store in Rizz Plaza to see the order and the buyer's shipping address.\n\n— The Rizz Plaza team",
+      go: { screen: "store" },
+    });
+  } catch (e) { /* a notification must never break a settle */ }
+}
+function storeNotifyShipped780(o) {
+  try {
+    const adb = readAccounts();
+    const seller = storeUser780(adb, o.sellerId);
+    const text = "🚚 " + seller.name + " shipped your order — " + String(o.title || "item").slice(0, 60);
+    notifyActivity({
+      toId: o.buyerId,
+      kind: "order",
+      actorId: o.sellerId,
+      actorName: seller.name,
+      text,
+      emailSubject: "Your Rizz Plaza order shipped",
+      emailText: text + (o.fulfill && o.fulfill.tracking ? "\nTracking: " + o.fulfill.tracking : "") + "\n\nOpen Rizz Plaza to see your purchases.\n\n— The Rizz Plaza team",
+      go: { screen: "store" },
+    });
+  } catch (e) { /* a notification must never break the action that caused it */ }
+}
+function storeNotifyCancelled780(o) {
+  try {
+    const adb = readAccounts();
+    const seller = storeUser780(adb, o.sellerId);
+    const play = o.currency === "play";
+    const text = "↩️ " + seller.name + " cancelled your order — " + String(o.title || "item").slice(0, 60) + (play ? ". Your play charms are back in your balance." : ". Your refund is on its way.");
+    notifyActivity({
+      toId: o.buyerId,
+      kind: "order",
+      actorId: o.sellerId,
+      actorName: seller.name,
+      text,
+      emailSubject: "Your Rizz Plaza order was cancelled",
+      emailText: text + "\n\n— The Rizz Plaza team",
+      go: { screen: "store" },
+    });
+  } catch (e) { /* a notification must never break the action that caused it */ }
+}
+function storeFulfillCounts780() {
+  let toShip = 0, overdue = 0;
+  try {
+    const db = readStore240();
+    const now = Date.now();
+    for (const o of db.orders || []) {
+      if (!o || o.status !== "paid" || !o.fulfill) continue;
+      if (o.fulfill.status === "to_ship") { toShip++; if (now > o.fulfill.shipBy) overdue++; }
+    }
+  } catch (e) {}
+  return { toShip, overdue };
+}
+// Sync half of the sweep: auto-deliver shipped store orders 14 days
+// after shipping (the auction rule). Called from orderSweep386, so
+// it rides the existing 60s cadence; writes only when it changed
+// something. The refund sends ride along fire-and-forget (Stripe is
+// async; the sweep is not).
+function storeFulfillSweep780() {
+  const db = readStore240();
+  let changed = false;
+  const now = Date.now();
+  for (const o of db.orders || []) {
+    if (!o || o.status !== "paid" || !o.fulfill) continue;
+    if (o.fulfill.status === "shipped" && o.fulfill.shippedAt && now - o.fulfill.shippedAt > STORE_ORDER_AUTODELIVER_MS780) {
+      o.fulfill.status = "delivered";
+      o.fulfill.deliveredAt = now;
+      o.fulfill.autoDelivered = true;
+      changed = true;
+    }
+  }
+  if (changed) writeStore240(db);
+  storeRefundSend780().catch(() => {});
+  try { storeReminderSweep782(); } catch (e) {} // [RP-V7.780-LBL] due drop-off reminders fire on this cadence
+  storeLabelSweep782().catch(() => {}); // [RP-V7.780-LBL] pending label buys + carrier tracking polls
+}
+// Send any due Stripe refunds for cancelled store orders (the
+// ads-boost V7.673 discipline: recorded "due" at cancel, sent here,
+// marked "refunded" + ledger row only once Stripe confirms).
+async function storeRefundSend780() {
+  if (!stripeConfigured()) return;
+  const db = readStore240();
+  const due = (db.orders || []).filter((o) => o && o.status === "cancelled" && o.currency !== "play" && o.refundStatus === "due" && o.pi);
+  for (const o of due) {
+    try {
+      await stripeApi("POST", "/refunds", { payment_intent: o.pi, amount: o.buyerTotalCents !== null && o.buyerTotalCents !== undefined ? Math.round(Number(o.buyerTotalCents) || 0) : Math.round((Number(o.grossCents) || 0) + (Number(o.labelCents) || 0) + (Number(o.taxCents) || 0)) }); // [RP-V7.780-LBL] everything the buyer paid: the captured session total when we have it, else item + label + tax from our own record (legacy orders carry none of the extras, so they refund the item gross exactly as pre-v2)
+      const fresh = readStore240();
+      const rec = (fresh.orders || []).find((x) => x && x.id === o.id);
+      if (rec && rec.refundStatus === "due") {
+        rec.refundStatus = "refunded";
+        rec.refundedAt = new Date().toISOString();
+        writeStore240(fresh);
+      }
+      const mdb = readMoney();
+      moneyTx(mdb, { type: "store-refund", from: null, to: o.buyerId, charms: 0, cents: Math.round(Number(o.grossCents) || 0), cut: 0, ref: o.id, pi: o.pi });
+      writeMoney(mdb);
+      console.log("[store780] refund sent", o.id, o.grossCents);
+    } catch (e) {
+      console.log("[store780] refund send failed (stays due)", o.id, e.message);
+    }
+  }
+}
+app.get("/api/store/orders", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  try { storeFulfillSweep780(); } catch (e) {}
+  const db = readStore240();
+  const mine = db.orders
+    .filter((o) => o && o.sellerId === ctx.user.id && o.status !== "pending")
+    .sort((a, b) => String(b.paidAt || b.at || "").localeCompare(String(a.paidAt || a.at || "")));
+  const counts = { toShip: 0, overdue: 0, shipped: 0, delivered: 0, cancelled: 0 };
+  const now = Date.now();
+  for (const o of mine) {
+    const st = storeOrderStatus780(o);
+    if (st === "to_ship") { counts.toShip++; if (o.fulfill && now > o.fulfill.shipBy) counts.overdue++; }
+    else if (st === "shipped") counts.shipped++;
+    else if (st === "delivered") counts.delivered++;
+    else if (st === "cancelled") counts.cancelled++;
+  }
+  res.json({
+    ok: true,
+    counts,
+    orders: mine.slice(0, 200).map((o) => storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller")),
+  });
+});
+app.get("/api/store/purchases", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  try { storeFulfillSweep780(); } catch (e) {}
+  const db = readStore240();
+  const mine = db.orders
+    .filter((o) => o && o.buyerId === ctx.user.id && o.status !== "pending")
+    .sort((a, b) => String(b.paidAt || b.at || "").localeCompare(String(a.paidAt || a.at || "")));
+  res.json({
+    ok: true,
+    orders: mine.slice(0, 200).map((o) => storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "buyer")),
+  });
+});
+app.get("/api/store/orders/:id", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  try { storeFulfillSweep780(); } catch (e) {}
+  const db = readStore240();
+  const o = db.orders.find((x) => x && x.id === String(req.params.id || ""));
+  if (!o || o.status === "pending") return res.status(404).json({ ok: false, error: "order-not-found" });
+  const role = o.sellerId === ctx.user.id ? "seller" : (o.buyerId === ctx.user.id ? "buyer" : null);
+  if (!role) return res.status(404).json({ ok: false, error: "order-not-found" });
+  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, role) });
+});
+app.post("/api/store/orders/:id/ship", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "account-pending-deletion" });
+  const db = readStore240();
+  const o = db.orders.find((x) => x && x.id === String(req.params.id || ""));
+  if (!o) return res.status(404).json({ ok: false, error: "order-not-found" });
+  if (o.sellerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "not-the-seller" });
+  if (o.status === "cancelled")
+    return res.status(409).json({ ok: false, error: "order-cancelled" });
+  if (o.status !== "paid")
+    return res.status(409).json({ ok: false, error: "not-paid", status: o.status });
+  const st = storeOrderStatus780(o);
+  if (st !== "to_ship" && st !== "paid")
+    return res.status(409).json({ ok: false, error: "not-to-ship", status: st });
+  const now = Date.now();
+  if (!o.fulfill) o.fulfill = storeFulfillNew780(Date.parse(o.paidAt || o.at || "") || now); // a legacy paid order's fulfillment starts the day it is worked
+  o.fulfill.status = "shipped";
+  o.fulfill.shippedAt = now;
+  o.fulfill.tracking = orderCleanTracking386((req.body || {}).tracking) || o.fulfill.tracking || null; // [RP-V7.780-LBL] an empty field keeps the prepaid label's tracking
+  const carrier = String((req.body || {}).carrier || "").replace(/[<>&"']/g, "").trim().slice(0, 30);
+  o.fulfill.carrier = carrier || null;
+  writeStore240(db);
+  storeNotifyShipped780(o);
+  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller") });
+});
+app.post("/api/store/orders/:id/received", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "account-pending-deletion" });
+  const db = readStore240();
+  const o = db.orders.find((x) => x && x.id === String(req.params.id || ""));
+  if (!o) return res.status(404).json({ ok: false, error: "order-not-found" });
+  if (o.buyerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "not-the-buyer" });
+  if (o.status === "cancelled")
+    return res.status(409).json({ ok: false, error: "order-cancelled" });
+  const st = storeOrderStatus780(o);
+  if (st !== "shipped")
+    return res.status(409).json({ ok: false, error: "not-shipped", status: st });
+  o.fulfill.status = "delivered";
+  o.fulfill.deliveredAt = Date.now();
+  writeStore240(db);
+  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "buyer") });
+});
+app.post("/api/store/orders/:id/cancel", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "account-pending-deletion" });
+  const db = readStore240();
+  const o = db.orders.find((x) => x && x.id === String(req.params.id || ""));
+  if (!o) return res.status(404).json({ ok: false, error: "order-not-found" });
+  if (o.sellerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "not-the-seller" });
+  if (o.status === "cancelled")
+    return res.status(409).json({ ok: false, error: "already-cancelled" });
+  if (o.status !== "paid")
+    return res.status(409).json({ ok: false, error: "not-paid", status: o.status });
+  const st = storeOrderStatus780(o);
+  if (st !== "to_ship" && st !== "paid")
+    return res.status(409).json({ ok: false, error: "already-shipped", status: st });
+  // Stock goes back on the shelf.
+  const listing = db.listings.find((l) => l && l.id === o.listingId);
+  if (listing) {
+    listing.qty = Math.min(STORE_QTY_MAX, (listing.qty || 0) + (o.qty || 1));
+    listing.updatedAt = new Date().toISOString();
+  }
+  o.status = "cancelled";
+  o.cancelledAt = new Date().toISOString();
+  o.cancelledBy = "seller";
+  if (o.label && o.label.status === "created" && o.label.txId) storeLabelRefund782(o).catch(() => {}); // [RP-V7.780-LBL] the label was bought but never used — ask the provider for its money back
+  if (o.currency === "play") {
+    // Fully internal rail: the buyer's play charms come back and the
+    // seller's 90% share is debited in the same write (it may take
+    // the seller negative — flagged, never clamped, the money rule).
+    const adb2 = readArcade643();
+    adb2.play[o.buyerId] = playBal643(adb2, o.buyerId) + (o.grossPlay || 0);
+    adb2.play[o.sellerId] = playBal643(adb2, o.sellerId) - (o.sellerPlay || 0);
+    if (adb2.play[o.sellerId] < 0) o.refundShortfall = true;
+    playTx643(adb2, { type: "store-play-refund", from: o.sellerId, to: o.buyerId, play: o.grossPlay || 0, ref: o.id });
+    playTx643(adb2, { type: "store-play-reversal", from: o.sellerId, to: o.buyerId, play: -(o.sellerPlay || 0), ref: o.id });
+    writeArcade643(adb2);
+    o.refundStatus = "refunded";
+    o.refundedAt = new Date().toISOString();
+  } else {
+    // Money rail: reverse the earnings exactly as credited (the
+    // auction-refund convention), net the owner-board stream with a
+    // negative mirror row, and record the Stripe refund as DUE —
+    // storeRefundSend780 sends it and only then marks it refunded.
+    const mdb = readMoney();
+    const earn = moneyEarningsFor(mdb, o.sellerId);
+    const net = Math.round(Number(o.netCents) || 0);
+    earn.availableCents -= net;
+    earn.totalEarnedCents -= net;
+    if (earn.availableCents < 0) o.refundShortfall = true;
+    moneyTx(mdb, { type: "store-sale", from: o.sellerId, to: o.buyerId, charms: 0, cents: -Math.round(Number(o.grossCents) || 0), cut: -Math.round(Number(o.cutCents) || 0), ref: o.id, reversal780: true });
+    writeMoney(mdb);
+    o.refundStatus = "due";
+    if (!o.pi) o.refundNote = "no-payment-intent-on-record";
+  }
+  writeStore240(db);
+  storeNotifyCancelled780(o);
+  storeRefundSend780().catch(() => {}); // try to send a due refund right away; the sweep retries
+  res.json({ ok: true, order: storeOrderPublic780(o, listing, ctx.db, "seller") });
+});
+// ---------------------------------------------------------------------------
+// [RP-V7.780-LBL] MARKETPLACE SELLER ORDERS v2 — PREPAID LABELS +
+// FULL ORDER PAGE (Branden, Dec 20, 2026, with a screen recording of
+// a Facebook Marketplace seller order page: "After the buy at
+// marketplace this pops up so add everything"). This block upgrades
+// the V7.780 seller order page to carry everything that page shows,
+// adapted to Plaza canon:
+//
+//   - PREPAID USPS LABEL: when a label provider is configured
+//     (Shippo — SHIPPO_API_KEY in the environment; this ONE module
+//     is the only place that knows the provider), checkout quotes
+//     the provider's live USPS rate for the listing's parcel and
+//     the BUYER pays it as its own Stripe line ("Shipping — USPS
+//     Ground Advantage"). At settle the label is really bought:
+//     tracking number + the label PDF URL land on the order, the
+//     seller is emailed the label, and the order page serves it.
+//     NO KEY (or no seller ship-from address, or a failed quote)
+//     = NO LABEL AND NO LABEL CHARGE — the order degrades honestly
+//     to the V7.780 manual-tracking flow. A label or a tracking
+//     number is NEVER invented.
+//   - MONEY TRUTH: the label charge is a pass-through (the buyer
+//     pays the postage; the platform buys the label with it). It is
+//     never part of grossCents, never split 90/10, never counted
+//     as seller earnings. The selling fee stays Plaza canon: 10%
+//     of the LISTING price only (Facebook takes 10% of the total
+//     incl. shipping — we do not). Sales tax is shown ONLY when
+//     the checkout record actually charged it: with STRIPE_TAX_
+//     ENABLED=1 the Stripe session runs automatic_tax and settle
+//     stamps order.taxCents from the session's total_details —
+//     page render never calls Stripe and never invents a figure.
+//     A pre-shipment cancel refunds the buyer EVERYTHING they
+//     paid (buyerTotalCents when captured, else the item gross —
+//     the pre-v2 behavior for legacy orders); a bought label on a
+//     cancelled order gets a provider refund request.
+//   - TIMELINE: Label created → In transit → Out for delivery →
+//     Delivered, driven by the carrier's real tracking status
+//     (polled from the provider at most every 10 minutes on the
+//     existing sweep cadence). A carrier DELIVERED scan delivers
+//     the order. Manual-tracking orders map onto the same stepper
+//     honestly: their first step reads "Shipped" and the transit
+//     steps stay upcoming — no carrier data, no fake movement.
+//   - DROP-OFF REMINDER: the seller sets a reminder date on the
+//     order; the page counts down to it and the sweep fires the
+//     reminder through notifyActivity (kind "order") on the day.
+//   - PARCEL DEFAULTS (per listing, sell form): weight 16 oz,
+//     10 × 8 × 4 in when the seller sets nothing — every default
+//     is stated here and on the form. Ship-from address: the
+//     seller saves one in My Store; without it no quote is
+//     possible and checkout simply carries no label line.
+// ---------------------------------------------------------------------------
+const STORE_PARCEL_DEFAULTS782 = { weightOz: 16, lengthIn: 10, widthIn: 8, heightIn: 4 }; // [RP-V7.780-LBL] stated defaults
+function storeParcel780(v) {
+  const d = STORE_PARCEL_DEFAULTS782;
+  const num = (x, lo, hi, fb) => { const n = Number(x); return isFinite(n) && n >= lo && n <= hi ? Math.round(n * 10) / 10 : fb; };
+  const o = v && typeof v === "object" ? v : {};
+  return {
+    weightOz: num(o.weightOz, 1, 1120, d.weightOz), // up to 70 lb
+    lengthIn: num(o.lengthIn, 1, 48, d.lengthIn),
+    widthIn: num(o.widthIn, 1, 48, d.widthIn),
+    heightIn: num(o.heightIn, 1, 48, d.heightIn),
+  };
+}
+function storeShipFrom780(db, sellerId) {
+  try {
+    const raw = db && db.shipFromBySeller ? db.shipFromBySeller[sellerId] : null;
+    return raw ? storeShipAddr780(raw) : null;
+  } catch (e) { return null; }
+}
+function shippoEnabled780() { return !!process.env.SHIPPO_API_KEY; }
+function stripeTaxEnabled780() { return process.env.STRIPE_TAX_ENABLED === "1"; }
+async function shippoApi780(method, p, body) {
+  const res = await fetch("https://api.goshippo.com" + p, {
+    method,
+    headers: { Authorization: "ShippoToken " + process.env.SHIPPO_API_KEY, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error("Shippo HTTP " + res.status + (data && data.detail ? ": " + String(data.detail).slice(0, 120) : ""));
+  return data;
+}
+function shippoAddr780(a) {
+  return { name: a.name, street1: a.street, city: a.city, state: a.state, zip: a.zip, country: "US", validate: false };
+}
+// Live USPS rate for the parcel: Ground Advantage when the provider
+// offers it, else the cheapest USPS rate. Null on ANY failure — the
+// caller degrades to the manual flow and charges the buyer nothing.
+async function shippoQuote780(fromAddr, toAddr, parcel) {
+  const from = await shippoApi780("POST", "/addresses/", shippoAddr780(fromAddr));
+  const to = await shippoApi780("POST", "/addresses/", shippoAddr780(toAddr));
+  const shp = await shippoApi780("POST", "/shipments/", {
+    address_from: from.object_id, address_to: to.object_id, async: false,
+    parcels: [{ length: String(parcel.lengthIn), width: String(parcel.widthIn), height: String(parcel.heightIn), distance_unit: "in", weight: String(parcel.weightOz), mass_unit: "oz" }],
+  });
+  const rates = (Array.isArray(shp.rates) ? shp.rates : []).filter((r) => r && r.provider === "USPS" && isFinite(parseFloat(r.amount)));
+  if (!rates.length) return null;
+  const pick = rates.find((r) => /ground_advantage/.test(String((r.servicelevel || {}).token || "")))
+    || rates.slice().sort((a, b) => parseFloat(a.amount) - parseFloat(b.amount))[0];
+  return {
+    rateId: pick.object_id, shipmentId: shp.object_id || null,
+    rateCents: Math.round(parseFloat(pick.amount) * 100), currency: pick.currency || "USD",
+    provider: "USPS", serviceName: (pick.servicelevel || {}).name || "USPS", serviceToken: (pick.servicelevel || {}).token || "",
+  };
+}
+async function shippoBuy780(rateId) {
+  const tx = await shippoApi780("POST", "/transactions/", { rate: rateId, label_file_type: "PDF_4x6", async: false });
+  if (!tx || tx.status !== "SUCCESS" || !tx.label_url || !tx.tracking_number)
+    throw new Error("label-not-created" + (tx && tx.messages && tx.messages[0] ? ": " + String(tx.messages[0].text || "").slice(0, 100) : ""));
+  return { txId: tx.object_id, tracking: tx.tracking_number, labelUrl: tx.label_url, trackStatus: (tx.tracking_status || {}).status || "PRE_TRANSIT" };
+}
+async function shippoTrack780(carrierToken, tracking) {
+  const t = await shippoApi780("GET", "/tracks/" + encodeURIComponent(carrierToken) + "/" + encodeURIComponent(tracking));
+  const ts = (t && t.tracking_status) || {};
+  return { status: ts.status || "UNKNOWN", details: ts.status_details || "", substatus: (ts.substatus || {}).code || "", at: ts.status_date || null };
+}
+// Normalize the carrier's words onto the stepper's. Out-for-delivery
+// has no top-level Shippo status — it arrives inside TRANSIT as a
+// substatus / detail line, which is the only honest way to read it.
+function shippoTrackNorm780(t) {
+  if (!t) return "unknown";
+  if (t.status === "DELIVERED") return "delivered";
+  if (t.status === "RETURNED") return "returned";
+  if (t.status === "FAILURE") return "failure";
+  if (t.status === "PRE_TRANSIT") return "label_created";
+  if (t.status === "TRANSIT") {
+    if (/out.for.delivery/i.test(String(t.substatus || "") + " " + String(t.details || ""))) return "out_for_delivery";
+    return "in_transit";
+  }
+  return "unknown";
+}
+// The order-page stepper. Carrier steps fill ONLY from carrier data
+// (a bought label's tracking); a manual order's first step is the
+// seller's own "Shipped" mark and the transit steps stay upcoming.
+function storeTimeline782(o) {
+  if (!o || o.status === "cancelled") return [];
+  const f = o.fulfill || null;
+  const st = storeOrderStatus780(o);
+  const lab = o.label && o.label.status === "created" ? o.label : null;
+  const ts = lab ? (lab.trackStatus || "label_created") : null;
+  const delivered = st === "delivered";
+  const shipped = !!f && (st === "shipped" || st === "delivered");
+  const step = (key, label, done, at) => ({ key, label, state: done ? "done" : "todo", at: at || null });
+  const steps = [
+    step("label_created", lab ? "Label created" : "Shipped", !!(lab || shipped), lab ? (lab.createdAt || null) : (f ? f.shippedAt : null)),
+    step("in_transit", "In transit", !!lab && (ts === "in_transit" || ts === "out_for_delivery" || ts === "delivered"), null),
+    step("out_for_delivery", "Out for delivery", !!lab && (ts === "out_for_delivery" || ts === "delivered"), null),
+    step("delivered", "Delivered", delivered, f ? (f.deliveredAt || null) : null),
+  ];
+  // "Current" = the next step the available data can actually
+  // reach. With a label, that's the next carrier step. Without one,
+  // the transit steps can never light up (no carrier data), so the
+  // current step is Delivered once shipped, Label/Shipped before.
+  if (lab) {
+    const cur = steps.findIndex((s) => s.state !== "done");
+    if (cur >= 0) steps[cur].state = "current";
+  } else if (delivered) {
+    /* every reachable step is done */
+  } else if (shipped) {
+    steps[3].state = "current";
+  } else {
+    steps[0].state = "current";
+  }
+  return steps;
+}
+function storeNotifyLabel782(o, resent) {
+  try {
+    if (!o || !o.label || !o.label.labelUrl) return;
+    const text = "🏷️ " + (resent ? "Your shipping label again" : "Your prepaid shipping label is ready") + " — " + String(o.title || "item").slice(0, 60) + " (" + (o.label.service || "USPS") + " " + (o.label.tracking || "") + ")";
+    notifyActivity({
+      toId: o.sellerId, kind: "order", actorId: o.buyerId, actorName: "",
+      text,
+      emailSubject: resent ? "Your Rizz Plaza shipping label (resent)" : "Your Rizz Plaza shipping label",
+      emailText: text + "\n\nPrint the label (PDF): " + o.label.labelUrl + "\nTracking: " + (o.label.tracking || "") + "\n\nOpen My Store in Rizz Plaza to see the order.\n\n— The Rizz Plaza team",
+      go: { screen: "store" },
+    });
+  } catch (e) { /* a notification must never break the action that caused it */ }
+}
+function storeNotifyReminder782(o) {
+  try {
+    const text = "⏰ Drop-off reminder: ship “" + String(o.title || "item").slice(0, 60) + "” today — it's the day you set on the order.";
+    notifyActivity({
+      toId: o.sellerId, kind: "order", actorId: o.buyerId, actorName: "",
+      text,
+      emailSubject: "Drop-off reminder — Rizz Plaza order",
+      emailText: text + "\n\nOpen My Store in Rizz Plaza to see the order.\n\n— The Rizz Plaza team",
+      go: { screen: "store" },
+    });
+  } catch (e) { /* never break the sweep */ }
+}
+function storeNotifyDelivered782(o) {
+  try {
+    const text = "📦 Delivered — " + String(o.title || "item").slice(0, 60) + " (the carrier marked it delivered)";
+    notifyActivity({
+      toId: o.buyerId, kind: "order", actorId: o.sellerId, actorName: "",
+      text,
+      emailSubject: "Your Rizz Plaza order was delivered",
+      emailText: text + "\n\n— The Rizz Plaza team",
+      go: { screen: "store" },
+    });
+  } catch (e) { /* never break the sweep */ }
+}
+// Buy the quoted label for a settled order. Runs fire-and-forget at
+// settle and retries from the sweep while the label is "pending";
+// after 3 failed attempts it gives up honestly: label "failed" +
+// labelRefundDue (the buyer's label charge is flagged for refund —
+// no silent keeping of postage money, and no fake label either).
+async function storeLabelBuy782(orderId) {
+  if (!shippoEnabled780()) return;
+  let db = readStore240();
+  let o = (db.orders || []).find((x) => x && x.id === orderId);
+  if (!o || o.status !== "paid" || !o.labelQuote || !o.labelQuote.rateId) return;
+  if (o.label && o.label.status === "created") return;
+  try {
+    const got = await shippoBuy780(o.labelQuote.rateId);
+    db = readStore240();
+    o = (db.orders || []).find((x) => x && x.id === orderId);
+    if (!o || o.status !== "paid") return; // cancelled while buying — nothing bought for a dead order (a charge here is the provider's race to refund, flagged below if it ever lands)
+    o.label = {
+      status: "created", txId: got.txId, tracking: got.tracking, carrier: "USPS",
+      service: o.labelQuote.serviceName, labelUrl: got.labelUrl, rateCents: o.labelQuote.rateCents,
+      createdAt: Date.now(), trackStatus: shippoTrackNorm780({ status: got.trackStatus }), lastTrackAt: 0,
+      attempts: ((o.label || {}).attempts || 0) + 1,
+    };
+    if (o.fulfill && o.fulfill.status === "to_ship" && !o.fulfill.tracking) {
+      o.fulfill.tracking = got.tracking; // the label's tracking, ready for the seller's Mark-shipped tap
+      o.fulfill.carrier = "USPS";
+    }
+    writeStore240(db);
+    storeNotifyLabel782(o, false);
+    console.log("[store782] label created", o.id, got.tracking);
+  } catch (e) {
+    try {
+      db = readStore240();
+      o = (db.orders || []).find((x) => x && x.id === orderId);
+      if (o && o.status === "paid") {
+        const prev = o.label && typeof o.label === "object" ? o.label : { status: "pending", attempts: 0 };
+        prev.attempts = (prev.attempts || 0) + 1;
+        prev.lastError = String((e && e.message) || e).slice(0, 140);
+        if (prev.attempts >= 3) { prev.status = "failed"; o.labelRefundDue = true; }
+        o.label = prev;
+        writeStore240(db);
+      }
+      console.log("[store782] label buy failed", orderId, (e && e.message) || e);
+    } catch (e2) {}
+  }
+}
+// Ask the provider to refund a bought-but-unused label (a cancelled
+// order). Fire-and-forget; the stamp records that we asked.
+async function storeLabelRefund782(order) {
+  if (!shippoEnabled780() || !order.label || !order.label.txId) return;
+  try {
+    await shippoApi780("POST", "/refunds/", { transaction: order.label.txId });
+    const db = readStore240();
+    const rec = (db.orders || []).find((x) => x && x.id === order.id);
+    if (rec && rec.label) { rec.label.refundRequested = true; writeStore240(db); }
+  } catch (e) { console.log("[store782] label refund request failed", order.id, (e && e.message) || e); }
+}
+// Poll carrier tracking for labelled orders (throttled to one read
+// per order per 10 minutes by the sweep's own stamps). A carrier
+// DELIVERED scan delivers the order — the same fact the buyer's
+// Mark-received records, from the carrier instead of the buyer.
+async function storeLabelTrack782() {
+  if (!shippoEnabled780()) return;
+  const now = Date.now();
+  const db0 = readStore240();
+  const cands = (db0.orders || []).filter((o) => o && o.status === "paid" && o.label && o.label.status === "created" && o.label.tracking && o.fulfill && o.fulfill.status !== "delivered" && now - (o.label.lastTrackAt || 0) > 10 * 60 * 1000);
+  for (const cand of cands) {
+    try {
+      const t = await shippoTrack780("usps", cand.label.tracking);
+      const db = readStore240();
+      const o = (db.orders || []).find((x) => x && x.id === cand.id);
+      if (!o || !o.label) continue;
+      o.label.lastTrackAt = Date.now();
+      const norm = shippoTrackNorm780(t);
+      if (norm && norm !== "unknown") o.label.trackStatus = norm;
+      if (t.details) o.label.trackDetails = String(t.details).slice(0, 140);
+      let deliveredNow = false;
+      if (norm === "delivered" && o.fulfill && o.fulfill.status !== "delivered") {
+        if (!o.fulfill.shippedAt) o.fulfill.shippedAt = Date.now();
+        o.fulfill.status = "delivered";
+        o.fulfill.deliveredAt = Date.now();
+        o.fulfill.carrierDelivered = true;
+        deliveredNow = true;
+      }
+      writeStore240(db);
+      if (deliveredNow) storeNotifyDelivered782(o);
+    } catch (e) { /* a failed poll changes nothing; the next sweep retries */ }
+  }
+}
+// Fire due drop-off reminders (the seller set the day; the day came).
+function storeReminderSweep782() {
+  const db = readStore240();
+  const now = Date.now();
+  let changed = false;
+  const due = [];
+  for (const o of db.orders || []) {
+    if (!o || o.status !== "paid" || !o.fulfill) continue;
+    if (o.fulfill.status === "to_ship" && o.fulfill.reminderAt && !o.fulfill.reminderFired && now >= o.fulfill.reminderAt) {
+      o.fulfill.reminderFired = true;
+      changed = true;
+      due.push(o);
+    }
+  }
+  if (changed) writeStore240(db);
+  for (const o of due) storeNotifyReminder782(o);
+}
+// The sweep half: pending label buys + tracking polls, riding the
+// same cadence as the V7.780 fulfillment sweep.
+async function storeLabelSweep782() {
+  if (!shippoEnabled780()) return;
+  const db = readStore240();
+  const pend = (db.orders || []).filter((o) => o && o.status === "paid" && o.label && o.label.status === "pending");
+  for (const o of pend) { try { await storeLabelBuy782(o.id); } catch (e) {} }
+  await storeLabelTrack782();
+}
+app.get("/api/store/shipfrom", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  const db = readStore240();
+  res.json({ ok: true, labelsEnabled: shippoEnabled780(), shipFrom: storeShipFrom780(db, ctx.user.id) });
+});
+app.post("/api/store/shipfrom", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "account-pending-deletion" });
+  const raw = (req.body || {}).shipFrom;
+  const db = readStore240();
+  if (!db.shipFromBySeller || typeof db.shipFromBySeller !== "object") db.shipFromBySeller = {};
+  if (raw === null) {
+    delete db.shipFromBySeller[ctx.user.id];
+    writeStore240(db);
+    return res.json({ ok: true, shipFrom: null });
+  }
+  const addr = storeShipAddr780(raw);
+  if (!addr)
+    return res.status(400).json({ ok: false, error: "ship-from-incomplete" });
+  db.shipFromBySeller[ctx.user.id] = addr;
+  writeStore240(db);
+  res.json({ ok: true, shipFrom: addr });
+});
+app.post("/api/store/orders/:id/reminder", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "account-pending-deletion" });
+  const db = readStore240();
+  const o = db.orders.find((x) => x && x.id === String(req.params.id || ""));
+  if (!o) return res.status(404).json({ ok: false, error: "order-not-found" });
+  if (o.sellerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "not-the-seller" });
+  if (o.status !== "paid" || storeOrderStatus780(o) !== "to_ship")
+    return res.status(409).json({ ok: false, error: "not-to-ship", status: storeOrderStatus780(o) });
+  if (!o.fulfill) o.fulfill = storeFulfillNew780(Date.parse(o.paidAt || o.at || "") || Date.now());
+  const atRaw = (req.body || {}).at;
+  if (atRaw === null || atRaw === undefined || atRaw === "") {
+    o.fulfill.reminderAt = null;
+    o.fulfill.reminderFired = false;
+  } else {
+    const at = Number(atRaw);
+    const now = Date.now();
+    if (!isFinite(at) || at < now - 24 * 3600 * 1000 || at > now + 30 * 24 * 3600 * 1000)
+      return res.status(400).json({ ok: false, error: "reminder-out-of-range" });
+    o.fulfill.reminderAt = Math.round(at);
+    o.fulfill.reminderFired = false;
+  }
+  writeStore240(db);
+  res.json({ ok: true, order: storeOrderPublic780(o, db.listings.find((l) => l && l.id === o.listingId), ctx.db, "seller") });
+});
+app.post("/api/store/orders/:id/label/resend", (req, res) => {
+  const ctx = storeAdultGate240(req, res);
+  if (!ctx) return;
+  const db = readStore240();
+  const o = db.orders.find((x) => x && x.id === String(req.params.id || ""));
+  if (!o) return res.status(404).json({ ok: false, error: "order-not-found" });
+  if (o.sellerId !== ctx.user.id)
+    return res.status(403).json({ ok: false, error: "not-the-seller" });
+  if (!o.label || o.label.status !== "created" || !o.label.labelUrl)
+    return res.status(409).json({ ok: false, error: "no-label-on-this-order" });
+  storeNotifyLabel782(o, true);
+  res.json({ ok: true, labelUrl: o.label.labelUrl });
+});
 // [RP-V7.640] Webhook settle for a PROMOTE purchase — called from
 // handleStripeEvent (checkout.session.completed, kind
 // "store-promote") with the money db in hand. The pending promotion
@@ -39660,6 +40513,7 @@ function orderSweep386() {
     }
   }
   if (changed) writeOrders386(odb);
+  try { storeFulfillSweep780(); } catch (e) {} // [RP-V7.780] Marketplace auto-deliver + due-refund sends ride this cadence
 }
 // ---------------------------------------------------------------------------
 // [RP-V7.387] SELLER RATINGS + ACCOUNT HEALTH (Whatnot parity build 5).
@@ -41523,6 +42377,7 @@ app.get("/api/owner/sales", (req, res) => {
   if (!user || !ownerId || user.id !== ownerId) return res.status(404).json({ ok: false, error: "not-found" });
   const mdb = readMoney();
   const s = rpSalesStreams(mdb);
+  const sfc780 = storeFulfillCounts780(); // [RP-V7.780] Marketplace fulfillment counts (read off store.json, never the ledger)
   const storeCents = mdb.ownerStore && isFinite(Number(mdb.ownerStore.storeCents)) ? Math.round(Number(mdb.ownerStore.storeCents)) : null;
   const storeAsOf = storeCents === null ? null : (mdb.ownerStore.at || null);
   const totalCents = s.charmPacksCents + s.premiumSubsCents + s.giftsVolumeCents + s.profileTipsVolumeCents + s.fanSubsVolumeCents + s.fanClubsVolumeCents + s.ticketsVolumeCents + s.shoutoutsVolumeCents + s.auctionsVolumeCents + s.bizadsCents + s.plazaStoreSalesCents + s.plazaStorePromoteCents + s.plazaAdsBoostCents + s.timedBoostsCents681 + s.avatarPowerupsCents + s.giftPassCents714 + (storeCents || 0); // [RP-V7.680 expansion] avatar power-up fees count in the Plaza total // [RP-V7.681] Timed Boosts fees count in the Plaza total // [RP-V7.673] Rizz Ads fees count in the Plaza total // [RP-V7.640] promote fees count in the Plaza total like the other fee streams // [RP-V7.300] SETTLED shoutout volume counts in the total; escrow-held charms never do // [RP-V7.299] ticket volume counts in the total the same way // [RP-V7.298] fan-club volume counts in the total the same way // [RP-V7.240] Plaza Store gross sales count in the Plaza total like auctions volume // [RP-V7.294] profile-tip volume counts in the total like gift volume // [RP-V7.296] fan-subscription volume counts in the total the same way
@@ -41601,6 +42456,8 @@ app.get("/api/owner/sales", (req, res) => {
       giftPassActive714: s.giftPassActive714, // [RP-V7.714] passes live right now
       plazaStoreSalesCents: s.plazaStoreSalesCents, // [RP-V7.240]
       plazaStoreCutCents: s.plazaStoreCutCents, // [RP-V7.240]
+      plazaStoreToShip780: sfc780.toShip, // [RP-V7.780] Marketplace orders waiting to ship right now
+      plazaStoreOverdue780: sfc780.overdue, // [RP-V7.780] …of those, past their ship-by
       plazaStorePromoteCents: s.plazaStorePromoteCents, // [RP-V7.640] Marketplace Promote fees, all time
       plazaAdsBoostCents: s.plazaAdsBoostCents, // [RP-V7.673] Rizz Ads boost fees, all time (net of removal refunds)
       avatarPowerupsCents: s.avatarPowerupsCents, // [RP-V7.680 expansion] avatar power-up fees, all time
@@ -47793,6 +48650,11 @@ app.post("/api/store/checkout-play", lockedHandler("store-checkout-play643", (re
     return res.status(400).json({ ok: false, error: "That's your own listing" });
   if (mktDeliveryOf636(l) === "pickup")
     return res.status(400).json({ ok: false, error: "pickup-only — message the seller to arrange pickup" });
+  // [RP-V7.780] the play rail captures the same shipping address —
+  // a shipped listing is a shipped listing, whichever rail pays.
+  const shipTo780 = storeShipAddr780(b.shipTo);
+  if (!shipTo780)
+    return res.status(400).json({ ok: false, error: "shipping-address-required" });
   if (l.playOk === false) // [RP-V7.726] the seller takes money only on this listing — the play rail refuses, the money rail is untouched
     return res.status(400).json({ ok: false, error: "This seller takes money only on this listing" });
   const qty = Math.floor(Number(b.qty)) || 1;
@@ -47817,9 +48679,12 @@ app.post("/api/store/checkout-play", lockedHandler("store-checkout-play643", (re
     listingId: l.id, title: l.title, buyerId: ctx.user.id, sellerId: l.sellerId, qty,
     currency: "play", grossPlay: playPrice, sellerPlay: sellerShare,
     status: "paid", at: new Date().toISOString(), paidAt: new Date().toISOString(),
+    shipTo: shipTo780, // [RP-V7.780]
+    fulfill: storeFulfillNew780(Date.now()), // [RP-V7.780]
   };
   db.orders.push(order);
   writeStore240(db);
+  storeNotifySale780(order); // [RP-V7.780]
   res.json({ ok: true, order: order.id, play: playBal643(adb, ctx.user.id), sellerPlay: sellerShare });
 }));
 // [RP-V7.643] Owner-board readout (rides GET /api/owner/sales as a
