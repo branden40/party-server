@@ -47773,6 +47773,17 @@ app.post("/api/arcade/calm", lockedHandler("arcade-calm", (req, res) => {
 app.post("/api/store/checkout-play", lockedHandler("store-checkout-play643", (req, res) => {
   const ctx = storeAdultGate240(req, res);
   if (!ctx) return;
+  // [RP-V7.781] Store purchases are REAL-charms only (Branden,
+  // Dec 20, 2026: "Only buy from real charms — customers could be
+  // upset"). The V7.643 play rail below paid the seller in PLAY
+  // charms for real, shippable goods — play charms never cash out,
+  // so a seller could mail a real item and be paid in play money.
+  // The rail is closed: every store purchase refuses here, before
+  // any listing is read or any balance moves. The settle code below
+  // is retained, unreachable, as the record of the rail. Play charms
+  // stay valid in the arcade, the Play Vault and gifting — only
+  // this store endpoint refuses.
+  return res.status(400).json({ ok: false, error: "Store items are real-charms only — play charms can't be used for store purchases" });
   const b = req.body || {};
   const db = readStore240();
   const l = db.listings.find((x) => x && x.id === String(b.listingId || ""));
