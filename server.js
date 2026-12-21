@@ -30132,6 +30132,8 @@ const MONEY_GIFT_TABLE = {
   bubbleotter: 48, glowgecko: 118, sambamacaw: 590, velvetstingray: 880, auroramammoth: 3100,
   // [RP-V7.715] +1 gift (Dec 10, 2026) — Golden Fury 4800 (id saiyan; mirrors the client GIFT_SHOP); catalog 137 -> 138.
   saiyan: 4800, // [RP-V7.715] Golden Fury
+  // [RP-V7.789] +5 weekly gifts REDO (Dec 21, 2026) — ids + prices mirror the client's GIFT_SHOP exactly; catalog now 143 gifts.
+  mysticorb: 68, popcornpop: 82, clawmachine: 625, rocketbot: 745, chronohourglass: 2450,
   treasurechest: 1900, // [RP-V7.520] Treasure Chest $19 — free price in the premium band (nearest used: 1800 tidalwave / 2000 volcano); the 200-charm drop pool needs the headroom
   // [RP-V7.168] +1 gift (Branden, Oct 31, 2026): Titan Clash $50
   // — id + price mirror the client's GIFT_SHOP exactly (in the
@@ -30249,6 +30251,11 @@ const MONEY_GIFT_INFO = {
   velvetstingray: { name: "Velvet Stingray", tier: "medium" },
   auroramammoth: { name: "Aurora Mammoth", tier: "big" }, // [RP-V7.702] +5 weekly gifts Dec 7, 2026 (re-based Dec 9)
   saiyan: { name: "Golden Fury", tier: "prestige" }, // [RP-V7.715] +1 gift Dec 10, 2026 — Golden Fury (name + price set by B on Branden's delegation)
+  mysticorb: { name: "Mystic Orb", tier: "small" },
+  popcornpop: { name: "Popcorn Pop", tier: "small" },
+  clawmachine: { name: "Claw Machine", tier: "medium" },
+  rocketbot: { name: "Rocket Bot", tier: "medium" },
+  chronohourglass: { name: "Chrono Hourglass", tier: "big" }, // [RP-V7.789] +5 weekly gifts REDO Dec 21, 2026
   treasurechest: { name: "Treasure Chest", tier: "big" }, // [RP-V7.520]
   lion: { name: "Golden Lion", tier: "big" },
   rizzroar: { name: "Rizz Roar", tier: "big" }, // [RP-V7.689]
