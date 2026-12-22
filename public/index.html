@@ -127991,5 +127991,134 @@ html.rp-day .fr761-act { background: none !important; border: none !important; c
    the red "you" bar are display/brand treatment: untouched. ---- */
 .lb754-row { padding: 11px 2px; }
 </style>
+<style>
+/* ================= [RP-V7.797] APP-WIDE TEXT CONTRAST =================
+   Branden, Dec 21, 2026: "Can't hardly see the letters — scan for this
+   through the app." Measured sweep (rig Chromium, computed styles,
+   WCAG ratios, both appearances): 151 unique failures. Fixes below are
+   color-only — no copy, layout, brand color or glow changes. Classes:
+   (A) White-mode washouts: text kept its dark-theme light color while
+       the surface flipped white (or vice versa via the day vars).
+   (B) Dark-locked surfaces (dating sheet, gaming head): the day vars
+       (--ink #050505 / --ink-soft #65676b) leaked onto surfaces that
+       stay black by design — the dark values are pinned back inside
+       those subtrees, so they render in day exactly as in black.
+   (C) Small white text on bright brand red #fe2c2c measures 3.74:1 —
+       under the 4.5 floor for small text. Selection chips, pills and
+       badges (not the primary CTAs) take the palette's deeper red
+       #d91f1f (5.05:1) — same brand red family, letters readable.
+       The 17px/800 primary CTAs (.btn-primary) keep #fe2c2c verbatim
+       per Branden's keep-colors order (AUDIT.md exception list). */
+
+/* (A) The named failure: Live Stage rules note + panel mini buttons.
+   The V7.763 day pin gave #livePanel .btn-mini white text on a 7% red
+   tint — invisible on the white day page (1.11:1 for Tickets). The
+   tint, border and glow stay; the letters go deep red (7.5:1). */
+html.rp-day .live-rules-note { color: #9e0b0b; }
+html.rp-day #livePanel .btn-mini { color: #9e0b0b !important; }
+
+/* (A) Home rails: story names + the empty-rail line sit on the page,
+   not on photos — white in black mode, ink in day mode. */
+html.rp-day #storyTrayFb243 .name271 { color: #050505; }
+html.rp-day .rp-rail242-empty { color: #65676b; }
+
+/* (A) Muted helpers whose day color/opacity compounded under 4.5. */
+html.rp-day .rp392-muted { opacity: 1; }
+html.rp-day .tk417-tab { color: #65676b !important; }
+html.rp-day .tk417-tab.on { color: #050505 !important; }
+#rpAcctIdLine528 span { opacity: 1 !important; }
+
+/* (A) Red TEXT accents on white (market tabs/chips, camera filter
+   sheet): bright red is 3.74:1 on white; deep red is 5.05:1. */
+html.rp-day .mkt-tab.on,
+html.rp-day .mkt-chip.on { color: #d91f1f; }
+html.rp-day .fx-label .fx-cur,
+html.rp-day .fx-chip.sel .fx-name { color: #d91f1f; }
+
+/* (A) Faith-dating sheet (in #sheet, flips white): its labels were
+   painted in dark-theme grays. */
+html.rp-day .rpfd-title { color: #050505; }
+html.rp-day .rpfd-field label { color: #5f6065; }
+html.rp-day .rpfd-count { color: #65676b; }
+
+/* (A) Arcade sheet: the V7.758 day restyle targeted class names the
+   module no longer uses (.gd/.ip/.in2), leaving .gb/.gp/.ipr/.ibl/
+   .caps in dark-theme pastels on the flipped white cards. Values are
+   the palette's own day values (#65676b muted, #0369a1 value blue). */
+html.rp-day .arc643-game .gb { color: #65676b !important; }
+html.rp-day .arc643-game .gp { color: #0369a1 !important; }
+html.rp-day .arc643-item .ipr { color: #0369a1 !important; }
+html.rp-day .arc643-item .ibl { color: #65676b !important; }
+html.rp-day .arc643-caps { color: #65676b !important; }
+html.rp-day .arc643-wallet .lab { color: #65676b !important; }
+
+/* (A) Avatar initial faces keep their designed white letter in day
+   mode too (a var-soft override washed it to 2.75:1). */
+html.rp-day .pface-init { color: #ffffff !important; }
+
+/* (B) Dating profile sheet is flat black BY DESIGN in both modes
+   (#datingSheet{background:#000}); pin the dark palette vars inside
+   it so its labels, notes, meter and buttons read in day exactly as
+   they do in black. */
+html.rp-day #datingSheet {
+  --bg: #000000; --panel: #101016; --panel-2: #1c1c24;
+  --ink: #ffffff; --ink-soft: #a8a8a8;
+  --line: rgba(255, 255, 255, .13); --chip: rgba(255, 255, 255, .09);
+}
+/* The palette's two !important generics (html.rp-day .field label and
+   html.rp-day .btn-mini) also fire inside the black dating sheet;
+   restore the sheet's own black-mode treatments for both. */
+html.rp-day #datingSheet .field label { color: #ffffff !important; }
+html.rp-day #datingSheet .btn-mini {
+  background: rgba(254, 44, 44, .07) !important;
+  border: 1.5px solid rgba(254, 92, 92, .85) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 8px rgba(254, 44, 44, .38), inset 0 0 8px rgba(254, 44, 44, .10) !important;
+}
+/* (B) Gaming head rides a black scrim over the feed in both modes;
+   its title takes the flipped page ink in day. Keep it white. The
+   Back button (a plaza-glow way-home button) was washed onto the
+   scrim by the generic day .btn-mini !important rule; in day it gets
+   the plaza-glow fill deepened one step (#e60023->#c4001d, both
+   stops >= 4.78:1 with white) with the same glow shadows. */
+html.rp-day #screen-gaming .game-head { color: #ffffff; }
+html.rp-day #screen-gaming .game-head .btn-mini {
+  background: linear-gradient(180deg, #e60023, #c4001d) !important;
+  border-color: rgba(255, 120, 135, .95) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 16px rgba(255, 30, 50, .95), 0 0 38px rgba(255, 0, 40, .65), 0 0 64px rgba(255, 0, 40, .35) !important;
+}
+
+/* (C) Small white text on bright red -> deep red fills (both modes).
+   Chips, pills, badges, secondary buttons. Primary .btn-primary CTAs
+   are deliberately NOT here (see header + AUDIT.md exceptions). */
+.lv-topic.sel { background: #d91f1f; border-color: #d91f1f; }
+.pd-aud.on { background: #d91f1f !important; border-color: #d91f1f !important; }
+html.rp-day .pd-aud.on { background: #d91f1f !important; border-color: #d91f1f !important; }
+.rpfd-pill.on { background: #d91f1f; border-color: #d91f1f; }
+.fxb-tab551.on { background: #d91f1f; border-color: #d91f1f; }
+.sc-plus { background: #d91f1f; }
+.tk417-plus { background: #d91f1f; }
+#rpBellBadge { background: #d91f1f !important; color: #ffffff !important; }
+html.rp-day #homeStrip #rpBellBadge { color: #ffffff !important; }
+#rpRizz744 .rpRizzQ747 { background: #d91f1f; }
+.mkt-soldbadge { background: #d91f1f; }
+.scene-btn.pink { background: #d91f1f !important; border-color: #d91f1f !important; }
+html.rp-day .scene-btn.pink { background: #d91f1f !important; border-color: #d91f1f !important; }
+.story-profile-row .spr-add { background: #d91f1f; }
+.tk417-editbtn { background: #d91f1f; }
+.btn-rec { background: #d91f1f; }
+.px-act.hot { background: #d91f1f !important; color: #ffffff !important; }
+html.rp-day .px-act.hot { background: #d91f1f !important; color: #ffffff !important; }
+/* Moments Photos/Reels tabs: the .on state is a 36px red UNDERLINE
+   (V7.115779 layer), not a fill — the tab text itself is #fff, which
+   is the black-mode design; in day it takes the page ink. (An earlier
+   797 draft filled the tab red; replaced by this text-only fix.) */
+html.rp-day .mom-mode.on { color: #050505 !important; }
+/* Charm-shop pack tag: its own dark-brown never won — .pack-row .pt
+   span (0,2,1) out-specified .pack-tag (0,1,0) and painted it
+   --ink-soft on gold (3.59 day / 1.51 black). Restore its color. */
+.pack-tag { color: #231303 !important; }
+</style>
 </body>
 </html>
