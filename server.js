@@ -2434,7 +2434,7 @@ function publicAccount(u) {
   // [RP-V7.88] face rides along too: photo stays the EFFECTIVE face
   // (every surface already reads it); facePhoto is the member's own
   // uploaded photo, kept apart so switching back never loses it.
-  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, ...(founder698(u) ? { founder: true } : {}), bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, profilePrivate: !!u.profilePrivate, faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
+  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, ...(founder698(u) ? { founder: true } : {}), bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, profilePrivate: !!u.profilePrivate, profileSong: profileSongOf795(u), profileSongEnabled: u.profileSongOn !== false, /* [RP-V7.795] pick + Music switch ride the owner payloads (V7.794 lesson) */ faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
 }
 // [RP-V7.62] The gallery as the rest of the app sees it: the stored
 // array when the record has one. A legacy account that only ever set
@@ -2979,6 +2979,14 @@ app.post("/api/account/signup", (req, res) => {
       error: "You must be 18 or older to join Rizz Plaza",
     });
   const db = readAccounts();
+  // [RP-V7.790] SIGNUP BLOCK: an email or phone number from an
+  // owner-deleted account can never create an account again. One
+  // neutral refusal — it never reveals that a blocklist exists.
+  if (rpSignupBlocked790(db, email, phone))
+    return res.status(403).json({
+      ok: false,
+      error: "This email or phone number can't be used to create an account.",
+    });
   if (usernameTaken(db, username))
     return res.status(409).json({
       ok: false,
@@ -21327,6 +21335,79 @@ app.post("/api/account/privacy", (req, res) => {
   }
   res.json({ ok: true, private791: want, approvedRequests: approved791, user: publicAccount(ctx.user) });
 });
+// ---------------------------------------------------------------------------
+// [RP-V7.795] PROFILE SONG + RIZZ PLAZA ID (Branden, Dec 21, 2026:
+// "Yes as real plaza features" — the Music on profile + Rizz Plaza ID
+// rows from the settings recording, built for real). The ID needs no
+// storage and no endpoint: a member's Plaza ID IS their @username and
+// their public link is https://rizzplaza.com/@<username>; the client
+// renders both from the account payload it already carries.
+// The profile song is ONE pick from the licensed catalog ONLY —
+// validated by soundCleanId against SOUND_TRACKS, the same gate the
+// Add Sound layer uses. Member original sounds (os_ ids) and uploads
+// are refused, so the catalog's copyright exemption covers playback
+// and no scanning is needed. The pick is stored as
+// { trackId, title, artist, url }: title/artist/url are display
+// metadata the client resolves from its own TRACKS shelf; the server
+// bounds them and only accepts stream URLs on the app's own audio
+// paths (the R2 catalog bucket or /audio/), and the client
+// re-resolves playback from its catalog by trackId regardless — a
+// stored URL can never point a visitor's app anywhere else.
+// profileSongOn is the Music on profile switch: absent = ON (a first
+// pick just works); an explicit false hides the bar for visitors
+// while the pick itself is kept, and re-enabling restores it.
+// ---------------------------------------------------------------------------
+function profileSongOf795(u) {
+  const s = u && u.profileSong;
+  if (!s || typeof s !== "object" || !soundCleanId(s.trackId)) return null;
+  return {
+    trackId: s.trackId,
+    title: typeof s.title === "string" ? s.title.slice(0, 140) : "",
+    artist: typeof s.artist === "string" ? s.artist.slice(0, 80) : "",
+    url: typeof s.url === "string" ? s.url.slice(0, 400) : "",
+  };
+}
+// What a visitor's profile payload may carry: the pick, only while
+// Music on profile is on and the track is still in the catalog (of795
+// re-validates). A removed track — or the switch off — yields null
+// and the client renders no bar: the honest empty state.
+function profileSongPublic795(u) {
+  if (!u || u.profileSongOn === false) return null;
+  return profileSongOf795(u);
+}
+function profileSongUrlOk795(url) {
+  return typeof url === "string" && (url.startsWith("https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/") || url.startsWith("/audio/") || url.startsWith("https://rizzplaza.com/audio/"));
+}
+// POST /api/account/profile-song — Settings → Music on profile. The
+// body may carry either field or both: { trackId: "<catalog id>" |
+// null, title, artist, url } sets the pick (null clears it);
+// { enabled: bool } flips the Music switch. Only the caller's OWN
+// record can change (ctx.user IS the record), like /api/account/privacy.
+app.post("/api/account/profile-song", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const b = req.body || {};
+  if ("enabled" in b && typeof b.enabled !== "boolean")
+    return res.status(400).json({ ok: false, error: "Say whether profile music is on" });
+  if ("trackId" in b && b.trackId !== null && !soundCleanId(b.trackId))
+    return res.status(400).json({ ok: false, error: "Profile songs come from the Plaza catalog" });
+  if ("enabled" in b) ctx.user.profileSongOn = b.enabled;
+  if ("trackId" in b) {
+    if (b.trackId === null) {
+      ctx.user.profileSong = null;
+    } else {
+      const url = typeof b.url === "string" ? b.url.slice(0, 400) : "";
+      ctx.user.profileSong = {
+        trackId: soundCleanId(b.trackId),
+        title: typeof b.title === "string" ? b.title.slice(0, 140) : "",
+        artist: typeof b.artist === "string" ? b.artist.slice(0, 80) : "",
+        url: profileSongUrlOk795(url) ? url : "",
+      };
+    }
+  }
+  writeAccounts(ctx.db);
+  res.json({ ok: true, profileSong: profileSongOf795(ctx.user), profileSongEnabled: ctx.user.profileSongOn !== false, user: publicAccount(ctx.user) });
+});
 // GET /api/social/follow-requests — MY incoming follow requests
 // (only ever non-empty while my account is private). Cards resolve
 // from the account records at read time through the same visibility
@@ -22022,6 +22103,7 @@ app.get("/api/social/profile", (req, res) => {
     // [RP-V7.86] The profile build: bio + link, live badge, Likes
     // received, photo posts, pins, collections, Liked tab + privacy.
     bio: typeof target.bio === "string" ? target.bio : "",
+    profileSong795: profileSongPublic795(target), // [RP-V7.795] the visitor-facing profile song (null = no bar: no pick, Music off, or the track left the catalog)
     link: typeof target.link === "string" ? target.link : "",
     liveNow,
     likesTotal, photoPosts, feedPosts,
@@ -22144,6 +22226,7 @@ app.get("/api/guest/profile", (req, res) => {
     profileType: profileTypeOf(target),
     photo: target.photo || livePhotoForAccount(target),
     bio: typeof target.bio === "string" ? target.bio : "",
+    profileSong795: profileSongPublic795(target), // [RP-V7.795] guest view of the same pick — the public rule is identical (private accounts never reach this branch)
     link: typeof target.link === "string" ? target.link : "",
     liveNow: [...liveRegistry.values()].some((e) => e && e.name === target.name),
     followersCount: socialFollowerIds(sdb, target.id).length,
@@ -28082,6 +28165,11 @@ app.post("/api/account/google/complete", (req, res) => {
   }
   if (usernameTaken(db, username))
     return res.status(409).json({ ok: false, error: "That username is taken — try another" });
+  // [RP-V7.790] SIGNUP BLOCK on the Google creation door too: a
+  // blocked email creates nothing here either (an EXISTING account
+  // matched above is a sign-in, never a creation, and is untouched).
+  if (rpSignupBlocked790(db, rec.email, ""))
+    return res.status(403).json({ ok: false, error: "This email or phone number can't be used to create an account." });
   googleHandoffs.delete(code);
   const now = new Date().toISOString();
   const salt = crypto.randomBytes(16).toString("hex");
@@ -43411,6 +43499,103 @@ function rpCloseReportsForDeleted377(uid) {
     if (changed) writeReports263(rdb);
   } catch (e) {}
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.790] SIGNUP BLOCK — an owner-deleted account can never
+// sign up again with the same email or phone number (Branden,
+// Dec 21, 2026: "Don't let them sign up anymore with the same
+// email or phone number"). The blocklist lives on the accounts DB
+// itself (db.signupBlock790), beside the users it came from.
+// Entries are { email, phone, username, userId, blockedAt,
+// reason } with the contacts stored ONLY in the server's existing
+// normalizations (normEmailKey / normPhoneKey) — raw contacts
+// never leave the server: the owner board payload carries masked
+// forms only, and no response or log line prints them. Capture
+// happens in POST /api/owner/delete-account at the moment a
+// deletion is scheduled (OWNER deletes only — self-deletes and
+// age-suspends never land here); a boot backfill sweeps every
+// account already carrying ownerDeletion (covers deletions
+// scheduled before this build shipped, e.g. @Foxxy_Lady44);
+// enforcement rides BOTH account-creation doors (POST
+// /api/account/signup and the Google complete door) behind one
+// neutral refusal that never reveals a list exists. Cancelling
+// an owner deletion lifts that account's block with it (the
+// account returns whole), and POST /api/owner/block-remove lets
+// the owner lift any single block by username.
+function rpSignupBlockList790(db) {
+  if (!db) return [];
+  if (!Array.isArray(db.signupBlock790)) db.signupBlock790 = [];
+  return db.signupBlock790;
+}
+function rpSignupBlockAdd790(db, user) {
+  if (!db || !user) return false;
+  const email = normEmailKey(user.email);
+  const phone = normPhoneKey(user.phone);
+  if (!email && !phone) return false;
+  const list = rpSignupBlockList790(db);
+  const dupe = list.some((e) => e && ((email && e.email === email) || (phone && e.phone === phone) || (user.id && e.userId === user.id)));
+  if (dupe) return false;
+  list.push({
+    email, phone,
+    username: user.username || "",
+    userId: user.id || "",
+    blockedAt: new Date().toISOString(),
+    reason: "owner-delete",
+  });
+  return true;
+}
+function rpSignupBlocked790(db, email, phone) {
+  const list = (db && db.signupBlock790) || [];
+  if (!list.length) return null;
+  const ek = normEmailKey(email);
+  const pk = normPhoneKey(phone);
+  if (!ek && !pk) return null;
+  return list.find((e) => e && ((ek && e.email === ek) || (pk && e.phone === pk))) || null;
+}
+function rpSignupBlockRemoveForUser790(db, user) {
+  if (!db || !user || !Array.isArray(db.signupBlock790)) return 0;
+  const key = usernameKey(user.username || "");
+  const before = db.signupBlock790.length;
+  db.signupBlock790 = db.signupBlock790.filter((e) => !(e && ((user.id && e.userId === user.id) || (key && usernameKey(e.username || "") === key))));
+  return before - db.signupBlock790.length;
+}
+function rpMaskEmail790(email) {
+  const e = String(email || "");
+  const at = e.indexOf("@");
+  if (at < 1) return e ? "•••" : "";
+  const dom = e.slice(at + 1);
+  const tld = dom.split(".").pop() || "";
+  return e.charAt(0) + "***@" + (dom.charAt(0) || "") + "***." + tld;
+}
+function rpMaskPhone790(phone) {
+  const d = String(phone || "").replace(/\D/g, "");
+  if (!d) return "";
+  return "•••" + d.slice(-2);
+}
+function rpSignupBlockBoard790(adb) {
+  const list = (adb && adb.signupBlock790) || [];
+  return list.map((e) => ({
+    username: (e && e.username) || "",
+    blockedAt: (e && e.blockedAt) || "",
+    emailMasked: rpMaskEmail790(e && e.email),
+    phoneMasked: rpMaskPhone790(e && e.phone),
+  }));
+}
+// Boot backfill (idempotent): every account already carrying an
+// owner-scheduled deletion gets its contacts onto the blocklist,
+// so a deletion scheduled on an older build is covered the first
+// time this build boots.
+function rpSignupBlockBackfill790() {
+  const adb = readAccounts();
+  let added = 0;
+  for (const u of adb.users || []) {
+    if (u && u.ownerDeletion && rpSignupBlockAdd790(adb, u)) added++;
+  }
+  if (added) {
+    writeAccounts(adb);
+    console.log("[SIGNUP-BLOCK] backfilled", added, "owner-deleted account(s) onto the signup blocklist");
+  }
+  return added;
+}
 // The owner-delete finalize sweep: an owner-scheduled deletion
 // finalizes when its 30-day window closes — the full window
 // always runs (it is the appeal window too; there is NO early
@@ -43495,6 +43680,7 @@ app.post("/api/owner/delete-account", lockedHandler("owner-delete-account", (req
   };
   target.deletionRequestedAt = new Date().toISOString();
   target.deletionAt = scheduledFor;
+  rpSignupBlockAdd790(gate.adb, target); // [RP-V7.790] the deleted account's email + phone join the signup blocklist in the same write
   for (const k of Object.keys(gate.adb.tokens || {})) {
     if (gate.adb.tokens[k] && gate.adb.tokens[k].userId === target.id)
       delete gate.adb.tokens[k];
@@ -43522,6 +43708,7 @@ app.post("/api/owner/delete-cancel", lockedHandler("owner-delete-cancel", (req, 
   delete target.ownerDeletion;
   delete target.deletionAt;
   delete target.deletionRequestedAt;
+  rpSignupBlockRemoveForUser790(gate.adb, target); // [RP-V7.790] a reinstated account's signup block lifts with the cancellation
   writeAccounts(gate.adb);
   console.log("[OWNER-DELETE] owner cancelled scheduled deletion:", "@" + (target.username || ""));
   res.json({ ok: true, cancelled: true, username: target.username, name: target.name, message: "Deletion cancelled — @" + (target.username || "") + " is back to normal." });
@@ -43546,6 +43733,24 @@ app.post("/api/owner/delete-deny-appeal", lockedHandler("owner-delete-deny-appea
   writeAccounts(gate.adb);
   console.log("[OWNER-DELETE] owner denied appeal:", "@" + (target.username || ""), "— deletion stands for", target.ownerDeletion.scheduledFor);
   res.json({ ok: true, denied: true, username: target.username, scheduledFor: target.ownerDeletion.scheduledFor || null, message: "Appeal denied — @" + (target.username || "") + " is still deleted on " + String(target.ownerDeletion.scheduledFor || "").slice(0, 10) + "." });
+}));
+// [RP-V7.790] Lift one signup block by username — the owner's undo
+// for the blocklist above. Owner-gated exactly like the delete
+// routes (rpOwnerGate263); the entry's contacts are never echoed.
+app.post("/api/owner/block-remove", lockedHandler("owner-block-remove", (req, res) => {
+  const b = req.body || {};
+  const gate = rpOwnerGate263(req, b);
+  if (!gate.ok) return res.status(404).json({ ok: false, error: "not-found" });
+  const key = usernameKey(String(b.username || "").replace(/^@+/, ""));
+  if (!key) return res.status(400).json({ ok: false, error: "username-required" });
+  const list = rpSignupBlockList790(gate.adb);
+  const kept = list.filter((e) => !(e && usernameKey(e.username || "") === key));
+  const removed = list.length - kept.length;
+  if (!removed) return res.status(404).json({ ok: false, error: "no-such-block" });
+  gate.adb.signupBlock790 = kept;
+  writeAccounts(gate.adb);
+  console.log("[SIGNUP-BLOCK] owner lifted signup block:", "@" + key);
+  res.json({ ok: true, removed, username: key, message: "Signup block lifted for @" + key + " — that email and phone can sign up again." });
 }));
 // The member's ONE appeal, filed from the deletion notice screen
 // during the window. The requireAccount guard lets a scheduled
@@ -43751,6 +43956,7 @@ app.get("/api/owner/sales", (req, res) => {
     appr505: rpApprBoard505(), // [RP-V7.505] appropriateness-question tallies on screening-flagged content (signal only — no auto-action)
     ageSuspendedAccounts: rpAgeSuspendedList263(adb),
     pendingDeletions: rpOwnerPendingDeletions377(adb, mdb),
+    signupBlock790: rpSignupBlockBoard790(adb), // [RP-V7.790] signup blocklist for the board: username + date + MASKED contacts only
     referrals392: rpRefBoard392(),
     rewardsClub393: rpRewardsBoard393(),
     boost394: bstBoard394(), // [RP-V7.394] Community Boost summary (Branden's every-stream-reports rule) // [RP-V7.393] rewards-club summary (Branden's every-stream-reports rule) // [RP-V7.392] referrals + points + coupons summary (Branden's every-stream-reports rule) // [OWNER-DELETE] owner-scheduled deletions in their 30-day recovery window
@@ -48866,6 +49072,12 @@ try {
 // the full 30-day window always runs, then finalize.
 try {
   rpOwnerDeleteSweep377();
+} catch (e) {}
+// [RP-V7.790] SIGNUP BLOCK backfill: owner deletions scheduled
+// before this build shipped (e.g. @Foxxy_Lady44) get their email
+// + phone onto the blocklist on this first boot. Idempotent.
+try {
+  rpSignupBlockBackfill790();
 } catch (e) {}
 const deletionSweepTimer = setInterval(() => {
   try {
