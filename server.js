@@ -947,15 +947,56 @@ function rpR2StampBatch1202(pairs) {
     } catch (e) { console.log("[r2] [RP-R2-1202] photo-post stamping failed:", e && e.message); }
   }
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.804] STORAGE BACKEND RESOLVER — R2 today, Backblaze B2 when the
+// STORAGE_* env vars are set. Every storage consumer (the r2media
+// engine below, the 786 direct-upload block, the 680 owner push) reads
+// through this one resolver, so the backend cutover is Render env ONLY:
+// set STORAGE_ENDPOINT / STORAGE_REGION / STORAGE_BUCKET /
+// STORAGE_ACCESS_KEY_ID / STORAGE_SECRET_ACCESS_KEY /
+// STORAGE_PUBLIC_BASE and NEW uploads land on the new backend; clear
+// them and everything is R2 again. With no STORAGE_* set, every value
+// resolves to exactly today's R2 config (the R2_* vars are left in
+// place untouched, which is what makes rollback a pure env change).
+// Legacy objects keep playing from the legacy base forever: the
+// registry and the 786 ledger stamp each new object with the public
+// base it was written under, and the URL builders prefer the stamp
+// over the live env.
+// ---------------------------------------------------------------------------
+function rpStorageCfg804() {
+  const env = (k) => String(process.env[k] || "").trim();
+  return {
+    endpoint: env("STORAGE_ENDPOINT") || env("R2_ENDPOINT_BASE"),
+    region: env("STORAGE_REGION") || "auto",
+    bucket: env("STORAGE_BUCKET") || env("R2_BUCKET"),
+    accessKeyId: env("STORAGE_ACCESS_KEY_ID") || env("R2_ACCESS_KEY_ID"),
+    secretAccessKey: env("STORAGE_SECRET_ACCESS_KEY") || env("R2_SECRET_ACCESS_KEY"),
+    accountId: env("R2_ACCOUNT_ID"),
+    publicBase: env("STORAGE_PUBLIC_BASE") || env("R2_PUBLIC_BASE"),
+    legacyPublicBase: env("R2_PUBLIC_BASE"),
+  };
+}
+function rpStoragePublicBase804() {
+  const b = rpStorageCfg804().publicBase || "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/";
+  return b.replace(/\/*$/, "/");
+}
+function rpStorageLegacyBase804() {
+  const b = rpStorageCfg804().legacyPublicBase || "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/";
+  return b.replace(/\/*$/, "/");
+}
 const rpR2Inst1202 = (() => {
   try {
     const { createR2Media1202 } = require("./r2media.js");
+    const st804 = rpStorageCfg804(); // [RP-V7.804]
     return createR2Media1202({
-      accountId: process.env.R2_ACCOUNT_ID,
-      accessKeyId: process.env.R2_ACCESS_KEY_ID,
-      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-      bucket: process.env.R2_BUCKET,
-      publicBase: process.env.R2_PUBLIC_BASE,
+      accountId: st804.accountId,
+      accessKeyId: st804.accessKeyId,
+      secretAccessKey: st804.secretAccessKey,
+      bucket: st804.bucket || undefined,
+      publicBase: st804.publicBase || undefined,
+      legacyPublicBase: st804.legacyPublicBase || undefined, // [RP-V7.804]
+      endpointBase: st804.endpoint || undefined, // [RP-V7.804]
+      region: st804.region, // [RP-V7.804]
       photoDir: PHOTO_DIR,
       registryFile: path.join(path.dirname(PHOTO_DIR), "r2-media.json"),
       storeReadJson, storeWriteJson,
@@ -1087,18 +1128,21 @@ const rp680PutUpload = multer({
   limits: { fileSize: RP680_PUT_MAX_BYTES, files: 1 },
 });
 function rp680R2Config() {
+  const st = rpStorageCfg804(); // [RP-V7.804] one resolver for every storage consumer
   return {
-    accountId: String(process.env.R2_ACCOUNT_ID || "").trim(),
-    accessKeyId: String(process.env.R2_ACCESS_KEY_ID || "").trim(),
-    secretAccessKey: String(process.env.R2_SECRET_ACCESS_KEY || "").trim(),
-    bucket: String(process.env.R2_BUCKET || "").trim() || "rizzplaza-audio",
-    // Rig-only mock override, mirroring r2media's endpointBase (path-style
-    // <base>/<bucket>/<key>). Unset in production — the real R2
-    // virtual-hosted endpoint is built from the account id instead.
-    endpointBase: String(process.env.R2_ENDPOINT_BASE || "").trim(),
+    accountId: st.accountId,
+    accessKeyId: st.accessKeyId,
+    secretAccessKey: st.secretAccessKey,
+    bucket: st.bucket || "rizzplaza-audio",
+    // Path-style endpoint override (<base>/<bucket>/<key>): rigs point
+    // it at a local mock; [RP-V7.804] production points it at B2 when
+    // STORAGE_ENDPOINT is set. Unset — the real R2 virtual-hosted
+    // endpoint is built from the account id instead.
+    endpointBase: st.endpoint,
+    region: st.region, // [RP-V7.804]
   };
 }
-function rp680R2Configured(cfg) { return !!(cfg.accountId && cfg.accessKeyId && cfg.secretAccessKey); }
+function rp680R2Configured(cfg) { return !!((cfg.accountId || cfg.endpointBase) && cfg.accessKeyId && cfg.secretAccessKey); } // [RP-V7.804] B2 needs no account id
 function rp680ValidKey(raw) {
   const key = String(raw || "");
   if (!key || key.length > 300) return null;
@@ -1130,7 +1174,7 @@ function rp680PutObject(cfg, key, absPath, hh, contentType) {
     const now = new Date();
     const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     const dateStamp = amzDate.slice(0, 8);
-    const region = "auto", service = "s3";
+    const region = cfg.region || "auto", service = "s3"; // [RP-V7.804] was hardcoded "auto" (R2-only)
     const signed = ["host", "x-amz-content-sha256", "x-amz-date"];
     const canonicalHeaders =
       "host:" + ep.host + "\n" +
@@ -1186,6 +1230,9 @@ app.get("/api/owner/avatar680-status", (req, res) => {
       R2_ACCESS_KEY_ID: !!cfg.accessKeyId,
       R2_SECRET_ACCESS_KEY: !!cfg.secretAccessKey,
       R2_BUCKET: !!String(process.env.R2_BUCKET || "").trim(),
+      STORAGE_ENDPOINT: !!String(process.env.STORAGE_ENDPOINT || "").trim(), // [RP-V7.804]
+      STORAGE_BUCKET: !!String(process.env.STORAGE_BUCKET || "").trim(), // [RP-V7.804]
+      STORAGE_PUBLIC_BASE: !!String(process.env.STORAGE_PUBLIC_BASE || "").trim(), // [RP-V7.804]
     },
     engine: rpR2Status1202(),
   });
@@ -9952,15 +9999,19 @@ const RP786_PRESIGN_EXPIRES = 3600;       // seconds a minted part URL stays val
 // rp680EndpointFor). Query strings are supported: multipart control
 // calls carry ?uploads / ?uploadId= and presigns are query-signed.
 function rp786Cfg() {
-  const accountId = String(process.env.R2_ACCOUNT_ID || "").trim();
-  const accessKeyId = String(process.env.R2_ACCESS_KEY_ID || "").trim();
-  const secretAccessKey = String(process.env.R2_SECRET_ACCESS_KEY || "").trim();
-  const bucket = String(process.env.R2_BUCKET || "rizz-media").trim() || "rizz-media";
-  if (!accountId || !accessKeyId || !secretAccessKey) return null;
-  return { accountId, accessKeyId, secretAccessKey, bucket };
+  const st = rpStorageCfg804(); // [RP-V7.804] one resolver for every storage consumer
+  const accountId = st.accountId;
+  const accessKeyId = st.accessKeyId;
+  const secretAccessKey = st.secretAccessKey;
+  const bucket = st.bucket || "rizz-media";
+  if (!accessKeyId || !secretAccessKey) return null;
+  // [RP-V7.804] the account id only builds the R2 virtual-hosted
+  // endpoint; an explicit endpoint (B2) carries its region instead.
+  if (!st.endpoint && !accountId) return null;
+  return { accountId, accessKeyId, secretAccessKey, bucket, endpoint: st.endpoint, region: st.region };
 }
 function rp786Endpoint(cfg, rel) {
-  const base = String(process.env.R2_ENDPOINT_BASE || "").trim();
+  const base = cfg.endpoint || ""; // [RP-V7.804] was a direct R2_ENDPOINT_BASE read
   if (base) return { url: base.replace(/\/+$/, "") + "/" + cfg.bucket + "/" + rel, host: null };
   const host = cfg.bucket + "." + cfg.accountId + ".r2.cloudflarestorage.com";
   return { url: "https://" + host + "/" + rel, host };
@@ -9972,7 +10023,7 @@ function rp786Sign(cfg, method, rel, query, payloadHash, presignExpires) {
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
-  const scope = dateStamp + "/auto/s3/aws4_request";
+  const scope = dateStamp + "/" + (cfg.region || "auto") + "/s3/aws4_request"; // [RP-V7.804] B2 scopes reject "auto"
   const cred = cfg.accessKeyId + "/" + scope;
   const qp = new URLSearchParams(query || {});
   let headers = {}, signedHeaders = "host", canonicalHeaders = "host:" + host + "\n", hash = payloadHash;
@@ -10060,7 +10111,10 @@ function rp786LedgerUrl(rel) {
   const f = rel.slice("reels/".length);
   const led = rp786LedgerLoad();
   if (!led.files[f]) return "";
-  const base = String(process.env.R2_PUBLIC_BASE || "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/").replace(/\/*$/, "/");
+  // [RP-V7.804] the per-file base stamp (written at finalize) wins;
+  // unstamped files are R2-era and resolve to the legacy base, so a
+  // backend cutover never repoints an existing direct post.
+  const base = led.files[f].base || rpStorageLegacyBase804();
   return base + "media/" + rel;
 }
 function rp786LedgerDrop(rel) {
@@ -10169,7 +10223,7 @@ app.post("/api/reel/r2-complete786", async (req, res) => {
     // Duration is probed off the public stream (the bytes never land
     // on this disk); an unreadable or over-cap video is deleted from
     // R2 again — the same honest refusal the legacy probe gives.
-    const pubUrl = rp786LedgerUrl("reels/" + file) || ((String(process.env.R2_PUBLIC_BASE || "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/").replace(/\/*$/, "/")) + "media/reels/" + file);
+    const pubUrl = rp786LedgerUrl("reels/" + file) || (rpStoragePublicBase804() + "media/reels/" + file); // [RP-V7.804] a file finalizing now is a NEW upload — the current backend's base
     const probedSec786 = await crDuration286(pubUrl).catch(() => null);
     if (probedSec786 == null) return drop786("That video couldn't be read — try a different file.");
     if (probedSec786 > caps.reelSec + 2) return drop786("That video runs " + Math.round(probedSec786) + "s — over your " + caps.reelSec + "s limit. Trim it and try again.");
@@ -10252,7 +10306,7 @@ app.post("/api/reel/r2-complete786", async (req, res) => {
       r2direct786: 1, // [RP-V7.786] bytes live only in R2 — see the ledger below
     });
     {
-      const led = rp786LedgerLoad(); led.files[file] = { size, at: Date.now() }; rp786LedgerSave();
+      const led = rp786LedgerLoad(); led.files[file] = { size, at: Date.now(), base: rpStoragePublicBase804() }; rp786LedgerSave(); // [RP-V7.804] stamp the base this object was written under
     }
     if (rb.collabUser) {
       try {
