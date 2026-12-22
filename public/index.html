@@ -36053,14 +36053,23 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (capSecs > 180 && reelPrem786()) return { videoBitsPerSecond: 5500000, audioBitsPerSecond: 128000 };
         return { videoBitsPerSecond: 12000000, audioBitsPerSecond: 256000 };
       }
-      /* [RP-V7.786] CHUNKED DIRECT-TO-R2 UPLOAD. Files over 32 MiB with
+      /* [RP-V7.786] CHUNKED DIRECT-TO-R2 UPLOAD. Files over 8 MiB with
          no server trim (fitStart) and no bake (look / voiceFx) upload
          straight to R2 in 8 MiB parts against presigned URLs; the app
          server only mints URLs and finalizes the post. Progress and
          per-part ETags persist in localStorage keyed by the local post
          id, so a dropped connection — or a closed app — resumes from
-         the parts already in R2 instead of restarting the file. */
-      var RP_UP786_MIN = 32 * 1024 * 1024;
+         the parts already in R2 instead of restarting the file.
+         [RP-V7.806] the gate was 32 MiB through V7.805 — a threshold
+         accident: Branden's 30.42 MiB clip missed the fast road by
+         1.6 MiB and rode the single-stream legacy POST end to end
+         (DIAGNOSIS-SLOW.md, Dec 22). At 8 MiB every normal clip takes
+         the direct road. The 802 same-tap fallback below is NOT
+         keyed off this constant — it keys off reelByteCap786() (the
+         legacy/tier cap), so a file in the new 8–32 MiB band whose
+         direct attempt dies before its finish call still falls back
+         to the server path exactly as it would have before. */
+      var RP_UP786_MIN = 8 * 1024 * 1024; // [RP-V7.806] was 32 * 1024 * 1024 through V7.805
       function rpUp786ShouldDirect(localId, blob, meta) {
         if (!blob || !(blob.size > RP_UP786_MIN)) return false;
         if (Reels._up786Tries && Reels._up786Tries[localId] >= 2 && blob.size <= reelByteCap786()) return false; // direct kept dropping at the network layer: fall back to the server path when the file fits it
@@ -39670,6 +39679,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       /* ---- Composer (record or upload) ---- */
       function reelClearPending() {
         rpComposerSilence802(true); /* [RP-V7.802] a cleared composition takes its sound with it — every discard, draft-save, draft-resume and post-success tail runs through here (revoking the object URL alone never guaranteed the preview element stopped) */
+        if (Reels._early806) { try { reelDbDel(Reels._early806.id); } catch (e) { } Reels._early806 = null; } // [RP-V7.806] a discarded composition takes its early durable write with it — an ADOPTED write was already detached by reelPublishBlob, so the publish record's own copy is never deleted here
         if (Reels.pendingUrl) { try { URL.revokeObjectURL(Reels.pendingUrl); } catch (e) { } }
         Reels.pendingBlob = null; Reels.pendingUrl = null; Reels.pendingSecs = 0;
         Reels.pendingSound = null; /* [RP-V7.90] */
@@ -39800,6 +39810,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (!Reels.pendingSound && Reels.pendingCamSound501) { Reels.pendingSound = Reels.pendingCamSound501; Reels.pendingCamSound501 = null; } // [RP-V7.501] adopt the camera-upload sound stash (consumed on first composer open after the pick)
         if (Reels.pendingCamLook550) { var cl550 = Reels.pendingCamLook550; Reels.pendingCamLook550 = null; Reels.ed549.look = cl550.look || "none"; } // [RP-V7.586] adopt the camera-look stash — an Enhance look set on the camera lands in the editor meta for a camera upload pick
         reelDuetCleanup();
+        rpEarlyPut806(); // [RP-V7.806] a fresh composition's durable write starts NOW, at staging — not at the Post tap (see rpEarlyPut806)
         var has = !!Reels.pendingBlob;
         var stage = Reels.stage || "pick";
         if (has && stage === "pick") stage = "preview";
@@ -40417,15 +40428,56 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           openReelComposer();
         });
       }
+      /* [RP-V7.806] EARLY DURABLE WRITE. Through V7.805 the blob's
+         IndexedDB put fired only inside reelPublishBlob — at the Post
+         tap — and the publish flow then waited on it (the 2.5s race:
+         ~0.8s of dead wait on a fast phone, the full cap on a slow
+         one) before the first upload byte moved. The put now fires
+         the moment a composition's final blob reaches the composer:
+         every entry (pick, record, draft resume, duet, saved live)
+         ends in openReelComposer with Reels.pendingBlob set, and the
+         hook there calls this. The write runs under an id minted in
+         reelPublishBlob's own format; reelPublishBlob ADOPTS that id
+         and its already-running promise when the published blob is
+         the same object, so by Post the write has had the whole
+         editing session to land and the race resolves at once. The
+         durability contract is unchanged — strictly stronger: the
+         bytes reach the durable store BEFORE the publish record can
+         exist, the publish flows still wait on the same promise
+         under the same 2.5s cap, and reelDbPut's own size guard
+         (the 593 cap) applies identically. A composition discarded
+         without posting has its early put deleted in
+         reelClearPending; an adopted put is the publish record's own
+         copy and is never deleted there. Blobs that never staged an
+         early write (draft posts fetched fresh from the store) take
+         the original put-at-publish path untouched. */
+      function rpEarlyPut806() {
+        try {
+          var b = Reels.pendingBlob;
+          if (!b) return;
+          if (Reels._early806) {
+            if (Reels._early806.blob === b) return; // this composition's write is already running (or landed)
+            try { reelDbDel(Reels._early806.id); } catch (e) { } // a different blob arrived without a clear — the stale write goes
+            Reels._early806 = null;
+          }
+          var id = "reel" + Date.now() + Math.floor(Math.random() * 100000);
+          var p = reelDbPut(id, b);
+          p.catch(function () { /* the in-memory copy still works this session */ });
+          Reels._early806 = { id: id, blob: b, promise: p };
+        } catch (e) { }
+      }
       function reelPublishBlob(blob, cap) {
+        var early806 = (Reels._early806 && Reels._early806.blob === blob) ? Reels._early806 : null; // [RP-V7.806] this composition staged its durable write when it reached the composer — adopt its id and promise instead of writing the same bytes twice
         var meta = {
-          id: "reel" + Date.now() + Math.floor(Math.random() * 100000),
+          id: early806 ? early806.id : "reel" + Date.now() + Math.floor(Math.random() * 100000),
           author: reelMyName(), caption: cap || "Fresh Reel from the Plaza 🎬",
           createdAt: new Date().toISOString(), likes: 0, liked: false, serverId: null, url: "", allowRemix: true, allowDownloads: postMeta156.downloads !== false /* [RP-V7.316] the composer value; the publish flows below re-apply the full meta */
         };
         var list = reelLoadMeta(); list.push(meta); reelSaveMeta(list);
         Reels.memBlobs[meta.id] = blob;
-        Reels._putP590 = Reels._putP590 || {}; Reels._putP590[meta.id] = reelDbPut(meta.id, blob); Reels._putP590[meta.id].catch(function () { /* the in-memory copy still works this session */ }); // [RP-V7.590] the put's promise is kept — the publish flows wait for durable bytes before the upload starts
+        Reels._putP590 = Reels._putP590 || {};
+        if (early806) { Reels._putP590[meta.id] = early806.promise; Reels._early806 = null; } // [RP-V7.806] the publish flows wait on the SAME promise — it has had the whole editing session to land, so the race below resolves at once; detaching here keeps reelClearPending from ever deleting the publish record's own copy
+        else { Reels._putP590[meta.id] = reelDbPut(meta.id, blob); Reels._putP590[meta.id].catch(function () { /* the in-memory copy still works this session */ }); } // [RP-V7.590] the put's promise is kept — the publish flows wait for durable bytes before the upload starts (unchanged path for blobs that never staged an early write)
         return meta;
       }
       function reelRemoveMeta(id) {
