@@ -97508,8 +97508,16 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       try { if (Snd.owner === "pick") { sndStop("pick"); try { AudioFX.releaseMusic("sndpick"); } catch (e) { } } } catch (e) { }
     };
     window.rpSndOpen = openPicker;
-    window.rpSndAuto549 = function () { // [RP-V7.549] AutoCut: the V7.548 suggestion ranker's top pick, as an attach object — the editor's one-tap sound. Null when the catalog has nothing to offer.
-      try { var ids = sndSuggested548(); if (!ids || !ids.length) return null; return { trackId: ids[0], start: 0, musicVol: 0.8, origVol: 1 }; } catch (e) { return null; }
+    var rpSndAutoLast805 = null; // [RP-V7.805] the previous AutoCut pick — never handed out twice in a row
+    window.rpSndAuto549 = function () { // [RP-V7.549] AutoCut: one tap attaches a sound, as an attach object — the editor's one-tap sound. Null when the catalog has nothing to offer. [RP-V7.805] Branden, Dec 22, 2026: "AutoCut always show Country Roads, it's never random." He was right: the V7.549 design returned the suggestion ranker's deterministic top pick (sndSuggested548()[0]); in the editor there is no caption yet, so the ranker fell back to most-used order, where a three-way tie at usage 1 (country / onmycool / letemknow) breaks by catalog order — "country" (index 46, far ahead of the two Lyda tracks at the end) won every single tap, forever. AutoCut now draws a RANDOM track from the full catalog (TRACKS — the same catalog the manual picker browses), never repeating the previous AutoCut pick. The ranker itself is untouched: the picker's Suggested row keeps ranking exactly as before.
+      try {
+        if (!TRACKS || !TRACKS.length) return null;
+        var pool805 = TRACKS.map(function (t) { return t.id; }).filter(function (id) { return id !== rpSndAutoLast805; });
+        if (!pool805.length) pool805 = TRACKS.map(function (t) { return t.id; });
+        var pick805 = pool805[Math.floor(Math.random() * pool805.length)];
+        rpSndAutoLast805 = pick805;
+        return { trackId: pick805, start: 0, musicVol: 0.8, origVol: 1 };
+      } catch (e) { return null; }
     };
     window.rpSndAttached501 = function () { return Snd.attached; }; // [RP-V7.501] the photo/reel composers read the camera's attached sound through here
     window.rpSndClear501 = function () { Snd.attached = null; updatePill(); }; // [RP-V7.501] a composer removing its sound clears the camera copy too, so it cannot be re-adopted
