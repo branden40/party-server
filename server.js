@@ -9942,7 +9942,7 @@ app.post("/api/reel", (req, res) => {
 // the legacy path gets for free — the probe job under this block pulls
 // the object back once, runs the same three passes the legacy poster
 // pump runs, and deletes the temp copy when the scan settles.
-const RP786_PART_BYTES = 8 * 1024 * 1024; // 8 MiB parts (S3 minimum is 5 MiB; 8 keeps a 3 GB post at 384 parts)
+const RP786_PART_BYTES = 16 * 1024 * 1024; // [RP-V7.802] 16 MiB parts (S3 minimum is 5 MiB; 16 halves the request count vs the original 8 — a 3 GB post is 192 parts — and a dropped part re-sends at most 16 MiB. The client takes partSize from the init response, so both sides move together; resume state saved under the old size re-inits cleanly because the client keys it by byte size.)
 const RP786_MIN_BYTES = 32 * 1024 * 1024; // client routes files over 32 MiB direct; smaller keep the legacy POST
 const RP786_PRESIGN_EXPIRES = 3600;       // seconds a minted part URL stays valid; resume re-mints
 // SigV4 for the transport below. Mirrors the rp680 block's signing
