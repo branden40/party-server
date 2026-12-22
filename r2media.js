@@ -15,7 +15,9 @@
 
    Safety contract (the reason this can ship before the keys exist):
    - enabled() is false unless R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and
-     R2_SECRET_ACCESS_KEY are all present. While disabled, every
+     R2_SECRET_ACCESS_KEY are all present. [RP-V7.804: an explicit
+     endpointBase (Backblaze B2) substitutes for the account id, which
+     only ever built the R2 virtual-hosted endpoint.] While disabled, every
      method is a no-op and server.js behaves exactly as it did before
      this build: local disk is the only store, local mounts the only
      serving path, and this module never touches the disk at all
@@ -72,12 +74,23 @@ function createR2Media1202(opts) {
     secretAccessKey: String(o.secretAccessKey || "").trim(),
     bucket: String(o.bucket || "rizzplaza-audio").trim() || "rizzplaza-audio",
     publicBase: String(o.publicBase || "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/").trim(),
-    // Rig-only override (server.js never passes it): full base URL of a
-    // mock S3 endpoint, e.g. "http://127.0.0.1:PORT". When set, requests
-    // go path-style (<base>/<bucket>/<key>) instead of virtual-hosted.
+    // [RP-V7.804] Public base that objects written BEFORE a backend
+    // cutover play from. Registry entries stamped before the cutover
+    // carry no per-item base and resolve here; new entries stamp the
+    // base they were written under (cfg.publicBase at upload time).
+    legacyPublicBase: String(o.legacyPublicBase || "https://pub-36984ea881324a4d86f2d7923492fb87.r2.dev/").trim(),
+    // [RP-V7.804] SigV4 region: "auto" for R2; a real region (e.g.
+    // us-west-004) for Backblaze B2, whose S3 credential scope
+    // rejects "auto".
+    region: String(o.region || "auto").trim() || "auto",
+    // Full base URL of a non-R2 S3 endpoint, e.g. the B2 endpoint
+    // "https://s3.us-west-004.backblazeb2.com" [RP-V7.804] (rigs use
+    // the same hook for a local mock). When set, requests go
+    // path-style (<base>/<bucket>/<key>) instead of virtual-hosted.
     endpointBase: String(o.endpointBase || "").trim(),
   };
   if (cfg.publicBase && cfg.publicBase.slice(-1) !== "/") cfg.publicBase += "/";
+  if (cfg.legacyPublicBase && cfg.legacyPublicBase.slice(-1) !== "/") cfg.legacyPublicBase += "/";
   const photoDir = o.photoDir;
   const registryFile = o.registryFile;
   const storeReadJson = o.storeReadJson;
@@ -90,7 +103,9 @@ function createR2Media1202(opts) {
   // a fresh upload) when actually published.
   const skipDirs = new Set(Array.isArray(o.skipDirs) ? o.skipDirs : ["sharein"]);
 
-  const enabled = !!(cfg.accountId && cfg.accessKeyId && cfg.secretAccessKey && photoDir && registryFile);
+  // [RP-V7.804] accountId is only needed to build the R2 virtual-hosted
+  // endpoint; with an explicit endpointBase (B2) it is not required.
+  const enabled = !!((cfg.accountId || cfg.endpointBase) && cfg.accessKeyId && cfg.secretAccessKey && photoDir && registryFile);
 
   /* ---------------- registry (r2-media.json) ----------------
      { v: 1, items: { [rel]: { key, size, etag, md5, at } } }
@@ -133,7 +148,7 @@ function createR2Media1202(opts) {
     const now = new Date();
     const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     const dateStamp = amzDate.slice(0, 8);
-    const region = "auto", service = "s3";
+    const region = cfg.region, service = "s3"; // [RP-V7.804] was hardcoded "auto" (R2-only)
     const signed = ["host", "x-amz-content-sha256", "x-amz-date"];
     const canonicalHeaders =
       "host:" + ep.host + "\n" +
@@ -311,7 +326,10 @@ function createR2Media1202(opts) {
             try { await deleteObject(item.rel); } catch (e) {}
             throw new Error("file changed size during upload");
           }
-          regLoad().items[item.rel] = { key: put.key, size: put.size, etag: put.etag, md5: put.md5, at: new Date().toISOString() };
+          // [RP-V7.804] `base` stamps the public base this object was
+          // written under, so a later backend cutover never repoints
+          // it: publicUrlForRel prefers the stamp over the live env.
+          regLoad().items[item.rel] = { key: put.key, size: put.size, etag: put.etag, md5: put.md5, at: new Date().toISOString(), base: cfg.publicBase };
           stampPairs.push({ rel: item.rel, key: put.key });
           state.uploadedTotal++; state.bytesTotal += put.size;
           regSaveSoon();
@@ -377,7 +395,9 @@ function createR2Media1202(opts) {
     if (!enabled || !rel) return null;
     const cur = regGet(rel);
     if (!cur) return null;
-    return cfg.publicBase + (cur.key || (R2_KEY_PREFIX + rel));
+    // [RP-V7.804] per-item base stamp wins; unstamped (pre-cutover)
+    // entries resolve to the legacy base, never the new backend's.
+    return (cur.base || cfg.legacyPublicBase) + (cur.key || (R2_KEY_PREFIX + rel));
   }
   async function deleteRel(rel) {
     if (!enabled || !rel) return false;
@@ -395,6 +415,9 @@ function createR2Media1202(opts) {
       enabled,
       bucket: cfg.bucket,
       publicBase: cfg.publicBase,
+      legacyPublicBase: cfg.legacyPublicBase, // [RP-V7.804]
+      region: cfg.region, // [RP-V7.804]
+      endpointBase: cfg.endpointBase ? "set" : "", // [RP-V7.804] presence only, never a credential
       registered,
       pending: state.pending,
       lastScanAt: state.lastScanAt,
