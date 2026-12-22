@@ -29711,6 +29711,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         // Guests resolve to the adult pot as their single view.
         var own = data.pot || (data.pots ? data.pots.adult : null);
         if (own) dpotApply(own);
+        try { if (window.rpPotNamesRefresh801) window.rpPotNamesRefresh801(); } catch (e) { } // [RP-V7.801] keep the owner pot-entrants box fresh while the board is open (no-op otherwise)
       }
       function dailyPotInit() {
         if (!dpot.wired) {
@@ -96079,6 +96080,100 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       });
     });
   }
+  // [RP-V7.801] DAILY POT ENTRANTS — an owner-only sibling box
+  // under the signup blocklist: who is in tonight's Daily Pot
+  // drawing (Branden asked "What names in the pot drawing
+  // tonight" and no surface showed them). Data comes from GET
+  // /api/owner/dailypot-entries — owner-gated server-side, and
+  // this box is only ever created inside rpOwnerSalesInit after
+  // /api/owner/sales answered ok for this account; it is removed
+  // wherever the board is removed, so non-owners never see it.
+  // The header is a clean V7.796 row (line icon + label + gray
+  // value + chevron); tapping expands the entrant list — name,
+  // @username, today's presence minutes, ✓ qualified / not yet,
+  // per the pot's own be-there rule. It refreshes when the board
+  // opens and on its refresh cycle, and on dailypot-update
+  // pushes through the existing onDailyPotUpdate handler (no
+  // new global listener is added for it).
+  var osPotData801 = null, osPotOpen801 = false, osPotBusy801 = false;
+  function osPotFetch801() {
+    var t = osToken();
+    if (!t || typeof fetch !== "function") return Promise.resolve(null);
+    return fetch("/api/owner/dailypot-entries", { headers: { Authorization: "Bearer " + t } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && j.ok ? j : null; })
+      .catch(function () { return null; });
+  }
+  function osPotRender801() {
+    var box = document.getElementById("rpOwnerPot801");
+    if (!box) return;
+    var d = osPotData801;
+    var val = "…";
+    if (d) val = d.entriesCount + " in · " + Number(d.total || 0).toLocaleString("en-US");
+    var h = '<div class="rp796-group"><button type="button" class="rp796-row" id="rpPotRow801">' +
+      '<span class="rp796-lb"><span class="rp796-ic">' + (window.RP796IC ? RP796IC.coin : "") + '</span><span>Daily Pot — tonight</span></span>' +
+      '<span class="rp796-val">' + esc2(val) + '</span>' +
+      '<span class="rp796-chev"' + (osPotOpen801 ? ' style="transform:rotate(90deg)"' : '') + '>' + (window.RP796IC ? RP796IC.chev : "›") + '</span></button></div>';
+    if (osPotOpen801) {
+      h += '<div style="padding:2px 2px 6px">';
+      if (!d) {
+        h += '<div class="rp-os-note">Loading tonight\'s pot…</div>';
+      } else if (!d.entrants.length) {
+        var lbl = d.burstWindow && d.burstWindow.label ? (d.burstWindow.label.charAt(0).toLowerCase() + d.burstWindow.label.slice(1)) : "bursts tonight between 7 and 9 PM ET";
+        h += '<div class="rp-os-note">Nobody is in tonight\'s pot yet — it ' + esc2(lbl) + '.</div>';
+      } else {
+        d.entrants.forEach(function (e, i) {
+          var need = Number(d.requiredMinutes || 30);
+          var q = e.qualified ? '✓ qualified' : (Number(e.presenceMinutes || 0) >= need ? 'not here right now' : 'not yet — needs ' + need + ' min');
+          h += '<div class="rp-os-note" style="opacity:.95; margin-top:6px">' + (i + 1) + '. <b style="color:var(--ink)">' + esc2(e.name || "?") + '</b>' + (e.username ? ' <span>@' + esc2(e.username) + '</span>' : '') +
+            '<br>' + Number(e.presenceMinutes || 0) + ' min in the Plaza today · ' + q + '</div>';
+        });
+        if (d.status && d.status !== "open") {
+          h += '<div class="rp-os-note" style="margin-top:8px">Tonight\'s pot: ' + esc2(d.status) + (d.statusNote ? ' — ' + esc2(d.statusNote) : '') + '</div>';
+        }
+        if (d.winners && d.winners.length) {
+          h += '<div class="rp-os-note" style="margin-top:6px">🏆 ' + d.winners.map(function (w) { return esc2(w.name || "?") + (w.username ? ' (@' + esc2(w.username) + ')' : '') + ' — ' + Number(w.amount || 0).toLocaleString("en-US"); }).join(' · ') + '</div>';
+        }
+      }
+      h += '</div>';
+    }
+    box.innerHTML = h;
+  }
+  function osPotLoad801() {
+    if (osPotBusy801) return;
+    if (!document.getElementById("rpOwnerPot801")) return;
+    osPotBusy801 = true;
+    osPotFetch801().then(function (d) {
+      osPotBusy801 = false;
+      if (d) osPotData801 = d;
+      osPotRender801();
+    });
+  }
+  window.rpPotNamesRefresh801 = function () { osPotLoad801(); };
+  function osPotEnsure801(panel) {
+    var box = document.getElementById("rpOwnerPot801");
+    if (!box) {
+      if (!panel || !panel.parentNode) return;
+      box = document.createElement("div");
+      box.className = "rp-owner-sales";
+      box.id = "rpOwnerPot801";
+      var anchor = document.getElementById("rpOwnerBlock790") || document.getElementById("rpOwnerDelete") || panel;
+      if (!anchor.parentNode) return;
+      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    }
+    osPotRender801();
+    osPotLoad801();
+  }
+  if (!window.__rpPotWire801) {
+    window.__rpPotWire801 = true;
+    document.addEventListener("click", function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest("#rpPotRow801") : null;
+      if (!b) return;
+      osPotOpen801 = !osPotOpen801;
+      osPotRender801();
+      if (osPotOpen801) osPotLoad801();
+    });
+  }
   if (!window.__rpOwnerDelWire377) {
     window.__rpOwnerDelWire377 = true;
     document.addEventListener("click", function (ev) {
@@ -96314,6 +96409,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         var bc0 = document.getElementById("rpOwnerBroadcast"); if (bc0) bc0.remove(); // [RP-V7.291]
         var dp0 = document.getElementById("rpOwnerDelete"); if (dp0) dp0.remove(); // [OWNER-DELETE]
         var bp0 = document.getElementById("rpOwnerBlock790"); if (bp0) bp0.remove(); // [RP-V7.790]
+        var pot0 = document.getElementById("rpOwnerPot801"); if (pot0) pot0.remove(); // [RP-V7.801]
         var tp0 = document.getElementById("rpOwnerTelemetry"); if (tp0) tp0.remove(); // [RP-V7.479]
         osStop();
         return;
@@ -96330,6 +96426,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       osBroadcastEnsure291(panel); // [RP-V7.291]
       osDeleteEnsure377(panel); // [OWNER-DELETE]
       osBlockEnsure790(panel, d); // [RP-V7.790] signup blocklist box under the delete box
+      osPotEnsure801(panel); // [RP-V7.801] Daily Pot entrants box under the blocklist
       osTelEnsure479(panel); // [RP-V7.479]
       if (!osTimer) {
       osCopyrightEnsure286(panel); // [RP-V7.286]
@@ -96338,9 +96435,10 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
           osFetch().then(function (d2) {
             var p2 = document.getElementById("rpOwnerSales");
             if (!p2) { osStop(); return; }
-            if (!d2) { p2.remove(); var gp2 = document.getElementById("rpOwnerGrant"); if (gp2) gp2.remove(); var cp2 = document.getElementById("rpOwnerCopyright"); if (cp2) cp2.remove(); var bc2 = document.getElementById("rpOwnerBroadcast"); if (bc2) bc2.remove(); var dp2 = document.getElementById("rpOwnerDelete"); if (dp2) dp2.remove(); var bp2 = document.getElementById("rpOwnerBlock790"); if (bp2) bp2.remove(); var tp2 = document.getElementById("rpOwnerTelemetry"); if (tp2) tp2.remove(); osStop(); return; } // [RP-V7.479] // [RP-V7.286] [OWNER-DELETE]
+            if (!d2) { p2.remove(); var gp2 = document.getElementById("rpOwnerGrant"); if (gp2) gp2.remove(); var cp2 = document.getElementById("rpOwnerCopyright"); if (cp2) cp2.remove(); var bc2 = document.getElementById("rpOwnerBroadcast"); if (bc2) bc2.remove(); var dp2 = document.getElementById("rpOwnerDelete"); if (dp2) dp2.remove(); var bp2 = document.getElementById("rpOwnerBlock790"); if (bp2) bp2.remove(); var pot2 = document.getElementById("rpOwnerPot801"); if (pot2) pot2.remove(); var tp2 = document.getElementById("rpOwnerTelemetry"); if (tp2) tp2.remove(); osStop(); return; } // [RP-V7.479] // [RP-V7.286] [OWNER-DELETE] [RP-V7.801]
             p2.innerHTML = window.rpOwnerSalesRender(d2) + '<div class="rp-os-note">' + rpT("own_autorefresh") + '</div>';
             osBlockEnsure790(p2, d2); // [RP-V7.790] keep the signup blocklist box fresh on the board's refresh
+            osPotEnsure801(p2); // [RP-V7.801] keep the Daily Pot entrants box fresh on the board's refresh
           });
         }, 300000);
       }
