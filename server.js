@@ -20962,6 +20962,56 @@ app.get("/api/dailypot/state", lockedHandler("dailypot-state", (req, res) => {
   if (!viewer) delete payload.otherPot;
   res.json({ ok: true, ...payload });
 }));
+// [RP-V7.801] OWNER-ONLY Daily Pot entrant list (Branden, Dec 21:
+// "What names in the pot drawing tonight" — no surface showed
+// them). GET /api/owner/dailypot-entries answers ONLY for the
+// owner — the shared rpOwnerGate263 (owner session OR
+// OWNER_PUSH_SECRET), 404 "not-found" for everyone else, exactly
+// like /api/owner/copyright and /api/owner/teen-accounts. It
+// resolves the CURRENT day's pot entries (account IDs, join order)
+// to display name + @username, each with today's presence minutes
+// (dpPresenceMs — the server's own measure) and the qualified-now
+// flag from dpPresencePayload — the draw's own rule: at least
+// DP_WIN_MIN_PRESENCE_MS in the Plaza today AND present in the
+// Plaza right now. READ-ONLY: nothing here writes, the draw is
+// untouched, and no part of this payload rides any public or
+// guest route — /api/dailypot/state keeps exposing the count only.
+app.get("/api/owner/dailypot-entries", (req, res) => {
+  const gate = rpOwnerGate263(req, req.query || {});
+  if (!gate.ok) return res.status(404).json({ ok: false, error: "not-found" });
+  dpEnsureToday(Date.now());
+  const db = readDailyPot();
+  const rec = db.pots.adult;
+  const burstWindow = { startHour: 19, endHour: 21, tz: DAILY_POT_TZ, label: DAILY_POT_BURST_COPY };
+  if (!rec) return res.json({ ok: true, date: dpDateStr(Date.now()), status: "none", total: 0, entriesCount: 0, requiredMinutes: Math.round(DP_WIN_MIN_PRESENCE_MS / 60000), burstWindow, burstAt: null, statusNote: null, winners: [], entrants: [] });
+  const byId = {};
+  for (const u of gate.adb.users || []) if (u && u.id) byId[u.id] = u;
+  const entrants = (rec.entries || []).map((id) => {
+    const u = byId[id] || null;
+    const p = dpPresencePayload(id, rec.date);
+    return {
+      id,
+      name: u ? (u.name || "") : ((rec.entryNames || {})[id] || ""),
+      username: u ? (u.username || "") : "",
+      presenceMinutes: p ? p.minutes : 0,
+      presentNow: p ? !!p.presentNow : false,
+      qualified: p ? !!p.qualified : false,
+    };
+  });
+  res.json({
+    ok: true,
+    date: rec.date,
+    status: rec.status,
+    total: dailyPotTotal(rec),
+    entriesCount: entrants.length,
+    requiredMinutes: Math.round(DP_WIN_MIN_PRESENCE_MS / 60000),
+    burstWindow,
+    burstAt: rec.status === "open" ? null : rec.burstAt || null, // an open pot's drawn moment stays secret, even here
+    statusNote: rec.statusNote || null,
+    winners: rec.status === "burst" ? (rec.winners || []).map((w) => ({ name: w.name || "", username: (byId[w.id] || {}).username || "", amount: w.amount || 0 })) : [],
+    entrants,
+  });
+});
 
 // ---------------------------------------------------------------------------
 // [RP-V7.76] THE UNIFIED DAILY CLAIM ENDPOINT (brain train batch 1,
