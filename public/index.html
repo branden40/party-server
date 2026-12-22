@@ -35733,7 +35733,10 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       function rpShrink589(blob) {
         return new Promise(function (resolve) {
           var settled = false;
-          function fin(out) { if (settled) return; settled = true; rpShrink589Status(null); resolve(out || blob); }
+          function fin(out) { if (settled) return; settled = true; rpShrink589Status(null); try { document.removeEventListener("visibilitychange", rpShrink802Vis); } catch (e) { } try { if (window.rpShrink589Cancel802 === rpShrinkCancel802) window.rpShrink589Cancel802 = null; } catch (e) { } resolve(out || blob); } // [RP-V7.802] a settled shrink retires its own hooks
+          function rpShrink802Vis() { if (document.hidden) fail(); } /* [RP-V7.802] the app backgrounding ends the shrink (its detached preview video must never play on in the background); failing resolves the ORIGINAL file, exactly like every other shrink failure */
+          document.addEventListener("visibilitychange", rpShrink802Vis); // [RP-V7.802]
+          var rpShrinkCancel802 = function () { fail(); }; window.rpShrink589Cancel802 = rpShrinkCancel802; /* [RP-V7.802] a composer exit ends a running shrink the same way — the shrink's preview video is created detached (document.createElement) and answers to no composer UI */
           try {
             if (!blob || !blob.size || blob.size <= RP_SHRINK589_BYTES) { fin(blob); return; }
             var bigNote593 = blob.size > 100 * 1024 * 1024 ? " — big video, this can take as long as the video" : ""; /* [RP-V7.593] the shrink is a realtime transcode: a big file takes about as long as the video plays. Say so up front instead of letting a slow-climbing % look frozen */
@@ -36065,7 +36068,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         function start() {
           if (state && state.uploadId && state.file) return Promise.resolve(state);
           return rpUp786Api("/api/reel/r2-init786", { size: blob.size, ext: ext }).then(function (j) {
-            if (!j || !j.ok) throw { direct786Fail: (j && j.error) || "Direct upload is unavailable." };
+            if (!j || !j.ok) throw { direct786Fail: (j && j.error) || ("Direct upload is unavailable (HTTP " + ((j && j._status) || "?") + ")."), stage802: "init" }; // [RP-V7.802] the stage + HTTP status ride the failure so a dead init names itself — a response carrying no server error text was not the API's JSON at all (an edge/origin error page), and the fallback below needs the stage to know nothing was committed
             state = { uploadId: j.uploadId, file: j.file, partSize: j.partSize, size: blob.size, etags: {} };
             state.urls = j.urls || {};
             save();
@@ -36074,7 +36077,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         }
         function syncDone() {
           return rpUp786Api("/api/reel/r2-parts786", { uploadId: state.uploadId, file: state.file }).then(function (j) {
-            if (!j || !j.ok) throw { direct786Fail: (j && j.error) || "Upload check failed." };
+            if (!j || !j.ok) throw { direct786Fail: (j && j.error) || "Upload check failed.", stage802: "parts" }; // [RP-V7.802] stage tag for the fallback decision
             (j.done || []).forEach(function (p) { state.etags[p.n] = p.etag; });
             state.urls = j.urls || {};
             save();
@@ -36097,7 +36100,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             if (!url) { netErr = true; return Promise.resolve(); }
             var slice = blob.slice((pn - 1) * partSize, Math.min(blob.size, pn * partSize));
             return rpUp786PutPart(url, slice).then(function (r) {
-              if (!r.ok) { if (r.network) netErr = true; else throw { direct786Fail: "A part of the upload was refused (HTTP " + r.status + ")." }; return worker(); }
+              if (!r.ok) { if (r.network) netErr = true; else throw { direct786Fail: "A part of the upload was refused (HTTP " + r.status + ").", stage802: "parts" }; /* [RP-V7.802] stage tag */ return worker(); }
               state.etags[pn] = r.etag || state.etags[pn] || "";
               doneBytes += slice.size;
               save();
@@ -36106,22 +36109,22 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             });
           }
           var pool = [];
-          for (var w = 0; w < Math.min(3, missing.length); w++) pool.push(worker());
+          for (var w = 0; w < Math.min(6, missing.length); w++) pool.push(worker()); // [RP-V7.802] six part streams, not three — three XHRs under-fill a modern phone uplink; the per-part ledger and resume math are unchanged
           return Promise.all(pool).then(function () {
-            if (netErr) throw { network: true };
+            if (netErr) throw { network: true, landed802: doneBytes }; // [RP-V7.802] how much actually reached R2 — zero landed means the server path deserves this same attempt
             return rpUp786Api("/api/reel/r2-complete786", {
               uploadId: state.uploadId, file: state.file,
               caption: meta.caption || "", meta: JSON.stringify(meta)
             }).then(function (j) {
-              if (!j || !j.ok) throw { direct786Fail: (j && j.error) || "Finish failed." };
+              if (!j || !j.ok) throw { direct786Fail: (j && j.error) || "Finish failed.", stage802: "complete" }; // [RP-V7.802] stage tag — a failure HERE never falls back (the finish may have landed; a second upload would double-post)
               drop();
               return { ok: true, id: j.id, url: j.url };
             });
           });
         }).catch(function (e) {
-          if (e && e.network) return { ok: false, network: true, error: "network" };
-          if (e && e.direct786Fail) return { ok: false, error: e.direct786Fail };
-          return { ok: false, network: true, error: "network" };
+          if (e && e.network) return { ok: false, network: true, error: "network", landed802: e.landed802 || 0 }; // [RP-V7.802]
+          if (e && e.direct786Fail) return { ok: false, error: e.direct786Fail, stage802: e.stage802 || "init" }; // [RP-V7.802]
+          return { ok: false, network: true, error: "network", landed802: 0 }; // [RP-V7.802]
         });
       }
       function reelTryUpload(localId) {
@@ -36159,10 +36162,15 @@ window.rpCopyText760 = function (text, onOk, onFail) {
                 if (Reels.mode === "reels") reelFetchFeed();
                 return { ok: true, id: up.id, url: up.url || "" };
               }
+              var fitsLegacy802 = blob.size <= reelByteCap786(); // [RP-V7.802]
+              if (fitsLegacy802 && up && !up.network && up.stage802 !== "complete") return legacyUpload802(); // [RP-V7.802] the direct path died BEFORE its finish call (init or parts stage — no post exists server-side yet): the server path takes the same file in the SAME tap instead of failing the post. Before this build an init failure was a dead end — the server path was only ever reached after two whole failed attempts across separate Post taps, and the Dec 22 parking-lot post died exactly there. A "complete"-stage failure never falls back: the finish may have landed, and a second upload would double-post.
+              if (fitsLegacy802 && up && up.network && !(up.landed802 > 0)) return legacyUpload802(); // [RP-V7.802] a network death before ONE byte reached R2 (a refused connection, a CORS wall on the part URLs) is the same clean slate — fall back now. With parts already landed the resume ledger is worth more than a restart, so those keep the existing tries-counter behaviour below.
               if (up && up.network) { Reels._up786Tries = Reels._up786Tries || {}; Reels._up786Tries[localId] = (Reels._up786Tries[localId] || 0) + 1; return { ok: false, error: "network" }; }
               return { ok: false, error: (up && up.error) ? String(up.error) : "The Plaza server couldn't accept that video." };
             });
           }
+          return legacyUpload802();
+          function legacyUpload802() { // [RP-V7.802] the legacy server-path upload, named so a failed direct attempt can fall into it inside the same attempt (see the direct branch above) — the body below is the original inline flow, unchanged
           var fd = new FormData();
           fd.append("video", blob, "reel." + ext);
           fd.append("caption", meta.caption || "");
@@ -36211,6 +36219,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
               return { ok: false, error: (j && j.error) ? String(j.error) : "The Plaza server couldn't accept that video." };
             })
             .catch(function () { return { ok: false, error: "network" }; }); // [RP-POSTFIX] a dead connection is a result, not a silent catch
+          } // [RP-V7.802] (legacyUpload802)
         }).then(function (res) {
           if (Reels.uploading[localId] === p) delete Reels.uploading[localId];
           if (Reels._up590) delete Reels._up590[localId]; // [RP-V7.590]
@@ -36283,7 +36292,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       window.rpPostPump590 = rpPostPump590;
       try { // [RP-V7.590] the pump's triggers + the composer's auto-save triggers
         document.addEventListener("visibilitychange", function () {
-          if (document.hidden) { reelDraftSnap590(); return; } // stepping away saves the in-progress post
+          if (document.hidden) { reelDraftSnap590(); rpComposerSilence802(false); return; } // stepping away saves the in-progress post // [RP-V7.802] and stops the composer's sound — a backgrounded app plays nothing
           setTimeout(function () { rpPostPump590("visible"); }, 400); // coming back resumes any interrupted post
         });
         window.addEventListener("online", function () { setTimeout(function () { rpPostPump590("online"); }, 400); });
@@ -39612,6 +39621,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
 
       /* ---- Composer (record or upload) ---- */
       function reelClearPending() {
+        rpComposerSilence802(true); /* [RP-V7.802] a cleared composition takes its sound with it — every discard, draft-save, draft-resume and post-success tail runs through here (revoking the object URL alone never guaranteed the preview element stopped) */
         if (Reels.pendingUrl) { try { URL.revokeObjectURL(Reels.pendingUrl); } catch (e) { } }
         Reels.pendingBlob = null; Reels.pendingUrl = null; Reels.pendingSecs = 0;
         Reels.pendingSound = null; /* [RP-V7.90] */
@@ -39620,6 +39630,20 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         Reels.ed549 = { look: "none", voiceFx: "none", titleText: "", titleStyle: "bold", sticker: null, coverSec: null, tplId: null }; /* [RP-V7.549] a cleared pending video clears its editor state too */
         Reels._pubRetryId = null; /* [RP-POSTFIX] clearing the pending pick ends any failed-post retry — a new video never reuses the old post's record */
       }
+      function rpComposerSilence802(teardown) { /* [RP-V7.802] EVERY exit from the reel composer stops its sound here. Before this build the exits were piecemeal (Branden, Dec 22, 2026: "it keep playing music once I'm off"): the sheet preview #reelPreview was paused only when a flow happened to re-render the sheet; the full-screen editor #rpEditor549 lives on <body> OUTSIDE the sheet, so the generic closeSheet() never reached its video; the sound picker's preview (#rpSndEl, owner "pick", looped) had exactly one stop — the picker's own close button — and the app-wide sound babysitter (sndTick) deliberately never touches the "pick" owner; and rpShrink589's detached preview video answers to no UI at all. teardown=true also strips the preview's src so nothing can resume it. Only composer-owned elements are touched — feed and viewer media are never paused by this. */
+        try { var pv802 = $("reelPreview"); if (pv802) { try { pv802.pause(); } catch (e) { } if (teardown) { try { pv802.removeAttribute("src"); pv802.srcObject = null; pv802.load(); } catch (e) { } } } } catch (e) { }
+        try { ed549Hide(); } catch (e) { } /* pauses #ed549Video and hides the editor overlay */
+        try { if (window.rpSndStopPick802) window.rpSndStopPick802(); } catch (e) { }
+        try { if (window.rpShrink589Cancel802) window.rpShrink589Cancel802(); } catch (e) { }
+      }
+      try { /* [RP-V7.802] the generic sheet close is the composer's most-used exit (backdrop tap, the pick-stage X, every programmatic close) and it knew nothing about composer media — wrap window.closeSheet once so every close runs the silence first, the same idiom V7.795's profile-song stop uses. */
+        var rpCloseSheetOrig802 = window.closeSheet;
+        if (typeof rpCloseSheetOrig802 === "function" && !rpCloseSheetOrig802.__rp802) {
+          var rpCloseSheetWrap802 = function () { try { rpComposerSilence802(false); } catch (e) { } return rpCloseSheetOrig802.apply(this, arguments); };
+          rpCloseSheetWrap802.__rp802 = true;
+          window.closeSheet = rpCloseSheetWrap802;
+        }
+      } catch (e) { }
       /* [RP-V7.588] TRIM PLAYBACK FIX (Branden, Nov 30, 2026: "I can't
          trim a video"): the V7.169 trim chain itself was sound —
          editor sliders -> Reels.trimStart/trimEnd -> reelTrimMeta169
@@ -97432,6 +97456,9 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       if (Snd.owner === "pick") sndStop("pick");
       try { AudioFX.releaseMusic("sndpick"); } catch (e) { }
     }
+    window.rpSndStopPick802 = function () { /* [RP-V7.802] the composers' exit hook: a picker preview (owner "pick", looped at volume 0.9) belongs to the composer session that opened it, so leaving that composer stops it. closePicker was its only stop and sndTick never babysits the "pick" owner, so a preview dismissed any other way — sheet close, tab switch, the app backgrounding — looped on with no UI left that could stop it. */
+      try { if (Snd.owner === "pick") { sndStop("pick"); try { AudioFX.releaseMusic("sndpick"); } catch (e) { } } } catch (e) { }
+    };
     window.rpSndOpen = openPicker;
     window.rpSndAuto549 = function () { // [RP-V7.549] AutoCut: the V7.548 suggestion ranker's top pick, as an attach object — the editor's one-tap sound. Null when the catalog has nothing to offer.
       try { var ids = sndSuggested548(); if (!ids || !ids.length) return null; return { trackId: ids[0], start: 0, musicVol: 0.8, origVol: 1 }; } catch (e) { return null; }
