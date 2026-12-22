@@ -35698,6 +35698,11 @@ window.rpCopyText760 = function (text, onOk, onFail) {
          that drifted — every one resolves the ORIGINAL blob. This
          promise never rejects and resolves exactly once; a shrink
          can never lose, block or corrupt a post.
+         [RP-V7.803] Since Dec 22, 2026 the shrink is the RESCUE, not
+         the road: rpShrinkGate803 (below) passes normal playable
+         videos — MP4 / MOV / WebM / M4V at or under the tier byte
+         cap — through as ORIGINALS, and only odd containers and
+         over-cap files still enter this engine. See its comment.
          Engine choice: the source plays once while a canvas
          captureStream + MediaRecorder records it — the same pair
          the Plaza camera already records with. Audio takes the
@@ -35714,6 +35719,48 @@ window.rpCopyText760 = function (text, onOk, onFail) {
          corrupt-post risk on the newest-Safari-only path. Where
          this engine cannot run, the original posts as before. */
       var RP_SHRINK589_BYTES = 20 * 1024 * 1024;
+      /* [RP-V7.803] NO SHRINK FOR NORMAL VIDEOS (Branden's call,
+         Dec 22, 2026 — reversing the V7.589 shrink for the common
+         case after the Dec 22 upload diagnosis priced it: the
+         realtime re-encode costs ~1 minute per minute of video on
+         the phone, while the storage it saves costs fractions of a
+         cent per post). A video whose CONTAINER is one this pipeline
+         already treats as playable — read from the same type /
+         extension signals the pick gate (reelAcceptVideoFile) and
+         both upload paths' extension derivation already use: MP4 /
+         QuickTime / WebM / M4V — and whose size is at or under the
+         tier byte cap (reelByteCap786: free 500 MB, Premium
+         1500 MB, server-tunable via caps692) posts as the ORIGINAL
+         file, byte for byte, at full recorded quality. The byte cap
+         is the rescue ceiling, not an arbitrary line: it is the
+         largest file the server path — the always-available route,
+         and the very bound V7.802's same-tap fallback uses — is
+         chartered to carry end to end. Above it, an original would
+         ride the direct path with NO fallback at all, so the shrink
+         stays its rescue and brings it back inside the proven
+         envelope. The shrink likewise still runs for any container
+         outside the playable set (MKV / AVI / 3GP / a blob with no
+         readable signal), exactly as before. Honest limit: the gate
+         reads the container only — no code in this client parses
+         codec atoms, so an HEVC-in-MP4 pick is indistinguishable
+         from an H.264 one here and posts as the original, the same
+         acceptance the pick gate already gives it. The gate can
+         never lose a post: it is fully guarded, any doubt returns
+         false, the shrink runs — and the shrink itself still
+         resolves the original on any failure. */
+      var RP_SHRINK803_SUBTYPES = { mp4: 1, quicktime: 1, webm: 1, m4v: 1, "x-m4v": 1 };
+      var RP_SHRINK803_FALLBACK_CAP = 500 * 1024 * 1024; /* [RP-V7.803] only used if reelByteCap786 is somehow out of scope — mirrors its free-tier fallback (REEL_MAX_BYTES) */
+      function rpShrinkGate803(blob) {
+        try {
+          if (!blob || !blob.size) return false;
+          var t803 = String(blob.type || "").split(";")[0].trim().toLowerCase();
+          var sub803 = t803.indexOf("video/") === 0 ? t803.slice(6) : "";
+          var playable803 = !!RP_SHRINK803_SUBTYPES[sub803] || /\.(mp4|mov|webm|m4v)$/.test(String(blob.name || "").toLowerCase());
+          if (!playable803) return false;
+          var cap803 = (typeof reelByteCap786 === "function") ? reelByteCap786() : RP_SHRINK803_FALLBACK_CAP;
+          return blob.size <= cap803;
+        } catch (e) { return false; }
+      }
       function rpShrink589Mime() {
         try {
           if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
@@ -35739,6 +35786,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var rpShrinkCancel802 = function () { fail(); }; window.rpShrink589Cancel802 = rpShrinkCancel802; /* [RP-V7.802] a composer exit ends a running shrink the same way — the shrink's preview video is created detached (document.createElement) and answers to no composer UI */
           try {
             if (!blob || !blob.size || blob.size <= RP_SHRINK589_BYTES) { fin(blob); return; }
+            if (rpShrinkGate803(blob)) { fin(blob); return; } /* [RP-V7.803] a normal playable video at or under the tier byte cap posts as the ORIGINAL — no realtime re-encode */
             var bigNote593 = blob.size > 100 * 1024 * 1024 ? " — big video, this can take as long as the video" : ""; /* [RP-V7.593] the shrink is a realtime transcode: a big file takes about as long as the video plays. Say so up front instead of letting a slow-climbing % look frozen */
             var mime = rpShrink589Mime();
             if (!mime) { fin(blob); return; }
