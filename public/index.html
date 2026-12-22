@@ -8422,6 +8422,136 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         return api;
       })();
       window.AudioFX = AudioFX;
+      /* ================= [RP-V7.795] PROFILE SONG + RIZZ PLAZA ID =================
+         Branden, Dec 21, 2026: "Yes as real plaza features" — the Music
+         on profile + Rizz Plaza ID rows from the settings recording,
+         built for real. The ID needs no storage: a member's Plaza ID
+         IS their @username and their public link is
+         https://rizzplaza.com/@<username> (the Settings row and the
+         own-profile ID lines below render it; tap copies the link).
+         The profile song is ONE pick from the licensed catalog only
+         (server-validated, POST /api/account/profile-song); this module
+         resolves the pick against the TRACKS shelf and plays it on the
+         member's profile through its OWN audio element, so it never
+         fights the shared #rpSndEl owners. Playback rules (Branden's
+         spec): an autoplay ATTEMPT on profile open — where the
+         platform refuses, the bar simply sits paused with a clear ▶,
+         never an error, never a blocked profile; the Plaza background
+         music holds while it plays (the app's AudioFX hold rule); any
+         other media element starting playback pauses it; and it stops
+         whenever the sheet or screen changes — leaving the profile,
+         opening a reel or a live — via the openSheet / closeSheet /
+         showScreen wraps at the bottom. A pick whose track has left
+         the catalog resolves to nothing and no bar renders: the honest
+         empty state. */
+      function esc795(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+      window.rp795TrackMeta = function (id) {
+        /* The catalog shelf is the main-scope TRACKS array (the same
+           shelf the sound picker renders; the AudioFX/Snd trackById
+           helpers live inside their own closures, so this resolver
+           walks the shelf itself — an EXACT id match or nothing: a
+           miss is a removed track, never a substitute). */
+        var t = null;
+        try { for (var i = 0; i < TRACKS.length; i++) if (TRACKS[i].id === id) { t = TRACKS[i]; break; } } catch (e) { }
+        if (!t) return null;
+        var title = String(t.name || "").replace(/^[^A-Za-z0-9]+/, "").trim();
+        var artist = "";
+        var dash = title.indexOf(" — ");
+        if (dash > 0) { artist = title.slice(dash + 3).trim(); title = title.slice(0, dash).trim(); }
+        if (!artist) {
+          var seg = String(t.blurb || "").split(" · ");
+          artist = seg.length > 1 ? seg[seg.length - 1].trim() : "";
+          if (!artist || artist.length > 60) artist = "Rizz Plaza";
+        }
+        if (!title) title = "Plaza track";
+        return { trackId: t.id, title: title, artist: artist, url: t.src || ("/audio/" + t.file), art: t.art || "" };
+      };
+      var RpSong795 = (function () {
+        var el = null, cur = "", held = false, userPaused = false;
+        function audio() {
+          if (!el) {
+            el = document.createElement("audio");
+            el.id = "rpProfSong795";
+            el.loop = true;
+            el.preload = "auto";
+            el.setAttribute("playsinline", "");
+            el.addEventListener("play", syncBtn);
+            el.addEventListener("pause", syncBtn);
+            document.body.appendChild(el);
+          }
+          return el;
+        }
+        function btn() { return document.getElementById("rpSongBtn795"); }
+        function syncBtn() {
+          var b = btn(); if (!b) return;
+          var playing = !!(el && !el.paused && !el.ended);
+          b.textContent = playing ? "⏸" : "▶";
+          b.setAttribute("aria-label", playing ? "Pause profile song" : "Play profile song");
+        }
+        function holdFx() { if (!held) { held = true; try { if (window.AudioFX) AudioFX.holdMusic("prof795"); } catch (e) { } } }
+        function dropFx() { if (held) { held = false; try { if (window.AudioFX) AudioFX.releaseMusic("prof795"); } catch (e) { } } }
+        function play() {
+          var a = audio();
+          holdFx();
+          var pr = a.play();
+          if (pr && pr.catch) pr.catch(function () { /* autoplay refused: the bar stays paused with a clear ▶ — never an error */ });
+          syncBtn();
+        }
+        function pause() { if (el) { try { el.pause(); } catch (e) { } } dropFx(); syncBtn(); }
+        function stop() {
+          if (el) { try { el.pause(); } catch (e) { } try { el.removeAttribute("src"); el.load(); } catch (e) { } }
+          cur = ""; userPaused = false; dropFx();
+          ["pprofSong795", "mpSong795"].forEach(function (id) { var h = document.getElementById(id); if (h) h.innerHTML = ""; });
+        }
+        function paint(song) {
+          var hosts = ["pprofSong795", "mpSong795"].map(function (id) { return document.getElementById(id); }).filter(Boolean);
+          var meta = song && song.trackId ? window.rp795TrackMeta(song.trackId) : null;
+          if (!meta) { stop(); return; }
+          if (!hosts.length) return;
+          var html = '<div class="rp-songbar795" role="group" aria-label="Profile song">' +
+            (meta.art ? '<img class="rp-songart795" src="' + esc795(meta.art) + '" alt="" onerror="this.remove()">' : '<span class="rp-songart795 rp-songnote795">♪</span>') +
+            '<span class="rp-songmeta795"><b>' + esc795(meta.title) + '</b><i>' + esc795(meta.artist) + '</i></span>' +
+            '<button type="button" class="rp-songbtn795" id="rpSongBtn795" aria-label="Play profile song">▶</button></div>';
+          hosts.forEach(function (h) { h.innerHTML = html; });
+          var b = btn();
+          if (b) b.addEventListener("click", function () { if (el && !el.paused) { userPaused = true; pause(); } else { userPaused = false; play(); } });
+          var a = audio();
+          if (cur !== meta.trackId) { cur = meta.trackId; userPaused = false; a.src = meta.url; }
+          syncBtn();
+          if (!userPaused) play(); /* the autoplay attempt — see the header note */
+        }
+        /* Any OTHER media element starting playback pauses the profile
+           song: a reel, a live, a voice note, the shared sound element.
+           Capture-phase, so it hears plays from every module. */
+        document.addEventListener("play", function (e) {
+          if (!el || e.target === el) return;
+          if (e.target && (e.target.tagName === "AUDIO" || e.target.tagName === "VIDEO") && !el.paused) pause();
+        }, true);
+        return { paint: paint, stop: stop, pause: pause, play: play, _audio: function () { return el; }, _cur: function () { return cur; } };
+      })();
+      window.RpSong795 = RpSong795;
+      /* Leaving the profile stops the song: every sheet open/close and
+         every screen switch passes through these wraps (the house
+         pattern — the wraps chain, each keeping its predecessor). The
+         profile openers call openSheet BEFORE they fetch + paint, so
+         the stop lands first and the paint starts the new song. */
+      (function () {
+        var oOpen = window.openSheet, oClose = window.closeSheet, oShow = window.showScreen;
+        if (typeof oOpen === "function" && !oOpen.__rpSong795) { var w1 = function () { RpSong795.stop(); return oOpen.apply(this, arguments); }; w1.__rpSong795 = true; window.openSheet = w1; }
+        if (typeof oClose === "function" && !oClose.__rpSong795) { var w2 = function () { RpSong795.stop(); return oClose.apply(this, arguments); }; w2.__rpSong795 = true; window.closeSheet = w2; }
+        if (typeof oShow === "function" && !oShow.__rpSong795) { var w3 = function () { RpSong795.stop(); return oShow.apply(this, arguments); }; w3.__rpSong795 = true; window.showScreen = w3; }
+      })();
+      /* Tap-to-copy on the own-profile ID lines (both profile sheets). */
+      document.addEventListener("click", function (e) {
+        var t = e.target;
+        if (!t || (t.id !== "pprofId795" && t.id !== "rpMpId795")) return;
+        var un = "";
+        try { un = (window.rpAccountProfile && window.rpAccountProfile.username) || ""; } catch (e2) { }
+        if (!un) return;
+        var link = "https://rizzplaza.com/@" + un;
+        if (window.rpCopyText760) window.rpCopyText760(link, function () { toast("Copied your Rizz Plaza link ✓", 2200); }, function () { toast("Copy this link: " + link, 4000); });
+        else toast("Your Rizz Plaza link: " + link, 4000);
+      }, false);
       function addChem(g, amt) {
         if (!g) return;
         // Under-18 players are on the social side: friendship meters fill to 99%
@@ -12734,6 +12864,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           '<div class="pprof-avatar">' + hero + '<span class="pprof-livebadge" id="pprofLive" hidden>● LIVE</span></div>' +
           '<h3 class="pprof-name' + (p.prem692 ? " prem692-gold" : "") + '">' + escHtml(p.name) + (p.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + '</h3>' + // [RP-V7.692]
           '<p class="pprof-username" id="pprofUser" hidden></p>' +
+          '<div class="pprof-id795" id="pprofId795" role="button" tabindex="0" title="Copy your Rizz Plaza link" hidden></div>' +
+          '<div id="pprofSong795"></div>' +
           '<p class="pprof-pres471" id="pprofPres471" hidden></p>' + // [RP-V7.471] Active line
           '<p class="pprof-type" id="pprofType" hidden></p>' +
           '<p class="pprof-gifter338" id="pprofGifter338"></p>' + // [RP-V7.338] gifter badge + persona line (painted by RpGifter338.paintProfile)
@@ -12844,6 +12976,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var grid = $("pprofGrid"); if (!grid) return; // sheet moved on
           if (!j) { grid.innerHTML = '<p class="age-note">' + rpTf("prof_no_account", { name: escHtml(p.name) }) + '</p>'; return; }
           var u = $("pprofUser"); if (u && j.username) { u.textContent = "@" + j.username; u.hidden = false; }
+          var ppId795 = $("pprofId795"); /* [RP-V7.795] the ID line shows on the member's OWN profile only */
+          if (ppId795 && isSelf && j.username) { ppId795.textContent = "Rizz Plaza ID · rizzplaza.com/@" + j.username; ppId795.hidden = false; }
+          if (window.RpSong795) window.RpSong795.paint(j.profileSong795); /* [RP-V7.795] profile song bar (null payload = no bar) */
           // [RP-V7.791] LOCKED private profile: the payload is the
           // locked card only — paint identity + counts, swap the
           // action rack for Follow / Requested, put the lock block
@@ -27840,7 +27975,14 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           '<p>🔥 Streams with lots of hearts, gifts, comments and shares get pushed to more viewers — and the longer people stay and watch, the higher it climbs. Every new live also gets a fair first push so new hosts get seen.</p>' +
           '<p>🎉 ' + holidayEarnLine() + '</p>' +
           '<p><b>🚫 Keep it clean — and keep earning.</b> Nudity and sexual content are <b>banned</b> on live: violations end your live immediately and can get you permanently banned. Creators here earn by being entertaining, not explicit.</p>' +
-          '<div class="btn-row" style="justify-content:center; flex-wrap:wrap;"><button class="btn-primary" style="width:auto; padding:11px 22px;" id="btnEarnGoLive">⭐ Take me to the Live Stage</button><button class="btn-mini" id="btnEarnBalance">💰 My earnings &amp; cash out</button><button class="btn-mini" id="btnEarnShop">🎁 Gift shop &amp; charms</button><button class="btn-mini" id="btnEarnMoments">🎬 Reels feed</button><button class="btn-mini" id="btnEarnAuctions">🔨 Live Auctions</button><button class="btn-mini" data-act="close2">Keep going</button></div></div>'
+          '<div class="btn-row" style="justify-content:center;"><button class="btn-primary" style="width:auto; padding:11px 22px;" id="btnEarnGoLive">⭐ Take me to the Live Stage</button></div>' +
+          '<div class="rp796-group">' + /* [RP-V7.796] secondary actions as clean rows; ids + data-act unchanged */
+          '<button type="button" class="rp796-row" id="btnEarnBalance"><span class="rp796-ic">' + RP796IC.wallet + '</span><span class="rp796-lb">My earnings &amp; cash out</span><span class="rp796-val">' + moneyLabel(net) + '</span><span class="rp796-chev">' + RP796IC.chev + '</span></button>' +
+          '<button type="button" class="rp796-row" id="btnEarnShop"><span class="rp796-ic">' + RP796IC.gift + '</span><span class="rp796-lb">Gift shop &amp; charms</span><span class="rp796-chev">' + RP796IC.chev + '</span></button>' +
+          '<button type="button" class="rp796-row" id="btnEarnMoments"><span class="rp796-ic">' + RP796IC.film + '</span><span class="rp796-lb">Reels feed</span><span class="rp796-chev">' + RP796IC.chev + '</span></button>' +
+          '<button type="button" class="rp796-row" id="btnEarnAuctions"><span class="rp796-ic">' + RP796IC.tag + '</span><span class="rp796-lb">Live Auctions</span><span class="rp796-chev">' + RP796IC.chev + '</span></button>' +
+          '<button type="button" class="rp796-row" data-act="close2"><span class="rp796-ic">' + RP796IC.x + '</span><span class="rp796-lb">Keep going</span></button>' +
+          '</div></div>'
         );
         $("sheet").querySelector("[data-act=close]").addEventListener("click", function () { closeSheet(); });
         $("sheet").querySelector("[data-act=close2]").addEventListener("click", function () { closeSheet(); });
@@ -32559,7 +32701,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var canCash = net >= CASHOUT_MIN && !cashedToday;
         openSheet(
           '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-          '<div class="game-box" style="text-align:left;"><h3 style="text-align:center;">' + rpT("earn_title") + '</h3>' +
+          '<div class="game-box rp796-wallet" style="text-align:left;"><h3 style="text-align:center;">' + rpT("earn_title") + '</h3>' +
           '<p style="text-align:center;">' + rpT("earn2_intro") + '</p>' +
           '<div class="earn-stats">' +
             '<div class="earn-stat"><b>' + Earn.count + '</b><span>' + rpT("earn2_gifts_received") + '</span></div>' +
@@ -32962,6 +33104,10 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       function rxKbApply404() {
         var ov = $("overlay");
         if (!ov) return;
+        /* [RP-V7.799] Same stale-focus guard as V7.601: a comment input
+           destroyed by a sheet-content swap must not keep the overlay
+           lift armed into later sheets. */
+        if (rxKbInput404 && !document.contains(rxKbInput404)) { rxCommentKbOff(); return; }
         var kb = rxKbInput404 ? rxKbOverlap404() : 0;
         ov.style.paddingBottom = kb >= 80 ? kb + "px" : "";
         if (kb >= 80) rxCommentsToBottom();
@@ -82304,6 +82450,8 @@ function stageStreakBump(key, add) {
     if (typeof u.link === "string") acct.link = u.link; // [RP-V7.86]
     if (typeof u.likedPrivate === "boolean") acct.likedPrivate = u.likedPrivate; // [RP-V7.86]
     if (typeof u.profilePrivate === "boolean") acct.profilePrivate = u.profilePrivate; // [RP-V7.794] the Private-account flag rides the saved session too — without it the Settings switch reads a field nothing ever writes, renders OFF for a private account, and every tap re-sends {private:true} (the account can never be made public from the app)
+    if ("profileSong" in u) acct.profileSong = (u.profileSong && typeof u.profileSong === "object") ? u.profileSong : null; // [RP-V7.795] the saved pick rides the session record, so Settings + every device restore it
+    if (typeof u.profileSongEnabled === "boolean") acct.profileSongEnabled = u.profileSongEnabled; // [RP-V7.795] the Music switch too — the Settings UI must read server truth (the V7.794 lesson)
     if (u.extProfile && typeof u.extProfile === "object") acct.extProfile = u.extProfile; // [RP-V7.94] extended profile fields ride the saved session
     if (u.settings && typeof u.settings === "object") { acct.settings = u.settings; try { if (window.rpApplyAccountSettings) window.rpApplyAccountSettings(u.settings); } catch (e) { } } // [RP-V7.99] settings ride the saved session too
     if ("photo" in u) acct.photo = u.photo || "";
@@ -82575,7 +82723,7 @@ function stageStreakBump(key, add) {
     api("/api/account/switch", "POST", { deviceId: rpDeviceId528(), targetId: userId, credential: rec.cred }).then(function (r) {
       rpSwitchBusy528 = false;
       if (r.json && r.json.ok && r.json.token) {
-        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || "", phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate }; // [RP-V7.794]
+        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || "", phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate, profileSong: (r.json.user.profileSong && typeof r.json.user.profileSong === "object") ? r.json.user.profileSong : null, profileSongEnabled: r.json.user.profileSongEnabled !== false }; // [RP-V7.794]
         saveAcct();
         if (r.json.deletionCancelled) toast2(T528("toast_del_cancelled", "Welcome back — your scheduled deletion was cancelled."), 5000);
         else toast2("👋 " + T528("switch_done", "Switched to") + " " + (r.json.user.name || "") + "…", 2600);
@@ -82804,7 +82952,7 @@ function stageStreakBump(key, add) {
     api("/api/account/signup", "POST", { name: profileName(), username: un, email: em, phone: ph, password: pw, dob: dobOnFile(), lang: (window.rpI18nCurrent499 ? window.rpI18nCurrent499() : "en"), ref: (window.rpRefCode392 ? window.rpRefCode392() : ""), deviceId: rpDeviceId528() }).then(function (r) { // [RP-V7.499] the 🌐 pick rides the sign-up // [RP-V7.528] the device id rides it too, so the new account links for the switcher
       acctBusy = false;
       if (r.json && r.json.ok) {
-        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || un, phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate }; // [RP-V7.794] // [RP-V7.61] bio rides the saved session too // [RP-V7.62] + the gallery // [RP-V7.499] lang rides it too
+        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || un, phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate, profileSong: (r.json.user.profileSong && typeof r.json.user.profileSong === "object") ? r.json.user.profileSong : null, profileSongEnabled: r.json.user.profileSongEnabled !== false }; // [RP-V7.794] // [RP-V7.61] bio rides the saved session too // [RP-V7.62] + the gallery // [RP-V7.499] lang rides it too
         saveAcct();
         if (r.json.switch528) rpSwitchRemember528(r.json.switch528); // [RP-V7.528] link this device for the switcher
         try { if (window.rpI18nAccountLang499) window.rpI18nAccountLang499(r.json.user.lang); } catch (e) { } // [RP-V7.499] the account's language is now the app's
@@ -82845,7 +82993,7 @@ function stageStreakBump(key, add) {
     api("/api/account/login", "POST", { id: idv, username: idv, email: idv, password: pw, deviceId: rpDeviceId528() }).then(function (r) { // [RP-V7.528] the device id rides the login, so a proven sign-in links the account for the switcher
       acctBusy = false;
       if (r.json && r.json.ok) {
-        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || "", phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate }; // [RP-V7.794] // [RP-V7.61] bio rides the saved session too // [RP-V7.62] + the gallery // [RP-V7.499] lang rides it too
+        acct = { token: r.json.token, userId: r.json.user.id, email: r.json.user.email, name: r.json.user.name, username: r.json.user.username || "", phone: r.json.user.phone || "", profileType: r.json.user.profileType || "member", lang: r.json.user.lang || "en", photo: r.json.user.photo || "", bio: r.json.user.bio || "", photos: Array.isArray(r.json.user.photos) ? r.json.user.photos.slice() : [], profilePrivate: !!r.json.user.profilePrivate, profileSong: (r.json.user.profileSong && typeof r.json.user.profileSong === "object") ? r.json.user.profileSong : null, profileSongEnabled: r.json.user.profileSongEnabled !== false }; // [RP-V7.794] // [RP-V7.61] bio rides the saved session too // [RP-V7.62] + the gallery // [RP-V7.499] lang rides it too
         saveAcct();
         if (r.json.switch528) rpSwitchRemember528(r.json.switch528); // [RP-V7.528] link this device for the switcher
         try { if (window.rpI18nAccountLang499) window.rpI18nAccountLang499(r.json.user.lang); } catch (e) { } // [RP-V7.499] the app comes up in the account's language
@@ -83006,7 +83154,7 @@ function stageStreakBump(key, add) {
   // first-time Google member gets the finish panel (username + DOB
   // only — no phone, no Plaza password).
   function adoptSession(j, isNew) {
-    acct = { token: j.token, userId: j.user.id, email: j.user.email, name: j.user.name, username: j.user.username || "", phone: j.user.phone || "", profileType: j.user.profileType || "member", lang: j.user.lang || "en", photo: j.user.photo || "", bio: j.user.bio || "", photos: Array.isArray(j.user.photos) ? j.user.photos.slice() : [], profilePrivate: !!j.user.profilePrivate }; // [RP-V7.794] // [RP-V7.499] lang rides the session
+    acct = { token: j.token, userId: j.user.id, email: j.user.email, name: j.user.name, username: j.user.username || "", phone: j.user.phone || "", profileType: j.user.profileType || "member", lang: j.user.lang || "en", photo: j.user.photo || "", bio: j.user.bio || "", photos: Array.isArray(j.user.photos) ? j.user.photos.slice() : [], profilePrivate: !!j.user.profilePrivate, profileSong: (j.user.profileSong && typeof j.user.profileSong === "object") ? j.user.profileSong : null, profileSongEnabled: j.user.profileSongEnabled !== false }; // [RP-V7.794] // [RP-V7.499] lang rides the session
     saveAcct();
     if (j.switch528) rpSwitchRemember528(j.switch528); // [RP-V7.528] every door landing here (Google / passkey / reset) links the device when the server minted a credential
     try { if (window.rpI18nAccountLang499) window.rpI18nAccountLang499(j.user.lang); } catch (e) { } // [RP-V7.499] the app comes up in the account's language
@@ -86425,6 +86573,8 @@ button.rp72-chip{ cursor:pointer; }
       '<div class="pprof-avatar">' + hero + "</div>" +
       '<h3 class="pprof-name">' + esc(name) + "</h3>" +
       '<p class="pprof-username" id="rpMpUser" hidden></p>' +
+      '<div class="pprof-id795" id="rpMpId795" role="button" tabindex="0" title="Copy your Rizz Plaza link" hidden></div>' +
+      '<div id="mpSong795"></div>' +
       '<p class="pprof-pres471" id="rpMpPres" hidden></p>' + // [RP-V7.471] Active line
       '<p class="pcard-badges" id="rpMpBadges" hidden></p>' +
       '<div class="pprof-stats">' +
@@ -86466,6 +86616,9 @@ button.rp72-chip{ cursor:pointer; }
       if (window.RPStories) window.RPStories.decorateHero(accountId, av);
       var u = $("rpMpUser");
       if (u && j.username) { u.textContent = "@" + j.username; u.hidden = false; }
+      var mpId795 = $("rpMpId795"); /* [RP-V7.795] the ID line shows on the member's OWN profile only (self is in scope from openMemberProfile) */
+      if (mpId795 && self && j.username) { mpId795.textContent = "Rizz Plaza ID · rizzplaza.com/@" + j.username; mpId795.hidden = false; }
+      if (window.RpSong795) window.RpSong795.paint(j.profileSong795); /* [RP-V7.795] */
       // [RP-V7.791] LOCKED private profile: the payload is the
       // locked card only — paint identity + counts, swap the
       // actions for Follow / Requested, put the lock block where
@@ -91256,7 +91409,7 @@ button.rp72-chip{ cursor:pointer; }
   /* ---------- Earn sheet: server earnings for accounts ---------- */
   var origEarnings = (typeof window.openEarnings === "function") ? window.openEarnings : null;
   function openServerEarnings() {
-    if (!sheetOpen('<div class="game-box" style="text-align:left;"><h3 style="text-align:center;">' + rpT("earn_title") + '</h3><p class="rpM-note" style="text-align:center;">' + rpT("earn_loading") + '</p></div>')) return;
+    if (!sheetOpen('<div class="game-box rp796-wallet" style="text-align:left;"><h3 style="text-align:center;">' + rpT("earn_title") + '</h3><p class="rpM-note" style="text-align:center;">' + rpT("earn_loading") + '</p></div>')) return;
     refreshMoney().then(function (me) {
       if (!me) { if (origEarnings) origEarnings(); return; }
       api("/api/money/history", "GET").then(function (h) {
@@ -91279,7 +91432,7 @@ button.rp72-chip{ cursor:pointer; }
     var conn = me.connect || {};
     var html =
       '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<div class="game-box" style="text-align:left;"><h3 style="text-align:center;">' + rpT("earn_title") + '</h3>' +
+      '<div class="game-box rp796-wallet" style="text-align:left;"><h3 style="text-align:center;">' + rpT("earn_title") + '</h3>' +
       '<p style="text-align:center;">' + rpT("earn_intro") + '</p>' +
       '<div class="earn-stats">' +
         '<div class="earn-stat"><b>' + fmt$(avail) + '</b><span>' + rpT("earn_avail") + '</span></div>' +
@@ -95881,6 +96034,51 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       if (msg.charAt(0) === "✓") { uEl.value = ""; try { window.rpOwnerSalesInit(); } catch (e) { } }
     });
   }
+  // [RP-V7.790] SIGNUP BLOCK list — a compact sibling box under
+  // the Delete account box: who is blocked from signing up again
+  // (payload: d.signupBlock790 from /api/owner/sales — usernames,
+  // dates and MASKED contacts only), one Unblock button per row
+  // wired to POST /api/owner/block-remove. The box is created
+  // once and its list re-rendered on every board refresh, the
+  // same pattern as the delete box beside it; it is removed
+  // wherever the board is removed.
+  function osBlockEnsure790(panel, d) {
+    var box = document.getElementById("rpOwnerBlock790");
+    if (!box) {
+      if (!panel || !panel.parentNode) return;
+      box = document.createElement("div");
+      box.className = "rp-owner-sales rp-owner-delete";
+      box.id = "rpOwnerBlock790";
+      var anchor = document.getElementById("rpOwnerDelete") || document.getElementById("rpOwnerBroadcast") || document.getElementById("rpOwnerGrant") || panel;
+      if (!anchor.parentNode) return;
+      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    }
+    var list = (d && d.signupBlock790) || [];
+    var h = '<h4>🚫 Blocked from signing up again</h4>';
+    if (!list.length) {
+      h += '<div class="rp-os-note">Nobody is blocked right now. When you delete an account, its email and phone land here so it can\'t sign up again.</div>';
+    }
+    list.forEach(function (e) {
+      h += '<div class="rp-os-note" style="opacity:.95; margin-top:6px">🚫 <b>' + esc2(e.username || "?") + '</b>' + (e.blockedAt ? ' · blocked ' + esc2(String(e.blockedAt).slice(0, 10)) : '') + '<br>' + esc2(e.emailMasked || "") + (e.phoneMasked ? ' · ' + esc2(e.phoneMasked) : '') +
+        '<div style="margin-top:6px"><button type="button" class="rp-block-remove790" data-uname="' + esc2(e.username || "") + '" style="background:#444; color:#fff; border:none; border-radius:8px; padding:5px 10px; font-weight:800; cursor:pointer">Unblock</button></div></div>';
+    });
+    box.innerHTML = h;
+  }
+  if (!window.__rpBlockWire790) {
+    window.__rpBlockWire790 = true;
+    document.addEventListener("click", function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest(".rp-block-remove790") : null;
+      if (!b) return;
+      var uname = b.getAttribute("data-uname") || "";
+      if (!uname) return;
+      if (!window.confirm("Lift the signup block for @" + uname + "? Their email and phone could sign up again.")) return;
+      b.disabled = true; b.textContent = "Unblocking…";
+      osDeletePost377("/api/owner/block-remove", { username: uname }).then(function (r) {
+        if (r.j && r.j.ok) { try { toast2("✓ Signup block lifted for @" + uname, 4600); } catch (e) { } try { window.rpOwnerSalesInit(); } catch (e) { } }
+        else { b.disabled = false; b.textContent = "Unblock"; try { toast2("✗ " + (r.j && r.j.error ? r.j.error : "unblock failed"), 4600); } catch (e) { } }
+      });
+    });
+  }
   if (!window.__rpOwnerDelWire377) {
     window.__rpOwnerDelWire377 = true;
     document.addEventListener("click", function (ev) {
@@ -96115,6 +96313,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         var cp0 = document.getElementById("rpOwnerCopyright"); if (cp0) cp0.remove(); // [RP-V7.286]
         var bc0 = document.getElementById("rpOwnerBroadcast"); if (bc0) bc0.remove(); // [RP-V7.291]
         var dp0 = document.getElementById("rpOwnerDelete"); if (dp0) dp0.remove(); // [OWNER-DELETE]
+        var bp0 = document.getElementById("rpOwnerBlock790"); if (bp0) bp0.remove(); // [RP-V7.790]
         var tp0 = document.getElementById("rpOwnerTelemetry"); if (tp0) tp0.remove(); // [RP-V7.479]
         osStop();
         return;
@@ -96130,6 +96329,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       osGrantEnsure(panel);
       osBroadcastEnsure291(panel); // [RP-V7.291]
       osDeleteEnsure377(panel); // [OWNER-DELETE]
+      osBlockEnsure790(panel, d); // [RP-V7.790] signup blocklist box under the delete box
       osTelEnsure479(panel); // [RP-V7.479]
       if (!osTimer) {
       osCopyrightEnsure286(panel); // [RP-V7.286]
@@ -96138,8 +96338,9 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
           osFetch().then(function (d2) {
             var p2 = document.getElementById("rpOwnerSales");
             if (!p2) { osStop(); return; }
-            if (!d2) { p2.remove(); var gp2 = document.getElementById("rpOwnerGrant"); if (gp2) gp2.remove(); var cp2 = document.getElementById("rpOwnerCopyright"); if (cp2) cp2.remove(); var bc2 = document.getElementById("rpOwnerBroadcast"); if (bc2) bc2.remove(); var dp2 = document.getElementById("rpOwnerDelete"); if (dp2) dp2.remove(); var tp2 = document.getElementById("rpOwnerTelemetry"); if (tp2) tp2.remove(); osStop(); return; } // [RP-V7.479] // [RP-V7.286] [OWNER-DELETE]
+            if (!d2) { p2.remove(); var gp2 = document.getElementById("rpOwnerGrant"); if (gp2) gp2.remove(); var cp2 = document.getElementById("rpOwnerCopyright"); if (cp2) cp2.remove(); var bc2 = document.getElementById("rpOwnerBroadcast"); if (bc2) bc2.remove(); var dp2 = document.getElementById("rpOwnerDelete"); if (dp2) dp2.remove(); var bp2 = document.getElementById("rpOwnerBlock790"); if (bp2) bp2.remove(); var tp2 = document.getElementById("rpOwnerTelemetry"); if (tp2) tp2.remove(); osStop(); return; } // [RP-V7.479] // [RP-V7.286] [OWNER-DELETE]
             p2.innerHTML = window.rpOwnerSalesRender(d2) + '<div class="rp-os-note">' + rpT("own_autorefresh") + '</div>';
+            osBlockEnsure790(p2, d2); // [RP-V7.790] keep the signup blocklist box fresh on the board's refresh
           });
         }, 300000);
       }
@@ -97010,7 +97211,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     }
     function renderPicker() {
       var list = el("sndList"); if (!list) return;
-      var tab550 = Snd.tab550 || "discover"; // [RP-V7.550] the Add Sound tabs — Discover is the default seat, as before
+      var tab550 = window.rpSndCatalogOnly795 ? "discover" : (Snd.tab550 || "discover"); // [RP-V7.795] profile-song picks seat on Discover — catalog tracks only
       document.querySelectorAll("#sndTabs550 .snd-tab550").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-sndtab550") === tab550); });
       var q = (el("sndSearch").value || "").trim().toLowerCase();
       /* [RP-V7.647] Category chips — All · Trending · the 25 genres of
@@ -97038,7 +97239,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       }
       if (q) {
         var hits = TRACKS.filter(function (t) { return t.name.toLowerCase().indexOf(q) >= 0 || t.id.indexOf(q) >= 0; });
-        var ohits335 = Snd.origList.filter(function (o) { return o.name.toLowerCase().indexOf(q) >= 0 || (o.ownerName || "").toLowerCase().indexOf(q) >= 0; }); // [RP-V7.335]
+        var ohits335 = window.rpSndCatalogOnly795 ? [] : Snd.origList.filter(function (o) { return o.name.toLowerCase().indexOf(q) >= 0 || (o.ownerName || "").toLowerCase().indexOf(q) >= 0; }); // [RP-V7.335] member originals leave the results while picking a profile song [RP-V7.795]
         html = '<div class="snd-sect" data-sect="results"><div class="snd-sec">' + rpT("snd_results") + '</div>' + ((hits.length || ohits335.length) ? hits.map(function (t) { return sndRowHtml(t.id); }).join("") + ohits335.map(function (o) { return sndOrigRowHtml335(o.id); }).join("") : '<p class="rp-sub">' + rpT("snd_no_match") + '</p>') + "</div>";
       } else {
         // [RP-V7.550] The standing sections, re-homed under TikTok's
@@ -97054,6 +97255,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         // [RP-V7.548] the server sends catalog ids only — original
         // sounds are no longer Trending-eligible.
         var trendIds550 = (Snd.trending || []).filter(function (id) { return !!trackById(id) || !!Snd.orig[id]; });
+        if (window.rpSndCatalogOnly795) trendIds550 = trendIds550.filter(function (id) { return !!trackById(id); }); // [RP-V7.795] trending narrows to catalog ids too
         var favIds = Object.keys(Snd.favs).filter(function (id) { return !!trackById(id); });
         var recIds = (Snd.recents || []).filter(function (id) { return !!trackById(id) || !!Snd.orig[id]; });
         // [RP-V7.335] Member-made sounds, most-used first. Only usable
@@ -97127,6 +97329,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     }
     function closePicker() {
       el("sndSheet").classList.remove("open"); el("sndSheet").setAttribute("aria-hidden", "true");
+      if (window.rpSndCatalogOnly795) { window.rpSndCatalogOnly795 = false; try { document.body.classList.remove("rp795-catonly"); } catch (e) { } } // [RP-V7.795] the scoping never outlives the picker
       window.rpSndOnUse501 = null; // [RP-V7.501] a composer hook only lives until the picker closes (the Use handler captures it before calling closePicker)
       if (Snd.owner === "pick") sndStop("pick");
       try { AudioFX.releaseMusic("sndpick"); } catch (e) { }
@@ -98343,6 +98546,41 @@ html.rp-day .rp792-danger { color: #d92d20; }
 /* day mode: beat the older red !important value paints inside the new sheets */
 html.rp-day .rp792 .rp-set-cur { color: var(--ink-soft) !important; }
 html.rp-day #rpSetList792 .rp-set-sub { color: var(--ink-soft) !important; }
+/* ================= [RP-V7.799] SETTINGS IS A FULL-SCREEN PAGE =================
+   Branden, Dec 21, 2026 (phone videos, 6:41/6:43 PM): the clean Settings
+   opened in a partial sheet that kept cutting off mid-scroll (~60% /
+   ~85% / near-full states, rows ghosting). Cause: the shared sheet's
+   geometry is driven by the keyboard-lift machinery — V7.601 writes
+   #sheet's inline max-height (visible-viewport cap) and #overlay's
+   inline padding-bottom (keyboard overlap) from visualViewport metrics,
+   V7.404 writes the same padding, and V7.514's phone rule pads the
+   overlay by --rp-vvd. When that machinery acts on a stale focus state
+   while iOS reports a fluctuating visual viewport during scroll, the
+   sheet pumps between heights. Settings is a PAGE, not a sheet: while
+   the settings flow owns #sheet, the overlay carries .rp-setfull799
+   (set by the V7.792 openers, removed by a guarded observer the moment
+   the overlay closes) and these !important rules pin the pair to the
+   visible viewport — every lift input (inline styles included) is
+   overridden, and the sheetUp transform/opacity animation is off, so
+   nothing about the box can move while it is read or scrolled. */
+#overlay.rp-setfull799 { padding-bottom: 0 !important; height: 100dvh; }
+#overlay.rp-setfull799 #sheet {
+  width: 100% !important; max-width: none !important;
+  height: 100% !important; height: 100dvh !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  animation: none !important;
+}
+  /* [RP-V7.795] profile song bar, own-profile ID line, catalog-only picker scoping */
+  .pprof-id795 { text-align: center; font-size: 12.5px; color: var(--mut); padding: 3px 8px 0; cursor: pointer; overflow-wrap: anywhere; }
+  .rp-songbar795 { display: flex; align-items: center; gap: 10px; margin: 10px 14px 0; padding: 8px 10px; border-radius: 14px; background: rgba(128,128,128,.14); border: 1px solid rgba(128,128,128,.28); color: var(--ink); }
+  .rp-songart795 { width: 38px; height: 38px; border-radius: 9px; object-fit: cover; flex: none; }
+  .rp-songnote795 { display: flex; align-items: center; justify-content: center; font-size: 19px; background: rgba(128,128,128,.25); }
+  .rp-songmeta795 { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+  .rp-songmeta795 b { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rp-songmeta795 i { font-style: normal; font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rp-songbtn795 { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--gold); color: #1c1503; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  body.rp795-catonly .snd-tab550, body.rp795-catonly .snd-orig-head, body.rp795-catonly .snd-mine-h, body.rp795-catonly .snd-seeall, body.rp795-catonly .snd-orig-empty, body.rp795-catonly .snd-lib-empty { display: none !important; }
 </style>
 <style>
 /* ================= [RP-V7.103] ROOMS WITHOUT BOXES =================
@@ -98735,6 +98973,7 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
           (o.on ? '<span class="rp792-ck">' + CK792 + '</span>' : "") + '</button>';
       }).join("") + '</div></div>';
     window.openSheet(html);
+    markSetFull799(); // [RP-V7.799] sub-views are the same full-screen page
     wireSubBack792();
     document.querySelectorAll("[data-opt792]").forEach(function (b) {
       b.addEventListener("click", function () { onPick(b.getAttribute("data-opt792")); });
@@ -98807,6 +99046,7 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
       '<div class="rp792-group"><button type="button" class="rp-set-row" data-privacct791="1"><span>Private account</span><span class="rp-set-tog' + (on ? " on" : "") + '"></span></button></div>' +
       '<p class="rp792-note">' + (on ? "Your account is private — only your followers can see what you post." : "Your account is public — anyone can see what you post.") + '</p></div>';
     window.openSheet(html);
+    markSetFull799(); // [RP-V7.799]
     wireSubBack792();
     document.querySelectorAll("[data-privacct791]").forEach(function (b) { // [RP-V7.791] POST /api/account/privacy flips the flag on the account record; going public auto-approves pending requests server-side
       b.addEventListener("click", function () {
@@ -98829,6 +99069,7 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
     var html = '<div class="rp792 rp792-sub">' + head792(clean792(rpT("lang_section")), true) +
       '<div class="rp792-group rp792-lang">' + inner + '</div></div>';
     window.openSheet(html);
+    markSetFull799(); // [RP-V7.799]
     wireSubBack792();
     try { if (window.rpI18nWire499) window.rpI18nWire499(); } catch (e) { }
   }
@@ -98836,10 +99077,51 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
     var html = '<div class="rp792 rp792-sub">' + head792(clean792(rpT("set_blocked_sec")), true) +
       '<div id="rpSetBlocked"><p class="rp792-note">' + rpT("gen_loading") + '</p></div></div>';
     window.openSheet(html);
+    markSetFull799(); // [RP-V7.799]
     wireSubBack792();
     loadBlockedIntoSettings();
   }
 
+  /* [RP-V7.795] Rizz Plaza ID + Music on profile — the settings rows
+     ride the V7.792 clean pattern (its row builder + stylesheet ship
+     with this build, so the two converge): plain icon + label, the
+     current value as gray text, a simple ›. The Music switch lives on
+     its own sub-view, exactly like V7.792's Account privacy. Every
+     value below reads the SERVER-SAVED account record (acctRec,
+     kept current by applyAccountUser — the V7.794 lesson), never a
+     local-only copy. */
+  var IC795 = {
+    link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 13.8a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.54 4.54 0 1 0-6.4-6.4l-1.6 1.6"/><path d="M13.8 10.2a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.54 4.54 0 1 0 6.4 6.4l1.6-1.6"/></svg>',
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 18.3V6.2l10-2v11.3"/><circle cx="6.8" cy="18.3" r="2.7"/><circle cx="16.8" cy="15.5" r="2.7"/></svg>'
+  };
+  var CHEV795 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5L16 12l-6.5 7"/></svg>';
+  var BACK795 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5L8 12l6.5 7"/></svg>';
+  function row795(o) {
+    return '<button type="button" class="rp792-row"' + (o.id ? ' id="' + o.id + '"' : "") + '><span class="rp792-ic">' + (o.icon || "") + '</span><span class="rp792-lb">' + o.label + '</span>' + (o.val != null ? '<span class="rp792-val">' + o.val + '</span>' : "") + '<span class="rp792-chev">' + CHEV795 + '</span></button>';
+  }
+  function openSongSub795() { /* [RP-V7.795] the Music on profile sub-view (V7.792 pattern) */
+    var a = acctRec();
+    var on = !!(a && a.profileSongEnabled !== false);
+    var song = a && a.profileSong;
+    var meta = song && window.rp795TrackMeta ? window.rp795TrackMeta(song.trackId) : null;
+    var html = '<div class="rp792 rp792-sub">' +
+      '<div class="rp792-head"><button type="button" class="rp792-back" data-back795="1" aria-label="Back">' + BACK795 + '</button><div class="rp792-title">Music on profile</div><span class="rp792-headsp"></span></div>' +
+      '<p class="rp792-note">One song from the Plaza catalog plays when someone opens your profile.' + (meta ? ' Your song: ' + esc(meta.title) + ' — ' + esc(meta.artist) + '.' : ' You have not picked a profile song yet — use “Profile song” in Settings to choose one.') + '</p>' +
+      '<div class="rp792-group"><button type="button" class="rp-set-row" data-songon795="1"><span>Music on profile</span><span class="rp-set-tog' + (on ? " on" : "") + '"></span></button></div>' +
+      '<p class="rp792-note">' + (on ? "On — visitors hear your song on your profile." : "Off — your song stays saved, but visitors won't hear it.") + '</p></div>';
+    window.openSheet(html);
+    var bk = document.querySelector("[data-back795]"); if (bk) bk.addEventListener("click", openSettings);
+    var sw = document.querySelector("[data-songon795]");
+    if (sw) sw.addEventListener("click", function () {
+      api("/api/account/profile-song", "POST", { enabled: !on }).then(function (r) {
+        if (r.json && r.json.ok) {
+          if (r.json.user && window.rpAcctSyncUser) window.rpAcctSyncUser(r.json.user);
+          toast2(!on ? "Profile music is on 🎵" : "Profile music is off", 2400);
+          openSongSub795();
+        } else toast2((r.json && r.json.error) || "Couldn't save that setting — try again.", 3400);
+      });
+    });
+  }
   function openSettings() {
     if (!acctRec()) { toast2(rpT("toast_set_need_acct"), 3800); return; }
     if (typeof window.openSheet !== "function") { toast2(rpT("toast_set_from_profile"), 3000); return; }
@@ -98847,6 +99129,10 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
     var st = STYLE_BY_ID[cur.letterStyle] || STYLE_BY_ID["default"];
     var privAcct791On = false; // [RP-V7.791] the account record (via /me) is the source of truth for the Private switch
     try { privAcct791On = !!(a && a.profilePrivate); } catch (e) { }
+    var uname795 = "", songOn795 = true, song795 = null; // [RP-V7.795] read from the server-saved record, like the 791 line above
+    try { var a795 = acctRec(); if (a795) { uname795 = a795.username || ""; songOn795 = a795.profileSongEnabled !== false; if (a795.profileSong && a795.profileSong.trackId) song795 = a795.profileSong; } } catch (e) { }
+    var songVal795 = "None"; // [RP-V7.795] the Profile song row's gray value: the saved song's title
+    if (song795) { var m795 = window.rp795TrackMeta ? window.rp795TrackMeta(song795.trackId) : null; songVal795 = esc(m795 ? m795.title : (song795.title || "Song picked")); }
     var appPref = window.rpAppearance758 ? window.rpAppearance758.pref() : "auto"; // [RP-V7.758]
     var appVal = appPref === "white" ? "White" : appPref === "black" ? "Black" : "Auto";
     var fontName = (rpT("font_" + cur.letterStyle) !== "font_" + cur.letterStyle ? rpT("font_" + cur.letterStyle) : st.name);
@@ -98858,6 +99144,16 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
       (a.photo ? '<img class="rp792-ava" src="' + esc(a.photo) + '" alt="">' : '<span class="rp792-ava rp792-ava-init">' + esc(String(a.name || "?").charAt(0).toUpperCase()) + '</span>') +
       '<span class="rp792-cardtx"><span class="rp792-cardname">' + esc(a.name || "") + '</span><span class="rp792-carduser">@' + esc(a.username || "") + '</span></span>' +
       (prem ? '<span class="rp792-cardprem">Premium</span>' : "") + '</div>' +
+      /* [RP-V7.795] Your profile — Rizz Plaza ID + Music on profile,
+         clean V7.792-pattern rows (the 792 stylesheet rides this
+         build), wired in wireSettings below. */
+      '<div class="rp792" id="rp795SetBlock">' +
+      '<p class="rp792-sec">Your profile</p>' +
+      '<div class="rp792-group">' +
+      row795({ id: "rpSetId795", icon: IC795.link, label: "Rizz Plaza ID", val: esc("rizzplaza.com/@" + uname795) }) +
+      row795({ id: "rpSetSongOn795", icon: IC795.music, label: "Music on profile", val: songOn795 ? "On" : "Off" }) +
+      row795({ id: "rpSetSongPick795", icon: IC795.music, label: "Profile song", val: songVal795 }) +
+      '</div></div>' +
       '<div class="rp792-group">' +
       row792({ icon: IC792.contrast, label: "Appearance", val: appVal, attrs: 'data-sub792="appearance"' }) +
       row792({ icon: "Aa", label: rpT("set_letter_row"), val: esc(fontName), valStyle: "font-family:" + fontStack(cur.letterStyle), attrs: 'data-sub792="font"' }) +
@@ -98895,6 +99191,7 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
       secEnd792() +
       '</div>';
     window.openSheet(html);
+    markSetFull799(); // [RP-V7.799] Settings opens as a full-screen page
     wireSettings(false);
     loadBlockedIntoSettings();
     watchInjected792();
@@ -98940,6 +99237,34 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
         var k = b.getAttribute("data-chan792");
         for (var i = 0; i < CHAN792.length; i++) if (CHAN792[i].key === k) openChanSub792(CHAN792[i]);
       });
+    });
+    var idb795 = $("rpSetId795"); // [RP-V7.795] Rizz Plaza ID — the row copies the member's public link
+    if (idb795) idb795.addEventListener("click", function () {
+      var a = acctRec(); var un = (a && a.username) || "";
+      if (!un) { toast2("Your Rizz Plaza ID appears once your @username is set.", 3000); return; }
+      var link = "https://rizzplaza.com/@" + un;
+      window.rpCopyText760(link, function () { toast2("Copied your Rizz Plaza link ✓", 2400); }, function () { toast2("Copy this link: " + link, 4200); });
+    });
+    var sob795 = $("rpSetSongOn795"); // [RP-V7.795] Music on profile → its sub-view
+    if (sob795) sob795.addEventListener("click", openSongSub795);
+    var spk795 = $("rpSetSongPick795"); // [RP-V7.795] Profile song → the catalog picker, scoped to catalog tracks only
+    if (spk795) spk795.addEventListener("click", function () {
+      window.rpSndOnUse501 = function (att) {
+        try { if (window.rpSndClear501) window.rpSndClear501(); } catch (e) { } /* the pick must not leak into the camera's attached sound */
+        if (!att || !att.trackId || /^os_/.test(String(att.trackId))) { toast2("Profile songs come from the Plaza catalog 🎵", 3200); openSettings(); return; }
+        var meta = window.rp795TrackMeta ? window.rp795TrackMeta(att.trackId) : null;
+        if (!meta) { toast2("That track isn't in the catalog anymore.", 3200); openSettings(); return; }
+        api("/api/account/profile-song", "POST", { trackId: meta.trackId, title: meta.title, artist: meta.artist, url: meta.url }).then(function (r) {
+          if (r.json && r.json.ok) {
+            if (r.json.user && window.rpAcctSyncUser) window.rpAcctSyncUser(r.json.user);
+            toast2("Profile song saved 🎵 " + meta.title, 2600);
+          } else toast2((r.json && r.json.error) || "Couldn't save your profile song — try again.", 3400);
+          openSettings();
+        });
+      };
+      window.rpSndCatalogOnly795 = true;
+      try { document.body.classList.add("rp795-catonly"); } catch (e) { }
+      if (window.rpSndOpen) window.rpSndOpen();
     });
     var pw = $("rpSetPw");
     if (pw) pw.addEventListener("click", openChangePassword);
@@ -99048,6 +99373,21 @@ body[data-holiday]:not([data-holiday=""]) #screen-online .scene { box-shadow: no
     });
   }
 
+  /* [RP-V7.799] Full-screen settings page: markSetFull799 tags the shared
+     overlay while the settings flow owns the sheet (the CSS block above
+     pins the pair to the visible viewport); a guarded observer removes
+     the tag the moment the overlay closes, so no other sheet inherits
+     it. Both writes fire only when the state actually changes. */
+  function markSetFull799() {
+    var ov = document.getElementById("overlay");
+    if (ov && !ov.classList.contains("rp-setfull799")) ov.classList.add("rp-setfull799");
+  }
+  try {
+    var ov799 = document.getElementById("overlay");
+    if (ov799 && window.MutationObserver) new MutationObserver(function () {
+      if (!ov799.classList.contains("open") && ov799.classList.contains("rp-setfull799")) ov799.classList.remove("rp-setfull799");
+    }).observe(ov799, { attributes: true, attributeFilter: ["class"] });
+  } catch (e) { }
   /* ---------------- wiring ---------------- */
   window.rpOpenSettings = openSettings;
   window.rpSettingsStyles = STYLES;
@@ -102804,7 +103144,7 @@ html, body { overflow-x: clip; }
     document.querySelectorAll("." + TK + "-drawer").forEach(function (d) { d.remove(); });
   }
   function drRow(key, label) {
-    return '<button type="button" class="' + TK + '-dr-row rp421-row" data-rp421="' + key + '"><span>' + label + '</span><span class="' + TK + '-dr-chev">›</span></button>';
+    return '<button type="button" class="' + TK + '-dr-row rp421-row" data-rp421="' + key + '"><span class="rp796-lb"><span class="rp796-ic">' + (RP796IC[key] || "") + '</span><span>' + label + '</span></span><span class="' + TK + '-dr-chev">' + RP796IC.chev + '</span></button>';
   }
   function injectDrawer421() {
     var panel = document.querySelector("." + TK + "-dr-panel");
@@ -102815,11 +103155,11 @@ html, body { overflow-x: clip; }
     wrap.className = "rp421-grp";
     wrap.innerHTML =
       '<div class="' + TK + '-dr-h">Personal tools</div>' +
-      drRow("activity", "📊 Activity center") +
-      drRow("qr", "🔳 Your QR code") +
+      drRow("activity", "Activity center") +
+      drRow("qr", "Your QR code") +
       '<div class="' + TK + '-dr-h">Creation &amp; business tools</div>' +
-      drRow("biz", "💼 Business Suite") +
-      drRow("promote", "🚀 Promote");
+      drRow("biz", "Business Suite") +
+      drRow("promote", "Promote");
     bal.parentNode.insertBefore(wrap, bal.nextSibling);
     wrap.querySelector('[data-rp421="activity"]').addEventListener("click", function () { closeDrawer421(); openActivity421(); });
     wrap.querySelector('[data-rp421="qr"]').addEventListener("click", function () { closeDrawer421(); openQr421(); });
@@ -102842,8 +103182,9 @@ html, body { overflow-x: clip; }
     $("rp421Back").addEventListener("click", closeSheet421);
     return $("rp421Body");
   }
+  var RL_ICONS796 = { rp421BizAds: "mega", rp421BizStore: "store", rp421BizEarn: "wallet", rp421LikedRow: "heart", rp421EarnRow: "activity" }; /* [RP-V7.796] */
   function rowLink(id, main, sub) {
-    return '<button type="button" class="rp421-rowlink" id="' + id + '"><span>' + main + (sub ? "<small>" + sub + "</small>" : "") + '</span><span class="rp421-chev">›</span></button>';
+    return '<button type="button" class="rp421-rowlink" id="' + id + '"><span class="rp796-lb"><span class="rp796-ic">' + (RP796IC[RL_ICONS796[id]] || RP796IC.chev) + '</span><span>' + main + (sub ? "<small>" + sub + "</small>" : "") + '</span></span><span class="rp421-chev">' + RP796IC.chev + '</span></button>';
   }
 
   /* ---------------- Activity center ---------------- */
@@ -102878,9 +103219,9 @@ html, body { overflow-x: clip; }
   }
   function openActivity421() {
     var body = openSheet421("📊 Activity center",
-      rowLink("rp421LikedRow", "❤️ Liked posts", "The posts you've liked — on your profile") +
+      rowLink("rp421LikedRow", "Liked posts", "The posts you've liked — on your profile") +
       '<h4 class="rp421-h">Gifts &amp; money</h4><div id="rp421Tx"><p class="rp421-muted">Loading your activity…</p></div>' +
-      '<div style="margin-top:14px">' + rowLink("rp421EarnRow", "💰 Full history in Earn", "Balance, earnings and cash-out") + "</div>");
+      '<div style="margin-top:14px">' + rowLink("rp421EarnRow", "Full history in Earn", "Balance, earnings and cash-out") + "</div>");
     $("rp421LikedRow").addEventListener("click", function () { closeSheet421(); openLiked421(); });
     $("rp421EarnRow").addEventListener("click", function () { closeSheet421(); try { if (window.openEarnings) window.openEarnings(); } catch (e) { } });
     jget("/api/money/history").then(function (h) {
@@ -103143,9 +103484,9 @@ html, body { overflow-x: clip; }
   /* ---------------- Business Suite ---------------- */
   function openBiz421() {
     var body = openSheet421("💼 Business Suite",
-      rowLink("rp421BizAds", "📣 Business Ads", "Your ad on the Plaza home and in the Home stream · $19.99/mo") +
-      rowLink("rp421BizStore", "🏪 My store", "Your Plaza Store listings and sales") +
-      rowLink("rp421BizEarn", "💰 Earn", "Balance, earnings and cash-out"));
+      rowLink("rp421BizAds", "Business Ads", "Your ad on the Plaza home and in the Home stream · $19.99/mo") +
+      rowLink("rp421BizStore", "My store", "Your Plaza Store listings and sales") +
+      rowLink("rp421BizEarn", "Earn", "Balance, earnings and cash-out"));
     $("rp421BizAds").addEventListener("click", function () {
       closeSheet421();
       try { if (window.openEarnings) window.openEarnings(); } catch (e) { }
@@ -103381,7 +103722,7 @@ html, body { overflow-x: clip; }
   function renderViewsOff422(body) {
     body.innerHTML =
       '<div class="rp422-eye">👁️</div>' +
-      '<p class="rp422-muted" style="text-align:center;font-size:15px;color:#f2f2f5;font-weight:700">See who viewed your profile</p>' +
+      '<p class="rp422-muted" style="text-align:center;font-size:15px;color:var(--ink);font-weight:700">See who viewed your profile</p>' +
       '<p class="rp422-muted">Turn on viewer history to see who viewed your profile in the past 30 days. It works both ways, like TikTok: you\'ll only see viewers who have viewer history on too, and you\'ll only appear in other people\'s viewer lists while yours is on.</p>' +
       '<p class="rp422-muted">Your history starts when you turn it on — views from before aren\'t listed.</p>' +
       '<button type="button" class="rp422-bigbtn" id="rp422TurnOn">Turn on viewer history</button>';
@@ -103411,7 +103752,7 @@ html, body { overflow-x: clip; }
       if (!j || !j.ok) return;
       if (!j.enabled) { toast422("Viewer history is off — turn it on to start your history"); return; }
       body.innerHTML =
-        '<p class="rp422-muted" style="font-size:15px;color:#f2f2f5;font-weight:700">Viewer history is on</p>' +
+        '<p class="rp422-muted" style="font-size:15px;color:var(--ink);font-weight:700">Viewer history is on</p>' +
         '<p class="rp422-muted">Turn it off and you\'ll stop seeing who views your profile — and you\'ll stop appearing in other people\'s viewer lists.</p>' +
         '<button type="button" class="rp422-bigbtn" id="rp422TurnOff">Turn off viewer history</button>' +
         '<button type="button" class="rp422-ghostbtn" id="rp422KeepOn">Keep it on</button>';
@@ -103470,8 +103811,8 @@ html, body { overflow-x: clip; }
       '<div id="rp422Results"></div>' +
       '<div id="rp422Home">' +
       '<div class="rp422-h">Your code &amp; invites</div>' +
-      '<button type="button" class="rp422-rowlink" id="rp422QrRow"><span>🔳 Use QR code<small>Show your QR code — it carries the RP logo and opens your profile</small></span><span class="rp422-chev">›</span></button>' +
-      '<button type="button" class="rp422-rowlink" id="rp422InviteRow"><span>📣 Invite friends<small>Share your Rizz Plaza profile link</small></span><span class="rp422-chev">›</span></button>' +
+      '<button type="button" class="rp422-rowlink" id="rp422QrRow"><span class="rp796-lb"><span class="rp796-ic">' + RP796IC.qr + '</span><span>Use QR code<small>Show your QR code — it carries the RP logo and opens your profile</small></span></span><span class="rp422-chev">' + RP796IC.chev + '</span></button>' +
+      '<button type="button" class="rp422-rowlink" id="rp422InviteRow"><span class="rp796-lb"><span class="rp796-ic">' + RP796IC.share + '</span><span>Invite friends<small>Share your Rizz Plaza profile link</small></span></span><span class="rp422-chev">' + RP796IC.chev + '</span></button>' +
       '<div class="rp422-h">Suggested accounts</div>' +
       '<div id="rp422Sugg"><p class="rp422-muted">Loading…</p></div>' +
       "</div>";
@@ -110872,9 +111213,9 @@ window.rpOpenSavedSheet349 = function () {
       '<div class="tk417-dr-name">' + esc(name || "Profile") + '</div>' +
       (username ? '<div class="tk417-dr-user">@' + esc(username) + '</div>' : "") +
       '<div class="tk417-dr-h">Assets</div>' +
-      '<button type="button" class="tk417-dr-row" data-dr="balance"><span>🪙 Balance</span><span class="tk417-dr-val" id="tk417BalVal">…</span></button>' +
+      '<button type="button" class="tk417-dr-row" data-dr="balance"><span class="rp796-lb"><span class="rp796-ic">' + RP796IC.coin + '</span><span>Balance</span></span><span class="tk417-dr-val" id="tk417BalVal">…</span></button>' +
       '<div class="tk417-dr-h">Account</div>' +
-      '<button type="button" class="tk417-dr-row" data-dr="settings"><span>⚙️ Settings and privacy</span><span class="tk417-dr-chev">›</span></button>' +
+      '<button type="button" class="tk417-dr-row" data-dr="settings"><span class="rp796-lb"><span class="rp796-ic">' + RP796IC.sliders + '</span><span>Settings and privacy</span></span><span class="tk417-dr-chev">' + RP796IC.chev + '</span></button>' +
       '<p class="tk417-dr-note">Log out lives in Settings — Profile → Settings → Log out.</p>' +
       '</div>';
     document.body.appendChild(dr);
@@ -113151,7 +113492,7 @@ html.rp-railfit2 .reel-views { font-size: 11.5px; }
   }
   function restore() { field = null; unsetStyles(); }
   function reveal() {
-    if (!field || !applied) return;
+    if (!field || !applied || !document.contains(field)) return; // [RP-V7.799] a destroyed field reveals nothing
     var vv = window.visualViewport; if (!vv) return;
     var fr = field.getBoundingClientRect();
     var visTop = vv.offsetTop || 0, visBot = visTop + vv.height;
@@ -113162,6 +113503,16 @@ html.rp-railfit2 .reel-views { font-size: 11.5px; }
   }
   function apply() {
     if (!field) return;
+    /* [RP-V7.799] Re-validate the field on EVERY application: if it was
+       destroyed by a sheet-content swap (openSheet replaces #sheet's
+       innerHTML — WebKit does not reliably fire focusout for a removed
+       node), is no longer inside the sheet, or no longer holds focus,
+       the focus is stale and must never drive geometry again. Without
+       this, the stale field kept the lift armed into later sheets and
+       every visualViewport fluctuation rewrote the sheet's max-height
+       and the overlay's padding — the Settings sheet pumping between
+       heights on Branden's phone (Dec 21, 2026). */
+    if (!document.contains(field) || !sh.contains(field) || document.activeElement !== field) { restore(); return; }
     var kb = overlap();
     if (kb < 80 || !ov.classList.contains("open")) { if (applied) unsetStyles(); return; }
     if (ov.classList.contains("rpdm-full")) {
@@ -124315,7 +124666,7 @@ html.founder698-me #pfName::after { content: "FOUNDER & CEO"; }
   window.renderViewsLocked692 = function (body, count) {
     body.innerHTML =
       '<div class="rp422-eye">👁️</div>' +
-      '<p class="rp422-muted" style="text-align:center;font-size:15px;color:#f2f2f5;font-weight:700">' + (count > 0 ? count + (count === 1 ? " person" : " people") + " viewed your profile" : "See who viewed your profile") + '</p>' +
+      '<p class="rp422-muted" style="text-align:center;font-size:15px;color:var(--ink);font-weight:700">' + (count > 0 ? count + (count === 1 ? " person" : " people") + " viewed your profile" : "See who viewed your profile") + '</p>' +
       '<p class="rp422-muted">Premium members see exactly who viewed their profile. Join Premium to unlock your viewer list.</p>' +
       '<button type="button" class="rp422-bigbtn" id="rp692ViewsBtn">⭐ See who viewed me — Premium</button>';
     var b = document.getElementById("rp692ViewsBtn");
@@ -127379,5 +127730,168 @@ html.rp-day #tabbarWrap798 > #tabbar { background: rgba(255, 255, 255, .97) !imp
   } catch (e) {}
 })();
 </script>
+<script>
+/* [RP-V7.796] line-icon set for the clean-style rows (profile drawer,
+   V7.421/422 sheets, Earn sheet) — the same 24px thin-stroke family as
+   V7.792's Settings icons. Global on purpose: every consumer runs on a
+   user tap, after all scripts have loaded. */
+window.RP796IC = (function () {
+  function S(inner) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>"; }
+  return {
+    chev: S('<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>'),
+    coin: S('<circle cx="12" cy="12" r="8.4"/><path d="M12 6.9v10.2M15.1 8.7c-.7-.9-1.8-1.3-3.1-1.3-1.8 0-3.1 1-3.1 2.2 0 3.1 6.2 1.7 6.2 4.1 0 1.3-1.4 2.2-3.1 2.2-1.3 0-2.5-.4-3.2-1.3"/>'),
+    sliders: S('<path d="M5 7.2h6.2M15.8 7.2H19M5 12h2.8M12.2 12H19M5 16.8h9.8M18.2 16.8H19"/><circle cx="13.5" cy="7.2" r="1.9"/><circle cx="10" cy="12" r="1.9"/><circle cx="16.5" cy="16.8" r="1.9"/>'),
+    activity: S('<path d="M4.5 4.5v15h15"/><path d="M8.5 15.5v-4M12.5 15.5v-7M16.5 15.5v-5.5"/>'),
+    biz: S('<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3.5 12.5h17"/>'),
+    qr: S('<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><path d="M13.5 13.5h3v3h-3zM17 17h3v3h-3z"/>'),
+    views: S('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>'),
+    mega: S('<path d="M4 10.8v2.4A1.3 1.3 0 0 0 5.3 14.5H7l7.5 4.3V5.2L7 9.5H5.3A1.3 1.3 0 0 0 4 10.8Z"/><path d="M18.3 9.7a3.6 3.6 0 0 1 0 4.6M7 14.5V18"/>'),
+    promote: S('<path d="M12 3c2.8 1.8 4.2 5 4.2 8.2l-4.2 4.2-4.2-4.2C7.8 8 9.2 4.8 12 3Z"/><circle cx="12" cy="9" r="1.8"/><path d="M7.8 13.5c-.6 1.8-1.8 3-3.3 3.7 1.9.3 3.7-.2 5-1.2M16.2 13.5c.6 1.8 1.8 3 3.3 3.7-1.9.3-3.7-.2-5-1.2"/>'),
+    store: S('<path d="M4.6 9.3 5.9 4.2h12.2l1.3 5.1"/><path d="M4.6 9.3a2.55 2.55 0 0 0 5 0 2.55 2.55 0 0 0 4.8 0 2.55 2.55 0 0 0 5 0"/><path d="M5.6 11.8v7.7h12.8v-7.7M9.8 19.5v-4.2h4.4v4.2"/>'),
+    wallet: S('<path d="M4 7.6A2.6 2.6 0 0 1 6.6 5h10.9A2.6 2.6 0 0 1 20 7.6v8.8a2.6 2.6 0 0 1-2.5 2.6H6.6A2.6 2.6 0 0 1 4 16.4Z"/><path d="M4 8.6h16"/><circle cx="16.7" cy="13.8" r="1.1" fill="currentColor" stroke="none"/>'),
+    heart: S('<path d="M12 20s-7.3-4.7-7.3-10A4.15 4.15 0 0 1 12 7.3a4.15 4.15 0 0 1 7.3 2.7c0 5.3-7.3 10-7.3 10Z"/>'),
+    share: S('<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="5.5" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.1-4.1M8.2 13.2l7.1 4.1"/>'),
+    gift: S('<rect x="4" y="10" width="16" height="3.8"/><path d="M6 13.8V20h12v-6.2M12 10v10M12 10s-4.6.1-5.6-1.2C5.5 7.6 6.6 5.9 8.2 5.9c1.9 0 3.3 2 3.8 4.1Zm0 0s4.6.1 5.6-1.2c.9-1.2-.2-2.9-1.8-2.9-1.9 0-3.3 2-3.8 4.1Z"/>'),
+    film: S('<rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M8 4.5v15M4 9h4M4 15h4M16 9h4M16 15h4"/>'),
+    tag: S('<path d="M4 4h7.2L20 12.8a2 2 0 0 1 0 2.8l-4.4 4.4a2 2 0 0 1-2.8 0L4 11.2Z"/><circle cx="8.6" cy="8.6" r="1.5"/>'),
+    x: S('<path d="M6 6l12 12M18 6 6 18"/>')
+  };
+})();
+</script>
+<style>
+/* ================= [RP-V7.796] CLEAN-STYLE PAGE SWEEP =================
+   Branden, Dec 21, 2026: the V7.792 Settings look — "That's how i want
+   the rest of pages" — carried to the profile drawer, the V7.421/422
+   sheets, the Earn sheet, the wallet sheets, the owner panel, My Store,
+   Friends, and the Leaderboard chrome. Same design system as V7.792:
+   plain rows = small thin line icon + clean label + gray value + ›,
+   small gray section headers, hairlines, no pills / segmented controls /
+   boxed buttons on control rows. All colors ride the appearance theme
+   vars (--ink / --ink-soft / --line / --chip / --bg), so every restyled
+   surface follows the Auto/White/Black switch exactly like Settings.
+
+   OWNER CLARIFICATION (Dec 21, 6:22 PM) — "Keep lettering and colors":
+   display lettering (chunky bold headings / feature titles) is NOT
+   touched; brand colors stay — primary CTAs keep their filled RED
+   buttons (.btn-primary, .btn-big, .rp422-bigbtn, .rp421-btn-red, the
+   red-CTA glow rule), gold stays gold (owner totals, grant/broadcast
+   buttons, milestone chips, held-earnings banner), and every ACTIVE
+   glow (tab bar, market tabs/chips, leaderboard tab, plaza-glow,
+   live/pot glow) is preserved. This block only flattens SECONDARY
+   control rows and list chrome. No handlers, ids, endpoints, or
+   storage change anywhere — presentation only. */
+
+/* ---- shared row system (mirrors .rp792-*) ---- */
+.rp796-group { margin-top: 6px; }
+.rp796-row { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: none; border-bottom: 1px solid var(--line); color: var(--ink); font: inherit; font-size: 15px; text-align: left; padding: 11px 2px; cursor: pointer; }
+.rp796-row:last-child { border-bottom: none; }
+.rp796-ic { flex: 0 0 auto; width: 21px; height: 21px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); }
+.rp796-ic svg { width: 21px; height: 21px; display: block; }
+.rp796-lb { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.rp796-val { flex: 0 0 auto; color: var(--ink-soft); font-size: 15px; white-space: nowrap; }
+.rp796-chev { flex: 0 0 auto; width: 17px; height: 17px; color: var(--ink-soft); display: inline-flex; }
+.rp796-chev svg { width: 17px; height: 17px; display: block; }
+.rp796-sec { font-size: 13px; font-weight: 600; color: var(--ink-soft); margin: 20px 2px 2px; text-transform: none; letter-spacing: normal; }
+
+/* ---- 1) Profile drawer (tk417) ---- */
+.tk417-dr-panel { background: var(--bg); border-left-color: var(--line); }
+.tk417-dr-name { color: var(--ink); }
+.tk417-dr-user { color: var(--ink-soft); }
+.tk417-dr-h { font-size: 13px; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--ink-soft); margin: 20px 2px 2px; }
+.tk417-dr-row { padding: 11px 2px; border-bottom-color: var(--line); color: var(--ink); font-weight: 400; font-size: 15px; }
+.tk417-dr-val { color: var(--ink-soft); font-weight: 400; font-size: 15px; }
+.tk417-dr-note { color: var(--ink-soft); }
+.tk417-dr-chev { width: 17px; height: 17px; color: var(--ink-soft); display: inline-flex; }
+.tk417-dr-chev svg { width: 17px; height: 17px; display: block; }
+
+/* ---- profile page-2 blocks (tk417) ---- */
+.tk417-p2title { font-size: 13px; font-weight: 600; color: var(--ink-soft); text-transform: none; letter-spacing: normal; }
+.tk417-gal417 { background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); padding: 11px 2px; font-weight: 400; }
+
+/* ---- profile screen action row (Settings / Bulletin / Friends) ----
+   secondary text actions now; #btnProfileBackTop keeps .plaza-glow. */
+#screen-profile .btn-row > #pfSettingsBtn,
+#screen-profile .btn-row > #pfBoardBtn740,
+#screen-profile .btn-row > #pfFriendsBtn761 { background: none !important; border: none !important; border-radius: 0; color: var(--ink); font-size: 14.5px; font-weight: 600; padding: 8px 6px !important; box-shadow: none; }
+
+/* ---- 2+3) V7.421 / V7.422 sheets (Business Suite, Activity, QR, Views, Find friends) ---- */
+.rp421-overlay, .rp422-overlay { background: var(--bg); color: var(--ink); }
+.rp421-body, .rp422-body { color: var(--ink); }
+.rp421-qruser { color: var(--ink); }
+.rp422-avinit { background: var(--chip); color: var(--ink); }
+.rp422-search { background: var(--chip); border-color: var(--line); color: var(--ink); }
+.rp421-head, .rp422-head { border-bottom-color: var(--line); }
+.rp421-head h3, .rp422-head h3 { color: var(--ink); }
+.rp421-back, .rp422-back, .rp422-gear { background: none; border: none; border-radius: 0; color: var(--ink); font-weight: 600; }
+.rp421-h, .rp422-h { font-size: 13px; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--ink-soft); margin: 20px 2px 2px; }
+.rp421-muted, .rp422-muted { color: var(--ink-soft); }
+.rp421-rowlink, .rp422-rowlink { background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 11px 2px; margin: 0; color: var(--ink); font-weight: 400; font-size: 15px; }
+.rp421-rowlink small, .rp422-rowlink small { color: var(--ink-soft); font-weight: 400; }
+.rp421-chev, .rp422-chev { width: 17px; height: 17px; color: var(--ink-soft); display: inline-flex; font-size: 0; }
+.rp421-chev svg, .rp422-chev svg { width: 17px; height: 17px; display: block; }
+.rp421-btn { background: none; border: none; border-radius: 0; color: var(--ink); font-weight: 600; font-size: 14.5px; padding: 6px 2px; }
+/* .rp421-btn-red and .rp422-bigbtn stay filled RED (primary CTAs). */
+.rp422-ghostbtn { background: none; border: none; border-radius: 0; color: var(--ink); font-weight: 600; font-size: 14.5px; padding: 10px 2px; }
+.rp421-txrow { border-bottom-color: var(--line); padding: 11px 2px; }
+.rp421-txdate { color: var(--ink-soft); }
+.rp422-prow { border-bottom-color: var(--line); padding: 11px 2px; }
+.rp422-pname { color: var(--ink); }
+.rp422-psub { color: var(--ink-soft); }
+/* .rp422-fbtn stays filled RED (Follow = primary action). Its "on"
+   state and Message become clean themed chips that work in white mode. */
+.rp422-fbtn.on, .rp422-mbtn { background: var(--chip); color: var(--ink); border: 1px solid var(--line); }
+.rp422-xbtn { color: var(--ink-soft); }
+
+/* ---- 4) Wallet / server-earnings sheets ---- */
+.rp796-wallet h4 { font-size: 13px !important; font-weight: 600; color: var(--ink-soft); margin: 18px 2px 2px; }
+.rp796-wallet .rpM-hrow { border-bottom: 1px solid var(--line); padding: 11px 2px; font-weight: 400; font-size: 14.5px; }
+.rp796-wallet .btn-mini:not(.btn-big) { background: none; border: none; border-radius: 0; color: var(--ink); font-weight: 600; font-size: 14px; padding: 4px 0 4px 10px; box-shadow: none; }
+/* .btn-big CTAs in these sheets (Connect payouts / Go Premium) keep
+   their filled button treatment + red glow — untouched on purpose. */
+.auc-sale-row { padding: 11px 2px; border-bottom-color: var(--line); font-weight: 400; }
+
+/* ---- 5) Owner panel boxes (inside the Earn sheet) ----
+   Containers flatten to hairline groups; the data itself (gold total,
+   gold milestone bar + chips, rows) keeps its colors. The box action
+   buttons stay filled: grant = gold, broadcast = gold (red when
+   armed), delete = red. Only the small inline row-action buttons
+   (Suspend / Restore / Delete / Cancel delete / Deny appeal / Refund /
+   Refresh) flatten to plain text, red for destructive. */
+.rp-owner-sales { background: none; border: none; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 2px 6px; margin-top: 18px; text-align: left; }
+.rp-owner-sales h4 { font-size: 15.5px; font-weight: 700; color: var(--ink); margin: 0 0 8px; }
+.rp-os-row { border-top-color: var(--line); padding: 9px 0; }
+.rp-os-note { color: var(--ink-soft); opacity: 1; }
+.rp-og-row input, .rp-ob-ta { background: var(--chip); border-color: var(--line); color: var(--ink); }
+.rp-age-suspend, .rp-del-acct, .rp-del-deny, .rp-auc-refund383, .rp-auc-deny383 { background: none !important; border: none !important; border-radius: 0 !important; color: #f0433a !important; font-weight: 600 !important; font-size: 13.5px !important; padding: 4px 6px !important; box-shadow: none !important; }
+.rp-age-restore, .rp-del-cancel, .rp-tel-refresh479 { background: none !important; border: none !important; border-radius: 0 !important; color: var(--ink) !important; font-weight: 600 !important; font-size: 13.5px !important; padding: 4px 6px !important; box-shadow: none !important; }
+.rp-owner-sales [data-cr286-act] { background: none !important; border: none !important; border-radius: 0 !important; font-weight: 600 !important; font-size: 13.5px !important; padding: 4px 6px !important; box-shadow: none !important; color: var(--ink) !important; }
+.rp-owner-sales [data-cr286-act="restore"] { color: #2fbf71 !important; }
+.rp-owner-sales [data-cr286-act="takedown"] { color: #f0433a !important; }
+html.rp-day .rp-age-suspend, html.rp-day .rp-del-acct, html.rp-day .rp-del-deny, html.rp-day .rp-auc-refund383, html.rp-day .rp-auc-deny383, html.rp-day .rp-owner-sales [data-cr286-act="takedown"] { color: #d92d20 !important; }
+html.rp-day .rp-owner-sales [data-cr286-act="restore"] { color: #1c7c43 !important; }
+
+/* ---- 6) Market / My Store ---- */
+.store-sec { font-size: 13px; font-weight: 600; color: var(--ink-soft); margin: 20px 2px 2px; }
+.store-row { padding: 11px 0; border-top-color: var(--line); }
+#screen-store .btn-mini:not(.plaza-glow) { background: none; border: none; border-radius: 0; color: var(--ink); font-weight: 600; font-size: 14px; padding: 4px 0 4px 10px; box-shadow: none; }
+/* .mkt-tab / .mkt-chip keep their red active glow; .mkt-promorow keeps
+   its red active glow border; .btn-primary CTAs untouched. */
+
+/* ---- 7) Friends (fr761) ---- */
+.fr761-sec { font-size: 13px; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--ink-soft); margin: 20px 2px 2px; }
+.fr761-row { padding: 11px 2px; border-bottom-color: var(--line); }
+.fr761-name { color: var(--ink); }
+.fr761-sub { color: var(--ink-soft); }
+.fr761-back { background: none; border: none; border-radius: 0; color: var(--ink); font-weight: 600; min-height: 0; padding: 10px 8px; }
+.fr761-act { background: none; border: none; border-radius: 0; color: var(--ink-soft); font-weight: 600; padding: 6px 4px; }
+/* .fr761-act.acc (Accept) stays filled RED — the row's primary action. */
+html.rp-day .fr761-ovl .fr761-back { color: #050505 !important; }
+html.rp-day .fr761-act { background: none !important; border: none !important; color: #65676b !important; }
+
+/* ---- 8) Leaderboard chrome (lb754) — rows were already hairlines;
+   metrics aligned to the system. Title lettering, red tab glow and
+   the red "you" bar are display/brand treatment: untouched. ---- */
+.lb754-row { padding: 11px 2px; }
+</style>
 </body>
 </html>
