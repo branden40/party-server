@@ -85032,10 +85032,34 @@ button.rp72-chip{ cursor:pointer; }
       firstThursday.setUTCDate(firstThursday.getUTCDate() - fDay + 3);
       return 1 + Math.round((date - firstThursday) / 6048e5);
     }
+    // [RP-V7.807] CLEAN-SCENE LAW (Branden, Dec 22, 2026 — "Change
+    // the rooms if you see a beer or drinking alcohol background or
+    // smoking nothing negative"): a full visual audit of all 95 pool
+    // posters found alcohol in roof 1/3/4/5, beach 1/2/3/5, garden
+    // 1-5, foodie 1-5, love 1-5, neon 4/5 and games 4 (no smoking
+    // anywhere). Until the replacement uploads land, the rotation
+    // runs on clean scenes only: roof and beach keep their one
+    // clean member, neon and games rotate through their clean
+    // members, and garden/foodie/love borrow a clean same-spirit
+    // pool (garden->wellness, foodie->friends, love->music). The
+    // error fallback for a clean-law room is its first CLEAN
+    // member, never scene #1. Every other room is unchanged.
+    var RP807_BORROW = { garden: "wellness", foodie: "friends", love: "music" };
+    var RP807_CLEAN = { roof: [2], beach: [4], neon: [1, 2, 3], games: [1, 2, 3, 5] };
     function sceneCandidates(sceneId) {
-      var base = SCENE_BASE + sceneId;
-      var n = POOL[sceneId] || 1;
+      var fileId = RP807_BORROW[sceneId] || sceneId;
+      var base = SCENE_BASE + fileId;
       var slot1 = { jpg: base + ".jpg", mp4: base + ".mp4" };
+      var clean = RP807_CLEAN[sceneId];
+      if (clean) {
+        var cp = etYmd();
+        var pick = clean[isoWeekNumber(cp.y, cp.m, cp.d) % clean.length];
+        var first = clean[0];
+        var pickObj = pick === 1 ? slot1 : { jpg: base + "-" + pick + ".jpg", mp4: base + "-" + pick + ".mp4" };
+        if (pick === first) return [pickObj];
+        return [pickObj, first === 1 ? slot1 : { jpg: base + "-" + first + ".jpg", mp4: base + "-" + first + ".mp4" }];
+      }
+      var n = POOL[fileId] || 1;
       if (n <= 1) return [slot1];
       var p = etYmd();
       var slot = (isoWeekNumber(p.y, p.m, p.d) % n) + 1; // this week's member, 1-based
@@ -85176,7 +85200,10 @@ button.rp72-chip{ cursor:pointer; }
     };
     window.rpScenePosterErr = function (img, roomId) {
       // [RP-V7.268] Week-pick poster missing -> scene #1's poster, then hide.
-      var base = SCENE_BASE + roomId + ".jpg";
+      // [RP-V7.807] Clean-law rooms fall back to their first clean
+      // member's poster instead (their scene #1 is an offender).
+      var cands807 = sceneCandidates(roomId);
+      var base = cands807[cands807.length - 1].jpg;
       if (img.getAttribute("src") !== base) img.src = base;
       else img.style.display = "none";
     };
