@@ -15202,6 +15202,7 @@ function photoPublicPost(p, uid, likesDb, commentsDb, repostsDb, gifts262, fanAc
       ...(subsOnly296 ? { subsOnly: true } : {}), ...(clubOnly298 ? { clubOnly: true } : {}), locked: true, // [RP-V7.298]
       author: author313p, // [RP-V7.313]
       authorId: p.owner || null,
+      authorPhoto: avatarOf497 && p.owner ? (avatarOf497(p.owner) || null) : null, // [RP-V7.812] the author's FACE (account photo via the thumb resolver) — the post's own photo stays in `photo`; card renderers showed the initial letter for every author while this field was missing
       ...collabPayload453(p, nameOf313), // [RP-V7.453] both names ride even the locked placeholder's byline
       photo: null,
       urls: [],
@@ -15235,6 +15236,7 @@ function photoPublicPost(p, uid, likesDb, commentsDb, repostsDb, gifts262, fanAc
     ...(clubOnly298 ? { clubOnly: true } : {}), // [RP-V7.298]
     shoutoutFor: p.shoutoutFor || null, // [RP-V7.300] fulfilled-shoutout marker (server record, never caption text)
     authorId: p.owner || null, // [RP-V7.296] the subscribe route rides every post payload
+    authorPhoto: avatarOf497 && p.owner ? (avatarOf497(p.owner) || null) : null, // [RP-V7.812] the author's FACE (account photo via the thumb resolver) — the post's own photo stays in `photo`; card renderers showed the initial letter for every author while this field was missing
     ...collabPayload453(p, nameOf313), // [RP-V7.453] collab byline fields (accepted or pending; the client shows the dual byline on accepted only)
     text: p.kind === "text" ? String(p.text || "") : "", // [RP-V7.278]
     tstyle: p.kind === "text" ? textStyle278(p.tstyle) : null, // [RP-V7.278]
