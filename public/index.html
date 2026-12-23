@@ -6130,23 +6130,41 @@ window.rpCopyText760 = function (text, onOk, onFail) {
     };
     </script>
     <script>
-/* [RP-V7.625] iOS password-AutoFill fix (Branden, Dec 3, 2026): this page carries sign-in password fields, so iOS offers saved passwords over the keyboard on ANY unhinted text field (story reply "Reply to...", comment boxes, DM input, search). Stamp autocomplete="off" on every non-credential input/textarea: once at boot for fields already in the DOM, and on a capture-phase focusin for fields the app builds later (the story reply box is JS-created, so the static pass cannot reach it). Guarded writes only: the attribute is set only when it does not already hold the target value. Credential fields are never touched: type="password", or an autocomplete of username/email/current-password/new-password/one-time-code/tel. */
+/* [RP-V7.809] Autocorrect/suggestions restore (Branden, Dec 23, 2026): V7.625's blanket autocomplete="off" stopped iOS offering saved passwords over the keyboard, but on iOS that same attribute also kills the keyboard suggestion bar and autocorrect on EVERY typing surface — comments, DMs, captions, room chat all lost suggestion words and correct spelling. Fix: keep the V7.625 protections exactly where they belong (credential fields never touched; short utility fields — search, names, titles — still get autocomplete="off"), but PROSE fields (any textarea, or a text input with maxlength >= 100: comment boxes, liveCommentInput, chatInput, rpDmInput, rpRoomChatInput, bio, captions) get typing help turned back ON: the autocomplete attribute is removed entirely and autocorrect="on", autocapitalize="sentences", spellcheck="true" are set. Same two reach paths as V7.625: a boot sweep for fields already in the DOM, and a capture-phase focusin for fields the app builds later. Guarded writes only: an attribute is written only when it does not already hold the target value. Credential fields are never touched: type="password", or an autocomplete of username/email/current-password/new-password/one-time-code/tel. */
 (function () {
-  var RP625_KEEP = { "username": 1, "email": 1, "current-password": 1, "new-password": 1, "one-time-code": 1, "tel": 1 };
-  function rpStampAutofillOff625(el) {
+  var RP809_KEEP = { "username": 1, "email": 1, "current-password": 1, "new-password": 1, "one-time-code": 1, "tel": 1 };
+  function rpIsProse809(el) {
+    if (el.tagName === "TEXTAREA") return true;
+    if (el.tagName !== "INPUT") return false;
+    var t = String(el.getAttribute("type") || "").toLowerCase();
+    if (t && t !== "text") return false;
+    var ml = parseInt(el.getAttribute("maxlength"), 10);
+    return !isNaN(ml) && ml >= 100;
+  }
+  function rpSetGuarded809(el, name, value) {
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+  function rpFixTyping809(el) {
     if (!el || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return;
     if (el.tagName === "INPUT" && String(el.getAttribute("type") || "").toLowerCase() === "password") return;
     var ac = String(el.getAttribute("autocomplete") || "").toLowerCase();
-    if (RP625_KEEP[ac]) return;
-    if (ac !== "off") el.setAttribute("autocomplete", "off");
+    if (RP809_KEEP[ac]) return;
+    if (rpIsProse809(el)) {
+      if (el.hasAttribute("autocomplete")) el.removeAttribute("autocomplete");
+      rpSetGuarded809(el, "autocorrect", "on");
+      rpSetGuarded809(el, "autocapitalize", "sentences");
+      rpSetGuarded809(el, "spellcheck", "true");
+    } else if (ac !== "off") {
+      el.setAttribute("autocomplete", "off");
+    }
   }
-  function rpSweepAutofill625() {
+  function rpSweepTyping809() {
     var els = document.querySelectorAll("input, textarea");
-    for (var i = 0; i < els.length; i++) rpStampAutofillOff625(els[i]);
+    for (var i = 0; i < els.length; i++) rpFixTyping809(els[i]);
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rpSweepAutofill625);
-  else rpSweepAutofill625();
-  document.addEventListener("focusin", function (e) { rpStampAutofillOff625(e.target); }, true);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rpSweepTyping809);
+  else rpSweepTyping809();
+  document.addEventListener("focusin", function (e) { rpFixTyping809(e.target); }, true);
 })();
 </script>
 <script>
