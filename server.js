@@ -804,7 +804,7 @@ function roomState(room) {
   // [RP-V7.517] each seat carries the member's server-computed gifter
   // level (0 = no badge) so the live viewer stack can wear the gem
   // badges — the chat relay's V7.338 stamp, on the players payload.
-  return [...players.values()].filter((p) => p.room === room).map((p) => Object.assign({}, p, { glv: p.acctId ? gifterLevelOf338(p.acctId) : 0, spark519: p.acctId ? sparkStock519(p.acctId) : 0 })); // [RP-V7.519] spark stock rides the seat too
+  return [...players.values()].filter((p) => p.room === room).map((p) => Object.assign({}, p, { glv: p.acctId ? gifterLevelOf338(p.acctId) : 0, spark519: p.acctId ? sparkStock519(p.acctId) : 0, prem692: p.acctId ? (prem692Active(p.acctId) ? 1 : 0) : 0 })); // [RP-V7.519] spark stock rides the seat too // [RP-V7.811] the Premium stamp rides the seat too (the gold avatar frame reads it — server-stamped, never client-asserted)
 }
 
 // ---------------------------------------------------------------------------
@@ -23252,6 +23252,7 @@ app.get("/api/profile-views/mine", (req, res) => {
       at: new Date(at).toISOString(),
       iFollow: iFollowSet.has(u.id),
       followsMe: followsMeSet.has(u.id),
+      prem692: prem692Active(u.id) ? 1 : 0, // [RP-V7.811] Premium stamp — the Insights viewer list frames Premium viewers gold off it
     });
   }
   viewers.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -23261,6 +23262,171 @@ app.get("/api/profile-views/mine", (req, res) => {
   if (!prem692Active(ctx.user.id))
     return res.json({ ok: true, enabled: true, premiumRequired: true, viewers: [], count: capped.length });
   res.json({ ok: true, enabled: true, viewers: capped, count: capped.length });
+});
+
+// ---------------------------------------------------------------------------
+// [RP-V7.811] INSIGHTS — the owner-only aggregation behind the profile
+// Insights page (Branden approved the Dec 23 demo). ONE route, the
+// caller's own numbers only: requireAccount binds the read to the
+// token's account and there is no id parameter, so a member can only
+// ever read their own. Every figure is counted live from the stores
+// that already keep it — nothing is estimated or padded:
+//   - profile views: the RP-V7.422 store. profileViewsWeek counts
+//     view ROWS in the current ET week (a row is one viewer on one
+//     ET day — the store's own dedupe), profileViewsTotal the rows
+//     inside the store's 30-day window. The viewers LIST follows the
+//     /api/profile-views/mine rules exactly (owner's viewer-history
+//     setting on, each viewer's own setting on, blocked pairs hidden,
+//     live accounts only) filtered to this week, and — exactly like
+//     /mine — the list itself is a Premium perk: a non-Premium owner
+//     gets the true counts and premiumRequired, never the viewers.
+//   - reel views: mediaViewCount over the caller's own reels.
+//   - likes: heart-likes on the caller's own reels + likes on the
+//     caller's own photo posts.
+//   - new followers: the caller's own bell rows (kind "follow") in
+//     the current ET week, one per follower, kept only while that
+//     member still follows the caller in the social graph — the
+//     list is those followers, newest first.
+// "This week" = the ET calendar week starting Monday 00:00 ET.
+// ---------------------------------------------------------------------------
+function etWeekStart811(now) {
+  // Epoch ms of Monday 00:00 America/New_York of the week holding `now`.
+  const wd = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date(now));
+  const back = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[wd] || 0;
+  // Walk back one ET calendar day at a time (an ET day is 23–25 h, so
+  // step 20 h and re-key) until the ET day key is this week's Monday.
+  let t = now;
+  for (let i = 0; i < back; i++) {
+    const key = etDayKey422(t - 20 * 3600 * 1000);
+    // midnight ET of that previous day: guess UTC 05:00, then correct
+    // by the ET hour the guess lands on (the etDayKey422 pattern).
+    const [ky, km, kd] = key.split("-").map(Number);
+    let g = Date.UTC(ky, km - 1, kd, 5, 0, 0);
+    const hh = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23" }).format(new Date(g))) % 24;
+    t = g - hh * 3600 * 1000;
+  }
+  if (back === 0) {
+    const [ky, km, kd] = etDayKey422(now).split("-").map(Number);
+    let g = Date.UTC(ky, km - 1, kd, 5, 0, 0);
+    const hh = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23" }).format(new Date(g))) % 24;
+    t = g - hh * 3600 * 1000;
+  }
+  return t;
+}
+
+app.get("/api/insights/mine", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const me = ctx.user.id;
+  const now = Date.now();
+  const weekStart = etWeekStart811(now);
+  // --- profile views (RP-V7.422 store) ---
+  const pvDb = pruneProfileViews422(readProfileViews422(), now);
+  let profileViewsTotal = 0, profileViewsWeek = 0;
+  const latestByViewer = new Map(); // viewerId -> latest at (this week)
+  for (const r of pvDb.views) {
+    if (!r || r.p !== me || r.v === me) continue;
+    profileViewsTotal++;
+    if (r.at >= weekStart) {
+      profileViewsWeek++;
+      if (!latestByViewer.has(r.v) || latestByViewer.get(r.v) < r.at) latestByViewer.set(r.v, r.at);
+    }
+  }
+  // The viewers list — /api/profile-views/mine's visibility rules,
+  // week-filtered, Premium-gated exactly like /mine.
+  const viewersEnabled = !!settingsOf(ctx.user).viewerHistory;
+  let viewers = [];
+  if (viewersEnabled) {
+    const hidden = blockHiddenIds(me);
+    const sdbV = readSocial();
+    const iFollowSet = new Set(socialFollowingIds(sdbV, me));
+    const followsMeSet = new Set(socialFollowerIds(sdbV, me));
+    for (const [vid, at] of latestByViewer) {
+      if (hidden.has(vid)) continue;
+      const u = ctx.db.users.find((x) => x.id === vid);
+      if (!u || u.deletionAt || accountLockedOut(u)) continue;
+      if (!settingsOf(u).viewerHistory) continue; // the mutual rule
+      let photo = u.photo || null;
+      if (!photo) { try { const ph = accountPhotos(u); if (ph && ph[0]) photo = ph[0]; } catch (e) { } }
+      if (!photo) { try { photo = livePhotoForAccount(u); } catch (e) { } }
+      viewers.push({
+        id: u.id,
+        name: u.name,
+        username: u.username || "",
+        photo: rpAvatarThumb776(photo || null),
+        at: new Date(at).toISOString(),
+        iFollow: iFollowSet.has(u.id),
+        followsMe: followsMeSet.has(u.id),
+        prem692: prem692Active(u.id) ? 1 : 0,
+      });
+    }
+    viewers.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    viewers = viewers.slice(0, 200);
+  }
+  const viewersPremiumRequired = viewersEnabled && !prem692Active(me);
+  if (viewersPremiumRequired) viewers = []; // the list is Premium-only; the counts above stay true
+  // --- reel views + likes on my own posts ---
+  const vdb = readViews();
+  let reelViews = 0, likes = 0;
+  for (const r of listReels()) {
+    if (!r || reelAuthorKeyFor(ctx.db, r) !== me) continue;
+    reelViews += mediaViewCount(vdb, "reel:" + r.id);
+    likes += Array.isArray(r.heartLikes) ? r.heartLikes.length : 0;
+  }
+  try {
+    const plDb = readPhotoLikes();
+    const myPhotoIds = new Set();
+    for (const p of readPhotoPosts().posts) if (p && p.owner === me) myPhotoIds.add(p.id);
+    const photos = (plDb && plDb.photos) || {};
+    for (const pid of Object.keys(photos)) {
+      if (!myPhotoIds.has(pid)) continue;
+      const v = photos[pid];
+      likes += Array.isArray(v) ? v.length : (v && typeof v === "object" ? Object.keys(v).length : 0);
+    }
+  } catch (e) { }
+  // --- new followers this week (my own bell rows, still following) ---
+  const sdb = readSocial();
+  const followerSet = new Set(socialFollowerIds(sdb, me));
+  const folLatest = new Map(); // followerId -> latest at
+  for (const rem of (ctx.user.reminders || [])) {
+    if (!rem || rem.kind !== "follow" || !rem.fromId) continue;
+    const at = Date.parse(rem.at || "");
+    if (!(at >= weekStart) || !followerSet.has(rem.fromId)) continue;
+    if (!folLatest.has(rem.fromId) || folLatest.get(rem.fromId) < at) folLatest.set(rem.fromId, at);
+  }
+  const hiddenF = blockHiddenIds(me);
+  const followers = [];
+  for (const [fid, at] of folLatest) {
+    if (hiddenF.has(fid)) continue;
+    const u = ctx.db.users.find((x) => x.id === fid);
+    if (!u || u.deletionAt || accountLockedOut(u)) continue;
+    let photo = u.photo || null;
+    if (!photo) { try { const ph = accountPhotos(u); if (ph && ph[0]) photo = ph[0]; } catch (e) { } }
+    if (!photo) { try { photo = livePhotoForAccount(u); } catch (e) { } }
+    followers.push({
+      id: u.id,
+      name: u.name,
+      username: u.username || "",
+      photo: rpAvatarThumb776(photo || null),
+      at: new Date(at).toISOString(),
+      prem692: prem692Active(u.id) ? 1 : 0,
+    });
+  }
+  followers.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  res.json({
+    ok: true,
+    weekStart: new Date(weekStart).toISOString(),
+    profileViewsWeek,
+    profileViewsTotal,
+    viewersEnabled,
+    viewersPremiumRequired,
+    viewers,
+    reelViews,
+    likes,
+    newFollowers: followers.length,
+    followers: followers.slice(0, 200),
+    followersTotal: followerSet.size,
+  });
 });
 
 // [RP-V7.422] PEOPLE SEARCH for Find friends: match by display name
@@ -30683,12 +30849,17 @@ function giftPassHostLive714(recipientId) {
 // Mirror of the game client's GIFT_SHOP catalog (id -> charm cost). The
 // server charges the CATALOG cost — a client-sent amount is never
 // trusted for ledger math.
+// [RP-V7.811] +2 Premium-only gifts (Branden approved the Dec 23 demos):
+// goldenpeacock 2500 + genielamp 5000 — ids + prices mirror the
+// client's GIFT_SHOP exactly; both ride the V7.692 premium gate
+// (PREM692_GIFT_IDS below). Prices sit on existing rungs (2500 =
+// lion/rizzroar, 5000 = galaxy) — no existing gift is repriced.
 const MONEY_GIFT_TABLE = {
   heart: 1, rose: 5, coffee: 10, icecream: 25, donut: 30, clap: 50,
   heartburst: 60, thunderbolt: 75, fingerheart: 99, kiss: 100,
   fireworks: 200, motorcycle: 300, goldgloves: 450, sportscar: 500, worldtree: 510, // [RP-V7.199] +World Tree 500 ($5, Branden Nov 1, 2026) — catalog now 45 gifts
   loveballoon: 600, guardianpalm: 710, airplane: 800, moneygun: 999,
-  castle: 1000, goldencrown: 1000, ufobeam: 1100, volcano: 2000, foxshot: 2300, lion: 2500, rizzroar: 2500, plazaape: 2600, fattuesday: 2800, dragon: 3200, meteor: 4000, // [RP-V7.689] +Rizz Roar 2500 ($25, Branden Dec 7, 2026) // [RP-V7.197] +Plaza Ape 2500 ($25, Branden Nov 1, 2026) — catalog now 44 gifts // [RP-V7.221] +Fat Tuesday Frenzy 2500 ($25, Branden Nov 3, 2026) — catalog now 51 gifts
+  castle: 1000, goldencrown: 1000, goldenpeacock: 2500, genielamp: 5000, ufobeam: 1100, volcano: 2000, foxshot: 2300, lion: 2500, rizzroar: 2500, plazaape: 2600, fattuesday: 2800, dragon: 3200, meteor: 4000, // [RP-V7.689] +Rizz Roar 2500 ($25, Branden Dec 7, 2026) // [RP-V7.197] +Plaza Ape 2500 ($25, Branden Nov 1, 2026) — catalog now 44 gifts // [RP-V7.221] +Fat Tuesday Frenzy 2500 ($25, Branden Nov 3, 2026) — catalog now 51 gifts
   whale: 4500, galaxy: 5000, titanclash: 5100, rizzuniverse: 5200, starsurge: 5500, diamonds: 6000,
   rocket: 7500, ferriswheel: 9900, jet: 10000, nebuladragon: 10500, trex: 3000, skystepper: 3500, yacht: 15000,
   phoenix: 25000, universe: 50000,
@@ -30894,6 +31065,8 @@ const MONEY_GIFT_INFO = {
   lion: { name: "Golden Lion", tier: "big" },
   rizzroar: { name: "Rizz Roar", tier: "big" }, // [RP-V7.689]
   goldencrown: { name: "Golden Crown", tier: "big" }, // [RP-V7.692] Premium-only gift (server-gated below; hosts earn the standard 70%)
+  goldenpeacock: { name: "Golden Peacock", tier: "big" }, // [RP-V7.811] Premium-only gift (server-gated via PREM692_GIFT_IDS; hosts earn the standard 70%)
+  genielamp: { name: "Genie Lamp", tier: "big" }, // [RP-V7.811] Premium-only gift (server-gated via PREM692_GIFT_IDS; hosts earn the standard 70%)
   plazaape: { name: "Plaza Ape", tier: "big" },
   fattuesday: { name: "Fat Tuesday Frenzy", tier: "big" },
   dragon: { name: "Dragon", tier: "big" },
@@ -36292,7 +36465,7 @@ function goldenTouchActive681(acctId) {
 //      live/avatar tiers ride the server-issued state below.
 // ---------------------------------------------------------------------------
 const BG692_LUXURY_IDS = ["yacht", "penthouse", "mansion", "jet", "casino", "limo", "rooftop", "winecellar"];
-const PREM692_GIFT_IDS = { goldencrown: 1 };
+const PREM692_GIFT_IDS = { goldencrown: 1, goldenpeacock: 1, genielamp: 1 }; // [RP-V7.811] +Golden Peacock +Genie Lamp ride the same V7.692 gate
 const PREM692_DROP_PLAY = 25000;
 // [RP-V7.786 rev] Branden's final ruling (Dec 21, 2026): FREE stays 5 minutes — reelSec 300, reelBytes 500 MB, both exactly as live. PREMIUM is the long tier: reelSec 900 (10-15 min), reelBytes 1500 MB. reelDirectBytes (new — the direct-to-R2 cap): free 1024 MB = 300 s at up to ~27 Mbps, ~2.3x a full-rung 5-min take (~450 MB at 12 Mbps) — the same per-second headroom as Premium's 3072 MB over 900 s.
 const PREM692_CAPS = {
@@ -47280,7 +47453,7 @@ io.on("connection", (socket) => {
     socket.join(room);
     socket.emit("room-state", roomState(room)); // everyone already here
     socket.emit("lives-update", livesPayloadFor(socket)); // [RP-V7.28] current live registry, so a fresh client sees ongoing lives immediately ([RP-V7.40] in the recipient's own order)
-    socket.to(room).emit("player-joined", Object.assign({}, player, { glv: player.acctId ? gifterLevelOf338(player.acctId) : 0, spark519: player.acctId ? sparkStock519(player.acctId) : 0 })); // tell the room // [RP-V7.517] gifter level rides the seat // [RP-V7.519] Plaza Spark stock rides it too
+    socket.to(room).emit("player-joined", Object.assign({}, player, { glv: player.acctId ? gifterLevelOf338(player.acctId) : 0, spark519: player.acctId ? sparkStock519(player.acctId) : 0, prem692: player.acctId ? (prem692Active(player.acctId) ? 1 : 0) : 0 })); // tell the room // [RP-V7.517] gifter level rides the seat // [RP-V7.519] Plaza Spark stock rides it too // [RP-V7.811] Premium stamp rides it too
     recordLiveView274(socket, room); // [RP-V7.274] remember the view if this is a public live
     battle519TryResume(socket, player, devKey); // [RP-V7.519] a battling host back inside grace rebinds to their battle here
     liveGoal519Join(socket, room); // [RP-V7.519] the room's current goal state, if one is set
@@ -47562,7 +47735,7 @@ io.on("connection", (socket) => {
       const reg = liveRegistry.get(swKey);
       if (reg && reg.room !== room) { liveRegistry.delete(swKey); endLiveAccess138(swKey); broadcastLives(); potLiveEnded(swKey); pollLiveEnded319(swKey); ticketLiveEnded299(swKey); gwLiveEnded389(swKey); bstLiveEnded394(swKey); lobby527LiveEnded(swKey); boardLiveEnded740(swKey); } // [RP-V7.527] walking out ends the live — its team lobby dies with it // [RP-V7.394] boost pool ends too // [RP-V7.41] walking out ends the live — settle its pot; [RP-V7.138] its access state ends too // [RP-V7.299] ticket refunds run too
     }
-    socket.to(room).emit("player-joined", Object.assign({}, p, { glv: p.acctId ? gifterLevelOf338(p.acctId) : 0, spark519: p.acctId ? sparkStock519(p.acctId) : 0 })); // [RP-V7.517] gifter level rides the seat // [RP-V7.519] Plaza Spark stock rides it too
+    socket.to(room).emit("player-joined", Object.assign({}, p, { glv: p.acctId ? gifterLevelOf338(p.acctId) : 0, spark519: p.acctId ? sparkStock519(p.acctId) : 0, prem692: p.acctId ? (prem692Active(p.acctId) ? 1 : 0) : 0 })); // [RP-V7.517] gifter level rides the seat // [RP-V7.519] Plaza Spark stock rides it too // [RP-V7.811] Premium stamp rides it too
     recordLiveView274(socket, room); // [RP-V7.274] remember the view if this is a public live
     battle519TryResume(socket, p, swKey); // [RP-V7.519] the switch door resumes a grace battle too
     liveGoal519Join(socket, room); // [RP-V7.519] the room's current goal state, if one is set
@@ -50257,7 +50430,7 @@ app.post("/api/arcade/entrance-level", lockedHandler("arcade-entrance-level", (r
   db.enter660[ctx.user.id] = { room, sess, at: now660 };
   writeArcade643(db);
   const level = gifterLevelOf338(ctx.user.id);
-  res.json({ ok: true, level, tier: gifterTier338(level), name: ctx.user.name || ctx.user.username || "Someone" });
+  res.json({ ok: true, level, tier: gifterTier338(level), name: ctx.user.name || ctx.user.username || "Someone", prem: prem692Active(ctx.user.id) ? 1 : 0 }); // [RP-V7.811] the caller's own server-stamped Premium bit — their client fires the gold entrance banner off it; receivers read the stamp on the chat-relay envelope, exactly like glv
 }));
 app.post("/api/arcade/calm", lockedHandler("arcade-calm", (req, res) => {
   const ctx = requireAccount(req, res);
