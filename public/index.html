@@ -33187,7 +33187,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       }
       function momSrvPost(sp) {
         return {
-          id: sp.id, srv: true, mine: !!sp.mine, name: sp.author || "Someone", locked: !!sp.locked, subsOnly: !!sp.subsOnly, clubOnly: !!sp.clubOnly, shoutoutFor: sp.shoutoutFor || null, authorId: sp.authorId || "", collabId: sp.collabId || null, collabName: sp.collabName || "", collabUsername: sp.collabUsername || "", collabStatus: sp.collabStatus || null, /* [RP-V7.296] */ /* [RP-V7.298] */ /* [RP-V7.300] */ /* [RP-V7.453] */
+          id: sp.id, srv: true, mine: !!sp.mine, name: sp.author || "Someone", authorPhoto: sp.authorPhoto || "", locked: !!sp.locked, subsOnly: !!sp.subsOnly, clubOnly: !!sp.clubOnly, shoutoutFor: sp.shoutoutFor || null, authorId: sp.authorId || "", collabId: sp.collabId || null, collabName: sp.collabName || "", collabUsername: sp.collabUsername || "", collabStatus: sp.collabStatus || null, /* [RP-V7.296] */ /* [RP-V7.298] */ /* [RP-V7.300] */ /* [RP-V7.453] */ /* [RP-V7.812] authorPhoto: the author's face from the payload */
           photo: sp.photo || "", photoThumb: sp.photoThumb || "", thumbUrls: (Array.isArray(sp.thumbUrls) ? sp.thumbUrls.slice() : []), /* [RP-V7.485] */ urls: (sp.urls && sp.urls.length ? sp.urls.slice() : (sp.photo ? [sp.photo] : [])), /* [RP-V7.123] */ caption: sp.caption || "", location: sp.location || "", link: sp.link || "", audience: sp.audience || "everyone", allowComments: sp.allowComments !== false, aiLabel: !!sp.aiLabel, /* [RP-V7.549] */ when: momWhenLabel(sp.createdAt), createdAt: sp.createdAt || "",
           likeBase: 0, srvLikes: sp.likes || 0, liked: !!sp.myLiked, srvReposts: sp.reposts || 0, reposted: !!sp.myReposted, /* [RP-V7.89] */ gifts: 0, giftCount: sp.giftCount || 0, /* [RP-V7.262] gifts RECEIVED (units) — not the charms sum in gifts */
           comments: Array.isArray(sp.comments) ? sp.comments : [],
@@ -34039,7 +34039,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var card = document.createElement("article");
           card.className = "mom-card"; card.setAttribute("data-mid", p.id);
           if (p.locked) { // [RP-V7.296] locked Moments card: header + lock panel, no photo, no caption, no actions
-            var avl296 = p.mine ? (Online.myPhotoUrl ? '<img class="hud-photo" src="' + escHtml(Online.myPhotoUrl) + '" alt=""/>' : myFace()) : personFace({ name: p.name });
+            var avl296 = p.mine ? (Online.myPhotoUrl ? '<img class="hud-photo" src="' + escHtml(Online.myPhotoUrl) + '" alt=""/>' : myFace()) : personFace({ name: p.name, photo: p.authorPhoto || null }); // [RP-V7.812] author's real face from the payload
             card.innerHTML =
               '<div class="mom-top"><span class="who-av">' + avl296 + '</span><div><b>' + escHtml(p.name) + '</b>' + (window.rpCollabByline453 ? window.rpCollabByline453(p) : "") + '<span>' + escHtml(p.when || rpT("time_now")) + ' · Reels</span></div></div>' + /* [RP-V7.453] dual byline on accepted collabs */
               '<div class="mom-photo">' + (window.rpAnyLockHtml298 ? window.rpAnyLockHtml298(p, p.name || "") : '<div class="rp-lock296"><span class="lk-tx">' + rpT("card_locked") + '</span></div>') + '</div>'; // [RP-V7.298] chooser picks subs/club panel by flags
@@ -34049,7 +34049,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           }
           var av = p.mine
             ? (Online.myPhotoUrl ? '<img class="hud-photo" src="' + escHtml(Online.myPhotoUrl) + '" alt=""/>' : myFace())
-            : personFace(p.srv ? { name: p.name } : p);
+            : personFace(p.srv ? { name: p.name, photo: p.authorPhoto || null } : p); // [RP-V7.812] server posts carry the author's face now — name-only rendered the initial letter for every author
           var pUrls123 = (p.urls && p.urls.length) ? p.urls : (p.photo ? [p.photo] : []); /* [RP-V7.123] */
           var pIdx123 = Math.min(typeof p._fi === "number" ? p._fi : 0, Math.max(0, pUrls123.length - 1));
           var photo = p.photo
@@ -94326,26 +94326,20 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
      portrait card faced with their story's own first frame, avatar
      badge top-left (pink ring until viewed), name at the bottom.
      The tap wiring mirrors the circle cells exactly. */
-  /* [RP-V7.271] Cover picker for the own-story circle: the FIRST-
-     posted active story wins (tray stories arrive createdAt-
-     ascending from the server). Photo -> the image; video -> its
-     poster if the record carries one, else a muted inline video
-     (class face243 keeps it on the tray's existing play/seek
-     wiring); a story with no usable url falls through to the next
-     one, and with nothing usable the face is the profile picture. */
+  /* [RP-V7.271] Cover picker for the own-story circle — RETIRED by
+     [RP-V7.812] (Branden, Dec 23, 2026: the Home "Your story" bubble
+     showed his story's red-panda photo where his profile picture
+     belongs). The bubble is the member's identity circle, exactly
+     like the profile-page story row and the Reels/Inbox circles:
+     the face is ALWAYS the member's own avatar (author.photo from
+     the tray payload), the ring271 glow + "Your story" label ride
+     when a story is up, the + badge always opens Create. `has`
+     now means only "a story is up" and drives the ring + label;
+     the story's own media never paints this circle again. */
   function mineStoryFace271(entry, a) {
-    var list = (entry && entry.stories) || [];
-    for (var i = 0; i < list.length; i++) {
-      var st = list[i];
-      if (!st || !st.url) continue;
-      if (st.kind === "video") {
-        if (st.poster) return { has: true, face: '<img class="cface271" src="' + escS(st.poster) + '" alt=""/>' };
-        return { has: true, face: '<video class="cface271 face243" src="' + escS(st.url) + '" preload="none" muted playsinline></video>' };
-      }
-      return { has: true, face: '<img class="cface271" src="' + escS(st.url) + '" alt=""/>' };
-    }
+    var has = !!(entry && Array.isArray(entry.stories) && entry.stories.length);
     var face = a.photo ? '<img class="cface271" src="' + escS(a.photo) + '" alt=""/>' : '<span class="cface271 cinit271">' + escS((String(a.name || "?").trim().charAt(0) || "?").toUpperCase()) + "</span>";
-    return { has: false, face: face };
+    return { has: has, face: face };
   }
   function homeCardHtml243(entry, isMine) {
     var a = entry ? entry.author : (tray ? tray.me : null);
@@ -102488,7 +102482,7 @@ html, body { overflow-x: clip; }
         var lcard296 = document.createElement("article");
         lcard296.className = "mom-card"; lcard296.setAttribute("data-mid", pp.id);
         var lface296 = "";
-        try { if (typeof personFace === "function") lface296 = personFace({ name: pp.author || "Someone" }); } catch (e) { }
+        try { if (typeof personFace === "function") lface296 = personFace({ name: pp.author || "Someone", photo: pp.authorPhoto || null }); } catch (e) { } // [RP-V7.812] the author's real face rides the payload now (authorPhoto) — name-only rendered the initial letter for every author
         if (!lface296) lface296 = '<span class="pface pface-init">' + esc243((pp.author || "?").charAt(0).toUpperCase() || "?") + "</span>";
         lcard296.innerHTML =
           '<div class="mom-top"><span class="who-av">' + lface296 + '</span><div><b>' + esc243(pp.author || rpT("name_someone")) + '</b><span>' + esc243(when243(pp.createdAt)) + " · " + ((pp.clubOnly && pp.subsOnly) ? "Members only" : pp.clubOnly ? "Fan Club only" : "Subscribers only") + "</span></div></div>" + // [RP-V7.298] the header names the actual lock
@@ -102501,7 +102495,7 @@ html, body { overflow-x: clip; }
       var urls = (Array.isArray(pp.urls) && pp.urls.length) ? pp.urls : (pp.photo ? [pp.photo] : []);
       var disp243 = urls.map(function (u, i2) { return (pp.thumbUrls && pp.thumbUrls[i2]) || (i2 === 0 && pp.photoThumb) || u; }); // [RP-V7.485] cards paint the ~720px variants; the lightbox (gridItem243) keeps the full-size urls
       var face = "";
-      try { if (typeof personFace === "function") face = personFace({ name: pp.author || "Someone" }); } catch (e) { }
+      try { if (typeof personFace === "function") face = personFace({ name: pp.author || "Someone", photo: pp.authorPhoto || null }); } catch (e) { } // [RP-V7.812] the author's real face rides the payload now (authorPhoto) — name-only rendered the initial letter for every author
       if (!face) face = '<span class="pface pface-init">' + esc243((pp.author || "?").charAt(0).toUpperCase() || "?") + "</span>";
       var photoHtml;
       if (pp.kind === "text") photoHtml = window.RPText278 ? window.RPText278.cardHtml(pp, 26) : '<span class="mom-nomedia" aria-hidden="true"></span>'; // [RP-V7.278] the styled text card IS the media
