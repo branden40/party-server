@@ -85041,14 +85041,26 @@ button.rp72-chip{ cursor:pointer; }
     // runs on clean scenes only: roof and beach keep their one
     // clean member, neon and games rotate through their clean
     // members, and garden/foodie/love borrow a clean same-spirit
-    // pool (garden->wellness, foodie->friends, love->music). The
+    // pool (garden->wellness, foodie->friends, love->music;
+    // [RP-V7.808] garden and foodie now use their own hosted clean
+    // scenes instead — see RP808_BASE below; love still borrows). The
     // error fallback for a clean-law room is its first CLEAN
     // member, never scene #1. Every other room is unchanged.
-    var RP807_BORROW = { garden: "wellness", foodie: "friends", love: "music" };
+    var RP807_BORROW = { love: "music" };
     var RP807_CLEAN = { roof: [2], beach: [4], neon: [1, 2, 3], games: [1, 2, 3, 5] };
+    // [RP-V7.808] Garden and Foodie get their OWN clean scenes back
+    // (Branden, Dec 22, 2026 — the 807 borrows made Foodie Table and
+    // Friends Hangout show the same background, and Garden shared
+    // with Wellness Garden the same way): their audited-clean
+    // replacement films/posters are hosted by the app itself under
+    // public/scenes807/ (the storage uploads are still blocked), so
+    // these two rooms build URLs from the app origin instead of the
+    // scene bucket. All five of their slots are clean; the weekly
+    // rotation and the scene-#1 fallback are unchanged.
+    var RP808_BASE = { garden: "https://rizzplaza.com/scenes807/scene-garden", foodie: "https://rizzplaza.com/scenes807/scene-foodie" };
     function sceneCandidates(sceneId) {
       var fileId = RP807_BORROW[sceneId] || sceneId;
-      var base = SCENE_BASE + fileId;
+      var base = RP808_BASE[sceneId] || SCENE_BASE + fileId;
       var slot1 = { jpg: base + ".jpg", mp4: base + ".mp4" };
       var clean = RP807_CLEAN[sceneId];
       if (clean) {
