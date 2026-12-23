@@ -128312,5 +128312,218 @@ html.rp-day .mom-mode.on { color: #050505 !important; }
    --ink-soft on gold (3.59 day / 1.51 black). Restore its color. */
 .pack-tag { color: #231303 !important; }
 </style>
+<style>
+/* [RP-V7.810] Hashtag suggestions — composer dropdown styles */
+#rpHashPanel810 {
+  position: fixed; z-index: 2147482000; display: none;
+  background: #17171d; border: 1px solid rgba(255,255,255,.16);
+  border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.5);
+  padding: 4px 0; overflow: hidden; color: #fff;
+  font-family: inherit; -webkit-tap-highlight-color: transparent;
+}
+#rpHashPanel810 .rp-hash-row { padding: 8px 14px; cursor: pointer; }
+#rpHashPanel810 .rp-hash-row:active,
+#rpHashPanel810 .rp-hash-row:hover { background: rgba(255,255,255,.08); }
+#rpHashPanel810 .rp-hash-tag { font-weight: 700; font-size: 15px; line-height: 1.25; color: #fff; }
+#rpHashPanel810 .rp-hash-count { font-size: 12px; line-height: 1.3; color: #9b9ba4; margin-top: 1px; }
+</style>
+<script>
+/* [RP-V7.810] TikTok-style hashtag suggestions in the composer
+   (Branden approved the demo Dec 23, 2026: "Perfect"). While the
+   member types in a caption / comment / chat field, if the word at
+   the caret starts with "#" (plus at least one more character), a
+   dropdown under the field lists matching hashtags with their REAL
+   post counts; tapping a row completes the tag. The tags and counts
+   come from the server's hashtag registry (RP-V7.606) through
+   GET /api/hashtags?q= — the same real counts the search Hashtags
+   section and the tag pages show; there is NO seed data in this
+   build, and if the fetch fails the panel simply stays hidden
+   rather than showing anything stale or invented. Tag identity is
+   the registry's lowercase form, the app's canonical display form
+   everywhere. #rizzplaza leads the list whenever it is among the
+   results; the rest keep the server's order (prefix matches, then
+   substring matches, most-used first). Covers: reelCapInput,
+   momCapInput (caption textareas) and chatInput, liveCommentInput,
+   rpRoomChatInput (comment/chat inputs), including copies the app
+   builds later — wiring is delegated, and no existing behavior is
+   changed: this only observes typing and, on a tap, completes the
+   word being typed. */
+(function () {
+  "use strict";
+  var TARGETS = { reelCapInput: 1, momCapInput: 1, chatInput: 1, liveCommentInput: 1, rpRoomChatInput: 1 };
+  var MAX_ROWS = 6;
+  var DEBOUNCE_MS = 150;
+  var panel = null, activeField = null;
+  var cache810 = {};        /* query (lowercase, no #) -> [{tag, count}] in server order */
+  var fetchSeq810 = 0;      /* stale-response guard */
+  var debounce810 = null;   /* pending fetch timer */
+  var shownQuery810 = null; /* the query the visible panel belongs to */
+
+  function fmtCount(n) {
+    if (n === 1) return "1 post";
+    if (n >= 1000000) return (Math.round(n / 100000) / 10).toString().replace(/\.0$/, "") + "M posts";
+    if (n >= 1000) return (Math.round(n / 100) / 10).toString().replace(/\.0$/, "") + "K posts";
+    return n + " posts";
+  }
+  function isTarget(el) {
+    return !!el && !!TARGETS[el.id] && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
+  }
+  function currentHashWord(el) {
+    var pos = el.selectionStart;
+    if (pos == null) return null;
+    var before = el.value.slice(0, pos);
+    var m = before.match(/(^|\s)(#[^\s#]*)$/);
+    if (!m) return null;
+    var word = m[2];
+    if (word.length < 2) return null; /* "#" alone (no letters yet) shows nothing */
+    return { word: word, start: pos - word.length, query: word.slice(1) };
+  }
+  function displayOrder(items) {
+    /* the Plaza's own tag leads when it is among the results; the
+       rest keep the server's ranking untouched */
+    var out = items.slice();
+    out.sort(function (a, b) {
+      if (a.tag === "rizzplaza") return -1;
+      if (b.tag === "rizzplaza") return 1;
+      return 0;
+    });
+    return out.slice(0, MAX_ROWS);
+  }
+  function ensurePanel() {
+    if (panel) return panel;
+    panel = document.createElement("div");
+    panel.id = "rpHashPanel810";
+    panel.setAttribute("role", "listbox");
+    panel.setAttribute("aria-label", "Hashtag suggestions");
+    document.body.appendChild(panel);
+    return panel;
+  }
+  function positionPanel(el) {
+    if (!panel || panel.style.display === "none") return;
+    var r = el.getBoundingClientRect();
+    var w = Math.min(r.width, window.innerWidth - 8);
+    panel.style.width = w + "px";
+    panel.style.left = Math.max(4, Math.min(r.left, window.innerWidth - w - 4)) + "px";
+    var h = panel.offsetHeight || 180;
+    if (r.bottom + 6 + h <= window.innerHeight || r.top < h + 6) {
+      panel.style.top = (r.bottom + 6) + "px";
+      panel.style.bottom = "auto";
+    } else {
+      panel.style.top = "auto";
+      panel.style.bottom = (window.innerHeight - r.top + 6) + "px";
+    }
+  }
+  function hidePanel() {
+    if (panel) { panel.style.display = "none"; panel.innerHTML = ""; }
+    activeField = null;
+    shownQuery810 = null;
+  }
+  function insertTag(el, tag) {
+    var info = currentHashWord(el);
+    if (!info) { hidePanel(); return; }
+    var caret = el.selectionStart;
+    el.value = el.value.slice(0, info.start) + tag + " " + el.value.slice(caret);
+    var np = info.start + tag.length + 1;
+    el.focus();
+    try { el.setSelectionRange(np, np); } catch (e) { }
+    /* let the app's own input handlers (draft saving etc.) see the change */
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    hidePanel();
+  }
+  function showPanel(el, query, items) {
+    ensurePanel();
+    panel.innerHTML = "";
+    displayOrder(items).forEach(function (t) {
+      var tag = "#" + t.tag;
+      var row = document.createElement("div");
+      row.className = "rp-hash-row";
+      row.setAttribute("role", "option");
+      row.setAttribute("data-tag", tag);
+      var tagEl = document.createElement("div");
+      tagEl.className = "rp-hash-tag";
+      tagEl.textContent = tag;
+      var cntEl = document.createElement("div");
+      cntEl.className = "rp-hash-count";
+      cntEl.textContent = fmtCount(t.count);
+      row.appendChild(tagEl);
+      row.appendChild(cntEl);
+      /* pointerdown fires before the field's blur, so the tap registers */
+      row.addEventListener("pointerdown", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        insertTag(el, tag);
+      });
+      panel.appendChild(row);
+    });
+    panel.style.display = "block";
+    activeField = el;
+    shownQuery810 = query;
+    positionPanel(el);
+  }
+  function fetchTags(el, query) {
+    var seq = ++fetchSeq810;
+    fetch("/api/hashtags?q=" + encodeURIComponent(query))
+      .then(function (r) { if (!r.ok) throw new Error("hashtags " + r.status); return r.json(); })
+      .then(function (d) {
+        if (seq !== fetchSeq810) return; /* a newer query superseded this one */
+        if (!d || !d.ok || !Array.isArray(d.tags)) { hidePanel(); return; }
+        cache810[query] = d.tags;
+        /* render only if the field still carries this exact query */
+        if (!document.contains(el)) return;
+        var info = currentHashWord(el);
+        if (!info || info.query.toLowerCase() !== query) return;
+        if (!d.tags.length) { hidePanel(); return; }
+        showPanel(el, query, d.tags);
+      })
+      .catch(function () {
+        if (seq !== fetchSeq810) return;
+        /* no data, no panel — never fall back to stale or seed rows */
+        hidePanel();
+      });
+  }
+  function update(el) {
+    if (!document.contains(el)) { hidePanel(); return; }
+    var info = currentHashWord(el);
+    if (!info) { hidePanel(); return; }
+    var query = info.query.toLowerCase();
+    if (cache810[query]) {
+      if (cache810[query].length) showPanel(el, query, cache810[query]);
+      else hidePanel();
+      return;
+    }
+    /* uncached query: hide any panel belonging to an older word
+       while the real counts load, then fetch (debounced) */
+    if (shownQuery810 !== query) hidePanel();
+    if (debounce810) clearTimeout(debounce810);
+    debounce810 = setTimeout(function () {
+      debounce810 = null;
+      if (!document.contains(el)) return;
+      var now = currentHashWord(el);
+      if (!now) return;
+      var q2 = now.query.toLowerCase();
+      if (cache810[q2]) {
+        if (cache810[q2].length) showPanel(el, q2, cache810[q2]);
+        return;
+      }
+      fetchTags(el, q2);
+    }, DEBOUNCE_MS);
+  }
+
+  document.addEventListener("input", function (e) { if (isTarget(e.target)) update(e.target); }, false);
+  document.addEventListener("focusin", function (e) { if (isTarget(e.target)) update(e.target); }, false);
+  document.addEventListener("keyup", function (e) { if (isTarget(e.target)) update(e.target); }, false);
+  document.addEventListener("click", function (e) { if (isTarget(e.target)) update(e.target); }, false);
+  document.addEventListener("focusout", function (e) {
+    if (isTarget(e.target)) {
+      var f = e.target;
+      setTimeout(function () { if (document.activeElement !== f) hidePanel(); }, 150);
+    }
+  }, false);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hidePanel(); }, true);
+  window.addEventListener("resize", function () { if (activeField) positionPanel(activeField); }, false);
+  document.addEventListener("scroll", function () { if (activeField) positionPanel(activeField); }, true);
+})();
+</script>
+
 </body>
 </html>
