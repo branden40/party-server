@@ -8113,6 +8113,45 @@ app.get("/api/tags/suggest", (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// [RP-V7.810] COMPOSER HASHTAG SUGGESTIONS (Branden approved the demo
+// Dec 23, 2026: "Perfect" — with real posting counts, "just like
+// other platforms"). The caption/comment composer's dropdown reads
+// the SAME V7.606 registry as search's /api/tags/suggest — one
+// source of truth, one counting rule — through a route shaped for
+// typing: GET /api/hashtags?q=<partial> returns at most 50
+// remembered tags with their REAL counts (count >= 1 only: nothing
+// seeded, nothing invented, a tag whose posts are gone suggests
+// nothing). Prefix matches rank first, then substring matches,
+// most-used first inside each group (alphabetical on ties) — the
+// approved demo's ordering. Tag identity is the registry's: the
+// lowercase form styleKeysForCaption extracts, which is the app's
+// canonical display form everywhere already. The CLIENT pins
+// #rizzplaza first in its own display when it is among the results;
+// the server ranks by count alone and never inflates anything.
+// COST: one registry read per call — rpReadTags606 rides the
+// V7.487 store cache (a stat on a hit, not a parse), and the
+// registry holds one small { c } entry per tag members have ever
+// typed, so the scan is O(remembered tags) over a small map; the
+// client debounces keystrokes ~150 ms. Public, exactly like
+// /api/tags/suggest: these counts are public numbers (the tag page
+// header already publishes them via count606).
+// ---------------------------------------------------------------------------
+app.get("/api/hashtags", (req, res) => {
+  const raw = String(req.query.q || "").trim().toLowerCase().replace(/^#+/, "").replace(/[^a-z0-9_]/g, "").slice(0, 40);
+  const db = rpReadTags606();
+  const pre = [], sub = [];
+  for (const t of Object.keys(db.tags)) {
+    const c = db.tags[t] && typeof db.tags[t].c === "number" ? db.tags[t].c : 0;
+    if (c < 1) continue; // zero-count and unknown tags suggest nothing — no fabricated rows
+    if (!raw || t.indexOf(raw) === 0) pre.push({ tag: t, count: c });
+    else if (t.indexOf(raw) !== -1) sub.push({ tag: t, count: c });
+  }
+  const byCount = (a, b) => b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0);
+  pre.sort(byCount); sub.sort(byCount);
+  res.json({ ok: true, tags: pre.concat(sub).slice(0, 50) });
+});
+
+// ---------------------------------------------------------------------------
 // [RP-V7.90] ADD SOUND — the camera's music layer. The catalog itself stays
 // the client's TRACKS shelf (licensed Pixabay instrumentals, served at
 // full source quality from /audio/); this block mirrors only the track
