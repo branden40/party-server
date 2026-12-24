@@ -13920,7 +13920,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       }
       function vcShowCallSheet(statusText) {
         openSheet(vcCallSheetHtml(statusText));
-        var lv = $("vcLocal"); if (lv && Vc.stream) lv.srcObject = Vc.stream;
+        var lv = $("vcLocal"); if (lv && Vc.stream) { lv.srcObject = Vc.stream; try { if (window.rpMirror813) window.rpMirror813(lv, Vc.stream); } catch (e) { } /* [RP-V7.813] */ }
         var sh = $("sheet");
         var cx = sh.querySelector("[data-act=close]");
         if (cx) cx.addEventListener("click", function () { vcCleanup(true); closeSheet(); });
@@ -40378,7 +40378,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             reelClearPending();
             Reels.recStream = stream;
             var pv = $("reelPreview");
-            if (pv) { pv.style.display = "block"; pv.removeAttribute("src"); pv.controls = false; pv.srcObject = stream; pv.muted = true; var pp = pv.play(); if (pp && pp.catch) pp.catch(function () { }); }
+            if (pv) { pv.style.display = "block"; pv.removeAttribute("src"); pv.controls = false; pv.srcObject = stream; pv.muted = true; try { if (window.rpMirror813) window.rpMirror813(pv, stream, true); } catch (e) { } /* [RP-V7.813] */ var pp = pv.play(); if (pp && pp.catch) pp.catch(function () { }); }
             if (Reels.countdown) {
               var cn = $("reelCountNum"), n = 3;
               if (cn) { cn.style.display = "flex"; cn.textContent = "3"; }
@@ -41097,6 +41097,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             cam.removeAttribute("src");
             cam.srcObject = stream;
             cam.muted = true;
+            try { if (window.rpMirror813) window.rpMirror813(cam, stream, true); } catch (e) { } // [RP-V7.813]
             var pp = cam.play(); if (pp && pp.catch) pp.catch(function () { });
             var sv = $("duetSrc");
             if (sv) { try { sv.currentTime = 0; } catch (e) { } var ps = sv.play(); if (ps && ps.catch) ps.catch(function () { }); }
@@ -93560,7 +93561,7 @@ body.rpemoji-open445 .cmt497 { padding-bottom: 40vh; } /* [RP-V7.746] comments c
       if (!rec) { stream.getTracks().forEach(function (t) { t.stop(); }); toast("Recording isn't available here — use Upload instead."); return; }
       state.recorder = rec;
       var pv = $("rpWoPreview");
-      if (pv) { pv.srcObject = stream; pv.muted = true; var pr = pv.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      if (pv) { pv.srcObject = stream; pv.muted = true; try { if (window.rpMirror813) window.rpMirror813(pv, stream); } catch (e) { } /* [RP-V7.813] */ var pr = pv.play(); if (pr && pr.catch) pr.catch(function () {}); }
       $("rpWoRecord").textContent = rpTf("wo_stop", { s: 0 });
       var t0 = Date.now();
       state.recTimer = setInterval(function () {
@@ -96681,6 +96682,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     }
     #camScreen.open { display: flex; }
     #camVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+    video.rp-mirror813 { transform: scaleX(-1); } /* [RP-V7.813] front-camera self views show mirrored, like a mirror — Branden, Dec 23, 2026: the camera showed his head turning the opposite way */
     #camScreen .cam-top {
       position: relative; z-index: 3; display: flex; align-items: flex-start; gap: 10px;
       padding: calc(10px + env(safe-area-inset-top)) 12px 0;
@@ -97642,6 +97644,16 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       timerInt: null, paintRaf: 0, timer: 0, flash: false, busy: false, lastRec: null
     };
     function camToast(m) { try { toast(m); } catch (e) { } }
+    function rpMirror813(v, stream, front) { /* [RP-V7.813] mirror a front-camera SELF view so it moves like a mirror (TikTok/Instagram). front==null reads the track's own facingMode; only an explicit rear ("environment") track stays true. Recorded files and what other people see are never touched — this is the self view only. */
+      if (!v) return;
+      var isFront = front;
+      if (isFront == null) {
+        isFront = true;
+        try { var t813 = stream && stream.getVideoTracks && stream.getVideoTracks()[0]; var st813 = t813 && t813.getSettings ? t813.getSettings() : null; if (st813 && st813.facingMode === "environment") isFront = false; } catch (e) { }
+      }
+      v.classList.toggle("rp-mirror813", !!isFront);
+    }
+    window.rpMirror813 = rpMirror813;
     function constraints() {
       return { video: { facingMode: Cam.facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true };
     }
@@ -97659,6 +97671,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       return navigator.mediaDevices.getUserMedia(constraints()).then(function (s) {
         Cam.stream = s;
         var v = el("camVideo"); v.srcObject = s;
+        rpMirror813(v, s, Cam.facing === "user"); // [RP-V7.813]
         var p = v.play(); if (p && p.catch) p.catch(function () { });
         if (Cam.flash) applyTorch(true);
         fxSync();
@@ -98010,7 +98023,19 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         try {
           new ImageCapture(track).takePhoto().then(function (blob) {
             var r = new FileReader();
-            r.onload = function () { cb(r.result); };
+            r.onload = function () {
+              if (Cam.facing !== "user") { cb(r.result); return; }
+              var im813 = new Image(); // [RP-V7.813] flip the full-res grab so it matches the mirrored preview
+              im813.onload = function () {
+                try {
+                  var cc813 = document.createElement("canvas"); cc813.width = im813.naturalWidth; cc813.height = im813.naturalHeight;
+                  var cg813 = cc813.getContext("2d"); cg813.translate(cc813.width, 0); cg813.scale(-1, 1); cg813.drawImage(im813, 0, 0);
+                  cb(cc813.toDataURL("image/jpeg", 0.92));
+                } catch (e) { cb(r.result); }
+              };
+              im813.onerror = function () { cb(r.result); };
+              im813.src = r.result;
+            };
             r.onerror = function () { canvasGrab(cb); };
             r.readAsDataURL(blob);
           }).catch(function () { canvasGrab(cb); });
@@ -98026,7 +98051,9 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       var h = on ? srcEl.height : (srcEl.videoHeight || 0);
       if (!w || !h) { camToast("Camera is still warming up…"); return; }
       var c = document.createElement("canvas"); c.width = w; c.height = h;
-      c.getContext("2d").drawImage(srcEl, 0, 0, w, h);
+      var cx813 = c.getContext("2d");
+      if (Cam.facing === "user") { cx813.translate(w, 0); cx813.scale(-1, 1); } // [RP-V7.813] the saved front-camera photo matches the mirrored preview
+      cx813.drawImage(srcEl, 0, 0, w, h);
       cb(c.toDataURL("image/jpeg", 0.92));
     }
 
@@ -123714,11 +123741,11 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 
   /* ---------------- entry / exit ---------------- */
   function startCamera() {
-    if (S.stream) { var lv = $("rpmm677Local"); if (lv && !lv.srcObject) lv.srcObject = S.stream; return Promise.resolve(true); }
+    if (S.stream) { var lv = $("rpmm677Local"); if (lv && !lv.srcObject) { lv.srcObject = S.stream; try { if (window.rpMirror813) window.rpMirror813(lv, S.stream); } catch (e) { } /* [RP-V7.813] */ } return Promise.resolve(true); }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { S.camErr = true; return Promise.resolve(false); }
     return navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(function (stream) {
       S.stream = stream; S.camErr = false;
-      var lv = $("rpmm677Local"); if (lv) lv.srcObject = stream;
+      var lv = $("rpmm677Local"); if (lv) { lv.srcObject = stream; try { if (window.rpMirror813) window.rpMirror813(lv, stream); } catch (e) { } /* [RP-V7.813] */ }
       return true;
     }).catch(function () { S.camErr = true; return false; });
   }
