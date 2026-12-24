@@ -5545,12 +5545,6 @@ window.rpCopyText760 = function (text, onOk, onFail) {
               <div id="voiceMatches"></div>
               <p class="age-note" style="margin-top:8px;" data-i18n="onl_voice_note">Walkie-talkie voice is half-duplex — one talker at a time, with a chirp when the channel opens and a roger-beep when it closes. It unlocks here when you match with a player from a dating room. In the Chaos Room (tap Switch room) anyone can talk — no match needed. Christian Fellowship has an open channel too — it's made for praying and studying together, and you can video chat one-on-one from any player's card there.</p>
             </div>
-            <div class="online-panel" id="dailyPanel">
-              <h3 data-i18n="onl_daily_h">Daily rewards</h3>
-              <div class="px-streak"><span class="px-flame" aria-hidden="true">🔥</span><div><b id="streakLabel" data-i18n="streak_start">Start your streak today</b><div style="font-size:12.5px; color:var(--ink-soft); font-weight:700;" id="dailyHint" data-i18n="daily_hint_default">A fresh reward drops every day — claim it while you're here.</div></div></div>
-              <div class="px-track" id="streakTrack"></div>
-              <button class="btn-primary" style="width:100%; padding:11px;" id="btnClaimDaily" data-i18n="onl_claim">Claim today's reward</button>
-            </div>
             <div class="online-panel">
               <h3 data-i18n="onl_coming_h">Coming up</h3>
               <div id="nextEventBox"></div>
@@ -30123,40 +30117,10 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         roomCounts: {}, totalOnline: null,
         poll: null, hype: null, actTimer: null, danceCelebAt: 0,
         aloneSince: 0, nudgeSnoozeUntil: 0,
-        rewards: { streak: 0, lastClaim: "" },
-        rewardToastShown: false, liveEventKey: ""
+        liveEventKey: ""
       };
       var REACT_EMOJIS = ["❤️", "🔥", "😂", "🎉", "👏", "😮"];
-      var REWARD_LADDER = [10, 15, 20, 25, 30, 40, 60];
-      /* [RP-V7.26] The daily claim was persisted per device in
-         rpDailyClaim.v1 {d, s}. [RP-V7.76 — FIX-2, UNIFIED SERVER
-         DAILY CLAIM] That per-device gate is RETIRED: the gate and
-         the streak now live on the ACCOUNT on the server (claims.json
-         — one claim per account per America/New_York day across ALL
-         devices), behind POST /api/money/daily-claim, the same single
-         gate the teen daily drop runs through. This panel renders
-         from the server's claim state, hydrated by refreshMoney (the
-         dailyClaim field of /api/money/me) and by claim responses via
-         rpApplyClaimState — so the phone and the PC always show the
-         same claimed day and the same streak. The retired device key
-         is removed on sight so no zombie gate survives on old
-         devices. Party.rewards remains as this panel's render cache,
-         fed ONLY by server state now. */
-      var RP_CLAIM_STATE = { claimedToday: false, streak: 0, date: "", lastDate: null };
-      try { localStorage.removeItem("rpDailyClaim.v1"); } catch (e) { }
-      function rpApplyClaimState(cs) {
-        if (!cs || typeof cs !== "object") return;
-        RP_CLAIM_STATE = {
-          claimedToday: !!cs.claimedToday,
-          streak: (typeof cs.streak === "number") ? cs.streak : 0,
-          date: cs.date || "",
-          lastDate: cs.lastDate || null
-        };
-        Party.rewards.streak = RP_CLAIM_STATE.streak;
-        Party.rewards.lastClaim = RP_CLAIM_STATE.claimedToday ? RP_CLAIM_STATE.date : (RP_CLAIM_STATE.lastDate || "");
-        try { renderDaily(); } catch (e) { }
-      }
-      window.rpApplyClaimState = rpApplyClaimState;
+      try { localStorage.removeItem("rpDailyClaim.v1"); } catch (e) { } // [RP-V7.814] retired device gate key, still cleaned on sight
       /* ================= HOLIDAYS & SPECIAL EVENTS =================
          The calendar auto-detects the season: during each holiday window
          the plaza and rooms dress up, a named special event runs with a
@@ -31508,57 +31472,6 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           toast("📅 Saved the event file — open it to add it to your calendar!", 3600);
         } catch (e) { toast("Couldn't save the calendar file on this device.", 3000); }
       }
-      /* ---------- daily rewards & streaks ---------- */
-      function dayKey(d) { return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
-      function renderDaily() {
-        var track = $("streakTrack"); if (!track) return;
-        // [RP-V7.76] claimed state + streak are the SERVER's (RP_CLAIM_STATE,
-        // hydrated from /api/money/me + claim responses) — never a device clock.
-        var todayClaimed = RP_CLAIM_STATE.claimedToday === true;
-        track.innerHTML = REWARD_LADDER.map(function (amt, i) {
-          var cls = "px-day" + (i < Party.rewards.streak ? " done" : "") + (i === Math.min(Party.rewards.streak, 6) && !todayClaimed ? " today" : "");
-          return '<div class="' + cls + '">' + rpTf("reward_day", { n: (i + 1) }) + "<br/>+" + amt + "</div>";
-        }).join("");
-        $("streakLabel").textContent = Party.rewards.streak > 0 ? rpTf("streak_day_n", { n: Party.rewards.streak }) : rpT("streak_start");
-        var btn = $("btnClaimDaily");
-        if (todayClaimed) {
-          btn.disabled = true; btn.textContent = rpT("claim_claimed");
-          $("dailyHint").textContent = rpTf("daily_banked", { n: Party.rewards.streak });
-        } else {
-          btn.disabled = false;
-          btn.textContent = rpTf("claim_btn", { amt: REWARD_LADDER[Math.min(Party.rewards.streak, 6)] });
-          $("dailyHint").textContent = rpT("daily_hint_default");
-        }
-      }
-      function claimDaily() {
-        // [RP-V7.76 — FIX-2] The claim is a SERVER event now: POST the
-        // unified claim endpoint and render exactly what it answers.
-        // No local mint, no device gate — a second device (or a second
-        // browser) meets the same account gate and the same streak.
-        if (RP_CLAIM_STATE.claimedToday) { toast("Already claimed today's reward — see you tomorrow!"); return; }
-        if (!liveAcctToken()) { toast("Sign in to claim your daily reward — it banks to your account on every device. 🎁"); return; }
-        var btn = $("btnClaimDaily");
-        if (btn) btn.disabled = true;
-        potCall("/api/money/daily-claim", { kind: "daily-claim" }).then(function (rr) {
-          if (btn) btn.disabled = false;
-          if (rr.json && rr.json.ok) {
-            if (rr.json.dailyClaim) rpApplyClaimState(rr.json.dailyClaim);
-            if (typeof rr.json.balance === "number" && typeof window.rpWalletSync === "function") window.rpWalletSync(rr.json.balance); // [RP-V7.76] reconcile the HUD to the server's post-claim truth
-            renderDaily();
-            toast("🎁 Daily reward: +" + rr.json.amount + " charms! Day " + rr.json.streak + " of your streak.");
-            confettiBurst();
-            if (window.rpMoney && window.rpMoney.refresh) window.rpMoney.refresh();
-          } else if (rr.status === 409 && rr.json) {
-            if (rr.json.dailyClaim) rpApplyClaimState(rr.json.dailyClaim);
-            renderDaily();
-            toast("Already claimed today's reward — see you tomorrow!");
-          } else if (rr.json && rr.json.error) {
-            toast(rr.json.error);
-          } else {
-            toast("Couldn't claim today's reward — you're offline or in the preview right now.");
-          }
-        });
-      }
       /* ---------- social proof: party board & trending rooms ---------- */
       function topStats(kind) {
         var arr = Object.keys(Party.stats[kind]).map(function (id) {
@@ -31605,7 +31518,6 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           '<div class="move-cat"><h4>📈 Trending rooms</h4>' + trendingRoomsHTML() + "</div>" +
           '<div class="move-cat"><h4>' + rpT("stats_h") + '</h4>' +
           '<div class="px-board-row"><span>Charms</span><span class="cnt">' + charms + "</span></div>" +
-          '<div class="px-board-row"><span>Reward streak</span><span class="cnt">🔥 ' + Party.rewards.streak + " day" + (Party.rewards.streak === 1 ? "" : "s") + "</span></div>" +
           '<div class="px-board-row"><span>' + rpT("stats_msgs") + '</span><span class="cnt">' + (Party.stats.chat[Online.myId] || 0) + "</span></div>" +
           '<div class="px-board-row"><span>Likes received</span><span class="cnt">' + (Party.stats.like[Online.myId] || 0) + "</span></div></div>" +
           "</div>"
@@ -31682,12 +31594,6 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         renderEventBits();
         if (Online.state === "on") {
           if (Date.now() - Party.lastHealthAt > 30000) pollHealth();
-          if (!Party.rewardToastShown) {
-            Party.rewardToastShown = true;
-            if (!RP_CLAIM_STATE.claimedToday) { // [RP-V7.76] the server's claimed state, not a device date
-              setTimeout(function () { toast("🎁 Your daily reward is waiting — claim it in the Daily Rewards panel for charms!"); }, 2500);
-            }
-          }
           if ($("screen-online").classList.contains("active")) {
             var others = Object.keys(Online.players).length;
             var nudge = $("aloneNudge");
@@ -31711,10 +31617,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         openPartyBoard();
       });
       $("btnQuickJoin").addEventListener("click", quickJoin);
-      $("btnClaimDaily").addEventListener("click", claimDaily);
       $("btnEventCal").addEventListener("click", openEventCalendar);
       /* [RP-V7.24] the room reaction bar went out with the Room chat panel. */
-      try { renderDaily(); } catch (e) { }
       try { renderPresenceStrip(); } catch (e) { }
       setInterval(partyTick, 1000);
 
