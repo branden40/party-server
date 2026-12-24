@@ -9232,7 +9232,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       }
       $("btnLeave").addEventListener("click", function () { closeSheet(); show("screen-plaza"); });
       /* ================= Guest sheet ================= */
-      function openSheet(html) { $("sheet").innerHTML = html; $("overlay").classList.add("open"); }
+      function openSheet(html) { /* [RP-V7.820] An ordinary sheet never inherits a full-screen flag: if #overlay still carries .rpdm-full (DM screens) or .rp-setfull799 (Settings) when a sheet opens, the sheet renders full-bleed with overflow hidden — no scroll, no handle, no exit — a frozen page (Branden, Dec 24: his Reminders sheet froze exactly like this). Clear both on entry, guarded per the V7.226 lesson (remove only when present). The full-screen flows re-assert their flag AFTER this call — renderConversation and the 799 sub-views already did; renderInboxShell does as of this build — so they lose nothing. */ var _ov820 = $("overlay"); if (_ov820) { if (_ov820.classList.contains("rpdm-full")) _ov820.classList.remove("rpdm-full"); if (_ov820.classList.contains("rp-setfull799")) _ov820.classList.remove("rp-setfull799"); } $("sheet").innerHTML = html; $("overlay").classList.add("open"); }
       function closeSheet() { var _ov308 = $("overlay"); if (_ov308 && _ov308.classList.contains("open")) _ov308.classList.remove("open"); /* [RP-V7.308] guarded: redundant closes no longer fan out to every overlay observer */ currentGuest = null; AudioFX.setArcade(false); }
       $("overlay").addEventListener("click", function (e) { if (e.target === $("overlay")) closeSheet(); });
       /* [RP-V7.133] Gesture isolation for every sheet on #sheet
@@ -85558,8 +85558,7 @@ button.rp72-chip{ cursor:pointer; }
     } catch (e) { }
   }, 6000);
   function renderInboxShell(inner) {
-    var ovIb = document.getElementById("overlay"); // [RP-V7.249] the Inbox list is a full SCREEN now, not a sheet (Branden, Nov 5 17:38: the old Messages sheet is deleted and replaced) — the same .rpdm-full flag the conversation uses; it is dropped when the overlay closes (V7.226 observer) or when a member profile opens from a thread
-    if (ovIb) ovIb.classList.add("rpdm-full");
+    // [RP-V7.249] the Inbox list is a full SCREEN now, not a sheet — the same .rpdm-full flag the conversation uses. [RP-V7.820] The flag is asserted AFTER window.openSheet below (it used to be set here, before the call): openSheet now clears stale full-screen flags on entry, so every full-screen flow asserts its flag after presenting, exactly like renderConversation and the 799 sub-views.
     var reqN = inboxData && inboxData.requests ? inboxData.requests.length : 0;
     // [RP-V7.81] ✕ exit in the header (Branden device report, Oct 26:
     // "there's no exit button") — the app's close-x pattern, wired in
@@ -85576,6 +85575,7 @@ button.rp72-chip{ cursor:pointer; }
           (reqN ? '<button type="button" class="rpdm-row" id="rpDmReqRow"><span class="rpdm-reqava249"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4.5 7.5 12 13l7.5-5.5"/></svg></span><span class="rpdm-main"><span class="rpdm-name">' + esc(rpT("dm_requests")) + '</span><span class="rpdm-prev">' + rpTf(reqN === 1 ? "dm_req_one" : "dm_req_many", { n: reqN }) + '</span></span><span class="rpdm-cnt">' + reqN + '</span><span class="rpdm-actchev249">›</span></button>' : "")) +
       '<div id="rpDmRows">' + inner + "</div>";
     window.openSheet(html);
+    var ovIb = document.getElementById("overlay"); if (ovIb) ovIb.classList.add("rpdm-full"); // [RP-V7.820] asserted after openSheet — see the note at the top of this function
     wireInboxShell();
     // [RP-V7.249] fill the friends stories row + the activity row
     // from what's already loaded, then re-render the row when the
