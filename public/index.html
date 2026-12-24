@@ -43426,6 +43426,10 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
       }
       return;
     }
+    if (c) { // [RP-V7.818] a re-fire AFTER the combo window replaces the streak: retire the old row and timer first. The old code left the displayed row orphaned — no combo pointed at it and no timer ever removed it, so a sent gift's banner "still shows" on other screens forever (Branden, Dec 23). The same gift can legitimately fire twice (local send play + the socket observation of the same gift), seconds apart.
+      clearTimeout(c.timer);
+      if (c.row) { var oldRow818 = c.row; c.row = null; if (oldRow818.parentNode) oldRow818.parentNode.removeChild(oldRow818); }
+    }
     c = { n: (cnt || 1), at: now, row: null, timer: 0, seq: ++bannerSeq, g: g, fromName: fromName }; // [RP-V7.219] a fresh streak starts at the batch count
     combos[key] = c;
     c.timer = setTimeout(function () { expireBanner(key); }, bannerLife(g));
@@ -114109,6 +114113,8 @@ body:not(.live-fs) #rpCount516, body:not(.live-fs) #rpComeback516, body:not(.liv
       if (c.row) { var cb = c.row.querySelector(".rp-combo"); if (cb) { cb.textContent = "×" + c.n; cb.style.display = ""; } }
       return;
     }
+    var old516 = combos516[key]; // [RP-V7.818] same replace-path leak as rpBanner: retire the replaced streak's row + timer or the row orphans
+    if (old516) { clearTimeout(old516.timer); if (old516.row) { var oldRow516 = old516.row; old516.row = null; if (oldRow516.parentNode) oldRow516.parentNode.removeChild(oldRow516); } }
     c = combos516[key] = { n: (cnt || 1), at: now, row: null, timer: setTimeout(function () { expirePaneBanner516(key); }, 6500) };
     var photo = photo || photoFor516(fromName); // [RP-V7.517] the payload's sender photo wins over the directory lookup
     // [RP-V7.517] real gift art from the payload's catalog id (Build A
