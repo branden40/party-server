@@ -22233,6 +22233,7 @@ app.get("/api/social/profile", (req, res) => {
         pendingCount: ctx.user.id === target.id ? shoutoutPendingCount300(mdb300, target.id) : 0,
       };
     })(),
+    mutual815: mutualPayload815(ctx.db, ctx.user.id, target.id), // [RP-V7.815] mutual friends with the viewer — the private791 locked branch above never carries it (V7.791 law: identity + counts only)
   });
 });
 // [RP-V7.641] GUEST PREVIEW profile read (Branden, Dec 5, 2026):
@@ -22636,6 +22637,27 @@ function friendCard761(u) {
     prem692: prem692Active(u.id) ? 1 : 0,
   };
 }
+// [RP-V7.815] MUTUAL FRIENDS (Branden, Dec 23, 2026 — "add mutual
+// friends to that person like Snapchat and Facebook"): the visible
+// intersection of two members' REAL friend lists (friends761 store).
+// Only accounts passing the shared visibility line count, so a number
+// a member sees is always made of people they could actually open.
+function mutualIds815(fdb, byId, meId, otherId) {
+  if (!meId || !otherId || meId === otherId) return [];
+  const mine = (fdb.users[meId] && fdb.users[meId].friends) || {};
+  const theirs = (fdb.users[otherId] && fdb.users[otherId].friends) || {};
+  return Object.keys(theirs).filter((id) => mine[id] && friendVisible761(byId[id]));
+}
+function mutualPayload815(adb, meId, otherId) {
+  if (!meId || !otherId || meId === otherId) return { count: 0, people: [] };
+  const fdb = readFriends761();
+  const byId = {};
+  for (const u of adb.users || []) if (u && u.id) byId[u.id] = u;
+  const ids = mutualIds815(fdb, byId, meId, otherId);
+  const theirs = (fdb.users[otherId] && fdb.users[otherId].friends) || {};
+  ids.sort((a, b) => String(theirs[b] || "").localeCompare(String(theirs[a] || "")));
+  return { count: ids.length, people: ids.slice(0, 100).map((id) => friendCard761(byId[id])) };
+}
 function friendAreFriends761(db, aId, bId) {
   const r = db.users[aId];
   return !!(r && r.friends && typeof r.friends === "object" && r.friends[bId]);
@@ -22813,7 +22835,7 @@ app.get("/api/friends", (req, res) => {
       .map((id) => ({ u: byId[id], ts: map[id] }))
       .filter((e) => friendVisible761(e.u))
       .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0)) // newest first
-      .map((e) => Object.assign(friendCard761(e.u), { since: e.ts }));
+      .map((e) => Object.assign(friendCard761(e.u), { since: e.ts, mutualCount: mutualIds815(db, byId, ctx.user.id, e.u.id).length })); // [RP-V7.815]
   res.json({
     ok: true,
     friends: listOf(rec.friends),
@@ -26054,6 +26076,9 @@ app.get("/api/members", (req, res) => {
     }
     rows.length = 0; rows.push(...lifted673); // rows is a const array — lift in place
   }
+  const fdb815 = readFriends761(); // [RP-V7.815] mutual counts vs the viewer, computed once per request
+  const byId815 = {};
+  for (const u815 of ctx.db.users) if (u815 && u815.id) byId815[u815.id] = u815;
   const members = rows.slice(0, limit).map(({ u, followers, via }) => {
     const k = String(u.name || "").toLowerCase();
     return {
@@ -26074,6 +26099,7 @@ app.get("/api/members", (req, res) => {
       presence: presenceOf471(u, ctx.user.id), // [RP-V7.471]
       boosted: adsProfMap673.has(u.id) || adsOwnProf673.has(u.id), // [RP-V7.673] the Boosted flag rides the payload
       joined: u.createdAt || null, // [RP-V7.728] join time — Find people sorts the browse list newest-first with it
+      mutualCount: u.id === ctx.user.id ? 0 : mutualIds815(fdb815, byId815, ctx.user.id, u.id).length, // [RP-V7.815]
     };
   });
   res.json({ ok: true, members });
