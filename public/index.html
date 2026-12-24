@@ -9278,6 +9278,25 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           dragOn = false; dragDy = 0; dragTop133 = sh.scrollTop;
           if (kbInSheet133()) { dragY = null; return; } // [RP-V7.599] keyboard up in this sheet: scrolling owns every gesture
           if (!e.touches || e.touches.length !== 1) { dragY = null; return; }
+          /* [RP-V7.816] A full-screen surface is not a sheet. While
+             #overlay carries .rpdm-full (Inbox + DM thread, V7.249) or
+             .rp-setfull799 (the full-screen settings flow), #sheet is
+             100% tall and never scrolls itself, so scrollTop sat at 0
+             forever and ANY downward pull past the threshold engaged
+             this drag and threw the member clean out of the surface
+             (Branden, Dec 23: "Swiping down automatically throws me
+             out of the inbox"). Full screens leave by their own
+             ✕ / back buttons only. Same law for a touch starting
+             inside an inner scroller of an ordinary sheet (a message
+             list, a photo strip): that scroller owns the gesture. */
+          if (ov.classList.contains("rpdm-full") || ov.classList.contains("rp-setfull799")) { dragY = null; return; }
+          var inner816 = e.target;
+          while (inner816 && inner816 !== sh) {
+            var oy816 = "";
+            try { oy816 = getComputedStyle(inner816).overflowY || ""; } catch (e816) { }
+            if ((oy816 === "auto" || oy816 === "scroll") && inner816.scrollHeight > inner816.clientHeight + 1) { dragY = null; return; }
+            inner816 = inner816.parentElement;
+          }
           var t = e.target;
           if (t && t.closest && t.closest("input, textarea, select, video")) { dragY = null; return; }
           dragY = e.touches[0].clientY;
