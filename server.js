@@ -2403,6 +2403,7 @@ function settingsOf(u) {
       posts: n.posts !== false, // [RP-V7.129] new-post alerts, default on
       liveinvites: n.liveinvites !== false, // [RP-V7.138] private-live invites, default ON
       signups: n.signups !== false, // [RP-V7.307] owner-only kind: new-member signup alerts, default ON (only ever fires to the owner)
+      mayknow: n.mayknow !== false, // [RP-V7.819] "someone you may know" suggestions, default ON
       // [RP-V7.100] Per-channel switches (Settings -> Notifications ->
       // "Reach me by"): the bell feed, email, and text messages. All
       // default ON; SMS still only ever carries messages + Daily Pot
@@ -22816,6 +22817,89 @@ app.post("/api/friends/request", (req, res) => {
   friendNotify761("friendreq761", target, me, false);
   res.json({ ok: true, requested: true });
 });
+
+// [RP-V7.819] SOMEONE YOU MAY KNOW (Branden, Dec 23, 2026 — his
+// screenshot of TikTok's "Someone you may know, is on TikTok"
+// lock-screen push: "How can we get this on rizz"). Rizz imports
+// no contacts, so the "may know" signal is the REAL friends graph
+// (the one V7.815 mutuals read): when a friendship forms, each
+// side is suggested ONCE to the other side's friends who don't
+// already know them — bell + web push through the ordinary
+// notifyActivity path (kind mayknow819, its own Settings switch,
+// never SMS). Hard caps keep it a nudge, never spam: a given
+// (member, suggestion) pair fires at most ONCE EVER, and a member
+// receives at most ONE suggestion per rolling 24 hours. Locked
+// accounts are never suggested (V7.791 law: a private account
+// carries no discovery data); invisible/deleted accounts are
+// skipped on both sides; existing friends, pending requests and
+// already-followed members are never suggested.
+const MAYKNOW819_FILE =
+  process.env.MAYKNOW819_FILE ||
+  path.join(path.dirname(PHOTO_DIR), "mayknow819.json");
+function readMayknow819() {
+  try {
+    const d = JSON.parse(fs.readFileSync(MAYKNOW819_FILE, "utf8"));
+    if (d && typeof d === "object" && !Array.isArray(d)) {
+      if (!d.pairs || typeof d.pairs !== "object") d.pairs = {};
+      if (!d.lastAt || typeof d.lastAt !== "object") d.lastAt = {};
+      return d;
+    }
+  } catch (e) {}
+  return { pairs: {}, lastAt: {} };
+}
+function writeMayknow819(d) {
+  try { fs.writeFileSync(MAYKNOW819_FILE, JSON.stringify(d)); } catch (e) {}
+}
+function mayknowOnFriendship819(aId, bId) {
+  try {
+    if (!aId || !bId || aId === bId) return;
+    const fdb = readFriends761();
+    const adb = readAccounts();
+    const byId = {};
+    for (const u of adb.users || []) byId[u.id] = u;
+    let social = null;
+    try { social = readSocial(); } catch (e) {}
+    const st = readMayknow819();
+    const now = Date.now();
+    let dirty = false;
+    const sides = [[aId, bId], [bId, aId]];
+    for (const [subjectId, anchorId] of sides) {
+      const subject = byId[subjectId], anchor = byId[anchorId];
+      if (!subject || !anchor) continue;
+      if (subject.deletionAt || !friendVisible761(subject)) continue;
+      if (accountPrivate791(subject)) continue; // [RP-V7.791] locked accounts are never suggested
+      const anchorRec = fdb.users[anchorId];
+      const anchorFriends = anchorRec && anchorRec.friends ? Object.keys(anchorRec.friends) : [];
+      for (const cid of anchorFriends) {
+        if (cid === subjectId || cid === anchorId) continue;
+        const c = byId[cid];
+        if (!c || c.deletionAt || !friendVisible761(c)) continue;
+        if (settingsOf(c).notify.mayknow === false) continue; // their switch is off: don't burn the pair
+        const crec = fdb.users[cid] || {};
+        if (crec.friends && crec.friends[subjectId]) continue; // already friends
+        if ((crec.outgoing && crec.outgoing[subjectId]) || (crec.incoming && crec.incoming[subjectId])) continue; // request already in flight
+        if (social && socialFollowingIds(social, cid).indexOf(subjectId) >= 0) continue; // already follows them
+        const pairKey = cid + "|" + subjectId;
+        if (st.pairs[pairKey]) continue; // once per pair, ever
+        if (st.lastAt[cid] && now - st.lastAt[cid] < 24 * 60 * 60 * 1000) continue; // at most one a day
+        st.pairs[pairKey] = now;
+        st.lastAt[cid] = now;
+        dirty = true;
+        notifyActivity({
+          toId: cid,
+          kind: "mayknow819",
+          actorId: subjectId,
+          actorName: subject.name,
+          text: "\u{1F44B} " + subject.name + " \u2014 friends with " + anchor.name + " \u2014 is on Rizz Plaza",
+          go: { screen: "profile", id: subjectId, name: subject.name },
+        });
+      }
+    }
+    if (dirty) writeMayknow819(st);
+  } catch (e) {
+    console.error("[mayknow819] suggestion pass failed:", e && e.message);
+  }
+}
 app.post("/api/friends/accept", (req, res) => {
   const fc = friendCtx761(req, res);
   if (!fc) return;
@@ -22829,6 +22913,7 @@ app.post("/api/friends/accept", (req, res) => {
   friendLink761(db, me.id, target.id);
   writeFriends761(db);
   friendNotify761("friendaccept761", target, me, true);
+  mayknowOnFriendship819(me.id, target.id); // [RP-V7.819] suggest each side to the other side's friends
   res.json({ ok: true, friends: true });
 });
 app.post("/api/friends/decline", (req, res) => {
@@ -26184,7 +26269,7 @@ app.get("/api/members", (req, res) => {
 // must not break the action that caused it.
 // ---------------------------------------------------------------------------
 const NOTIFY_SETTING_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", // [RP-V7.390] offer + saved-search alerts ride the "gifts" switch like order, never SMS // [RP-V7.386] order updates ride the "gifts" switch like tips, never SMS // [RP-V7.298] fanclub rides "gifts" like fansub/tip, never SMS // [RP-V7.299] ticket rides "gifts" the same way, never SMS // [RP-V7.300] shoutout rides "gifts" the same way, never SMS
- like: "likes", comment: "comments", mention: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows", followreq791: "follows", followaccept791: "follows" }; // [RP-V7.761] friend request + acceptance bells ride the "follows" switch, never SMS // [RP-V7.791] follow request + acceptance bells ride the same "follows" switch, never SMS // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
+ like: "likes", comment: "comments", mention: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows", followreq791: "follows", followaccept791: "follows", mayknow819: "mayknow" }; // [RP-V7.819] may-know suggestions ride their own "mayknow" switch, never SMS // [RP-V7.761] friend request + acceptance bells ride the "follows" switch, never SMS // [RP-V7.791] follow request + acceptance bells ride the same "follows" switch, never SMS // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
 const NOTIFY_SMS_KINDS = { dm: true, potwin: true, signup: true }; // [RP-V7.307] signup alerts text too — the kind only ever targets the owner, and only once Twilio is configured (notifySmsReady)
 const NOTIFY_COOLDOWN_MS = 15 * 60 * 1000;
 // [RP-V7.129] NEW-POST ALERTS: when a member posts, every follower gets
@@ -26546,7 +26631,7 @@ const PUSH328_FILE =
 // gift through the door, so the Likes / Comments / Reposts / New
 // posts / Live invites / Daily Pot toggles the Settings screen shows
 // never produced a phone push — members got those by email only.
-const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", mention: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows" }; // [RP-V7.761] friend kinds mirror // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind // [RP-V7.740] boardpost mirror
+const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", mention: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows", mayknow819: "mayknow" }; // [RP-V7.761] friend kinds mirror // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind // [RP-V7.740] boardpost mirror
 const PUSH328_SUBJECT = "mailto:Rizzplaza01@gmail.com";
 function emptyPush328() {
   return { vapid: null, subs: {} };
