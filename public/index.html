@@ -86613,7 +86613,7 @@ button.rp72-chip{ cursor:pointer; }
       return '<button type="button" class="rpdm-row" data-plopen="' + esc(m.accountId) + '" data-plname="' + esc(m.name) + '" data-plphoto="' + esc(m.photo || "") + '">' +
         '<span class="rp471-avawrap">' + plAvaHtml(m) + (window.RP471 ? window.RP471.dot(m.presence) : "") + "</span>" + // [RP-V7.471] online dot
         '<span class="rpdm-main"><span class="rpdm-namerow"><span class="rpdm-name">' + esc(m.name) + '</span></span>' +
-        '<span class="rpdm-prev">' + (m.username ? "@" + esc(m.username) + " · " : "") + rpTf("dm_followers_n", { n: m.followers || 0 }) + (rpDmTypeBadge(m.profileType) ? ' · <span class="rppl-type">' + esc(rpDmTypeBadge(m.profileType)) + "</span>" : "") + "</span></span>" +
+        '<span class="rpdm-prev">' + (m.username ? "@" + esc(m.username) + " · " : "") + rpTf("dm_followers_n", { n: m.followers || 0 }) + (rpDmTypeBadge(m.profileType) ? ' · <span class="rppl-type">' + esc(rpDmTypeBadge(m.profileType)) + "</span>" : "") + (m.mutualCount ? " · " + m.mutualCount + " mutual friend" + (m.mutualCount === 1 ? "" : "s") : "") + "</span></span>" + // [RP-V7.815] Snapchat-style mutual line
         right + "</button>";
     }).join("");
     box.querySelectorAll("[data-plfollow]").forEach(function (el) {
@@ -86678,6 +86678,7 @@ button.rp72-chip{ cursor:pointer; }
       '<p class="age-note" id="rpMpExtra" hidden></p>' +
       '<p class="age-note" id="rpMpJoined" hidden></p>' + // [RP-V7.725] "Joined <Month Year>" — server-computed month/year only
       '<div class="pprof-stats" id="rpMpRecords" hidden></div>' + // [RP-V7.725] records row — levels + win counts only, never charm/dollar totals
+      '<div class="rp-mutual815" id="rpMpMutual815" hidden></div>' + // [RP-V7.815]
       '<div class="pprof-actions" id="rpMpActions"></div>' +
       '<h4 class="pprof-gridtitle">' + rpT("prof_posts_title") + '</h4>' +
       '<div class="rpmedia-grid bleed" id="rpMpGrid"></div>' +
@@ -86762,6 +86763,21 @@ button.rp72-chip{ cursor:pointer; }
         if (typeof j.records725.auctionWins === "number") cells725 += '<div class="pprof-stat"><b>' + j.records725.auctionWins + '</b><small>Auction wins</small></div>';
         if (cells725) { rc725.innerHTML = cells725; rc725.hidden = false; }
       }
+      // [RP-V7.815] MUTUAL FRIENDS bar — faces + count, tap opens the
+      // full shared list. Renders only from the server's mutual815
+      // block (real shared friends, visible accounts only); zero in
+      // common or an older server leaves it hidden — never a filler.
+      var mb815 = $("rpMpMutual815");
+      if (mb815 && !self && j.mutual815 && j.mutual815.count > 0) {
+        var faces815 = (j.mutual815.people || []).slice(0, 3).map(function (p815) {
+          return p815.photo
+            ? '<span class="rp-mut815-f"><img src="' + esc(p815.photo) + '" alt=""/></span>'
+            : '<span class="rp-mut815-f">' + esc((String(p815.name || "?").trim().charAt(0) || "?").toUpperCase()) + "</span>";
+        }).join("");
+        mb815.innerHTML = '<span class="rp-mut815-faces">' + faces815 + '</span><b>' + j.mutual815.count + " mutual friend" + (j.mutual815.count === 1 ? "" : "s") + '</b><span class="rp-mut815-chev">›</span>';
+        mb815.hidden = false;
+        mb815.addEventListener("click", function () { openMutualSheet815(accountId, name, j.photo || photo, j.mutual815); });
+      }
       // [RP-V7.64] the same Facebook-style tile grid as the profile
       // page: photos + reels, 👁 counts bottom-left, tiles touch.
       var mg = $("rpMpGrid");
@@ -86773,6 +86789,50 @@ button.rp72-chip{ cursor:pointer; }
         if (window.rpTopUpProfileReels426) window.rpTopUpProfileReels426(j).then(fillMp426); else fillMp426();
       }
       renderMemberActions(accountId, name, self, j);
+    });
+  }
+  /* [RP-V7.815] the mutual-friends list sheet: every friend the two
+     members really share, each row opening that person's profile. */
+  if (!document.getElementById("rp-mut815-css")) {
+    var st815 = document.createElement("style");
+    st815.id = "rp-mut815-css";
+    st815.textContent = ".rp-mutual815{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;margin:12px 0 2px;cursor:pointer}"
+      + ".rp-mut815-faces{display:flex}"
+      + ".rp-mut815-f{width:30px;height:30px;border-radius:50%;background:#3a3a46;border:2px solid #17171d;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;overflow:hidden;margin-left:-8px;color:#fff}"
+      + ".rp-mut815-f:first-child{margin-left:0}"
+      + ".rp-mut815-f img{width:100%;height:100%;object-fit:cover}"
+      + ".rp-mutual815 b{font-size:14.5px}"
+      + ".rp-mut815-chev{margin-left:auto;color:#9a9aad;font-size:19px}"
+      + ".rp-mut815-row{display:flex;align-items:center;gap:12px;width:100%;background:none;border:none;border-bottom:1px solid rgba(255,255,255,.07);padding:10px 2px;cursor:pointer;text-align:left;color:#fff}"
+      + ".rp-mut815-main{display:flex;flex-direction:column}"
+      + ".rp-mut815-name{font-weight:800;font-size:15.5px}"
+      + ".rp-mut815-sub{color:#9a9aad;font-size:13px}";
+    document.head.appendChild(st815);
+  }
+  function openMutualSheet815(targetId, targetName, targetPhoto, mutual) {
+    if (typeof window.openSheet !== "function" || !mutual) return;
+    var rows815 = (mutual.people || []).map(function (p815) {
+      var ava815 = p815.photo
+        ? '<span class="fr761-ava"><img src="' + esc(p815.photo) + '" alt=""/></span>'
+        : '<span class="fr761-ava">' + esc((String(p815.name || "?").trim().charAt(0) || "?").toUpperCase()) + "</span>";
+      return '<button type="button" class="rp-mut815-row" data-mut815-id="' + esc(p815.id) + '" data-mut815-name="' + esc(p815.name) + '" data-mut815-photo="' + esc(p815.photo || "") + '">' + ava815 +
+        '<span class="rp-mut815-main"><span class="rp-mut815-name">' + esc(p815.name) + '</span><span class="rp-mut815-sub">@' + esc(p815.username || "") + "</span></span></button>";
+    }).join("");
+    var html815 = '<div class="rpdm-head">' +
+      '<button type="button" class="btn-mini" id="rpMutBack815">‹ Back</button>' +
+      '<div class="rpdm-title">Mutual friends</div>' +
+      '<button class="close-x" data-act="close" aria-label="Close" style="float:none;margin:0 0 0 auto"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+      '<p class="age-note" style="margin:2px 0 6px">Friends you and ' + esc(targetName) + " have in common</p>" +
+      "<div>" + rows815 + "</div>";
+    window.openSheet(html815);
+    var bk815 = $("rpMutBack815");
+    if (bk815) bk815.addEventListener("click", function () { openMemberProfile(targetId, targetName, targetPhoto); });
+    var cx815 = document.querySelector("#sheet [data-act=close]");
+    if (cx815) cx815.addEventListener("click", function () { if (typeof window.closeSheet === "function") window.closeSheet(); });
+    document.querySelectorAll("[data-mut815-id]").forEach(function (rowEl815) {
+      rowEl815.addEventListener("click", function () {
+        openMemberProfile(rowEl815.getAttribute("data-mut815-id"), rowEl815.getAttribute("data-mut815-name"), rowEl815.getAttribute("data-mut815-photo") || null);
+      });
     });
   }
   function renderMemberActions(accountId, name, self, j) {
@@ -126505,7 +126565,9 @@ html.rp-day #potSheetBody h3 { color: #ffffff !important; }
     return '<div class="fr761-row"><button type="button" class="fr761-rowmain" data-fr761-id="' + esc(p.id) + '" data-fr761-name="' + esc(p.name) + '">' +
       avaHtml(p) +
       '<span class="fr761-main"><span class="fr761-name' + (p.prem692 ? " prem692-gold" : "") + '">' + esc(p.name) + (p.prem692 ? " ⭐" : "") + '</span>' +
-      '<span class="fr761-sub">@' + esc(p.username) + "</span></span></button>" +
+      '<span class="fr761-sub">@' + esc(p.username) + "</span>" +
+      (p.mutualCount ? '<span class="fr761-sub"> · 🤝 ' + p.mutualCount + " mutual friend" + (p.mutualCount === 1 ? "" : "s") + "</span>" : "") + // [RP-V7.815]
+      "</span></button>" +
       '<span class="fr761-actrow">' + actsHtml + "</span></div>";
   }
   function actBtn(kind, username, label) {
