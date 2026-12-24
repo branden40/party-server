@@ -14729,6 +14729,52 @@ app.post("/api/comment/report", (req, res) => {
 // exactly as before; a multipart post may carry ONE photo file,
 // which is moderated and stored on the comment as its /photos/ URL.
 // A photo-only comment (no text) is valid; text-only is unchanged.
+// [RP-V7.817] MENTION NOTIFICATIONS (Branden, Dec 23, 2026 — the
+// Facebook "Mentioned you in a comment"): today an @handle in a
+// comment renders as a tappable mention on screen (the V7.258
+// linkifier) but the member named is never told. Detection mirrors
+// V7.258 exactly — the same tokenizer regex, the same resolution
+// rule (a handle names a member only on a UNIQUE exact username-or-
+// name match against the real directory) — so a member is notified
+// for precisely the mentions that render as mentions, never for a
+// lookalike handle. Deleted / locked-out accounts never resolve.
+function mentionIds817(adb, text, exceptId) {
+  const out = new Set();
+  if (!text) return out;
+  const re = /(?:^|[^\w@])@([A-Za-z0-9_][A-Za-z0-9_.]{0,29})/g;
+  const keys = [];
+  let m;
+  while ((m = re.exec(String(text))) !== null) {
+    const k = m[1].toLowerCase();
+    if (k && keys.indexOf(k) < 0) keys.push(k);
+  }
+  for (const k of keys) {
+    if (out.size >= 10) break;
+    const hits = (adb.users || []).filter((u) => u && (usernameKey(u.username) === k || String(u.name || "").trim().toLowerCase() === k));
+    if (hits.length !== 1) continue;
+    const u = hits[0];
+    if (u.id !== exceptId && !u.deletionAt && !accountLockedOut(u)) out.add(u.id);
+  }
+  return out;
+}
+// The mention replaces the author / parent comment-reply bell for
+// anyone it names (callers suppress those when the id is in the
+// set) — one comment, one bell per person, mention first, exactly
+// the precedence Facebook gives it.
+function notifyMentions817(ctx, snippet, go, ids) {
+  for (const toId of ids) {
+    notifyActivity({
+      toId,
+      kind: "mention",
+      actorId: ctx.user.id,
+      actorName: ctx.user.name,
+      text: "\u{1F3F7}\u{FE0F} " + ctx.user.name + " mentioned you in a comment: \"" + String(snippet).slice(0, 60) + "\"",
+      emailSubject: ctx.user.name + " mentioned you in a comment on Rizz Plaza",
+      emailText: ctx.user.name + " mentioned you in a comment on Rizz Plaza: \"" + String(snippet).slice(0, 140) + "\"\n\nSee it in the app: https://rizzplaza.com\n\n— The Rizz Plaza team",
+      go,
+    });
+  }
+}
 app.post("/api/reel/comment", photoUpload(async (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) { unlinkPhotoFiles123(req); return; }
@@ -14773,9 +14819,10 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
     let pcPost497 = null;
     try { pcPost497 = readPhotoPosts().posts.find((x) => x && x.id === id) || null; } catch (e) {}
     const pub = publicComment497(comment, ctx.db, pcPost497 ? pcPost497.owner : null, ctx.user.id); // [RP-V7.497]
+    const men817 = mentionIds817(ctx.db, text, ctx.user.id); // [RP-V7.817]
     try {
       const pcPost = pcPost497;
-      if (parentC497 && parentC497.uid && parentC497.uid !== ctx.user.id && (!pcPost || pcPost.owner !== parentC497.uid)) // [RP-V7.497] reply: the parent commenter hears about it (the post author is notified just below, never twice)
+      if (parentC497 && parentC497.uid && parentC497.uid !== ctx.user.id && (!pcPost || pcPost.owner !== parentC497.uid) && !men817.has(parentC497.uid)) // [RP-V7.497] reply: the parent commenter hears about it (the post author is notified just below, never twice)
         notifyActivity({
           toId: parentC497.uid,
           kind: "comment",
@@ -14786,7 +14833,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
           emailText: ctx.user.name + " replied to your comment on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nSee it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
           go: { screen: "moments", photoId: id },
         });
-      if (pcPost && pcPost.owner && pcPost.owner !== ctx.user.id) {
+      if (pcPost && pcPost.owner && pcPost.owner !== ctx.user.id && !men817.has(pcPost.owner)) { // [RP-V7.817] a mentioned owner gets the mention bell instead
         const isTx278 = pcPost.kind === "text"; // [RP-V7.278] text posts live in the Home stream, not Moments
         notifyActivity({
           toId: pcPost.owner,
@@ -14799,6 +14846,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
           go: isTx278 ? { screen: "home" } : { screen: "moments", photoId: id },
         });
       }
+      if (men817.size) notifyMentions817(ctx, cNote498, pcPost && pcPost.kind === "text" ? { screen: "home" } : { screen: "moments", photoId: id }, men817); // [RP-V7.817]
     } catch (e) { /* a notification must never break a comment */ }
     brainLearn577(ctx, "photo", id, pcPost497, "comment"); // [RP-V7.577] a comment teaches the brain
     return res.json({ ok: true, kind, id, comment: pub, count: list.length });
@@ -14823,11 +14871,12 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
   entry.comments.push(comment);
   while (entry.comments.length > REEL_COMMENTS_KEEP) entry.comments.shift();
   updateReelEntry(id, { comments: entry.comments });
+  const men817r = mentionIds817(ctx.db, text, ctx.user.id); // [RP-V7.817]
   const cKey497 = reelAuthorKeyFor(ctx.db, entry); // [RP-V7.497]
   const pub = publicComment497(comment, ctx.db, cKey497, ctx.user.id); // [RP-V7.497]
   try {
     const cKey = cKey497;
-    if (parentC497 && parentC497.uid && parentC497.uid !== ctx.user.id && cKey !== parentC497.uid) // [RP-V7.497] reply notify (post author below, never twice)
+    if (parentC497 && parentC497.uid && parentC497.uid !== ctx.user.id && cKey !== parentC497.uid && !men817r.has(parentC497.uid)) // [RP-V7.497] reply notify (post author below, never twice)
       notifyActivity({
         toId: parentC497.uid,
         kind: "comment",
@@ -14838,7 +14887,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
         emailText: ctx.user.name + " replied to your comment on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nWatch it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
         go: { screen: "moments", reelId: id },
       });
-    if (cKey && cKey !== ctx.user.id)
+    if (cKey && cKey !== ctx.user.id && !men817r.has(cKey)) // [RP-V7.817] a mentioned author gets the mention bell instead
       notifyActivity({
         toId: cKey,
         kind: "comment",
@@ -14849,6 +14898,7 @@ app.post("/api/reel/comment", photoUpload(async (req, res) => {
         emailText: ctx.user.name + " commented on your reel on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nWatch it in Moments: https://rizzplaza.com\n\n— The Rizz Plaza team",
         go: { screen: "moments", reelId: id },
       });
+    if (men817r.size) notifyMentions817(ctx, cNote498, { screen: "moments", reelId: id }, men817r); // [RP-V7.817]
   } catch (e) { /* a notification must never break a comment */ }
   brainLearn577(ctx, "reel", id, entry, "comment"); // [RP-V7.577] a comment teaches the brain
   res.json({ ok: true, kind, id, comment: pub, count: entry.comments.length });
@@ -24947,7 +24997,8 @@ app.post("/api/feed/comment", photoUpload(async (req, res) => { // [RP-V7.498] t
   p.comments.push(comment);
   while (p.comments.length > REEL_COMMENTS_KEEP) p.comments.shift();
   writeFeed(db);
-  if (parentC497 && parentC497.uid && parentC497.uid !== ctx.user.id && p.authorId !== parentC497.uid) // [RP-V7.497] reply notify (post author below, never twice)
+  const men817f = mentionIds817(ctx.db, text, ctx.user.id); // [RP-V7.817]
+  if (parentC497 && parentC497.uid && parentC497.uid !== ctx.user.id && p.authorId !== parentC497.uid && !men817f.has(parentC497.uid)) // [RP-V7.497] reply notify (post author below, never twice)
     notifyActivity({
       toId: parentC497.uid,
       kind: "comment",
@@ -24958,7 +25009,7 @@ app.post("/api/feed/comment", photoUpload(async (req, res) => { // [RP-V7.498] t
       emailText: ctx.user.name + " replied to your comment on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nRead it on Rizz Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "ownprofile" },
     });
-  if (p.authorId !== ctx.user.id)
+  if (p.authorId !== ctx.user.id && !men817f.has(p.authorId)) // [RP-V7.817] a mentioned author gets the mention bell instead
     notifyActivity({
       toId: p.authorId,
       kind: "comment",
@@ -24969,6 +25020,7 @@ app.post("/api/feed/comment", photoUpload(async (req, res) => { // [RP-V7.498] t
       emailText: ctx.user.name + " commented on your post on Rizz Plaza: \"" + String(cNote498).slice(0, 140) + "\"\n\nRead it on Rizz Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "ownprofile" },
     });
+  try { if (men817f.size) notifyMentions817(ctx, cNote498, { screen: "ownprofile" }, men817f); } catch (e) { /* a notification must never break a comment */ } // [RP-V7.817]
   brainLearn577(ctx, "photo", postId, p, "comment"); // [RP-V7.577] a comment teaches the brain
   res.json({ ok: true, comment: publicComment497(comment, ctx.db, p.authorId, ctx.user.id), comments: reelPublicComments({ comments: p.comments }, nameResolver313(ctx.db), { viewerId: ctx.user.id, authorId: p.authorId, avatarOf: avatarThumbResolver776(ctx.db) }), commentCount: p.comments.length }); // [RP-V7.313] the returned list's bylines resolve live // [RP-V7.497] full comment shape + opts
 }));
@@ -26132,7 +26184,7 @@ app.get("/api/members", (req, res) => {
 // must not break the action that caused it.
 // ---------------------------------------------------------------------------
 const NOTIFY_SETTING_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", // [RP-V7.390] offer + saved-search alerts ride the "gifts" switch like order, never SMS // [RP-V7.386] order updates ride the "gifts" switch like tips, never SMS // [RP-V7.298] fanclub rides "gifts" like fansub/tip, never SMS // [RP-V7.299] ticket rides "gifts" the same way, never SMS // [RP-V7.300] shoutout rides "gifts" the same way, never SMS
- like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows", followreq791: "follows", followaccept791: "follows" }; // [RP-V7.761] friend request + acceptance bells ride the "follows" switch, never SMS // [RP-V7.791] follow request + acceptance bells ride the same "follows" switch, never SMS // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
+ like: "likes", comment: "comments", mention: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows", followreq791: "follows", followaccept791: "follows" }; // [RP-V7.761] friend request + acceptance bells ride the "follows" switch, never SMS // [RP-V7.791] follow request + acceptance bells ride the same "follows" switch, never SMS // [RP-V7.740] board bulletins ride the "posts" switch, never SMS // [RP-V7.453] collab invites/answers ride the "posts" switch, never SMS (not in NOTIFY_SMS_KINDS) // [RP-V7.307] owner signup alerts ride the "signups" switch // liveinvite [RP-V7.138] — never added to NOTIFY_SMS_KINDS, so it can never text // [RP-V7.129] post alerts // [RP-V7.294] tip rides the member's "gifts" notify switch (a tip is a gift-class event in the bell) and, like gift, is never added to NOTIFY_SMS_KINDS // [RP-V7.296] fansub rides "gifts" the same way
 const NOTIFY_SMS_KINDS = { dm: true, potwin: true, signup: true }; // [RP-V7.307] signup alerts text too — the kind only ever targets the owner, and only once Twilio is configured (notifySmsReady)
 const NOTIFY_COOLDOWN_MS = 15 * 60 * 1000;
 // [RP-V7.129] NEW-POST ALERTS: when a member posts, every follower gets
@@ -26494,7 +26546,7 @@ const PUSH328_FILE =
 // gift through the door, so the Likes / Comments / Reposts / New
 // posts / Live invites / Daily Pot toggles the Settings screen shows
 // never produced a phone push — members got those by email only.
-const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows" }; // [RP-V7.761] friend kinds mirror // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind // [RP-V7.740] boardpost mirror
+const PUSH328_KIND_KEY = { dm: "messages", follow: "follows", gift: "gifts", tip: "gifts", fansub: "gifts", fanclub: "gifts", ticket: "gifts", shoutout: "gifts", order: "gifts", offer: "gifts", savedsearch: "gifts", referral: "gifts", rewards: "gifts", like: "likes", comment: "comments", mention: "comments", repost: "reposts", potwin: "dailypot", post: "posts", liveinvite: "liveinvites", signup: "signups", collab: "posts", channelpost: "posts", boardpost: "posts", friendreq761: "follows", friendaccept761: "follows" }; // [RP-V7.761] friend kinds mirror // [RP-V7.453] mirror of NOTIFY_SETTING_KEY for the collab kind // [RP-V7.740] boardpost mirror
 const PUSH328_SUBJECT = "mailto:Rizzplaza01@gmail.com";
 function emptyPush328() {
   return { vapid: null, subs: {} };
