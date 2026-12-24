@@ -21125,78 +21125,19 @@ app.get("/api/owner/dailypot-entries", (req, res) => {
 // has always paid (DAILY_CLAIM_LADDER mirrors REWARD_LADDER).
 // Runs through the money lock like every other charm mutation.
 // ---------------------------------------------------------------------------
-app.post("/api/money/daily-claim", lockedHandler("daily-claim", (req, res) => {
-  const ctx = requireAccount(req, res);
-  if (!ctx) return; // 401 "Not signed in"
-  if (isPendingDeletion(ctx.user))
-    return res
-      .status(403)
-      .json({ ok: false, error: "This account is scheduled for deletion" });
-  const user =
-    ctx.db.users.find((u) => u.id === ctx.user.id) || ctx.user;
-  const wantKind = String((req.body || {}).kind || "");
-  // [RP-V7.263] The teen daily drop is GONE (18+ only): the kind is
-  // refused outright for everyone, with the reason stated plainly.
-  if (wantKind === "teen-drop" || wantKind === "teen")
-    return res
-      .status(410)
-      .json({ ok: false, error: "The teen daily drop has ended \u2014 Rizz Plaza is 18+ only" });
-  const today = dpDateStr(Date.now());
-  const cdb = readClaims();
-  const rec = claimRecordFor(user, cdb);
-  const kind = "daily-claim"; // [RP-V7.263]
-  if (rec.lastDate === today) {
-    // ONE gate: any claim kind already made today refuses every
-    // other kind today too — nothing moves, the payload carries the
-    // shared state so any client surface renders the claimed day.
-    return res.status(409).json({
-      ok: false,
-      error: "You've already claimed today's reward — the next one lands tomorrow",
-      claimed: true,
-      kind,
-      amount: DAILY_CLAIM_LADDER[Math.min(rec.streak || 1, DAILY_CLAIM_LADDER.length) - 1],
-      streak: rec.streak || 0,
-      dailyClaim: claimStatePayload(user, cdb),
-    });
-  }
-  // Streak advance in the claim store (ET days): yesterday -> +1,
-  // anything older (or a first-ever claim) -> 1.
-  const streak = rec.lastDate === dpDatePlus(today, -1) ? (rec.streak || 0) + 1 : 1;
-  cdb.users[user.id] = {
-    lastDate: today,
-    streak,
-    best: Math.max(rec.best || 0, streak),
-    lastKind: kind,
-  };
-  writeClaims(cdb);
-  const amount = DAILY_CLAIM_LADDER[Math.min(streak, DAILY_CLAIM_LADDER.length) - 1];
-  const mdb = readMoney();
-  mdb.balances[user.id] = (mdb.balances[user.id] || 0) + amount;
-  moneyTx(mdb, {
-    type: "daily-claim", from: null, to: user.id,
-    charms: amount, cents: 0, cut: 0, ref: today,
-  });
-  writeMoney(mdb);
-  // [RP-V7.75, kept] BRAIN + ALGORITHM: the claim also registers in
-  // the server-side daily-return engine (RP-V7.43, dailypot-streaks)
-  // — a claim day counts as a daily return exactly like a Daily Pot
-  // entry day. dpBumpStreak is same-day idempotent, so claim-then-
-  // enter (or enter-then-claim) counts the day once and never
-  // resets a running streak. (V7.75 did this for teen claims; the
-  // unified claim does it for every claim — same engine, same rule.)
-  try { dpBumpStreak(user.id, today, "adult"); } catch (e) {}
-  console.log("[claim]", kind, today, user.name, "+", amount, "streak", streak);
-  res.json({
-    ok: true,
-    kind,
-    amount,
-    streak,
-    date: today,
-    balance: mdb.balances[user.id],
-    giftBal: (mdb.giftBals && mdb.giftBals[user.id]) || 0,
-    dailyClaim: claimStatePayload(user),
-  });
-}));
+app.post("/api/money/daily-claim", (req, res) => {
+  // [RP-V7.814] DAILY REWARDS ERASED (Branden, Dec 23, 2026): the ladder
+  // paid REAL charms (10/15/20/25/30/40/60 a day) into the main balance
+  // for nothing — members collected daily without ever buying or gifting.
+  // The paying handler is gone; the route stays as a plain 410 so any
+  // stale client hears it straight. claims.json and every balance are
+  // left exactly as they stand — nobody's charms are clawed back. The
+  // Daily POT (a paid-entry pot with its own return streaks) is a
+  // different feature and is untouched.
+  return res
+    .status(410)
+    .json({ ok: false, error: "Daily rewards have ended" });
+});
 
 // ---------------------------------------------------------------------------
 // RP-V7.18: Workout Room member videos. Posts live in workout.json beside
