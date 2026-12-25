@@ -10556,7 +10556,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
                 reader.onload = function () {
                   var img = new Image();
                   img.onload = function () {
-                    var max = 720, scale = Math.min(1, max / Math.max(img.width, img.height));
+                    var max = 2048, scale = Math.min(1, max / Math.max(img.width, img.height)); // [RP-V7.822] was 720 (V7.670): the stored gallery file IS the lightbox/zoom source, so a 720 prep made every pinch-zoom blurry (Branden, Dec 25, 2026). Now capped at 2048/q0.92 like the photo-post path (rpShrinkPhoto591); grids still ride the server-minted .w720 variants.
                     var cv = document.createElement("canvas");
                     cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
                     cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
@@ -10568,9 +10568,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
                           else { failed++; if (err) lastErr = err; }
                           next();
                         });
-                      }, "image/jpeg", 0.85);
+                      }, "image/jpeg", 0.92); // [RP-V7.822] q0.85 -> 0.92 with the 2048 cap above
                     } else {
-                      var du = cv.toDataURL("image/jpeg", 0.85);
+                      var du = cv.toDataURL("image/jpeg", 0.92); // [RP-V7.822]
                       me.photos.push(du); added++;
                       next();
                     }
@@ -10681,7 +10681,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           reader.onload = function () {
             var img = new Image();
             img.onload = function () {
-              var max = 720, scale = Math.min(1, max / Math.max(img.width, img.height));
+              var max = 2048, scale = Math.min(1, max / Math.max(img.width, img.height)); // [RP-V7.822] main profile photo prep aligned with the gallery fix: was 720/q0.85 (V7.670-era), now 2048/q0.92 — the stored main photo is what the profile lightbox zooms.
               var cv = document.createElement("canvas");
               cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
               cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
@@ -10689,7 +10689,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
                 cv.toBlob(function (blob) {
                   if (blob) uploadMain688(blob, file);
                   else uploadMain688(file, file);
-                }, "image/jpeg", 0.85);
+                }, "image/jpeg", 0.92); // [RP-V7.822]
               } else uploadMain688(file, file);
             };
             img.onerror = function () {
@@ -34546,12 +34546,12 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var img = new Image();
           img.onload = function () {
             URL.revokeObjectURL(url);
-            var max = 900, scale = Math.min(1, max / Math.max(img.width, img.height));
+            var max = 2048, scale = Math.min(1, max / Math.max(img.width, img.height)); // [RP-V7.822] was 900 (V7.123 accept path): picker picks now keep the same 2048 standard as camera snaps and the gallery — a 900px post blurred in the lightbox zoom just like the gallery photos did. Publish still rides rpShrinkPhoto591 (2048 cap) downstream.
             var cv = document.createElement("canvas");
             cv.width = Math.max(1, Math.round(img.width * scale));
             cv.height = Math.max(1, Math.round(img.height * scale));
             cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-            var durl600 = cv.toDataURL("image/jpeg", 0.85); /* [RP-V7.600] dedupe on the downscaled data URL itself -- computed right here at append time, it is the strongest identity a pick carries: byte-identical when the same photo is re-picked, never shared by two different photos. File name/size/lastModified are NOT used (a renamed/re-exported copy of the same photo must dedupe too). Removal splices the entry out of pendingPhotos, so remove-then-re-add still works. */
+            var durl600 = cv.toDataURL("image/jpeg", 0.92); /* [RP-V7.822] q0.85 -> 0.92 with the 2048 cap above */ /* [RP-V7.600] dedupe on the downscaled data URL itself -- computed right here at append time, it is the strongest identity a pick carries: byte-identical when the same photo is re-picked, never shared by two different photos. File name/size/lastModified are NOT used (a renamed/re-exported copy of the same photo must dedupe too). Removal splices the entry out of pendingPhotos, so remove-then-re-add still works. */
             if ((Moments.pendingPhotos || []).indexOf(durl600) === -1) { Moments.pendingPhotos.push(durl600); momSyncPicks123(); added++; }
             else dupes600++;
             next();
@@ -42321,13 +42321,13 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var img = new Image();
         img.onload = function () {
           URL.revokeObjectURL(url);
-          var max = 720, scale = Math.min(1, max / Math.max(img.width, img.height));
+          var max = 2048, scale = Math.min(1, max / Math.max(img.width, img.height)); // [RP-V7.822] auction listing photo prep aligned to the 2048/q0.92 member-photo standard (was 720/q0.85) — buyers zoom listing photos in the same lightbox.
           var cv = document.createElement("canvas");
           cv.width = Math.max(1, Math.round(img.width * scale));
           cv.height = Math.max(1, Math.round(img.height * scale));
           cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
           aucSyncDrafts();
-          Auc.draftPhotos.push(cv.toDataURL("image/jpeg", 0.85));
+          Auc.draftPhotos.push(cv.toDataURL("image/jpeg", 0.92)); // [RP-V7.822]
           if (Auc.draftPhotos.length > 4) Auc.draftPhotos = Auc.draftPhotos.slice(0, 4);
           Auc.draftPhoto = Auc.draftPhotos[0] || null;
           renderAuctions();
