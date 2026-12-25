@@ -96678,6 +96678,13 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
     }
     #camScreen.open { display: flex; }
     #camVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+    /* [RP-V7.823] in-camera capture preview: a snapped photo stays ON the camera screen until Next or Retake */
+    #camPrev823 { position: absolute; inset: 0; z-index: 6; background: #000; }
+    #camPrev823[hidden] { display: none !important; }
+    #camPrevImg823 { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #camPrevRetake823 { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 12px; width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer; background: rgba(10,10,16,.55); color: #fff; font-size: 19px; z-index: 2; }
+    #camPrevNext823 { position: absolute; right: 14px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 2; display: flex; align-items: center; gap: 9px; border: none; cursor: pointer; background: rgba(10,10,16,.55); color: #fff; border-radius: 999px; padding: 6px 16px 6px 6px; font-size: 15px; font-weight: 700; }
+    #camPrevNextImg823 { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; display: block; }
     video.rp-mirror813 { transform: scaleX(-1); } /* [RP-V7.813] front-camera self views show mirrored, like a mirror — Branden, Dec 23, 2026: the camera showed his head turning the opposite way */
     #camScreen .cam-top {
       position: relative; z-index: 3; display: flex; align-items: flex-start; gap: 10px;
@@ -97113,6 +97120,11 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
           <span class="ctx-count278" id="ctxCount278">0/500</span>
         </div>
       </div>
+    </div>
+    <div id="camPrev823" hidden> <!-- [RP-V7.823] captured-photo preview INSIDE the camera: capture no longer jumps straight to the Post-a-Photo composer -->
+      <img id="camPrevImg823" alt="" />
+      <button type="button" id="camPrevRetake823" aria-label="Retake photo">&#10005;</button>
+      <button type="button" id="camPrevNext823"><img id="camPrevNextImg823" alt="" /><span>Next</span></button>
     </div>
   </div>
 
@@ -97794,7 +97806,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       if (Cam.recording) stopRecording();
       if (Snd.owner === "record" || Snd.owner === "pick") sndStop();
       try { AudioFX.releaseMusic("sndrec"); } catch (e) { }
-      closePicker(); closeEditor(); closeLensSheet(); closeCamLookSheet550(); // [RP-V7.550] the camera's Enhance sheet closes with it · [RP-V7.586] the Templates sheet is removed with the feature
+      closePicker(); closeEditor(); closeLensSheet(); closeCamLookSheet550(); hideCamPrev823(); // [RP-V7.823] a stale capture preview never survives a camera close // [RP-V7.550] the camera's Enhance sheet closes with it · [RP-V7.586] the Templates sheet is removed with the feature
       Cam.open = false; Cam.busy = false; Cam.photoHook = null;
       var scr = el("camScreen");
       if (scr) { scr.classList.remove("open"); scr.setAttribute("aria-hidden", "true"); }
@@ -98067,9 +98079,39 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         Moments.pendingPhotos = [url]; /* [RP-V7.123] a snapped photo starts a fresh pick list */
         Moments.fromCam156 = true; // [RP-V7.156] the composer's back arrow returns to the camera
         Moments.pendingSound = Snd.attached ? { trackId: Snd.attached.trackId, start: Snd.attached.start || 0, dur: Snd.attached.dur || null, musicVol: Snd.attached.musicVol } : null; // [RP-V7.649]
-        closeCamera();
-        openMomComposer();
+        showCamPrev823(url); // [RP-V7.823] STAY on the camera: the capture previews here (TikTok-style); the composer opens ONLY from the preview's Next control — never automatically on capture (Branden, Dec 25, 2026)
       });
+    }
+
+    /* ---------- [RP-V7.823] in-camera capture preview ----------
+       A snapped photo used to leave the camera instantly: capturePhoto
+       closed the camera and opened the Post-a-Photo composer on its own
+       (Branden's Dec 25, 2026 recording: "After I take a picture it pops
+       up another page — it should be still on the page I took the
+       picture"). Now the capture stays on the camera screen as a
+       full-screen preview: Retake discards it and returns to the live
+       camera; the thumbnail Next control is the ONLY way from a capture
+       into the composer, and it runs the exact old tail (closeCamera +
+       openMomComposer, pending state untouched). The Stories one-shot
+       borrow (Cam.photoHook) and the gallery-pick path are unchanged. */
+    function showCamPrev823(url) {
+      var p = el("camPrev823");
+      if (!p) { closeCamera(); openMomComposer(); return; } // markup missing: fall back to the pre-V7.823 flow rather than strand the photo
+      el("camPrevImg823").src = url;
+      el("camPrevNextImg823").src = url;
+      p.hidden = false;
+    }
+    function hideCamPrev823() {
+      var p = el("camPrev823"); if (p) p.hidden = true;
+    }
+    function camPrevRetake823() {
+      hideCamPrev823();
+      Moments.pendingPhoto = null; Moments.pendingPhotos = []; Moments.fromCam156 = false; // the capture is discarded — the composer's pending state returns to its empty defaults
+    }
+    function camPrevNext823() {
+      hideCamPrev823();
+      closeCamera();
+      openMomComposer();
     }
 
     /* ---------- sound editor (after recording, before the composer) ---------- */
@@ -98533,6 +98575,8 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
         });
       });
       el("camShutter").addEventListener("click", shutterTap);
+      el("camPrevRetake823").addEventListener("click", camPrevRetake823); // [RP-V7.823]
+      el("camPrevNext823").addEventListener("click", camPrevNext823); // [RP-V7.823]
       el("camUploadBtn").addEventListener("click", function () { /* [RP-V7.157] the + sequence's gallery step, on the camera itself */ /* [RP-V7.585] EVERY mode opens #reelVideoInput (accept image/*,video/*): the old PHOTO-mode branch opened #momPhotoInput (accept image/* only), so the system picker hid every video — Branden tapped PHOTO then Upload and his video simply wasn't there. The reel input's change handler routes by file type: a photo pick gets Moments.camUpload156 set from rpCamUpPick157 and runs the exact momPhotoInput accept path via rpPhotoShareIn247 (fromCam156: the camera closes, a camera-attached sound is adopted), a video pick falls through to the reel/editor path. Tradeoff: this button now picks ONE file (the reel input reads files[0]); multi-photo picking still lives on the Moments composer's own pick button (#btnMomPick -> #momPhotoInput, multiple). */
         if (Cam.recording) return;
         Cam.uploadPick157 = true; window.rpCamUpPick157 = true; /* [RP-V7.191] window flag: the reel input handler lives outside this module and cannot see Cam */ var ri = document.getElementById("reelVideoInput"); if (ri) ri.click();
