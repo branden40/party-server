@@ -1445,6 +1445,7 @@
       .dpot-potwrap { display: flex; align-items: center; justify-content: center; padding: 8px 0 0; min-height: 58px; }
       .dpot-pot { display: inline-block; font-size: 44px; line-height: 1; transition: transform .5s cubic-bezier(.34, 1.45, .64, 1); will-change: transform; filter: drop-shadow(0 3px 10px rgba(255,180,40,.45)); }
       .dpot-total { font-size: 32px; font-weight: 1000; color: #d18f10; text-align: center; margin: 2px 0 0; }
+      .dp833-coin { width: .95em; height: .95em; vertical-align: -.12em; border-radius: 50%; } /* [RP-V7.833] gold coin img in the Daily Pot total */
       .dpot-sub { text-align: center; font-weight: 800; color: var(--ink-soft); margin: 2px 0 8px; }
       .dpot-winrow { display: flex; justify-content: space-between; gap: 10px; font-weight: 800; padding: 5px 2px; border-bottom: 1px dashed rgba(146,94,10,.25); }
       .dpot-join { width: 100%; padding: 13px; margin-top: 4px; }
@@ -29725,9 +29726,25 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (m > 0) return m + "m " + s + "s";
         return s + "s";
       }
+      function dp833SetTotal(el, amt) { // [RP-V7.833] Branden's coin rule: GOLD coin = real charms, silver = play. The pot total used to be the device-dependent \uD83E\uDE99 emoji; it now renders the real gold coin photo (LEPRE_ART.coin, the same art as the pot rain) inline.
+        if (!el) return;
+        var t = rpTf("dpot_total", { amt: potFmt(amt) }).replace(/^\s*\uD83E\uDE99\s*/, "");
+        var img = el.querySelector ? el.querySelector("img.dp833-coin") : null;
+        if (!img) {
+          el.textContent = t;
+          img = document.createElement("img");
+          img.className = "dp833-coin"; img.alt = ""; img.draggable = false;
+          img.src = LEPRE_ART.coin;
+          el.insertBefore(img, el.firstChild);
+          el.insertBefore(document.createTextNode(" "), img.nextSibling);
+        } else {
+          var tn = img.nextSibling && img.nextSibling.nextSibling;
+          if (tn) tn.textContent = t; else el.appendChild(document.createTextNode(t));
+        }
+      }
       function dpotStartCountUp(from, to) {
         var el = $("dpTotal");
-        if (!el || !(to > from)) { if (el) el.textContent = rpTf("dpot_total", { amt: potFmt(to) }); dpot.shownTotal = to; return; }
+        if (!el || !(to > from)) { if (el) dp833SetTotal(el, to); dpot.shownTotal = to; return; }
         if (dpot.anim) cancelAnimationFrame(dpot.anim);
         var t0 = performance.now(), dur = 650;
         (function step(now) {
@@ -29735,7 +29752,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var e = 1 - Math.pow(1 - k, 3);
           var v = Math.round(from + (to - from) * e);
           var el2 = $("dpTotal");
-          if (el2) el2.textContent = rpTf("dpot_total", { amt: potFmt(v) });
+          if (el2) dp833SetTotal(el2, v);
           if (k < 1) dpot.anim = requestAnimationFrame(step);
           else { dpot.anim = null; dpot.shownTotal = to; }
         })(t0);
@@ -29785,7 +29802,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (dpot.lastTotal !== p.total) { // only a real change animates — the 1s countdown tick re-renders without restarting it
           var fromTotal = dpot.lastTotal;
           dpot.lastTotal = p.total;
-          if (fromTotal == null || p.total < fromTotal) { var t0 = $("dpTotal"); if (t0) t0.textContent = rpTf("dpot_total", { amt: potFmt(p.total) }); dpot.shownTotal = p.total; }
+          if (fromTotal == null || p.total < fromTotal) { var t0 = $("dpTotal"); if (t0) dp833SetTotal(t0, p.total); dpot.shownTotal = p.total; }
           else dpotStartCountUp(fromTotal, p.total);
         }
         var sub = $("dpSub"), win = $("dpWinners"), join = $("dpJoinBtn"), joined = $("dpJoined");
