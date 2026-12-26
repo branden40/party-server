@@ -97127,6 +97127,7 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       background: rgba(4,4,8,.62); align-items: flex-end; justify-content: center;
     }
     .rp-ovl.open { display: flex; }
+    #sndSheet { z-index: 96; } /* [RP-V7.831] the sound picker must paint ABOVE its sibling sheets: opened from the Sound check (Add/Change) it used to open UNDER #camEditSheet (same z-index 95, later in the DOM), so every tap landed on the Sound check's video and Add looked dead (Branden, Dec 26, 2026) */
     .rp-panel {
       width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto;
       background: #14141d; color: #fff; border-radius: 22px 22px 0 0;
@@ -98400,7 +98401,11 @@ body[data-sales="cybermonday"] .ap-head::after { content: "🏷️ CYBER MONDAY"
       } else Reels.pendingSound = null;
       closeEditor();
       camLookToEditor550(); // [RP-V7.586] a lone Enhance look lands in the editor meta (templates removed) — after reelClearPending's reset in finishRecord, before the Editor paints
-      if (window.rpEdOpen549) window.rpEdOpen549(); else openReelComposer(); // [RP-V7.549] a camera recording passes through the editor too — one flow for every video
+      var adv831 = false; // [RP-V7.831] the advance is verified, never assumed — a swallowed failure here closed the Sound check onto nothing and the clip never reached the composer (Branden, Dec 26, 2026)
+      try { if (window.rpEdOpen549) window.rpEdOpen549(); else openReelComposer(); adv831 = true; } catch (e) { adv831 = false; }
+      if (adv831) { var ed831 = el("rpEditor549"); if (!ed831 || ed831.hidden) adv831 = !!document.querySelector("#sheet #reelCapInput, #sheet #btnReelPick, #sheet #btnFitUse"); }
+      if (!adv831) { try { openEditor(); } catch (e) { } camToast("Couldn't open the editor — your clip is still here, tap Continue again"); }
+      /* (was: if (window.rpEdOpen549) window.rpEdOpen549(); else openReelComposer();) */ // [RP-V7.549] a camera recording passes through the editor too — one flow for every video
     }
 
     /* ---------- lens sheet ("All effects") ---------- */
