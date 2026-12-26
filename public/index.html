@@ -89246,6 +89246,80 @@ button.rp72-chip{ cursor:pointer; }
     });
     stage.addEventListener("pointercancel", function () { dn = null; pcount = 0; });
   };
+  /* [RP-V7.835] VIEWER LOADING (the loading half of the black-viewer
+     fix; chrome behaviour is UNCHANGED \u2014 V7.826 tap-to-show still
+     starts hidden and toggles on tap, and this layer is not part of
+     that chrome): a photo opens on its ~720px feed variant (it.thumb,
+     already cached from the tile it was tapped on) with a spinner
+     over it while the full-size original downloads in the background,
+     then swaps in on arrival. A dead load retries once, then offers
+     a tap-to-retry. Reels get the same retry via rpLoadReel835 and
+     open on their poster (painted by paintReel461). */
+  function rpLoadBox835(fail) {
+    var box = document.createElement("div");
+    box.className = "rp-load835" + (fail ? " rp-fail835" : "");
+    if (!fail) box.innerHTML = '<span class="rp-spin835" aria-hidden="true"></span>';
+    return box;
+  }
+  function rpLoadRetryBtn835(onTap) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "rp-retry835";
+    b.textContent = "Couldn\u2019t load \u2014 tap to retry";
+    b.addEventListener("click", function (e) { e.stopPropagation(); onTap(); });
+    return b;
+  }
+  function rpLoadPhoto835(view, it) {
+    if (!view || !it || it.textPost) return;
+    var img = view.querySelector(":scope > img");
+    if (!img) return;
+    var full = it.src || "";
+    if (!full) return;
+    if (img.getAttribute("src") === full && img.complete && img.naturalWidth > 0) return; // the original is already up (cache)
+    var box = rpLoadBox835(false);
+    view.appendChild(box);
+    var done = false, retries = 0;
+    function finish() { if (done) return; done = true; if (box.parentNode) box.parentNode.removeChild(box); }
+    function bust(u) { return retries && /^https?:\/\//i.test(u) ? u + (u.indexOf("?") < 0 ? "?" : "&") + "rp835r=" + retries : u; }
+    function showRetry() {
+      box.className = "rp-load835 rp-fail835";
+      box.innerHTML = "";
+      box.appendChild(rpLoadRetryBtn835(function () { retries = 0; box.className = "rp-load835"; box.innerHTML = '<span class="rp-spin835" aria-hidden="true"></span>'; attempt(); }));
+    }
+    function attempt() {
+      var url = bust(full);
+      var pre = new Image();
+      pre.onload = function () { if (done) return; if (img.getAttribute("src") !== url) img.src = url; finish(); };
+      pre.onerror = function () { if (done) return; if (retries < 1) { retries++; attempt(); } else showRetry(); };
+      pre.src = url;
+    }
+    img.addEventListener("load", function () { if (img.getAttribute("src") === full) finish(); }); // the no-thumb path: the painted img IS the original
+    attempt();
+  }
+  function rpLoadReel835(vid, it) {
+    if (!vid || !it) return;
+    var full = it.src || "";
+    if (!full) return;
+    var stage = vid.parentNode;
+    var retries = 0, dead = false, box = null;
+    function bust(u) { return retries && /^https?:\/\//i.test(u) ? u + (u.indexOf("?") < 0 ? "?" : "&") + "rp835r=" + retries : u; }
+    function clearBox() { if (box && box.parentNode) box.parentNode.removeChild(box); box = null; }
+    function load() {
+      try { vid.src = bust(full); var p = vid.play(); if (p && p.catch) p.catch(function () { }); } catch (e) { }
+    }
+    function showRetry() {
+      if (!stage) return;
+      clearBox();
+      box = rpLoadBox835(true);
+      box.appendChild(rpLoadRetryBtn835(function () { retries = 0; dead = false; clearBox(); load(); }));
+      stage.appendChild(box);
+    }
+    vid.addEventListener("error", function () {
+      if (dead) return;
+      if (retries < 1) { retries++; load(); }
+      else { dead = true; showRetry(); }
+    }, true);
+  }
   function openPhoto(it, upd, nav) {
     lbHomeNav488 = null; // [RP-V7.488] same retirement as openReel
     lbPhotoNav620 = lbPhotoList620(nav, it); // [RP-V7.620] the grid photo session — null whenever the open carries no grid nav (single opens, deep links), so the swipe wired below stays inert there
@@ -89253,7 +89327,7 @@ button.rp72-chip{ cursor:pointer; }
     var rail241 = railForPhoto241(it); // [RP-V7.241]
     window.openSheet(
       '<div class="rpmedia-wrap"><button class="rpmedia-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<div class="rpmedia-photo-view">' + (it.textPost && window.RPText278 ? window.RPText278.cardHtml(it, 24) : '<img src="' + esc(it.src || "") + '" alt=""/>') + // [RP-V7.278]
+      '<div class="rpmedia-photo-view">' + (it.textPost && window.RPText278 ? window.RPText278.cardHtml(it, 24) : '<img src="' + esc(it.thumb && it.thumb !== it.src ? it.thumb : (it.src || "")) + '" alt=""/>' /* [RP-V7.835] open on the cached ~720px feed variant; rpLoadPhoto835 swaps the original in */) + // [RP-V7.278]
       '<span class="rpmedia-photo-count" data-rpvcount>👁 ' + fmtViews(it.views || 0) + "</span>" + (window.rpLinkChip649 ? window.rpLinkChip649(it.link) : "") + rail241.html + "</div></div>"
     );
     wireSheetClose();
@@ -89295,6 +89369,7 @@ button.rp72-chip{ cursor:pointer; }
     }
     if (lbPhotoNav620) { var pv620 = document.querySelector("#sheet .rpmedia-photo-view"); if (pv620) rpWireSwipe461(pv620, lbPhotoGo620); } // [RP-V7.620] the photo view carries the grid session's swipe, exactly like the reel player (RP-V7.461)
     if (window.rpTcWireDemo) window.rpTcWireDemo(document.querySelector("#sheet .rpmedia-wrap")); // [RP-V7.826] tap-to-show chrome
+    rpLoadPhoto835(document.querySelector("#sheet .rpmedia-photo-view"), it); // [RP-V7.835] spinner over the feed variant until the original lands; one retry, then tap-to-retry
   }
   window.rpViewsOpenPhoto = openPhoto;
   /* [RP-V7.461] LIST SWIPE NAV for the single-item players
@@ -89477,7 +89552,7 @@ button.rp72-chip{ cursor:pointer; }
     var rail241 = railForPhoto241(it); // [RP-V7.241]
     window.openSheet(
       '<div class="rpmedia-wrap"><button class="rpmedia-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<div class="rpmedia-photo-view">' + (it.textPost && window.RPText278 ? window.RPText278.cardHtml(it, 24) : '<img src="' + esc(it.src || "") + '" alt=""/>') + // [RP-V7.278]
+      '<div class="rpmedia-photo-view">' + (it.textPost && window.RPText278 ? window.RPText278.cardHtml(it, 24) : '<img src="' + esc(it.thumb && it.thumb !== it.src ? it.thumb : (it.src || "")) + '" alt=""/>' /* [RP-V7.835] open on the cached ~720px feed variant; rpLoadPhoto835 swaps the original in */) + // [RP-V7.278]
       '<span class="rpmedia-photo-count" data-rpvcount>👁 ' + fmtViews(it.views || 0) + "</span>" + (window.rpLinkChip649 ? window.rpLinkChip649(it.link) : "") + rail241.html + "</div></div>"
     );
     wireSheetClose();
@@ -89518,6 +89593,7 @@ button.rp72-chip{ cursor:pointer; }
     }
     if (lbHomeNav488) { var pv488 = document.querySelector("#sheet .rpmedia-photo-view"); if (pv488) rpWireSwipe461(pv488, lbHomeGo488); } // [RP-V7.488] the photo view carries the session's swipe, exactly like the reel player
     if (window.rpTcWireDemo) window.rpTcWireDemo(document.querySelector("#sheet .rpmedia-wrap")); // [RP-V7.826] tap-to-show chrome
+    rpLoadPhoto835(document.querySelector("#sheet .rpmedia-photo-view"), it); // [RP-V7.835] same loading treatment as openPhoto
   }
   function openReel(it, upd, nav) {
     lbHomeNav488 = null; // [RP-V7.488] a non-Home open retires any Home session, so its swipe can never leak onto another surface's player
@@ -89549,7 +89625,7 @@ button.rp72-chip{ cursor:pointer; }
     var rail241 = railForReel241(it); // [RP-V7.241]
     window.openSheet(
       '<div class="rpmedia-wrap"><button class="rpmedia-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<div class="rpmedia-player"><video src="' + esc(it.src || "") + '" autoplay playsinline></video>' /* [RP-V7.826] native controls dropped — rpTcWireDemo supplies one shared custom chrome */ + (window.rpOverlay549 ? window.rpOverlay549(it) : "") + // [RP-V7.549] the post's title card / sticker / AI chip ride the profile player too
+      '<div class="rpmedia-player"><video src="' + esc(it.src || "") + '"' + (it.poster ? ' poster="' + esc(it.poster) + '"' : "") + ' autoplay playsinline></video>' /* [RP-V7.835] the reel opens on its poster, not on black */ /* [RP-V7.826] native controls dropped — rpTcWireDemo supplies one shared custom chrome */ + (window.rpOverlay549 ? window.rpOverlay549(it) : "") + // [RP-V7.549] the post's title card / sticker / AI chip ride the profile player too
       '<span class="rpmedia-player-count" data-rpvcount>👁 ' + fmtViews(it.views || 0) + "</span>" + (it.crMuted ? '<span class="cr286-chip rpmedia-cr286">🔇 ' + rpT("card_audio_muted") + '</span>' : "") + rail241.html + "</div></div>" // [RP-V7.286]
     );
     wireSheetClose();
@@ -89572,6 +89648,7 @@ button.rp72-chip{ cursor:pointer; }
     var vid254 = document.querySelector("#sheet .rpmedia-player video");
     if (vid254) { try { var pr254 = vid254.play(); if (pr254 && pr254.catch) pr254.catch(function () { }); } catch (e) { } }
     if (vid254) rpLbTrimWire588(vid254, it); // [RP-V7.588] a trimmed reel plays only its cut here too
+    if (vid254) rpLoadReel835(vid254, it); // [RP-V7.835] a dead load retries once, then offers tap-to-retry
     try { if (vid254 && it && it.__rpFromGrid481 && window.__rpTel478) window.__rpTel478(document.querySelector("#sheet .rpmedia-player"), it, vid254); } catch (e) { } // [RP-V7.481] a Reels-grid open beacons its start the way a pager landing did (V7.478): the hook attaches in the same task as play(), so its msPlay measures tap -> playing. Gated to grid opens by the __rpFromGrid481 flag (set only in rpGridOpenReel481 and rpReelsOpenOne481) — every other surface's opens are untouched, and the hook itself still refuses non-server items. The card argument is the player element: it carries no feed id, so the record's feed reads "" — a player open, not a feed landing.
     if (vid254 && it.crMuted) { vid254.muted = true; vid254.volume = 0; vid254.addEventListener("volumechange", function () { if (!vid254.muted) { vid254.muted = true; vid254.volume = 0; } }); } // [RP-V7.286] the native controls cannot unmute a copyright-muted video
     rail241.wire(document.querySelector("#sheet .rpmedia-wrap")); // [RP-V7.241]
@@ -126287,6 +126364,22 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
 .rp-tc-t { color: #fff; font-size: 12.5px; font-weight: 700; text-shadow: 0 1px 4px rgba(0,0,0,.9); min-width: 34px; text-align: center; }
 .rp-tc-range { flex: 1 1 auto; accent-color: var(--rose, #fe2c55); height: 22px; cursor: pointer; }
 .rp-tc-mute { border: none; background: rgba(10,10,16,.48); color: #fff; width: 38px; height: 38px; border-radius: 50%; font-size: 17px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+</style>
+<style id="rpLoadCss835">
+/* [RP-V7.835] VIEWER LOADING STATE (Branden, Dec 26, 2026 \u2014 the loading
+   half of the black-viewer fix): the full-screen photo viewer downloaded
+   the multi-MB original over a pure black screen with no sign of life,
+   and reels opened on black with no poster. Now a photo opens on its
+   already-cached ~720px feed variant with a spinner over it until the
+   original swaps in, a reel opens on its poster, and a load that dies
+   retries once before offering a tap-to-retry. This layer is NOT chrome:
+   the V7.826 tap-to-show rules are untouched and the icons still appear
+   only on tap. */
+.rp-load835 { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 5; }
+.rp-spin835 { width: 38px; height: 38px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: rpSpin835 .8s linear infinite; }
+@keyframes rpSpin835 { to { transform: rotate(360deg); } }
+.rp-load835.rp-fail835 { pointer-events: auto; }
+.rp-retry835 { pointer-events: auto; background: rgba(16,16,22,.85); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 999px; padding: 11px 20px; font-size: 14.5px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 </style>
 <style id="rpZoom749Css">
 .overlay.rpphoto-full619 .rpmedia-photo-view { overflow: hidden; }
