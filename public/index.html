@@ -23450,9 +23450,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           Live.setupTitle = ($("lvTitle").value || "").trim();
           Live.title = Live.setupTitle;
           Live.topic = Live.setupTopic;
-          stopLivePreview();
-          closeSheet();
           if (Live.active && iAmHost()) {
+            stopLivePreview();
+            closeSheet();
             Live.privOn = !!Live.setupPriv; // [RP-V7.138] the register below carries the new privacy state to the server
             Live.gamingOn = !!Live.setupGaming; // [RP-GAMING] the register below carries the new gaming state too
             // [RP-V7.63] editing mid-live: re-announce the new
@@ -23464,15 +23464,63 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             toast("✏️ Live title & topic updated.");
             return;
           }
+          // [RP-V7.830] a fresh start keeps the setup sheet OPEN until
+          // the broadcast is actually up — liveStartHosting stops the
+          // preview and closes the sheet itself once the camera is in
+          // hand. Closing the sheet first (the old order) dumped the
+          // host on Home whenever the start then failed, with no live
+          // and no error.
           liveStartHosting();
         });
       }
       function liveStartHosting() {
         // [RP-V7.24] never start a phantom live: without a live socket
         // every announcement is silently dropped and nobody can find it
-        if (Online.state !== "on" || !Online.socket) { toast("You're not connected right now — reconnect before going live."); return; }
+        // [RP-V7.830] the start no longer dies silently (audit in the
+        // build folder): the socket gate WAITS briefly for the
+        // connection instead of killing the tap, the camera acquisition
+        // has a timeout, and the whole post-camera sequence runs in a
+        // try/catch that rolls back through the app's own teardown and
+        // tells the host what happened. The setup sheet stays open
+        // until the broadcast is up, so a failure lands back in the
+        // sheet — never a silent dump to Home.
+        if (Live.starting830) return; // an attempt is already in flight — a second tap must not double-start
+        if (Online.state !== "on" || !Online.socket || Online.socket.connected === false) {
+          if (Live.startWait830) return; // already waiting on the connection
+          Live.startWait830 = true;
+          toast("You're not connected right now — reconnecting, one sec…");
+          var sheetBorn830 = (function () { var ov = document.getElementById("overlay"); return !!(ov && ov.classList.contains("open")); })();
+          var waited830 = 0;
+          var wt830 = setInterval(function () {
+            waited830 += 500;
+            var overlayGone830 = sheetBorn830 && !(function () { var ov = document.getElementById("overlay"); return !!(ov && ov.classList.contains("open")); })();
+            if (!overlayGone830 && !Live.active && Online.state === "on" && Online.socket && Online.socket.connected !== false) {
+              clearInterval(wt830); Live.startWait830 = false; liveStartHosting(); return;
+            }
+            if (overlayGone830 || Live.active || waited830 >= 10000) {
+              clearInterval(wt830); Live.startWait830 = false;
+              if (!overlayGone830 && !Live.active) toast("Couldn't start the live — still no connection. Check your signal and tap Go LIVE again.", 4200);
+            }
+          }, 500);
+          return;
+        }
+        Live.starting830 = true;
+        var dead830 = false;
+        var camTimer830 = setTimeout(function () {
+          if (dead830) return;
+          dead830 = true; Live.starting830 = false;
+          toast("Couldn't start the live — the camera didn't respond. Check your connection and tap Go LIVE again.", 4200);
+        }, 12000);
         liveGetCamera(function (stream) {
-          if (!stream) return;
+          if (dead830) { // the attempt already timed out: never start late, and never leak the camera
+            if (stream && stream.getTracks) stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { } });
+            return;
+          }
+          dead830 = true; clearTimeout(camTimer830);
+          if (!stream) { Live.starting830 = false; return; } // liveGetCamera already put its help sheet up
+          try {
+            stopLivePreview();
+            closeSheet();
           // PERSONAL LIVE: leave any live I'm watching or on stage in, then
           // host my own broadcast in my own live room — nobody can beat me
           // to it and I never wait for another host to finish.
@@ -23550,6 +23598,21 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           renderLivePanel();
           if (typeof renderLiveNow === "function") renderLiveNow();
           liveSyncPeers();
+          Live.starting830 = false;
+          } catch (err830) {
+            Live.starting830 = false;
+            // [RP-V7.830] roll a half-born start back through the app's
+            // own teardown so it can never linger as a phantom, then
+            // put the host back in the setup sheet with a plain error.
+            if (Live.active || Live.myStream) {
+              try { liveRegistryUnregister(); } catch (e) { }
+              try { liveTeardown(true); } catch (e) { }
+            } else if (stream && stream.getTracks) {
+              stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { } });
+            }
+            toast("Couldn't start the live — something hiccuped on our end. Please try again.", 4200);
+            try { openLiveSetup(); } catch (e) { }
+          }
         }, Live.setupFacing);
       }
       function startLiveHeartbeat() {
