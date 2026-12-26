@@ -28280,8 +28280,16 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         // never resurrect a stale value over the account's.
         if (u.extProfile && typeof u.extProfile === "object") {
           var ep94 = u.extProfile;
-          me.gender = (ep94.gender === "male" || ep94.gender === "female") ? ep94.gender : null;
-          if (typeof ep94.ageRange === "string" || ep94.ageRange === null) me.ageRange = ep94.ageRange;
+          // [RP-V7.834] Null-stomp guard: a server record holding NO
+          // gender / age range (null) must not erase a value the member
+          // set on this device — neither field has a "clear" UI, so a
+          // null can only mean "never stored", never "clear it". The
+          // server stays the source of truth for real values: a stored
+          // value still replaces the device copy exactly as before,
+          // and an unset local field stays unset when the server is
+          // unset too.
+          if (ep94.gender === "male" || ep94.gender === "female") me.gender = ep94.gender;
+          if (typeof ep94.ageRange === "string") me.ageRange = ep94.ageRange;
           if (typeof ep94.lookingFor === "string" || ep94.lookingFor === null) me.lookingFor = ep94.lookingFor;
           if (typeof ep94.relStatus === "string" && ep94.relStatus) me.relStatus = ep94.relStatus;
           if (typeof ep94.vibe === "string" && ep94.vibe) me.vibe = ep94.vibe;
