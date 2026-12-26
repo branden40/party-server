@@ -94544,6 +94544,20 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
     var ch = (String((author && author.name) || "?").trim().charAt(0) || "?").toUpperCase();
     return '<span class="sc-init">' + escS(ch) + "</span>";
   }
+  /* [RP-V7.832] The newest story of an entry when it is a PHOTO story,
+     else null. Drives the owner's own story rings (profile row + tray
+     own slots): the ring shows the story he just posted, not his
+     profile picture (Branden, Dec 26, 2026: "it still showing my
+     profile picture"). A video newest story returns null — the tray
+     payload carries no poster/thumbnail for story videos and no
+     story thumbnail route exists, so video rings keep the avatar
+     face rather than inventing a thumbnail pipeline. Other members'
+     rings never use this (identity faces by design, see V7.812). */
+  function ownNewestPhoto832(entry) {
+    if (!entry || !entry.stories || !entry.stories.length) return null;
+    var st = entry.stories[entry.stories.length - 1];
+    return (st && st.kind === "photo" && st.url) ? st : null;
+  }
 
   var tray = null;           /* last /api/story/tray payload */
   var byAuthor = {};         /* accountId -> author entry */
@@ -94700,7 +94714,12 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
         var postable = canPost();
         var left = me ? rpTf(me.stories.length === 1 ? "story_count_one" : "story_count_many", { n: me.stories.length, when: timeAgo(me.stories[me.stories.length - 1].createdAt) /* [RP-V7.829] row clock = newest story, not the oldest */ })
           : (postable ? rpT("story_prompt_share") : rpT("story_prompt_watch"));
-        row.innerHTML = '<span class="sc-ava' + (me ? " sc-ring" : "") + '">' + avaInner(tray.me) + (me || !postable ? "" : '<span class="sc-plus">+</span>') + "</span>" +
+        /* [RP-V7.832] the row's ring shows your newest story's photo,
+           not your profile picture (see ownNewestPhoto832); the
+           avatar face remains when no photo story is up. */
+        var rowFace832 = avaInner(tray.me);
+        var rp832 = ownNewestPhoto832(me); if (rp832) rowFace832 = '<img src="' + escS(rp832.url) + '" alt=""/>';
+        row.innerHTML = '<span class="sc-ava' + (me ? " sc-ring" : "") + '">' + rowFace832 + (me || !postable ? "" : '<span class="sc-plus">+</span>') + "</span>" +
           '<span class="spr-main"><b>' + rpT("story_your") + '</b><span>' + escS(left) + "</span></span>" +
           (postable ? '<button type="button" class="spr-add" id="storyProfileAdd">' + rpT("story_add_post") + '</button>' : "");
         var addBtn = row.querySelector("#storyProfileAdd");
@@ -95106,7 +95125,14 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
     var ai = -1;
     order.forEach(function (e, i) { if (e.author.id === authorId) ai = i; });
     if (ai < 0) { toastS("That story just ended.", 3000); return; }
-    V.authors = order; V.ai = ai;
+    /* [RP-V7.832] Your OWN story is a session of its own (Branden,
+       Dec 26, 2026: "Why is my story showing Hylyda story to"): when
+       the opened entry is yours, the queue is your entry alone, so
+       step() runs out of authors at the end of your last story and
+       the viewer closes instead of crossing into the next member.
+       Other members' sessions keep the full tray order + chaining. */
+    if (order[ai].isSelf) { V.authors = [order[ai]]; V.ai = 0; }
+    else { V.authors = order; V.ai = ai; }
     /* Start at the first unviewed story of this author, like TikTok.
        [RP-V7.829] Your OWN story opens on the newest one instead, so a
        story you just posted is the first thing you see. */
@@ -95193,7 +95219,10 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
     var box = V.el.querySelector(".sv-segs");
     var html = "";
     c.entry.stories.forEach(function (s, i) {
-      var w = i < V.si ? 100 : 0;
+      /* [RP-V7.832] own sessions play newest -> oldest (see step), so
+         the already-shown segments are the ones ABOVE the current
+         index — the filled side flips for your own story only. */
+      var w = (c.entry.isSelf ? i > V.si : i < V.si) ? 100 : 0;
       if (i === V.si && s.kind === "photo") w = Math.round(100 * (V.photoFrac || 0));
       else if (i === V.si && V.video && V.video.duration > 0) w = Math.min(100, Math.round(100 * V.video.currentTime / V.video.duration));
       html += '<span class="sv-seg"><i style="width:' + w + '%"></i></span>';
@@ -95457,6 +95486,20 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
   }
   function step(dir) {
     var e = V.authors[V.ai]; if (!e) return;
+    /* [RP-V7.832] Own-story sessions (the queue is your entry alone —
+       see openViewer) play newest -> oldest: V7.829 opens your story
+       on the newest, so "next" (dwell timer, video end, right tap
+       zone) walks DOWN toward your oldest and the viewer closes past
+       it; "back" walks up toward the newest and stops there. It can
+       never cross into another author. Everyone else's sessions keep
+       the chronological step below, unchanged. */
+    if (e.isSelf) {
+      var nsOwn832 = V.si - dir;
+      if (nsOwn832 < 0) { closeViewer(); return; }
+      if (nsOwn832 >= e.stories.length) return;
+      V.si = nsOwn832; showStory();
+      return;
+    }
     var ns = V.si + dir;
     if (ns < 0) {
       if (V.ai > 0) { V.ai--; V.si = V.authors[V.ai].stories.length - 1; showStory(); }
