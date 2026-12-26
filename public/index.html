@@ -23262,6 +23262,28 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var ph = $("lvPrevPh"); if (ph) ph.style.display = "none";
         }, function () { /* camera denied: the avatar placeholder stays; Go LIVE surfaces the camera help sheet */ });
       }
+      /* [RP-V7.827] Stale-phantom test for a host live: true only when
+         the state says "I'm hosting" but the broadcast machinery
+         provably isn't running \u2014 no 8s heartbeat, no connected socket
+         standing in my live room, or no live camera/mic stream.
+         ABSTAINS (returns false) during the reconnect window and for
+         25s after a start, so a genuine live \u2014 including one
+         mid-reconnect, which the V7.24 rekey heals \u2014 is never
+         judged stale. Full audit: AUDIT.md in the build folder. */
+      function rpLiveHostStale826() {
+        try {
+          if (!(Live.active && typeof iAmHost === "function" && iAmHost())) return false;
+          if (Online.state === "reconnecting") return false; // reconnect window: the rekey path owns this live
+          if (Live.startedAt && Date.now() - Live.startedAt < 25000) return false; // start-up grace
+          if (!Live.heartbeat) return true; // M1: the 8s live-state pulse isn't running
+          if (Online.state !== "on" || !Online.socket || !Online.socket.connected) return true; // M2a: no live connection
+          if (!Live.roomId || Online.room !== Live.roomId) return true; // M2b: not standing in my live room \u2014 the heartbeat lands in the wrong room
+          if (!Live.myStream) return true; // M3: no broadcast stream
+          var anyLive826 = false;
+          Live.myStream.getTracks().forEach(function (t) { if (t && t.readyState === "live") anyLive826 = true; });
+          return !anyLive826; // M3: every track ended \u2014 nothing is on air
+        } catch (e) { return false; } // any doubt: never judge a live stale
+      }
       function openLiveSetup() {
         if (Live.active && typeof iAmHost === "function" && iAmHost()) Live.setupPriv = !!Live.privOn; // [RP-V7.138] editing my running live: the toggle starts from its real state
         else Live.setupPriv = false; // [RP-V7.172] a NEW live always starts Public (Branden: "soon as a person goes live it should show public") — private is a fresh choice for that one live, never a leftover from the last one
@@ -23373,6 +23395,47 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var editingLive63 = !!(Live.active && typeof iAmHost === "function" && iAmHost());
         if (!editingLive63) startLivePreview();
         if (editingLive63) { var sb63 = $("btnLiveStart2"); if (sb63) sb63.textContent = rpT("setup_save_btn"); }
+        // [RP-V7.827] an editing sheet always offers the host a way OUT:
+        // an End Live row under the Save button (the setup sheet was the
+        // one live surface with no end action, so a stale host state had
+        // no escape). If the staleness test says this "live" isn't
+        // broadcasting, a plain notice says so, and End Live clears the
+        // leftover state and re-opens this sheet in start mode.
+        if (editingLive63) {
+          var act826 = sheet.querySelector(".lv687-actions");
+          if (act826) {
+            var stale826 = rpLiveHostStale826();
+            if (stale826) {
+              var note826 = document.createElement("div");
+              note826.id = "lvStaleNote826";
+              note826.style.cssText = "background:rgba(240,67,58,.12); border:1px solid rgba(240,67,58,.55); color:#f0433a; font-weight:600; border-radius:12px; padding:10px 12px; margin:0 0 12px; font-size:14px; line-height:1.45; text-align:left;";
+              note826.textContent = "\u26A0\uFE0F This live isn't broadcasting. It was left over from a dropped connection, so nobody can see it. Tap \u23F9 End Live to clear it \u2014 then you can go live for real.";
+              var pv826 = sheet.querySelector(".lv-preview"); // top of the sheet, right under the title \u2014 seen the moment the sheet opens
+              if (pv826) pv826.parentNode.insertBefore(note826, pv826); else act826.parentNode.insertBefore(note826, act826);
+            }
+            var row826 = document.createElement("div");
+            row826.className = "btn-row";
+            row826.style.cssText = "justify-content:center; margin-top:10px;";
+            var end826 = document.createElement("button");
+            end826.type = "button";
+            end826.id = "btnLiveEnd826";
+            end826.className = "btn-mini danger";
+            end826.style.cssText = "color:#f0433a; border-color:rgba(240,67,58,.65); font-weight:700;";
+            end826.textContent = rpT("more_end_live");
+            if (stale826) end826.setAttribute("data-stale826", "1");
+            row826.appendChild(end826);
+            var notNow826 = act826.querySelector(".btn-row");
+            if (notNow826) act826.insertBefore(row826, notNow826); else act826.appendChild(row826);
+            end826.addEventListener("click", function () {
+              var wasStale826 = end826.getAttribute("data-stale826") === "1";
+              stopLivePreview();
+              if (!wasStale826) { closeSheet(); liveEndMine(); return; } // the host menu's lvMoreEnd wiring, verbatim
+              try { liveEndMine(); } catch (e) { try { liveTeardown(true); } catch (e2) { } }
+              openLiveSetup(); // same sheet visit, now in start mode: Go Live + preview
+              toast("That live wasn't broadcasting \u2014 it's cleared. Tap \uD83D\uDD34 Go LIVE to start fresh.");
+            });
+          }
+        }
         $("btnLiveStart2").addEventListener("click", function () {
           Live.setupTitle = ($("lvTitle").value || "").trim();
           Live.title = Live.setupTitle;
