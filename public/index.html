@@ -94635,7 +94635,7 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
       if (show) {
         var me = myEntry();
         var postable = canPost();
-        var left = me ? rpTf(me.stories.length === 1 ? "story_count_one" : "story_count_many", { n: me.stories.length, when: timeAgo(me.stories[0].createdAt) })
+        var left = me ? rpTf(me.stories.length === 1 ? "story_count_one" : "story_count_many", { n: me.stories.length, when: timeAgo(me.stories[me.stories.length - 1].createdAt) /* [RP-V7.829] row clock = newest story, not the oldest */ })
           : (postable ? rpT("story_prompt_share") : rpT("story_prompt_watch"));
         row.innerHTML = '<span class="sc-ava' + (me ? " sc-ring" : "") + '">' + avaInner(tray.me) + (me || !postable ? "" : '<span class="sc-plus">+</span>') + "</span>" +
           '<span class="spr-main"><b>' + rpT("story_your") + '</b><span>' + escS(left) + "</span></span>" +
@@ -95044,11 +95044,16 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
     order.forEach(function (e, i) { if (e.author.id === authorId) ai = i; });
     if (ai < 0) { toastS("That story just ended.", 3000); return; }
     V.authors = order; V.ai = ai;
-    /* Start at the first unviewed story of this author, like TikTok. */
+    /* Start at the first unviewed story of this author, like TikTok.
+       [RP-V7.829] Your OWN story opens on the newest one instead, so a
+       story you just posted is the first thing you see. */
     V.si = 0;
     var st = order[ai].stories;
-    for (var i = 0; i < st.length; i++) if (!st[i].viewedByMe) { V.si = i; break; }
-    if (i >= st.length) V.si = 0;
+    if (order[ai].isSelf) { V.si = st.length - 1; }
+    else {
+      for (var i = 0; i < st.length; i++) if (!st[i].viewedByMe) { V.si = i; break; }
+      if (i >= st.length) V.si = 0;
+    }
     if (!V.el) buildViewer();
     V.el.classList.add("open");
     showStory();
