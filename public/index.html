@@ -5027,7 +5027,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
            Plaza button at the side opens it. Rendered by the stories
            module (tray) + the RP-V7.243 home module at the end of the
            body. -->
-      <section class="screen" id="screen-home243">
+      <section class="screen active" id="screen-home243">
         <div class="fbhome243-top">
           <button type="button" id="btnPlazaSide243" class="plaza-side243" data-i18n="home_plaza_btn">🏠 Plaza</button>
           <span class="fbhome243-word">Rizz Plaza</span>
@@ -5058,8 +5058,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           <p class="fbfeed243-empty" id="fbFeedEmpty243" hidden data-i18n="home_no_photos">No photos yet — be the first to post one 📸</p>
         </div>
       </section>
-      <!-- SCREEN: PLAZA (the startup page — everything on one page) -->
-      <section class="screen active" id="screen-plaza">
+      <!-- SCREEN: PLAZA (everything on one page) — [RP-V7.836] no longer the static startup screen: Home (screen-home243) carries the boot `active` class so the Plaza hub never flashes during the open sequence (Branden's order, Dec 26). The Plaza screen itself is unchanged and still reached via nav. -->
+      <section class="screen" id="screen-plaza">
         <!-- [RP-V7.280] Branden (Nov 7, 2026): the gold pay banner rides
              at the VERY TOP of the Plaza screen — position #1, above the
              Daily Pot card. Pure relocation of the V7.90 #earnCard node
@@ -29380,8 +29380,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
          interests, vibe, relationship status and the server-hosted online
          photo URL — is saved to this browser's localStorage whenever it
          changes (debounced dirty-check + save when the tab hides). On the
-         next visit a "Welcome back" prompt offers Continue (auto-restore)
-         or Start fresh. Missing/corrupt data always falls back to a fresh
+         next visit the saved profile restores silently at boot — the old
+         "Welcome back" Continue / Start fresh prompt was deleted in
+         [RP-V7.836] (Branden's order). Missing/corrupt data always falls back to a fresh
          profile; every storage touch is try/caught so the game runs fine
          where storage is unavailable. Local profile-grid photos are data
          URLs kept on-device only — only server-hosted photo URLs persist,
@@ -29537,28 +29538,16 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         saveProfile();
         toast(rpTf("wb_toast", { name: me.name }));
       }
-      function showWelcomeBack(d) {
-        openSheet(
-          '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-          '<div class="profile-hero">' + personFace({ name: d.name, photo: (typeof acctPhotoUrl !== "undefined" && acctPhotoUrl) || d.onlinePhotoUrl || (d.photos && d.photos[0]) || null }, "avatar-big") + // [RP-V7.89] account face first
-          '<h3>' + rpTf("wb_title", { name: escHtml(d.name) }) + '</h3><p>' + rpT("wb_body") + '</p></div>' +
-          '<div class="btn-row" style="justify-content:center;"><button class="btn-primary" style="width:auto; padding:12px 24px;" id="btnWelcomeContinue">' + rpTf("wb_continue", { name: escHtml(d.name) }) + '</button><button class="btn-mini" id="btnWelcomeFresh">' + rpT("wb_fresh") + '</button></div>' +
-          '<p class="age-note" style="text-align:center;">' + rpT("wb_note") + '</p>' 
-        );
-        $("sheet").querySelector("[data-act=close]").addEventListener("click", function () { closeSheet(); });
-        $("btnWelcomeContinue").addEventListener("click", function () {
-          closeSheet();
-          applySavedProfile(d);
-          enterWithRestoredProfile();
-        });
-        $("btnWelcomeFresh").addEventListener("click", function () {
-          try { localStorage.removeItem(PROFILE_KEY); } catch (e) { }
-          lastProfileJson = "";
-          profileSaveSuppressed = true; // don't re-save the old profile during the fresh setup
-          closeSheet();
-          toast("Fresh start! You're on the Plaza — the quick age check pops up when you open an 18+ room.");
-        });
-      }
+      /* [RP-V7.836] The Welcome Back sheet is DELETED (Branden's order,
+         Dec 26, 2026 — "can you delete that"): showWelcomeBack and its
+         Continue / Start fresh prompt are gone entirely. A saved
+         on-device profile now restores SILENTLY at boot through the
+         exact path Continue used (applySavedProfile +
+         enterWithRestoredProfile, called from rpBootHome) — no sheet,
+         no prompt, straight onto Home. The old Start fresh button's
+         wipe (remove the device snapshot + suppress re-save) survives
+         only as the Reset profile control below, which was always a
+         separate settings action. */
       $("btnResetProfile").addEventListener("click", function () {
         try { localStorage.removeItem(PROFILE_KEY); } catch (e) { }
         lastProfileJson = "";
@@ -30077,7 +30066,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         $("hud").hidden = false;
         updateHUD(); renderLobby(); renderMatches(); renderPlaza();
         rpPostAuthLanding();
-        if (savedProfileAtBoot) showWelcomeBack(savedProfileAtBoot);
+        if (savedProfileAtBoot) { applySavedProfile(savedProfileAtBoot); enterWithRestoredProfile(); } // [RP-V7.836] silent restore — the Welcome Back sheet is deleted (Branden's order): the saved profile applies through the old Continue path, no prompt ever shows
         rpBootConnect(); // [RP-V7.39] Home connects quietly on open \u2014 see below
         try { dailyPotInit(); } catch (e) { } // [RP-V7.42] Daily Pot card: first state fetch + countdown/poll timers
       }
