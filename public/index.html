@@ -13214,7 +13214,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         }
         openSheet(
           '<div class="rpmedia-wrap"><button class="rpmedia-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-          '<div class="pprof-player"><div class="rpmedia-player"><video src="' + escHtml(url) + '" controls autoplay playsinline></video>' + viewsHtml + railHtml241 + '</div>' +
+          '<div class="pprof-player"><div class="rpmedia-player"><video src="' + escHtml(url) + '" autoplay playsinline></video>' /* [RP-V7.826] native controls dropped — rpTcWireDemo supplies one shared custom chrome */ + viewsHtml + railHtml241 + '</div>' +
           '<div><button type="button" class="btn-mini" data-act="backprof">← Back to ' + escHtml(p.name) + '\u2019s profile</button></div></div></div>'
         );
         /* [RP-V7.254] Same full-screen flag as the lightbox: a
@@ -13296,6 +13296,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           var ppl461 = document.querySelector("#sheet .pprof-player .rpmedia-player");
           if (ppl461) window.rpWireSwipe461(ppl461, rpReelGo461);
         }
+        if (window.rpTcWireDemo) window.rpTcWireDemo(document.querySelector("#sheet .rpmedia-wrap")); // [RP-V7.826] tap-to-show chrome
       }
       function openOnlineReport(p) {
         var reasons = ["Nudity / sexual content", "Rude or hurtful chat", "Spam", "Inappropriate photo", "Bullying or harassment", "Something else", "Under 18"];
@@ -88992,6 +88993,98 @@ button.rp72-chip{ cursor:pointer; }
       },
     };
   }
+  /* [RP-V7.826] Tap-to-show chrome for the full-screen media
+     players (Branden, Dec 26, 2026): "when someone tap the screen all of
+     the icons pop up with the play button and forwards and backward
+     button and they can tap either the icons or other buttons when it
+     pop up or tap a empty spot on the screen and everything disappears."
+     The lightbox video used the browser's NATIVE controls — those fade
+     on their own, sit ghosted under the native scrim, and can never be
+     shown/hidden together with the app rail — so this demo drops
+     `controls` on the two full-screen sheet players (paintReel461 and
+     the profile player rpPaintReelPlayer461) and gives them one shared
+     custom chrome: close X, the action rail, the view count, a center
+     play/pause flanked by -10s/+10s, and a bottom seek bar, all toggled
+     as ONE unit by a tap on the media. The photo viewer (openPhoto /
+     paintPhoto488) gets the same toggle for its chrome (X, rail, count,
+     link chip). The rules:
+       - a tap = one finger, under 10px of travel, under 500ms — a swipe
+         still walks the list (rpWireSwipe461) and a pinch still zooms
+         the photo (rpZoom749); neither toggles;
+       - a tap that lands on any control does that control's job and
+         never toggles — the center play button included (it only
+         plays/pauses, exactly as he asked);
+       - NO auto-fade: chrome stays up until the member taps it away.
+     Chrome starts hidden; the first tap pops it up. */
+  window.rpTcWireDemo = function (wrap) {
+    if (!wrap || wrap.__rpTcWired) return;
+    wrap.__rpTcWired = 1;
+    wrap.classList.add("rp-tc");
+    var stage = wrap.querySelector(".rpmedia-player, .rpmedia-photo-view");
+    if (!stage) return;
+    var vid = stage.querySelector("video");
+    function fmtT(s) { if (!isFinite(s) || s < 0) s = 0; s = Math.floor(s); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+    if (vid) {
+      var center = document.createElement("div");
+      center.className = "rp-tc-center";
+      center.innerHTML =
+        '<button type="button" class="rp-tc-btn rp-tc-seek" data-tc="back" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg><span>10</span></button>' +
+        '<button type="button" class="rp-tc-btn rp-tc-play" data-tc="play" aria-label="Play or pause"><svg class="ic-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg><svg class="ic-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>' +
+        '<button type="button" class="rp-tc-btn rp-tc-seek" data-tc="fwd" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5V1l5 5-5 5V7c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6h2c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8z"/></svg><span>10</span></button>';
+      stage.appendChild(center);
+      var bar = document.createElement("div");
+      bar.className = "rp-tc-bar";
+      bar.innerHTML =
+        '<span class="rp-tc-t" data-tc="cur">0:00</span>' +
+        '<input class="rp-tc-range" data-tc="range" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek">' +
+        '<span class="rp-tc-t" data-tc="rem">-0:00</span>' +
+        (wrap.querySelector(".rpmedia-cr286") ? "" : '<button type="button" class="rp-tc-mute" data-tc="mute" aria-label="Mute or unmute">\uD83D\uDD0A</button>');
+      stage.appendChild(bar);
+      var range = bar.querySelector("[data-tc=range]"), cur = bar.querySelector("[data-tc=cur]"), rem = bar.querySelector("[data-tc=rem]"), muteB = bar.querySelector("[data-tc=mute]");
+      var seeking = false;
+      function syncPlay() { center.classList.toggle("paused", !!vid.paused); }
+      vid.addEventListener("play", syncPlay);
+      vid.addEventListener("pause", syncPlay);
+      syncPlay();
+      center.querySelector("[data-tc=play]").addEventListener("click", function (e) { e.stopPropagation(); try { if (vid.paused) { var p = vid.play(); if (p && p.catch) p.catch(function () { }); } else vid.pause(); } catch (err) { } });
+      center.querySelector("[data-tc=back]").addEventListener("click", function (e) { e.stopPropagation(); try { vid.currentTime = Math.max(0, (vid.currentTime || 0) - 10); } catch (err) { } });
+      center.querySelector("[data-tc=fwd]").addEventListener("click", function (e) { e.stopPropagation(); try { var d = isFinite(vid.duration) ? vid.duration : 0; vid.currentTime = d ? Math.min(d, (vid.currentTime || 0) + 10) : (vid.currentTime || 0) + 10; } catch (err) { } });
+      function paintBar() {
+        var d = isFinite(vid.duration) ? vid.duration : 0, c = vid.currentTime || 0;
+        cur.textContent = fmtT(c);
+        rem.textContent = "-" + fmtT(Math.max(0, d - c));
+        if (!seeking && d > 0) range.value = String(Math.round(c / d * 1000));
+      }
+      vid.addEventListener("timeupdate", paintBar);
+      vid.addEventListener("loadedmetadata", paintBar);
+      vid.addEventListener("durationchange", paintBar);
+      range.addEventListener("input", function () { seeking = true; var d = isFinite(vid.duration) ? vid.duration : 0; if (d > 0) { try { vid.currentTime = Number(range.value) / 1000 * d; } catch (err) { } } paintBar(); });
+      range.addEventListener("change", function () { seeking = false; });
+      if (muteB) {
+        var syncMute = function () { muteB.textContent = vid.muted ? "\uD83D\uDD07" : "\uD83D\uDD0A"; };
+        muteB.addEventListener("click", function (e) { e.stopPropagation(); try { vid.muted = !vid.muted; } catch (err) { } syncMute(); });
+        vid.addEventListener("volumechange", syncMute);
+        syncMute();
+      }
+    }
+    var dn = null, pcount = 0;
+    stage.addEventListener("pointerdown", function (e) {
+      pcount++;
+      if (pcount > 1 || e.isPrimary === false) { dn = null; return; }
+      dn = { x: e.clientX, y: e.clientY, t: Date.now() };
+    });
+    stage.addEventListener("pointerup", function (e) {
+      if (pcount > 0) pcount--;
+      if (!dn || e.isPrimary === false) return;
+      var dx = e.clientX - dn.x, dy = e.clientY - dn.y, dt = Date.now() - dn.t;
+      dn = null;
+      if (dx * dx + dy * dy > 100 || dt > 500) return; // a swipe, a pan or a long press — not a tap
+      var t = e.target;
+      if (t && t.closest && t.closest("button, a, input, select, textarea, .reel-rail, .rp-tc-center, .rp-tc-bar, [data-rpvcount], .rp-linkchip649")) return; // a control keeps its own job
+      wrap.classList.toggle("tc-on");
+    });
+    stage.addEventListener("pointercancel", function () { dn = null; pcount = 0; });
+  };
   function openPhoto(it, upd, nav) {
     lbHomeNav488 = null; // [RP-V7.488] same retirement as openReel
     lbPhotoNav620 = lbPhotoList620(nav, it); // [RP-V7.620] the grid photo session — null whenever the open carries no grid nav (single opens, deep links), so the swipe wired below stays inert there
@@ -89040,6 +89133,7 @@ button.rp72-chip{ cursor:pointer; }
       });
     }
     if (lbPhotoNav620) { var pv620 = document.querySelector("#sheet .rpmedia-photo-view"); if (pv620) rpWireSwipe461(pv620, lbPhotoGo620); } // [RP-V7.620] the photo view carries the grid session's swipe, exactly like the reel player (RP-V7.461)
+    if (window.rpTcWireDemo) window.rpTcWireDemo(document.querySelector("#sheet .rpmedia-wrap")); // [RP-V7.826] tap-to-show chrome
   }
   window.rpViewsOpenPhoto = openPhoto;
   /* [RP-V7.461] LIST SWIPE NAV for the single-item players
@@ -89262,6 +89356,7 @@ button.rp72-chip{ cursor:pointer; }
       });
     }
     if (lbHomeNav488) { var pv488 = document.querySelector("#sheet .rpmedia-photo-view"); if (pv488) rpWireSwipe461(pv488, lbHomeGo488); } // [RP-V7.488] the photo view carries the session's swipe, exactly like the reel player
+    if (window.rpTcWireDemo) window.rpTcWireDemo(document.querySelector("#sheet .rpmedia-wrap")); // [RP-V7.826] tap-to-show chrome
   }
   function openReel(it, upd, nav) {
     lbHomeNav488 = null; // [RP-V7.488] a non-Home open retires any Home session, so its swipe can never leak onto another surface's player
@@ -89293,7 +89388,7 @@ button.rp72-chip{ cursor:pointer; }
     var rail241 = railForReel241(it); // [RP-V7.241]
     window.openSheet(
       '<div class="rpmedia-wrap"><button class="rpmedia-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<div class="rpmedia-player"><video src="' + esc(it.src || "") + '" controls autoplay playsinline></video>' + (window.rpOverlay549 ? window.rpOverlay549(it) : "") + // [RP-V7.549] the post's title card / sticker / AI chip ride the profile player too
+      '<div class="rpmedia-player"><video src="' + esc(it.src || "") + '" autoplay playsinline></video>' /* [RP-V7.826] native controls dropped — rpTcWireDemo supplies one shared custom chrome */ + (window.rpOverlay549 ? window.rpOverlay549(it) : "") + // [RP-V7.549] the post's title card / sticker / AI chip ride the profile player too
       '<span class="rpmedia-player-count" data-rpvcount>👁 ' + fmtViews(it.views || 0) + "</span>" + (it.crMuted ? '<span class="cr286-chip rpmedia-cr286">🔇 ' + rpT("card_audio_muted") + '</span>' : "") + rail241.html + "</div></div>" // [RP-V7.286]
     );
     wireSheetClose();
@@ -89339,6 +89434,7 @@ button.rp72-chip{ cursor:pointer; }
       var pl488 = document.querySelector("#sheet .rpmedia-player");
       if (pl488) rpWireSwipe461(pl488, lbHomeGo488);
     }
+    if (window.rpTcWireDemo) window.rpTcWireDemo(document.querySelector("#sheet .rpmedia-wrap")); // [RP-V7.826] tap-to-show chrome
   }
   window.rpViewsOpenReel = openReel;
   /* [RP-V7.254] The full-screen video flag must never outlive the
@@ -125934,6 +126030,50 @@ html.rp-railfit2 #sheet .rpmedia-photo-view .reel-rail { gap: 5px; }
 </script>
 
 <!-- [RP-V7.749] PINCH ZOOM IN THE PHOTO VIEWER (Branden, Dec 16, 2026 — "We don't have zoom in on pictures from touching the screen with two fingers", with a screenshot of the full-screen photo viewer): the V7.619 lightbox rendered the picture contain-fit with swipe navigation (V7.461/620) but no zoom of any kind, and the page viewport is locked (maximum-scale=1, user-scalable=no) so the browser never zooms either. The full-screen photo viewer now zooms: two-finger pinch scales the picture 1x–4x around the pinch midpoint, one finger drags to pan while zoomed, double-tap toggles 1x ↔ 2.5x on the tapped spot, and letting go under ~1.02x springs back to rest. Coexistence with the V7.461 swipe wire is by construction: the wire already dies on any two-touch start, and while a picture is zoomed (or a pinch is live) this module swallows the touch stream at #sheet capture phase, so a pan can never be read as a next/previous swipe; at rest (1x) nothing is intercepted and swipes, rail taps and the ✕ behave exactly as before. Zoom state lives on the img node itself, so every repaint / swipe landing starts at rest with no observer and no cleanup. Scope: the full-screen lightbox only (.overlay.rpphoto-full619) — the profile photo-post sheet and every other surface are untouched. Client-only; the V7.748 server is unchanged. Everything V7.747 preserved. -->
+<style id="rpTcCssDemo">
+/* [RP-V7.826] Tap-to-show chrome for the full-screen media players
+   (Branden, Dec 26, 2026): the media opens CLEAN — no icons over it. One
+   tap on the picture pops ALL the chrome up at FULL opacity: the close X,
+   the right-edge action rail, the view count, and (on video) the center
+   play/pause with -10s/+10s and the bottom seek bar. Every control is
+   fully tappable while it is up; a tap on an empty spot hides everything
+   again. NO auto-fade — the old native controls faded on their own, which
+   is what he asked to replace. The state class is .tc-on on a
+   .rpmedia-wrap.rp-tc; only the wraps rpTcWireDemo arms carry .rp-tc, so
+   the feed pagers and every other sheet keep their always-on chrome. The
+   gift-show chrome-off (body.rp-show464) rules carry !important and
+   still win while a gift plays. */
+#sheet .rpmedia-wrap.rp-tc .rpmedia-x,
+#sheet .rpmedia-wrap.rp-tc .reel-rail,
+#sheet .rpmedia-wrap.rp-tc .rpmedia-player-count,
+#sheet .rpmedia-wrap.rp-tc .rpmedia-photo-count,
+#sheet .rpmedia-wrap.rp-tc .rp-linkchip649,
+#sheet .rpmedia-wrap.rp-tc .rp-tc-center,
+#sheet .rpmedia-wrap.rp-tc .rp-tc-bar { opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+#sheet .rpmedia-wrap.rp-tc.tc-on .rpmedia-x,
+#sheet .rpmedia-wrap.rp-tc.tc-on .reel-rail,
+#sheet .rpmedia-wrap.rp-tc.tc-on .rpmedia-player-count,
+#sheet .rpmedia-wrap.rp-tc.tc-on .rpmedia-photo-count,
+#sheet .rpmedia-wrap.rp-tc.tc-on .rp-linkchip649,
+#sheet .rpmedia-wrap.rp-tc.tc-on .rp-tc-center,
+#sheet .rpmedia-wrap.rp-tc.tc-on .rp-tc-bar { opacity: 1; pointer-events: auto; }
+/* on video the seek bar owns the bottom strip — the view count rides above it */
+#sheet .rpmedia-wrap.rp-tc .rpmedia-player-count { bottom: calc(54px + env(safe-area-inset-bottom, 0px) + var(--rp-vvd, 0px)); }
+.rp-tc-center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 36px; z-index: 6; }
+.rp-tc-btn { border: none; cursor: pointer; color: #fff; background: rgba(10,10,16,.48); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; -webkit-tap-highlight-color: transparent; }
+.rp-tc-play { width: 70px; height: 70px; }
+.rp-tc-play svg { width: 34px; height: 34px; }
+.rp-tc-seek { width: 54px; height: 54px; }
+.rp-tc-seek svg { width: 25px; height: 25px; }
+.rp-tc-seek span { font-size: 10px; font-weight: 800; line-height: 1; margin-top: 1px; }
+.rp-tc-play .ic-play { display: none; }
+.rp-tc-center.paused .rp-tc-play .ic-play { display: block; }
+.rp-tc-center.paused .rp-tc-play .ic-pause { display: none; }
+.rp-tc-bar { position: absolute; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 6; display: flex; align-items: center; gap: 10px; }
+.rp-tc-t { color: #fff; font-size: 12.5px; font-weight: 700; text-shadow: 0 1px 4px rgba(0,0,0,.9); min-width: 34px; text-align: center; }
+.rp-tc-range { flex: 1 1 auto; accent-color: var(--rose, #fe2c55); height: 22px; cursor: pointer; }
+.rp-tc-mute { border: none; background: rgba(10,10,16,.48); color: #fff; width: 38px; height: 38px; border-radius: 50%; font-size: 17px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+</style>
 <style id="rpZoom749Css">
 .overlay.rpphoto-full619 .rpmedia-photo-view { overflow: hidden; }
 .overlay.rpphoto-full619 .rpmedia-photo-view img { touch-action: none; transform-origin: center center; }
