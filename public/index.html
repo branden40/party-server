@@ -23300,6 +23300,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         else Live.setupPriv = false; // [RP-V7.172] a NEW live always starts Public (Branden: "soon as a person goes live it should show public") — private is a fresh choice for that one live, never a leftover from the last one
         if (Live.active && typeof iAmHost === "function" && iAmHost()) Live.setupGaming = !!Live.gamingOn; // [RP-GAMING] editing my running live: the toggle starts from its real state
         else Live.setupGaming = false; // [RP-GAMING] a NEW live starts with Gaming OFF — a fresh choice for that one live, the V7.172 rule applied to the gaming flag
+        if (Live.active && typeof iAmHost === "function" && iAmHost()) Live.setupRec = Live.recOn837 !== false; // [RP-V7.837] editing my running live: the Record toggle starts from this live's real state
+        else Live.setupRec = true; // [RP-V7.837] a NEW live starts with Record ON (today's behavior) — a fresh choice for that one live, the V7.172 rule applied to the record flag
         openSheet(
           '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
           '<div class="game-box"><h3 style="text-align:center;">' + rpT("setup_title") + '</h3>' +
@@ -23320,6 +23322,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             '<button type="button" class="lv-topic' + (Live.setupGaming ? "" : " sel") + '" data-gaming="0">' + rpT("setup_off") + '</button>' +
             '<button type="button" class="lv-topic' + (Live.setupGaming ? " sel" : "") + '" data-gaming="1">' + rpT("setup_gaming_btn") + '</button>' +
             '</div><p class="age-note">' + rpT("setup_gaming_note") + '</p></div>' +
+          '<div class="field"><button type="button" class="rp-set-row" id="lvRecRow837" style="padding-left:2px; padding-right:2px;"><span>⏺ Record this live<span class="rp-set-sub">The video saves on your phone when the live ends</span></span><span class="rp-set-tog' + (Live.setupRec ? " on" : "") + '" id="lvRecTog837"></span></button></div>' + // [RP-V7.837] the Record choice, in the app's plain settings-row style
           (function () { // [RP-V7.299] the ticket field: price chips for a fresh live, a locked line for a running one, a church note in Fellowship
             var editing299 = !!(Live.active && typeof iAmHost === "function" && iAmHost());
             if (editing299) return '<div class="field"><label>' + rpT("setup_tickets_label") + '</label><p class="age-note" style="margin:0;">' + (Live.ticketPrice > 0 ? rpTf("setup_ticket_locked_paid", { n: Number(Live.ticketPrice).toLocaleString("en-US") }) : rpT("setup_ticket_locked_free")) + "</p></div>";
@@ -23376,6 +23379,14 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             Live.setupGaming = b.getAttribute("data-gaming") === "1";
             sheet.querySelectorAll("[data-gaming]").forEach(function (x) { x.classList.toggle("sel", x === b); });
           });
+        });
+        // [RP-V7.837] Record toggle: flips the setup flag only — the
+        // recorder itself is gated inside liveRecStart171 by
+        // Live.recOn837, which the start/save paths set from this flag.
+        var recRow837 = $("lvRecRow837");
+        if (recRow837) recRow837.addEventListener("click", function () {
+          Live.setupRec = !Live.setupRec;
+          var tg837 = $("lvRecTog837"); if (tg837) tg837.className = "rp-set-tog" + (Live.setupRec ? " on" : "");
         });
         // [RP-V7.299] Ticket chips: picking a price and picking
         // Private are mutually exclusive — each clears the other.
@@ -23456,6 +23467,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             closeSheet();
             Live.privOn = !!Live.setupPriv; // [RP-V7.138] the register below carries the new privacy state to the server
             Live.gamingOn = !!Live.setupGaming; // [RP-GAMING] the register below carries the new gaming state too
+            Live.recOn837 = !!Live.setupRec; // [RP-V7.837] the Record choice applies to the running live too
+            try { if (Live.recOn837) liveRecStart171(); else liveRecStop171(); } catch (e) { } // [RP-V7.837] OFF stops the recorder through today's stop-early path (the partial video is still offered at the end, exactly like Live tools → Stop recording); ON starts it if it isn't already running
             // [RP-V7.63] editing mid-live: re-announce the new
             // title/topic — never restart a running broadcast.
             try { liveRegistrySyncHost(); } catch (e) { }
@@ -23554,7 +23567,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           Live.roomId = myRoom;
           Live.stage = [Online.myId];
           Live.hearts = 0; Live.requests = {}; Live.invited = {}; Live.myPendingReq = false;
-          Live.privOn = !!Live.setupPriv; Live.gamingOn = !!Live.setupGaming; Live.privInvited = []; Live.privToken = null; /* [RP-GAMING] fresh session: gaming from the setup toggle, like privacy */ Live.privSig = ""; // [RP-V7.138] fresh session: privacy from the setup toggle; invites + token come from the server
+          Live.privOn = !!Live.setupPriv; Live.gamingOn = !!Live.setupGaming; Live.recOn837 = Live.setupRec !== false; Live.setupRec = true; // [RP-V7.837] this live's Record choice rides in from the setup toggle; the setup flag then resets to ON, so a later start that skips the sheet still defaults to recording, like today
+          Live.privInvited = []; Live.privToken = null; /* [RP-GAMING] fresh session: gaming from the setup toggle, like privacy */ Live.privSig = ""; // [RP-V7.138] fresh session: privacy from the setup toggle; invites + token come from the server
           Live.ticketPrice = Live.setupTicket || 0; Live.ticketDenied = null; // [RP-V7.299] the door price I asked for; the server's live-ticket-state verdict is authoritative
           EngLog[Online.myId] = []; // a fresh broadcast starts with a clean engagement score
           Live.directory[Online.myId] = { room: myRoom, name: Live.hostName, title: Live.title || "", topic: Live.topic || "Chatting", photo: Online.myPhotoUrl || null, n: 1, seen: Date.now(), city: me.city || "", state: me.state || "", ints: (me.interests || []).slice(0, 8) };
@@ -27959,6 +27973,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       function liveRecStart171() {
         try {
           if (!Live.hostWasMe || !Live.myStream || typeof MediaRecorder === "undefined") return;
+          if (Live.recOn837 === false) return; // [RP-V7.837] the host turned Record OFF in the setup sheet: no recorder is created, no "Recording this live" line is posted, and with no blob there is nothing to save/post/discard at End Live
           if (LiveRec171.rec || LiveRec171.blob) return;
           var mime = "";
           ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm"].forEach(function (m) { if (!mime) { try { if (MediaRecorder.isTypeSupported(m)) mime = m; } catch (e) { } } });
@@ -116239,6 +116254,32 @@ body.live-fs #liveGrid.rp-split4 > :nth-child(-n+2) .rp-idchip517 { top: max(170
    (bottom:188px) that otherwise wins over this seat */
 #livePanel.live-fs.lv-lobby527 .lv-comments,
 #livePanel.live-fs.lv-lobby527:has(.lk-gwchip389:not([hidden])) .lv-comments { bottom: calc(294px + env(safe-area-inset-bottom, 0px)); } /* [RP-V7.532] +32 with the stack */
+/* [RP-V7.837] WORDS NEVER COVER THE POT (Branden, Dec 26, 2026 — "Nobody
+   can really see the pot so take the words down from the pot so they
+   won't overlap"): the stack-seat lifts above raise the comment
+   stream's bottom as high as 530px. In the host's own goal state the
+   rig measured the stream's box at top:356px — already 17px over the
+   pot's bottom edge (pot visual: top 158px, bottom 373px) — and in
+   the tallest lift states the box top solves to ~222px on a 956px
+   stage, straight over the pot's middle.
+   The stream is now fenced into the band BELOW the pot: its top edge
+   is pinned 12px under the pot's bottom edge (tracking the same
+   safe-area inset the top bar hangs from) and the percentage cap is
+   gone — the band between the fence and whatever bottom a state asks
+   for IS the cap. Rows keep flowing in at the bottom in the same
+   order, keep their fade, and clip at the fence — never over the pot,
+   in every lift state, for host and viewers alike. Every bottom rule
+   above is untouched, so the stream still clears the poll card, the
+   pinned item, the goal bar and the bottom controls exactly as
+   before; in the tallest lifts the band simply holds fewer rows. */
+#livePanel.live-fs .lv-comments { top: calc(385px + var(--lvcl837, 0px) + env(safe-area-inset-top, 0px)); max-height: none; }
+/* [RP-V7.837] --lvcl837 is the V7.679 quick-row cascade's own comments
+   lift, mirrored onto the element by applyLifts (one guarded line
+   there): that cascade stamps a translateY(-lift) on this column so
+   it clears the bottom stack, which would otherwise paint the fenced
+   column up by the same amount. Adding the lift into the fence top
+   keeps the PAINTED top edge at the fence in every state, while the
+   cascade's bottom clearance is preserved exactly. */
 /* the identity chip's name span must be allowed to shrink — with a
    rigid span, the Follow/Message buttons overflow the tile's right
    edge on narrow splits and the Message button lands off-screen */
@@ -124809,6 +124850,7 @@ html.rp-day #rpmm677 .rpmm677-areaform input::placeholder { color: #a8a8a8 !impo
       stamp(x.el, px ? "translateY(-" + px + "px)" : "");
     });
     if (comments) stamp(comments, commentsLift ? "translateY(-" + commentsLift + "px)" : "");
+    if (comments && comments.style.getPropertyValue("--lvcl837") !== commentsLift + "px") comments.style.setProperty("--lvcl837", commentsLift + "px"); // [RP-V7.837] mirror the lift for the pot fence: the .lv-comments top rule adds it back, so the column's painted top edge stays below the pot while this cascade's bottom clearance is unchanged
   }
   /* [RP-V7.682] TWITCH FIX — geometry is read in LAYOUT space
      (offsetTop/Left walked up the offsetParent chain), never from
