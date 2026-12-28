@@ -2161,6 +2161,114 @@ function accountForTokenRaw(db, req) {
   return db.users.find((u) => u.id === rec.userId) || null;
 }
 // ---------------------------------------------------------------------------
+// [RP-V7.839] REMEMBER-DEVICE RESTORE — persistent web sign-in
+// (Branden, Dec 28, 2026: "Fix it — it should stay signed in as
+// well"). Diagnosis: rizz-session-diagnosis-2026-12-28.md. A web
+// session lived ONLY in the browser profile's localStorage
+// (rpAcct.v1); when that storage is reset between sittings the app
+// boots signed out even though the 90-day server token is still
+// valid. So every PROVEN sign-in (password login, the shared
+// googleSessionFor door = Google / passkey / account switch, and
+// password-reset verify) ALSO sets an HttpOnly refresh cookie:
+// a separate 180-day credential, 32 random bytes, of which only
+// the sha256 is stored (new `refresh` map in accounts.json, same
+// discipline as session tokens), bound to the account AND the
+// deviceId that sign-in presented. Cookies live in the profile's
+// cookie store — more durable than localStorage in the lane
+// profiles. POST /api/account/restore (below, beside the login
+// route) trades a valid cookie + matching deviceId for a fresh
+// 90-day session minted through googleSessionFor, so every
+// standing gate applies identically (18+ lockout, teen
+// suspension, owner-delete semantics); the credential ROTATES on
+// each use, and credentials are revoked at exactly the sites
+// that revoke all session tokens (password-reset verify,
+// self-delete scheduling, owner-delete scheduling, deletion
+// finalization). Session tokens, response bodies, the signup /
+// DOB gates and the one-account rules are all untouched — the
+// cookie is additive only.
+const RP_REFRESH_COOKIE_839 = "rpRefresh839";
+const RP_REFRESH_TTL_839 = 180 * 24 * 3600 * 1000;
+function refreshMap839(db) {
+  if (!db.refresh || typeof db.refresh !== "object" || Array.isArray(db.refresh)) db.refresh = {};
+  return db.refresh;
+}
+function refreshKey839(raw) {
+  return crypto.createHash("sha256").update(String(raw || "")).digest("hex");
+}
+function issueRefresh839(db, userId, deviceId) {
+  const raw = crypto.randomBytes(32).toString("hex");
+  const now = Date.now();
+  refreshMap839(db)[refreshKey839(raw)] = {
+    userId,
+    deviceId: String(deviceId || ""),
+    createdAt: now,
+    expiresAt: now + RP_REFRESH_TTL_839,
+  };
+  return raw;
+}
+function revokeRefreshForUser839(db, userId) {
+  const map = db && db.refresh && typeof db.refresh === "object" ? db.refresh : null;
+  if (!map) return;
+  for (const k of Object.keys(map)) {
+    if (map[k] && map[k].userId === userId) delete map[k];
+  }
+}
+function setRefreshCookie839(res, raw) {
+  try {
+    res.setHeader(
+      "Set-Cookie",
+      RP_REFRESH_COOKIE_839 + "=" + raw + "; Path=/; Max-Age=" + Math.floor(RP_REFRESH_TTL_839 / 1000) + "; HttpOnly; Secure; SameSite=Lax"
+    );
+  } catch (e) {}
+}
+function clearRefreshCookie839(res) {
+  try {
+    res.setHeader("Set-Cookie", RP_REFRESH_COOKIE_839 + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+  } catch (e) {}
+}
+function readRefreshCookie839(req) {
+  const h = String((req.headers && req.headers.cookie) || "");
+  const parts = h.split(";");
+  for (let i = 0; i < parts.length; i++) {
+    const eq = parts[i].indexOf("=");
+    if (eq > 0 && parts[i].slice(0, eq).trim() === RP_REFRESH_COOKIE_839)
+      return parts[i].slice(eq + 1).trim();
+  }
+  return "";
+}
+// Issue + persist + set the cookie for one proven sign-in. The
+// extra writeAccounts is the door's own: the caller's session
+// write has already landed by the time this runs.
+function rpRefresh839Door(res, db, user, deviceId) {
+  try {
+    const raw = issueRefresh839(db, user.id, deviceId);
+    writeAccounts(db);
+    setRefreshCookie839(res, raw);
+  } catch (e) {}
+}
+// [RP-V7.839] Verify-and-repair at mint time (diagnosis Cause #2,
+// small hardening): accounts.json is rewritten wholesale on every
+// account write, so a stale-snapshot write landing after a login
+// can silently drop the just-minted token record (the password
+// still works; the next /api/account/me 401s). After the issuing
+// write, re-read the store and confirm the minted key survived;
+// if it did not, re-add it and write once. No-op on the normal
+// path — the re-read is the [RP-V7.487] stat-verified cache.
+function verifyTokenMinted839(db, token, userId) {
+  try {
+    const key = crypto.createHash("sha256").update(String(token || "")).digest("hex");
+    const fresh = readAccounts();
+    if (fresh.tokens && fresh.tokens[key]) return;
+    if (!fresh.tokens || typeof fresh.tokens !== "object") fresh.tokens = {};
+    fresh.tokens[key] = (db.tokens && db.tokens[key]) || {
+      userId,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 90 * 24 * 3600 * 1000,
+    };
+    writeAccounts(fresh);
+  } catch (e) {}
+}
+// ---------------------------------------------------------------------------
 // [RP-V7.263] 18+ ONLY — FULL TEEN REMOVAL (Branden, Nov 6, 2026:
 // "Make Rizz Plaza 18+ only" + "Take everything off Rizz Plaza
 // about teens"). Sign-up refuses under-18 outright (see the signup
@@ -3251,11 +3359,93 @@ app.post("/api/account/login", (req, res) => {
   user.lastLoginAt = new Date().toISOString();
   const token = newAccountToken(db, user.id);
   writeAccounts(db);
+  verifyTokenMinted839(db, token, user.id); // [RP-V7.839] repair a wholesale-rewrite token loss at mint time
+  rpRefresh839Door(res, db, user, b.deviceId); // [RP-V7.839] remember this device (restore-door cookie; additive — body unchanged)
   console.log("[accounts] login", user.email || user.phone || user.username);
   const sw528 = rpSwitch528Link(user, b.deviceId); // [RP-V7.528] a proven sign-in links this account to the device for the switcher
   const out528 = { ok: true, token, user: publicAccount(user), deletionCancelled, ownerDeletionNotice: rpOwnerDeletionNotice377(user) };
   if (sw528) out528.switch528 = sw528;
   res.json(out528);
+});
+// [RP-V7.839] RESTORE DOOR — the boot-time half of the
+// remember-device fix (helpers above, beside newAccountToken).
+// Unauthenticated BY DESIGN (it exists for a browser whose saved
+// session is gone), so it is paced exactly like login (the shared
+// loginAttempts budget) and answers a bare 401 to everything that
+// is not a live credential: no cookie, unknown / expired /
+// tampered credential, deviceId mismatch, vanished account. The
+// credential is bound to the deviceId its sign-in presented; a
+// record minted by a sign-in that presented NO deviceId binds on
+// first restore instead of failing forever. A locked-out account
+// (under-18 disabled / age-suspended) gets the same honest 403
+// the login door gives. Otherwise the session is minted by
+// googleSessionFor — the shared door — so deletion semantics are
+// login's exactly: a past-due self-delete is finalized and
+// refused, an in-window self-delete is cancelled, an
+// owner-scheduled deletion is NOT cancelled and the fresh session
+// is fenced to the recovery paths by requireAccount as usual.
+// The presented credential is single-use: it is deleted and
+// replaced (rotation) on every successful restore. This door
+// never creates an account and never touches the signup gates.
+app.post("/api/account/restore", (req, res) => {
+  const ip = req.ip || "unknown";
+  if (loginRateLimited(ip))
+    return res.status(429).json({
+      ok: false,
+      error: "Too many attempts — try again in a few minutes",
+    });
+  try { sweepPendingDeletions(); } catch (e) {}
+  try { rpOwnerDeleteSweep377(); } catch (e) {}
+  const b = req.body || {};
+  const deviceId = String(b.deviceId || "");
+  const raw = readRefreshCookie839(req);
+  const db = readAccounts();
+  const map = db.refresh && typeof db.refresh === "object" && !Array.isArray(db.refresh) ? db.refresh : {};
+  const key = raw ? refreshKey839(raw) : "";
+  const rec = key ? map[key] : null;
+  const fail839 = () => {
+    noteLoginAttempt(ip);
+    clearRefreshCookie839(res);
+    return res.status(401).json({ ok: false, error: "Not signed in" });
+  };
+  if (!rec) return fail839();
+  if (rec.expiresAt < Date.now()) {
+    delete map[key];
+    writeAccounts(db);
+    return fail839();
+  }
+  // Device binding: a bound credential answers only to its own
+  // device; an unbound one (its sign-in presented no deviceId)
+  // binds to the device restoring now.
+  if (rec.deviceId && String(rec.deviceId) !== deviceId) return fail839();
+  const user = db.users.find((u) => u.id === rec.userId) || null;
+  if (!user) {
+    delete map[key];
+    writeAccounts(db);
+    return fail839();
+  }
+  if (teenAccountDisabled(user))
+    return res.status(403).json({ ok: false, error: RP_AGE_LOCK_NOTICE_263, ageLocked: true });
+  if (user.ageSuspended)
+    return res.status(403).json({ ok: false, error: RP_AGE_SUSPEND_NOTICE_263, ageSuspended: true });
+  const sess = googleSessionFor(user, db);
+  if (!sess) return fail839(); // a past-due pending deletion was just finalized by the door
+  // Rotate: the presented credential dies here; its replacement
+  // (bound to this device) rides the response cookie.
+  const map839 = refreshMap839(db);
+  delete map839[key];
+  const raw839 = issueRefresh839(db, user.id, deviceId);
+  writeAccounts(db);
+  setRefreshCookie839(res, raw839);
+  console.log("[accounts] session restored (remember-device)", user.email || user.username);
+  res.json({
+    ok: true,
+    token: sess.token,
+    user: publicAccount(user),
+    deletionCancelled: sess.deletionCancelled,
+    ownerDeletionNotice: sess.ownerDeletionNotice,
+    restored839: true,
+  });
 });
 // ---------------------------------------------------------------------------
 // [RP-V7.454] PASSKEY SIGN-IN — WebAuthn fingerprint / face (Branden,
@@ -3699,6 +3889,7 @@ app.post("/api/account/passkey/auth/verify", (req, res) => {
   const sess = googleSessionFor(user, db); // the shared session door: deletion semantics + token + writeAccounts
   if (!sess) return generic();
   console.log("[accounts] login (passkey)", user.email || user.username);
+  rpRefresh839Door(res, db, user, (req.body || {}).deviceId); // [RP-V7.839] remember this device (restore-door cookie; additive — body unchanged)
   const sw528pk = rpSwitch528Link(user, (req.body || {}).deviceId); // [RP-V7.528] link the device on the passkey door too
   const out528pk = { ok: true, token: sess.token, user: publicAccount(user), deletionCancelled: sess.deletionCancelled, ownerDeletionNotice: sess.ownerDeletionNotice };
   if (sw528pk) out528pk.switch528 = sw528pk;
@@ -4001,6 +4192,7 @@ app.post("/api/account/switch", (req, res) => {
     reason: "ok",
   });
   writeSwitch528(store);
+  rpRefresh839Door(res, db, user, deviceId); // [RP-V7.839] remember this device (restore-door cookie; additive — body unchanged)
   console.log("[accounts] switch ->", user.email || user.username);
   res.json({
     ok: true,
@@ -4277,9 +4469,11 @@ app.post("/api/account/password-reset/verify", (req, res) => {
   for (const k of Object.keys(db.tokens)) {
     if (db.tokens[k] && db.tokens[k].userId === user.id) delete db.tokens[k];
   }
+  revokeRefreshForUser839(db, user.id); // [RP-V7.839] a reset is a security event: every remember-device credential dies with the sessions
   user.lastLoginAt = new Date().toISOString();
   const token = newAccountToken(db, user.id);
   writeAccounts(db);
+  rpRefresh839Door(res, db, user, b.deviceId); // [RP-V7.839] the resetting device just proved itself — remember it (every older credential was revoked above)
   console.log("[accounts] password reset completed for", user.email || user.username);
   const sw528 = rpSwitch528Link(user, b.deviceId); // [RP-V7.528] a completed reset is a proven sign-in — link the device
   const out528 = { ok: true, token, user: publicAccount(user) };
@@ -5049,6 +5243,7 @@ function finalizeAccountDeletion(uid) {
     if (adb.tokens[k] && adb.tokens[k].userId === uid)
       delete adb.tokens[k];
   }
+  revokeRefreshForUser839(adb, uid); // [RP-V7.839] remember-device credentials die with the account
   writeAccounts(adb);
 
   // 2) Social graph: my following list + me out of everyone else's.
@@ -5275,6 +5470,7 @@ app.post("/api/account/delete", (req, res) => {
     if (ctx.db.tokens[k] && ctx.db.tokens[k].userId === user.id)
       delete ctx.db.tokens[k];
   }
+  revokeRefreshForUser839(ctx.db, user.id); // [RP-V7.839] remember-device credentials die with the sessions at delete scheduling
   writeAccounts(ctx.db);
   try {
     acctSockets.delete(user.id);
@@ -28512,6 +28708,7 @@ function googleSessionFor(user, db) {
   user.lastLoginAt = new Date().toISOString();
   const token = newAccountToken(db, user.id);
   writeAccounts(db);
+  verifyTokenMinted839(db, token, user.id); // [RP-V7.839] repair a wholesale-rewrite token loss at mint time
   console.log("[accounts] login (google)", user.email || user.username);
   return { token, deletionCancelled, ownerDeletionNotice: rpOwnerDeletionNotice377(user) };
 }
@@ -28537,6 +28734,7 @@ app.post("/api/account/google/exchange", (req, res) => {
   const sess = googleSessionFor(user, db);
   if (!sess)
     return res.status(401).json({ ok: false, error: "That Google sign-in expired — tap Continue with Google again" });
+  rpRefresh839Door(res, db, user, (req.body || {}).deviceId); // [RP-V7.839] remember this device (restore-door cookie; additive — body unchanged)
   const sw528ex = rpSwitch528Link(user, (req.body || {}).deviceId); // [RP-V7.528] link the device on the Google door too
   const out528ex = { ok: true, token: sess.token, user: publicAccount(user), deletionCancelled: sess.deletionCancelled, ownerDeletionNotice: sess.ownerDeletionNotice };
   if (sw528ex) out528ex.switch528 = sw528ex;
@@ -28573,6 +28771,7 @@ app.post("/api/account/google/complete", (req, res) => {
     const sess = googleSessionFor(existing, db);
     if (!sess)
       return res.status(401).json({ ok: false, error: "That Google sign-in expired — tap Continue with Google again" });
+    rpRefresh839Door(res, db, existing, b.deviceId); // [RP-V7.839] remember this device (restore-door cookie; additive — body unchanged)
     const sw528gc = rpSwitch528Link(existing, b.deviceId); // [RP-V7.528] link the device on the Google door too
     const out528gc = { ok: true, token: sess.token, user: publicAccount(existing), deletionCancelled: sess.deletionCancelled, ownerDeletionNotice: sess.ownerDeletionNotice, linked: true };
     if (sw528gc) out528gc.switch528 = sw528gc;
@@ -44107,6 +44306,7 @@ app.post("/api/owner/delete-account", lockedHandler("owner-delete-account", (req
     if (gate.adb.tokens[k] && gate.adb.tokens[k].userId === target.id)
       delete gate.adb.tokens[k];
   }
+  revokeRefreshForUser839(gate.adb, target.id); // [RP-V7.839] remember-device credentials die with the sessions at owner-delete scheduling
   writeAccounts(gate.adb);
   try { acctSockets.delete(target.id); } catch (e) {}
   console.log("[OWNER-DELETE] owner scheduled deletion:", "@" + (target.username || ""), "| earnings at schedule:", earningsCents, "cents | finalizes:", scheduledFor);
