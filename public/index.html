@@ -82744,7 +82744,7 @@ function stageStreakBump(key, add) {
     if (ext && typeof ext === "object") body86.ext = ext; // [RP-V7.94] gender & siblings save to the account too
     return api("/api/account/profile", "POST", body86).then(function (r) {
       if (r.json && r.json.ok && r.json.user) { applyAccountUser(r.json.user); acctBoxSig = ""; renderAcctBox(); return true; }
-      if (r.status === 401) signOutLocal();
+      if (r.status === 401 && rp401Erase839()) signOutLocal(); // [RP-V7.839] two-401 rule: a lone 401 keeps the snapshot
       return false;
     });
   };
@@ -82806,8 +82806,47 @@ function stageStreakBump(key, add) {
     if (!acct) return Promise.resolve(false);
     return api("/api/account/reminders", "GET").then(function (r) {
       if (r.json && r.json.ok) { applyReminders(r.json.reminders); return true; }
-      if (r.status === 401) signOutLocal();
+      if (r.status === 401 && rp401Erase839()) signOutLocal(); // [RP-V7.839] two-401 rule: a lone 401 keeps the snapshot
       return false;
+    });
+  }
+  /* [RP-V7.839] TWO-401 RULE + REMEMBER-DEVICE BOOT RESTORE
+     (client half of the persistent sign-in fix; the server half
+     is the restore door beside newAccountToken). (1) A saved
+     session snapshot is erased only after TWO independent 401
+     verdicts for the SAME token: the first 401 - from either boot
+     judge, the [RP-V7.674] settle or this module's api() calls -
+     only marks the token here; the second allows the erase. A
+     lone 401 marks the session unverified and grants nothing:
+     the server still refuses every call made on a truly dead
+     token, and the composer doors still refuse to open on an
+     unverified identity. Any confirmed session clears the mark.
+     (2) When this browser holds NO saved session at boot,
+     rpRestore839 asks the restore door once; the answer rides
+     the HttpOnly remember-device cookie (never readable from
+     here) and a success is a login-shaped response that lands
+     through adoptSession - the one adoption path - exactly like
+     a fresh sign-in. */
+  var mark401839 = "";
+  function rp401839(tok) {
+    if (!tok) return true; // no token to protect: a 401 is final
+    if (mark401839 === tok) return true; // second independent 401 for this token
+    mark401839 = tok; // first 401: unverified only, snapshot kept
+    return false;
+  }
+  window.rp401839 = rp401839; // the [RP-V7.674] boot judge shares the same mark
+  window.rp401839Clear = function () { mark401839 = ""; };
+  function rp401Erase839() { return rp401839(acct ? acct.token : ""); }
+  var restoreTried839 = false;
+  function rpRestore839() {
+    if (restoreTried839 || acct) return;
+    restoreTried839 = true;
+    api("/api/account/restore", "POST", { deviceId: rpDeviceId528() }).then(function (r) {
+      if (acct) return; // a sign-in landed while the door was answering
+      if (r.json && r.json.ok && r.json.token && r.json.user) {
+        adoptSession(r.json, false);
+        try { console.log("[RP-V7.839] session restored from the remember-device cookie"); } catch (e) { }
+      }
     });
   }
   function refreshSession() {
@@ -82818,10 +82857,16 @@ function stageStreakBump(key, add) {
         // [OWNER-DELETE] Session restore re-shows the deletion
         // notice for the whole recovery window.
         if (r.json.ownerDeletionNotice && window.rpOwnerDeletionNotice377) { try { window.rpOwnerDeletionNotice377(r.json.ownerDeletionNotice); } catch (e) { } }
+        mark401839 = ""; // [RP-V7.839] a confirmed session clears the 401 mark
         setUnread(r.json.unread || 0); fetchReminders();
       } else if (r.status === 401) {
-        signOutLocal();
-        toast2(window.rpT ? window.rpT("toast_signed_out") : "You're signed out — log in again from the sign-up sheet.", 3600); // [RP-V7.499]
+        // [RP-V7.839] two-401 rule: a lone 401 keeps the snapshot
+        // (unverified, grants nothing); only a second independent
+        // 401 for the same token signs out.
+        if (rp401Erase839()) {
+          signOutLocal();
+          toast2(window.rpT ? window.rpT("toast_signed_out") : "You're signed out — log in again from the sign-up sheet.", 3600); // [RP-V7.499]
+        }
       }
       renderAcctBox();
     });
@@ -83411,6 +83456,7 @@ function stageStreakBump(key, add) {
   // first-time Google member gets the finish panel (username + DOB
   // only — no phone, no Plaza password).
   function adoptSession(j, isNew) {
+    mark401839 = ""; // [RP-V7.839] a fresh proven sign-in clears the 401 mark
     acct = { token: j.token, userId: j.user.id, email: j.user.email, name: j.user.name, username: j.user.username || "", phone: j.user.phone || "", profileType: j.user.profileType || "member", lang: j.user.lang || "en", photo: j.user.photo || "", bio: j.user.bio || "", photos: Array.isArray(j.user.photos) ? j.user.photos.slice() : [], profilePrivate: !!j.user.profilePrivate, profileSong: (j.user.profileSong && typeof j.user.profileSong === "object") ? j.user.profileSong : null, profileSongEnabled: j.user.profileSongEnabled !== false }; // [RP-V7.794] // [RP-V7.499] lang rides the session
     saveAcct();
     if (j.switch528) rpSwitchRemember528(j.switch528); // [RP-V7.528] every door landing here (Google / passkey / reset) links the device when the server minted a credential
@@ -83870,6 +83916,7 @@ function stageStreakBump(key, add) {
   tick();
   setInterval(tick, 1300);
   if (acct) refreshSession();
+  else rpRestore839(); // [RP-V7.839] no saved snapshot: one boot attempt at the remember-device restore door
   if (acct) { try { if (window.rpInviteLinkAuthReady) window.rpInviteLinkAuthReady("restore"); } catch (e) { } } // [RP-V7.65] a restored saved session still honors a share-link invite captured this tab session
   if (acct && acct.name) { try { if (window.rpApplyAccountName) window.rpApplyAccountName(acct.name); } catch (e) { } } // [RP-V7.24] identity applies at boot, before any room/live entry
   if (acct && acct.photo) { try { if (window.rpApplyAccountPhoto) window.rpApplyAccountPhoto(acct.photo); } catch (e) { } } // [RP-V7.50] the saved session's photo applies at boot too; /me re-confirms it
@@ -123455,6 +123502,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       try { if (window.rpApplyAccountName) window.rpApplyAccountName(user.name); } catch (e) { }
     }
     if (user.username) { try { localStorage.setItem("rpAcctUsername.v1", user.username); } catch (e) { } }
+    try { if (window.rp401839Clear) window.rp401839Clear(); } catch (e) { } // [RP-V7.839] a confirmed session clears the 401 mark
     st.user = user; st.state = "ok"; st.at = Date.now(); st.token = a.token || st.token;
     try { sessionStorage.removeItem("rp674Reloaded"); } catch (e) { }
     if (wasId && user.id && wasId !== user.id) { try { console.log("[RP-V7.674] identity reconciled to the server session (snapshot said " + wasId + ", server says " + user.id + ")"); } catch (e) { } }
@@ -123486,7 +123534,22 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 
   function settle(res) {
     if (res && res.json && res.json.ok && res.json.user) { applyServerUser(res.json.user); return "ok"; }
-    if (res && res.status === 401) { applySignedOut(); return "out"; }
+    if (res && res.status === 401) {
+      // [RP-V7.839] two-401 rule: a lone 401 no longer erases the
+      // snapshot. The first 401 for this token marks it unverified
+      // and takes a second, independent reading through the
+      // account module's retrying api() path (rpAcct.refresh,
+      // which applies the same shared mark); only that second 401
+      // signs out. The kept snapshot grants nothing - the server
+      // still refuses every call on a truly dead token.
+      var tk839 = (snap() || {}).token || "";
+      if (window.rp401839 && !window.rp401839(tk839)) {
+        st.state = "unverified"; st.at = Date.now(); lift();
+        try { if (window.rpAcct && window.rpAcct.refresh) window.rpAcct.refresh(); } catch (e) { }
+        return "unverified";
+      }
+      applySignedOut(); return "out";
+    }
     if (res && res.status === 403) { st.state = "ok"; st.at = Date.now(); lift(); return "ok"; } // an age-locked account: the token IS this account — the app's own flows surface the lock
     st.state = "unverified"; lift(); return "unverified"; // unreachable server: keep the snapshot, stay unverified, composer doors retry
   }
