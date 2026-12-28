@@ -24030,8 +24030,10 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (LiveIdle.timer) clearInterval(LiveIdle.timer);
         LiveIdle.timer = setInterval(liveIdleTick, 500); // watchdog: the fade cannot get lost
         try {
+          /* [RP-V7.841] Inside the native app shell (Capacitor/WKWebView) the app is already full screen, and WebKit's native-fullscreen entry aborts the whole app (TestFlight crash 2026-12-28: SIGABRT in WKFullScreenWindowController while going live). The 100dvh layout covers the screen in the shell — never request native fullscreen there. Desktop/Android browsers unchanged. */
+          var rpInShell841 = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
           var root = document.documentElement;
-          if (root && root.requestFullscreen && !document.fullscreenElement) {
+          if (!rpInShell841 && root && root.requestFullscreen && !document.fullscreenElement) {
             var p = root.requestFullscreen();
             if (p && p.catch) p.catch(function () { /* refused (no gesture / iPhone): the 100dvh layout still covers the screen */ });
           }
