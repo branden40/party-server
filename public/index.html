@@ -32509,7 +32509,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           if (!(el.closest && el.closest(".gfx"))) return;
           var aim501 = function () {
             try {
-              if (el.__rpBottom718) return false; // [RP-V7.718] a marked live bottom-spill canvas owns its seat (fixAspect writes bottom:0; rpBottomSeatLive718 holds it) — the centre aim stands down whenever the mark is present. The mark is set by fixAspect's portrait branch, which can land AFTER this helper's first aim (the film's metadata had not loaded at attach): the guard makes every later re-aim (retries + ResizeObserver) stand down, so the centre seat can never reclaim a spill canvas mid-show. Unmarked elements are unaffected.
+              if (el.__rpBottom718 || el.__rpSeat856) return false; /* [RP-V7.856] a seat856 canvas owns its bottom seat (rpSeat856) — the centre aim stands down for it exactly as it does for a bottom718 canvas */ // [RP-V7.718] a marked live bottom-spill canvas owns its seat (fixAspect writes bottom:0; rpBottomSeatLive718 holds it) — the centre aim stands down whenever the mark is present. The mark is set by fixAspect's portrait branch, which can land AFTER this helper's first aim (the film's metadata had not loaded at attach): the guard makes every later re-aim (retries + ResizeObserver) stand down, so the centre seat can never reclaim a spill canvas mid-show. Unmarked elements are unaffected.
               var H = el.clientHeight || 0, W = el.clientWidth || 0;
               if (!H || !W) return false;
               var bs = Math.max(0, Math.round(((window.innerHeight || 0) - H) / 2)) + "px";
@@ -32570,6 +32570,38 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         } catch (e) { }
       }
       window.rpBottomSeatLive718 = rpBottomSeatLive718;
+      /* [RP-V7.856] TIKTOK-SIZE BOTTOM SEAT holder — the seat
+         rpBottomSeatLive718's pattern gives the V7.856 lane canvas:
+         same self-gate (.gfx overlay only — the stage's own seats
+         are not inside .gfx and are untouched), same settle
+         schedule (immediate aim, rAF, 120/350/900 ms retries, a
+         10 s ResizeObserver) and the same change-guarded writes,
+         but it runs on BOTH surfaces (no live-fs gate: posts and
+         lives take the same TikTok-size seat) and it holds the
+         canvas's bottom edge at 15% of the viewport height —
+         the lower-screen seat fixAspect wrote — instead of
+         bottom:0 or the centre. Width/left stay fixAspect's. */
+      function rpSeat856(el) {
+        try {
+          if (!el) return;
+          if (!(el.closest && el.closest(".gfx"))) return;
+          var aim856 = function () {
+            try {
+              var H = el.clientHeight || 0, W = el.clientWidth || 0;
+              if (!H || !W) return false;
+              var bs856 = Math.round((window.innerHeight || 0) * 0.15) + "px";
+              if (el.style.bottom !== bs856) el.style.bottom = bs856;
+              if (el.style.top !== "auto") el.style.top = "auto";
+              return true;
+            } catch (e) { return false; }
+          };
+          if (el.tagName === "VIDEO") el.addEventListener("loadedmetadata", aim856);
+          if (!aim856()) { try { requestAnimationFrame(aim856); } catch (e) { } setTimeout(aim856, 120); }
+          setTimeout(aim856, 350); setTimeout(aim856, 900);
+          if (window.ResizeObserver) { try { var ro856 = new ResizeObserver(function () { aim856(); }); ro856.observe(el); setTimeout(function () { try { ro856.disconnect(); } catch (e) { } }, 10000); } catch (e) { } }
+        } catch (e) { }
+      }
+      window.rpSeat856 = rpSeat856;
       /* [RP-V7.398] THE FREEZE GATE (Branden, Nov 16, 2026 — his
          Heart/Rose/Coffee shows sat on the film's first frame for
          ~2 s of their 5.2 s window, then played only the tail):
@@ -32648,12 +32680,23 @@ window.rpCopyText760 = function (text, onOk, onFail) {
              Art shows (the film is gone, or never was a film) keep the
              plain table timer exactly: startClock falls back to it
              whenever the video has left the document. */
+          /* [RP-V7.855] CLEAR-ON-SCHEDULE (Branden, Dec 29, 2026 — a
+             stalled Rose sat frozen on a post for the whole recording):
+             the V7.474 stall extension is RETIRED. The deadline is
+             fixed at startAt + eff474 (the film-derived window — the
+             healthy ~6 s show); a stall earns ONE play() nudge per
+             episode and nothing more, and the hard stop and backstop
+             sit on the same schedule. This restores the pre-V7.474
+             gate's fixed-clock property (a bare setTimeout(dur) from
+             'playing': a stall could eat the tail but the overlay
+             always cleared on time) while keeping V7.474's
+             film-derived duration, which fixed the truncated films. */
           if (!vid.parentNode) { setTimeout(finish, dur); return; }
           function fin474() { if (fc474.done) return; fc474.done = true; if (fc474.iv) clearInterval(fc474.iv); if (fc474.timer) clearTimeout(fc474.timer); finish(); }
           fc474.startAt = Date.now(); fc474.lastAdv = fc474.startAt;
           var eff474 = Math.max(dur, fc474.durMs ? fc474.durMs + 250 : 0);
           fc474.deadline = fc474.startAt + eff474;
-          fc474.hardStop = fc474.startAt + eff474 + 20000;
+          fc474.hardStop = fc474.deadline; // [RP-V7.855] the hard stop IS the deadline now — the V7.474 stall extension is retired (see the supersession note below)
           try { seatEl.style.animationDuration = eff474 + "ms"; if (hero !== seatEl) hero.style.animationDuration = eff474 + "ms"; } catch (e) { }
           fc474.iv = setInterval(function () {
             try {
@@ -32664,13 +32707,12 @@ window.rpCopyText760 = function (text, onOk, onFail) {
               var ct = vid.currentTime || 0;
               if (ct > fc474.lastT + 0.01) { fc474.lastT = ct; fc474.lastAdv = now; fc474.recTried = false; fc474.stallPaid = 0; }
               else if (ct > 0 && now - fc474.lastAdv > 1500) {
-                var owed474 = (now - fc474.lastAdv) - fc474.stallPaid; // the deadline absorbs the WHOLE stall as it accrues (detection lag included), capped at +15 s per show
-                if (owed474 > 0 && fc474.stallPush < 15000) { var pay474 = Math.min(owed474, 15000 - fc474.stallPush); fc474.deadline += pay474; fc474.stallPush += pay474; fc474.stallPaid += pay474; }
+                /* [RP-V7.855] the deadline NO LONGER absorbs the stall — the V7.474 extension is retired (a stalled film held its frozen frame up to ~15 s past its show; Branden's Dec 29, 2026 recording of a Rose sitting motionless on a post). The one play() nudge per stall episode stays, but the show CLEARS ON SCHEDULE whether or not the film recovers. */
                 if (!fc474.recTried) { fc474.recTried = true; try { var sp474 = vid.play(); if (sp474 && sp474.catch) sp474.catch(function () { }); } catch (e) { } }
               }
             } catch (e) { }
           }, 250);
-          fc474.timer = setTimeout(fin474, eff474 + 20000); // absolute backstop
+          fc474.timer = setTimeout(fin474, eff474 + 1000); // [RP-V7.855] absolute backstop — 1 s of timer-starvation grace above the deadline (was eff + 20 s, the retired extension's ceiling)
         }
         /* [RP-V7.464] ONE presentation: the entrance animation is
            PAUSED (never restarted) while the film loads, and nothing
@@ -32796,7 +32838,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           s.style.animation = "gfxAppear217 " + dur217 + "ms cubic-bezier(.2,.7,.3,1) both";
         }
         stage.appendChild(s);
-        if (window.RpKeyUpgrade) { var fu = stage.querySelector(".gfx-p"); if (fu) window.RpKeyUpgrade(fu, g, undefined); } /* [RP-V7.334] no cover/keepBox on either path now — identity window + fixAspect (the band path always keyed this way) */
+        if (window.RpKeyUpgrade) { var fu = stage.querySelector(".gfx-p"); if (fu) window.RpKeyUpgrade(fu, g, { seat856: true }); } /* [RP-V7.334] no cover/keepBox on either path now — identity window + fixAspect (the band path always keyed this way) */ /* [RP-V7.856] the float lane opts into the TIKTOK-SIZE BOTTOM seat (see RpKeyUpgrade) */
         if (s.classList && s.classList.contains("rp-screen337")) { /* [RP-V7.337] dim-master art heroes take the film seat (bottom half, own aspect) — the band seat centres their square at 72% and pokes it above the midline */          s.style.left = "0px"; s.style.top = "0px"; s.style.bottom = "auto"; s.style.width = "100vw"; s.style.height = "100dvh"; s.style.maxHeight = "none"; s.style.transform = "none"; s.style.objectFit = "contain"; // [RP-V7.526] the screen-blend film seat is full-screen on every surface
           rpMelt406(s); // [RP-V7.406] border melt with the 3px dead zone (was rpMelt382 — its ramp still held ~3.4% alpha in the audit's border strips)
           rpMeltLive496(s); // [RP-V7.496] in a live rpMelt406 self-guards off and this raw screen-blend hero kept the 11%/13% stylesheet feather — the hairline instead, the Heart standard (self-gated to lives)
@@ -32834,7 +32876,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           hero.style.animation = "gfxPop 4200ms cubic-bezier(.2,.7,.3,1) both"; // [RP-V7.219] x2 burst hero
         }
         stage.appendChild(hero);
-        if (window.RpKeyUpgrade) window.RpKeyUpgrade(hero, g, undefined); // [RP-V7.217] hero keyed live — no box — [RP-V7.334] identity window + fixAspect on both paths (see the giftFxFloat note)
+        if (window.RpKeyUpgrade) window.RpKeyUpgrade(hero, g, { seat856: true }); // [RP-V7.217] hero keyed live — no box — [RP-V7.334] identity window + fixAspect on both paths (see the giftFxFloat note) // [RP-V7.856] the burst lane opts into the TIKTOK-SIZE BOTTOM seat (see RpKeyUpgrade)
         if (hero.classList && hero.classList.contains("rp-screen337")) { /* [RP-V7.337] dim-master art heroes take the film seat (bottom half, own aspect) — the burst's centred seat pokes their square above the midline */          hero.style.left = "0px"; hero.style.top = "0px"; hero.style.bottom = "auto"; hero.style.width = "100vw"; hero.style.height = "100dvh"; hero.style.maxHeight = "none"; hero.style.transform = "none"; hero.style.objectFit = "contain"; // [RP-V7.526] the screen-blend film seat is full-screen on every surface
           rpMelt406(hero); // [RP-V7.406] border melt with the 3px dead zone (was rpMelt382)
           rpMeltLive496(hero); // [RP-V7.496] the burst lane's raw screen-blend hero takes the hairline in lives too (see the float note)
@@ -43964,7 +44006,10 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
      over a still-playing film). While the film is stalled the
      deadline recedes with the stall (capped +15 s) with one in-place
      play() nudge per episode; the film is never restarted and the
-     show is never re-queued. A film that ends early keeps the
+     show is never re-queued. [RP-V7.857] SUPERSEDED IN PART: the
+     stall-recede is retired — the deadline no longer moves while a
+     film stalls (the fxGate398 / V7.855 clear-on-schedule rule,
+     applied to the stage lane); only the play() nudge remains. A film that ends early keeps the
      approved end-hold — teardown still fires on the timer. Art
      stages (no <video>) keep the table clock untouched. */
   function rpStageClock474(ov, it) {
@@ -44015,13 +44060,12 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
     var iv474 = setInterval(function () {
       try {
         if (!stageCur219 || document.getElementById("rpStage") !== ov || !vid.parentNode) { clearInterval(iv474); return; }
-        if (Date.now() > (startedAt || t0) + (filmNeed475 || tableMs475) + 30000) { clearInterval(iv474); stageTeardown219(); return; } // [RP-V7.475] absolute hard stop: the playback-anchored deadline + 30 s. A film that never loads is torn down by the table/metadata timers long before this — the hard stop only bounds pathological extension so a stage can never hang the screen.
+        if (Date.now() > stageCur219.endsAt + 1000) { clearInterval(iv474); stageTeardown219(); return; } // [RP-V7.857] absolute backstop: the CURRENT deadline + 1 s (mirrors fxGate398's eff+1s backstop). Was [RP-V7.475] playback-anchored deadline + 30 s — with the stall-push below retired, endsAt only ever moves for healthy reasons (film-need anchor, chain extensions), so this backstop simply guarantees teardown if the armed timer is ever lost; a stalled film can no longer push the stage past its schedule.
         if (vid.ended) { if (Date.now() >= stageCur219.endsAt - 60) { clearInterval(iv474); stageTeardown219(); } return; }
         var ct = vid.currentTime || 0, now = Date.now();
         if (ct > lastT + 0.01) { lastT = ct; lastAdv = now; recTried = false; stallPaid = 0; }
         else if (startedAt && now - lastAdv > 1500) { // [RP-V7.475] ct may still be 0 — a freeze before the first frame advance is a stall too, now that the deadline is anchored at playback start
-          var owedS474 = (now - lastAdv) - stallPaid; // the deadline absorbs the WHOLE stall as it accrues (detection lag included), capped at +15 s per show
-          if (owedS474 > 0 && stallPush < 15000) { var payS474 = Math.min(owedS474, 15000 - stallPush); stageCur219.endsAt += payS474; stallPush += payS474; stallPaid += payS474; arm474(); }
+          // [RP-V7.857] STALL-PUSH REMOVED (was: the deadline absorbed the WHOLE stall as it accrued, capped at +15 s per show — the same defect V7.855 removed from fxGate398: a film stalled on the phone held its frozen frame on the stage for its healthy lifetime + up to 15 s more, ~29.5 s for a Universe-class show). The deadline does NOT move here any more: the armed timer fires at stageCur219.endsAt and the stage clears on its own schedule even while the film is frozen. The one play() nudge per stall episode below stays.
           if (!recTried) { recTried = true; try { var p474 = vid.play(); if (p474 && p474.catch) p474.catch(function () { }); } catch (e) { } }
         }
       } catch (e) { }
@@ -44543,13 +44587,14 @@ var RpKey = (function () {
          source whose aspect equals the canvas box, so a band hero
          fills its box without distortion (portrait film in the 16:9
          band, square art in the band box). */
-      if (opts.cover && G.uCrop) {
+      if ((opts.cover || opts.pad856) && G.uCrop) {
         var bw = cv.clientWidth || 0, bh = cv.clientHeight || 0;
         var sw = cur.videoWidth || cur.naturalWidth || 0, sh = cur.videoHeight || cur.naturalHeight || 0;
         if (bw && bh && sw && sh) {
           var ba = bw / bh, sa = sw / sh, cox = 0, coy = 0, csx = 1, csy = 1;
           if (sa > ba) { csx = ba / sa; cox = (1 - csx) / 2; }
           else if (ba > sa) { csy = sa / ba; coy = (1 - csy) / 2; }
+          if (opts.pad856) { var pk856 = opts.pad856; cox = (1 - pk856) / 2; coy = (1 - pk856) / 2; csx = pk856; csy = pk856; } /* [RP-V7.856] PAD window (see RpKeyUpgrade): the sample window is 1.75x the film on both axes, centred — the film draws small in the middle of its generous canvas and the overflow room around it samples the film's pure-black border, which the solid key renders transparent */
           gl.uniform4f(G.uCrop, cox, coy, csx, csy);
         }
       }
@@ -44754,6 +44799,8 @@ window.RpKeyUpgrade = function (el, g, opts327) {
        opts) is byte-for-byte the pre-327 behaviour. */
     var att530 = (opts327 && opts327.cover) ? { cover: true } : {};
     if (el.tagName === "VIDEO") att530.key530 = "solid"; /* [RP-V7.530] film heroes key with the solid profile on every surface (see the retired FREEZE-FIX note above) */
+    var seat856 = !!(opts327 && opts327.seat856); /* [RP-V7.856] TIKTOK-SIZE BOTTOM SEAT (Branden, Dec 29, 2026 — the V7.855 full-screen spill was "too Bigg": "Shrink it a quarter size of half of the screen" / "Towards the bottom, the same size TikTok gifts are"): the float/burst lane call sites pass this opt so a landscape film's keyed canvas takes the modest bottom seat in fixAspect below (a ~53vw canvas at the film's own aspect, seated low) AND the film is drawn at 1/1.75 of that canvas, centred, via the keyer's pad window (att530.pad856, set at the attach call below) — the drawn film is ~119px wide on a 390px screen and its subject reads at ~25-30% of the screen width, TikTok Rose-class size, while the canvas's transparent overflow room around the draw means no canvas edge, mask or layout bound ever cuts the bloom: it ends only where the film's own black surround keys transparent, and spills softly past the old V7.853 strip's bounds inside the seat. The stage/cinematic call sites do not pass it, portrait films stand down in fixAspect, and the big-six #rpStage lane is untouched. DEMO build: the opt applies on BOTH surfaces; to ship ONE surface only, gate this line on body.live-fs (posts only: append && !(document.body && document.body.classList.contains("live-fs")) — lives only: append && !!(document.body && document.body.classList.contains("live-fs"))). */
+    if (seat856) att530.pad856 = 1.75; /* [RP-V7.856] the pad window: the keyer samples a 1.75x window of the film, so the film draws at 1/1.75 of the canvas box, centred, with transparent overflow room on every side (the films' own border rows/cols are pure black — rig-verified — so the clamped pad region keys transparent, never a smear or a frame) */
     var h = RpKey.attach(el, att530);
     if (!h) { if (el.tagName === "VIDEO") el.classList.add("rp-screen337"); return null; } /* [RP-V7.496] a failed attach takes the same blend fallback as no-WebGL (see above) — never an opaque raw rectangle in a live */
     var cv = h.canvas;
@@ -44767,7 +44814,18 @@ window.RpKeyUpgrade = function (el, g, opts327) {
         if (opts327 && opts327.keepBox) return; // [RP-V7.327] full-screen hero: the viewport box stands
         try {
           if (el.videoWidth && el.videoHeight && cv.clientWidth) {
-            if (el.videoHeight > el.videoWidth && (cv.classList.contains("rp-portrait337b") || /100vw/.test(cv.style.width || ""))) {
+            if (seat856 && el.videoHeight <= el.videoWidth) {
+              /* [RP-V7.856] TIKTOK-SIZE BOTTOM SEAT sizing: the canvas box is ~53% of the screen width (208px on the 390px rig) at the film's own aspect — about half the screen wide, no longer a viewport cover — horizontally centred and seated LOW: its bottom edge rides 15% of the screen height above the viewport bottom (clear of the bottom tab bar / live comment chrome and of the caption line, in the spirit of the pre-V7.853 bottom float seat, whose 390x219 strip occupied the screen's bottom band), held there by rpSeat856 below. Inside the box the keyer draws the film at 1/1.75 (the pad window), centred: the film itself is ~119x67 and the subject reads ~25-30% of the screen width at its peak. The canvas keeps generous transparent overflow room around the draw on every side, so nothing — not the canvas edge, not the off-live hairline melt (which now lands only on transparent pad), not any layout bound — draws a straight cut across the gift; the bloom ends where the film's own black keys away, spilling softly past the seat. Portrait films stand down to the next branch, byte-identical. */
+              var iw856 = window.innerWidth || 0, ih856 = window.innerHeight || 0;
+              var bw856 = Math.round(iw856 * 0.533);
+              var bh856 = Math.round(bw856 * el.videoHeight / el.videoWidth);
+              cv.style.width = bw856 + "px"; cv.style.height = bh856 + "px";
+              cv.style.left = Math.round((iw856 - bw856) / 2) + "px";
+              cv.style.bottom = Math.round(ih856 * 0.15) + "px";
+              cv.style.top = "auto";
+              cv.__rpSeat856 = 1;
+            }
+            else if (el.videoHeight > el.videoWidth && (cv.classList.contains("rp-portrait337b") || /100vw/.test(cv.style.width || ""))) {
               /* [RP-V7.337b] a PORTRAIT film on a bottom-half seat (float/burst/cinematic):
                  the landscape seat caps its height at 50dvh and the identity draw would
                  squash the frame into that box. The hero instead takes the portrait seat —
@@ -44829,7 +44887,7 @@ window.RpKeyUpgrade = function (el, g, opts327) {
        never reach here (RpKeyUpgrade returns null before attach), so
        post/reel presentation is untouched. */
     try { if (window.rpMeltCanvas406 && !(document.body && document.body.classList && document.body.classList.contains("live-fs"))) window.rpMeltCanvas406(cv); } catch (e) { } /* [RP-V7.686] in a LIVE the canvas takes NO melt mask: the mask is a rectangular alpha ramp drawn at the seat's borders — a drawn frame edge — and it clips the spill the V7.686 seat exists to create. The films carry their own post-melt (V7.382/V7.406 profile, measured 0.00 box step), so in a live the gift's edges are the asset's own. Off-live the V7.495 hairline stands, byte-identical. */
-    try { if (ov && cv.__rpBottom718 && window.rpBottomSeatLive718) window.rpBottomSeatLive718(cv); else if (window.rpCenterSeatLive501 && ov) window.rpCenterSeatLive501(cv); } catch (e) { } // [RP-GSFIX] centre the keyed canvas on the live screen — the float/burst film seat leaves the bottom strip (see rpCenterSeatLive501) // [RP-V7.718] a live non-big-six portrait spill canvas (marked __rpBottom718 in fixAspect) takes the BOTTOM seat instead: rpBottomSeatLive718 holds bottom:0 on the same settle schedule, so the show spills up from the bottom of the live like TikTok's. Every other canvas (big six, landscape, off-live) keeps the GSFIX centring exactly as before.
+    try { if (ov && cv.__rpSeat856 && window.rpSeat856) window.rpSeat856(cv); else if (ov && cv.__rpBottom718 && window.rpBottomSeatLive718) window.rpBottomSeatLive718(cv); else if (window.rpCenterSeatLive501 && ov) window.rpCenterSeatLive501(cv); } catch (e) { } // [RP-V7.856] a seat856 canvas (marked in fixAspect) takes the rpSeat856 bottom seat on BOTH surfaces instead of the centre seat // [RP-GSFIX] centre the keyed canvas on the live screen — the float/burst film seat leaves the bottom strip (see rpCenterSeatLive501) // [RP-V7.718] a live non-big-six portrait spill canvas (marked __rpBottom718 in fixAspect) takes the BOTTOM seat instead: rpBottomSeatLive718 holds bottom:0 on the same settle schedule, so the show spills up from the bottom of the live like TikTok's. Every other canvas (big six, landscape, off-live) keeps the GSFIX centring exactly as before.
     /* [RP-V7.530] OFF-LIVE SEAT — the raw video's frame was centred
        inside its full-viewport box by object-fit; the keyed canvas
        has no object-fit (its box IS the film frame), so off-live the
@@ -44842,7 +44900,7 @@ window.RpKeyUpgrade = function (el, g, opts327) {
       if (ov && el.tagName === "VIDEO" && !(document.body && document.body.classList.contains("live-fs"))) {
         var aim530 = function () {
           try {
-            if (cv.classList.contains("rp-portrait337b")) return;
+            if (cv.classList.contains("rp-portrait337b") || cv.__rpSeat856) return; /* [RP-V7.856] a seat856 canvas keeps fixAspect's bottom seat off-live too — the centred aim530 stands down for it like it does for portrait films */
             var H530 = cv.clientHeight || 0;
             if (!H530) return;
             var bs530 = Math.max(0, Math.round(((window.innerHeight || 0) - H530) / 2)) + "px"; // [RP-V7.853] DEMO — off-live film canvases now take the SAME vertically-centred seat as live (rpCenterSeatLive501's math) instead of the V7.334/V7.535 bottom seat: Branden, Dec 29, 2026 — feed gift films sat at the bottom over the post photo ("they are not like on live"); he asked to see them centred like live in a demo before deciding. Big six were already centred on this line, so the off-live seat is now uniform; portrait films still stand down above (rp-portrait337b) and keep fixAspect's seat; the live branch never reaches here (live-fs guard on the block). Reverses V7.535 item (3) for landscape films only, pending his verdict.
