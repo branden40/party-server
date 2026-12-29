@@ -1474,6 +1474,44 @@
       @keyframes rpBrFlick847 { 0%, 6.5%, 8.5%, 53%, 55.5%, 100% { opacity: 1; } 7%, 8% { opacity: .25; } 54%, 55% { opacity: .4; } }
       @keyframes rpBrNeon847 { from { filter: brightness(1); } to { filter: brightness(1.22); } }
       @keyframes rpBrSlide847 { 0% { opacity: 0; transform: translateX(26px) scale(.97); } 2.5%, 17% { opacity: 1; transform: translateX(0) scale(1); } 20%, 100% { opacity: 0; transform: translateX(-26px) scale(.97); } }
+      /* [RP-V7.848] Bigg Raffle banner, two disciplines on top of
+         V7.847:
+         (1) NEW YEAR slide — during the New Year window the banner
+         gains a sixth, lead slide (HAPPY NEW YEAR!, gold/white
+         sparkle theme .rp-br848-ny) and the rotation stretches to an
+         18s / 6-slide cycle: rpBrSlide848 re-expresses the demo's
+         same absolute fade/hold times (in by 0.38s, held to 2.56s,
+         out by the 3s slot end) as percentages of 18s. The gate
+         lives in the banner module at the end of the body: an
+         America/New_York calendar-date check (the RP-V7.6 module's
+         Intl ET idiom), in-window Dec 29, 2026 through Jan 1, 2027
+         ET inclusive. In-window the module renumbers the slides and
+         adds .rp-br848-six; out-of-window it removes the slide from
+         the DOM, so from Jan 2 the rotation is exactly V7.847's five
+         slides and no future build is needed. (The server
+         /api/event-now slug was NOT used as the gate: window.
+         rpEventSlugNow is a session-cached film dress-up signal,
+         fetched async, whose window is the server's event calendar
+         — not this announcement's Dec 29-Jan 1 window.)
+         (2) REDUCED MOTION — the RP-V7.6 room-scenes discipline
+         ("poster only, never a moving video") brought to the banner.
+         Under prefers-reduced-motion the slideshow, the neon pulse
+         and the flicker all stop and the banner rests on its FIRST
+         slide — the seat right after .rp-br847-vig, which is the
+         New Year slide in-window and BIGG RAFFLE otherwise; the
+         module below pauses the background video on its first frame
+         (preload + pause — no new media file, no poster). The banner
+         stays fully visible and tappable (toast unchanged). */
+      .rp-br848-ny .rp-br847-name { font-size: 30px; --rp847n1: #ffeeb0; --rp847n2: #ffb300; text-shadow: 0 0 4px #fffdf4, 0 0 10px var(--rp847n1), 0 0 22px var(--rp847n1), 0 0 42px var(--rp847n2), 0 0 70px var(--rp847n2); }
+      .rp-br848-ny .rp-br847-soon { text-shadow: 0 0 6px #ffeeb0, 0 0 16px #ffb300; }
+      .rp-bigraffle847.rp-br848-six .rp-br847-tx { animation-name: rpBrSlide848; animation-duration: 18s; animation-delay: calc(var(--rp847i) * 3s - 18s); }
+      @keyframes rpBrSlide848 { 0% { opacity: 0; transform: translateX(26px) scale(.97); } 2.1%, 14.2% { opacity: 1; transform: translateX(0) scale(1); } 16.7%, 100% { opacity: 0; transform: translateX(-26px) scale(.97); } }
+      @media (prefers-reduced-motion: reduce) {
+        .rp-bigraffle847 .rp-br847-tx { animation: none !important; }
+        .rp-bigraffle847 .rp-br847-vig + .rp-br847-tx { opacity: 1; }
+        .rp-bigraffle847 .rp-br847-name { animation: none !important; }
+        .rp-bigraffle847 .rp-br847-flick { animation: none !important; }
+      }
       .dpot-head { margin: 0 0 4px; font-size: 19px; font-weight: 800; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
       .dpot-head .dpot-when { font-size: 12.5px; font-weight: 800; color: var(--ink-soft); }
       .dpot-potwrap { display: flex; align-items: center; justify-content: center; padding: 8px 0 0; min-height: 58px; }
@@ -5148,6 +5186,17 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           <video class="rp-br847-vid" src="/raffle-bg847.mp4" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>
           <div class="rp-br847-shade"></div>
           <div class="rp-br847-vig"></div>
+          <!-- [RP-V7.848] Temporary lead slide: HAPPY NEW YEAR! —
+               in the rotation only during the New Year window (ET
+               Dec 29, 2026 - Jan 1, 2027); the banner module removes
+               it from the DOM outside the window, so it removes
+               itself with no future build. The name is a greeting, so
+               unlike the brand slides it IS translated
+               (raffle_newyear848); the line under it is the same
+               raffle COMING SOON as every other slide. No flicker
+               span inside the name: data-i18n rewrites the name's
+               text, which would wipe a child span. -->
+          <div class="rp-br847-tx rp-br848-ny" style="--rp847i:0"><div class="rp-br847-name" data-i18n="raffle_newyear848">Happy New Year!</div><div class="rp-br847-soon" data-i18n="raffle_coming847">Coming Soon</div></div>
           <div class="rp-br847-tx rp-br847-gold" style="--rp847i:0"><div class="rp-br847-name">Bigg <span class="rp-br847-flick">R</span>affle</div><div class="rp-br847-soon" data-i18n="raffle_coming847">Coming Soon</div></div>
           <div class="rp-br847-tx rp-br847-cyan" style="--rp847i:1"><div class="rp-br847-name">Prize Draw</div><div class="rp-br847-soon" data-i18n="raffle_coming847">Coming Soon</div></div>
           <div class="rp-br847-tx rp-br847-pink" style="--rp847i:2"><div class="rp-br847-name">Giveaway</div><div class="rp-br847-soon" data-i18n="raffle_coming847">Coming Soon</div></div>
@@ -51393,6 +51442,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 Giveaway",
     raffle_coming847: "COMING SOON",
     raffle_toast847: "🎉 Bigg Raffle is coming soon — when it launches, Premium members who gift can win the prize!",
+    raffle_newyear848: "Happy New Year!",
     live_go_live: "🔴 Go LIVE",
     live_here_now: "HERE NOW",
     live_hype: "🔥 Hype train",
@@ -55263,6 +55313,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 Sorteo",
     raffle_coming847: "PRÓXIMAMENTE",
     raffle_toast847: "🎉 Bigg Raffle llega muy pronto — cuando se lance, ¡los miembros Premium que envíen un regalo podrán ganar el premio!",
+    raffle_newyear848: "¡Feliz Año Nuevo!",
     live_go_live: "🔴 Transmitir en VIVO",
     live_here_now: "AQUÍ AHORA",
     live_hype: "🔥 Tren del hype",
@@ -59080,6 +59131,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 Cadeau à gagner",
     raffle_coming847: "BIENTÔT DISPONIBLE",
     raffle_toast847: "🎉 Bigg Raffle arrive bientôt — dès son lancement, les membres Premium qui offrent un cadeau pourront gagner le prix !",
+    raffle_newyear848: "Bonne année !",
     live_go_live: "🔴 Passer en DIRECT",
     live_here_now: "ICI MAINTENANT",
     live_hype: "🔥 Train de la hype",
@@ -62897,6 +62949,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 Sorteio",
     raffle_coming847: "EM BREVE",
     raffle_toast847: "🎉 O Bigg Raffle está chegando — quando for lançado, os membros Premium que enviarem um presente poderão ganhar o prêmio!",
+    raffle_newyear848: "Feliz Ano Novo!",
     live_go_live: "🔴 Entrar AO VIVO",
     live_here_now: "AQUI AGORA",
     live_hype: "🔥 Trem do hype",
@@ -66714,6 +66767,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 Giveaway",
     raffle_coming847: "BALD VERFÄGBAR",
     raffle_toast847: "🎉 Bigg Raffle kommt bald — wenn es startet, können Premium-Mitglieder, die ein Geschenk senden, den Preis gewinnen!",
+    raffle_newyear848: "Frohes Neues Jahr!",
     live_go_live: "🔴 LIVE gehen",
     live_here_now: "HIER JETZT",
     live_hype: "🔥 Hype-Zug",
@@ -70531,6 +70585,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 Giveaway",
     raffle_coming847: "PROSSIMAMENTE",
     raffle_toast847: "🎉 Bigg Raffle sta arrivando — quando partirà, i membri Premium che invieranno un regalo potranno vincere il premio!",
+    raffle_newyear848: "Felice Anno Nuovo!",
     live_go_live: "🔴 Vai in DIRETTA",
     live_here_now: "QUI ORA",
     live_hype: "🔥 Treno dell'hype",
@@ -74348,6 +74403,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 سحب هدايا",
     raffle_coming847: "قريبًا",
     raffle_toast847: "🎉 Bigg Raffle قادم قريبًا — عند إطلاقه، يمكن لأعضاء Premium الذين يرسلون هدية أن يفوزوا بالجائزة!",
+    raffle_newyear848: "سنة جديدة سعيدة!",
     live_go_live: "🔴 ابدأ البث المباشر",
     live_here_now: "هنا الآن",
     live_hype: "🔥 قطار الحماس",
@@ -78165,6 +78221,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 赠品活动",
     raffle_coming847: "即将推出",
     raffle_toast847: "🎉 Bigg Raffle 即将推出——上线后，赠送礼物的 Premium 会员就有机会赢得奖品！",
+    raffle_newyear848: "新年快乐！",
     live_go_live: "🔴 开始直播",
     live_here_now: "现在在这里",
     live_hype: "🔥 热度列车",
@@ -81982,6 +82039,7 @@ function stageStreakBump(key, add) {
     live_giveaway: "🎁 गिवअवे",
     raffle_coming847: "जल्द आ रहा है",
     raffle_toast847: "🎉 Bigg Raffle जल्द आ रहा है — लॉन्च होने पर, उपहार भेजने वाले Premium सदस्य इनाम जीत सकेंगे!",
+    raffle_newyear848: "नया साल मुबारक हो!",
     live_go_live: "🔴 लाइव जाएं",
     live_here_now: "अभी यहां",
     live_hype: "🔥 हाइप ट्रेन",
@@ -129857,6 +129915,50 @@ html.rp-day .mom-mode.on { color: #050505 !important; }
     try { if (window.rpT) { var t = window.rpT("raffle_toast847"); if (t && t !== "raffle_toast847") msg = t; } } catch (e) { }
     if (typeof toast === "function") toast(msg, 3600);
   });
+  /* [RP-V7.848] New Year gate + reduced-motion discipline (see the
+     CSS block at .rp-br848-ny for the full note). Gate: ET calendar
+     date via the RP-V7.6 module's Intl idiom — in-window Dec 29,
+     2026 through Jan 1, 2027 ET inclusive; in-window the New Year
+     slide leads a renumbered 18s six-slide rotation, out-of-window
+     it is removed from the DOM and the banner is exactly V7.847's.
+     Reduced motion: the RP-V7.6 check — the background video never
+     moves: autoplay is stripped and it is paused on its first frame
+     (preload + pause; no new media file). */
+  var ny848 = el.querySelector(".rp-br848-ny");
+  if (ny848) {
+    var et848 = null;
+    try {
+      var parts848 = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "numeric", day: "numeric" }).formatToParts(new Date());
+      var ey = 0, em = 0, ed = 0;
+      for (var pi = 0; pi < parts848.length; pi++) {
+        if (parts848[pi].type === "year") ey = +parts848[pi].value;
+        if (parts848[pi].type === "month") em = +parts848[pi].value;
+        if (parts848[pi].type === "day") ed = +parts848[pi].value;
+      }
+      if (ey && em && ed) et848 = { y: ey, m: em, d: ed };
+    } catch (e) { }
+    var inWin848 = !!(et848 && ((et848.y === 2026 && et848.m === 12 && et848.d >= 29) || (et848.y === 2027 && et848.m === 1 && et848.d === 1)));
+    if (inWin848) {
+      el.classList.add("rp-br848-six");
+      var txs848 = el.querySelectorAll(".rp-br847-tx");
+      for (var si = 0; si < txs848.length; si++) txs848[si].style.setProperty("--rp847i", si);
+    } else if (ny848.parentNode) {
+      ny848.parentNode.removeChild(ny848);
+    }
+  }
+  var reduced848 = false;
+  try { reduced848 = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { }
+  if (reduced848) {
+    var vid848 = el.querySelector(".rp-br847-vid");
+    if (vid848) {
+      try { vid848.removeAttribute("autoplay"); vid848.autoplay = false; } catch (e) { }
+      var still848 = function () { try { vid848.pause(); } catch (e) { } };
+      vid848.addEventListener("play", still848);
+      if (vid848.readyState >= 2) still848();
+      else vid848.addEventListener("loadeddata", still848);
+      still848();
+    }
+  }
 })();
 </script>
 <!-- ================= [/RP-V7.847] ================= -->
