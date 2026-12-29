@@ -47971,22 +47971,29 @@ io.on("connection", (socket) => {
       return;
     }
 
-    // Spam protection: max 8 messages per 10 seconds
-    const now = Date.now();
-    const times = (chatTimes.get(socket.id) || []).filter(
-      (t) => now - t < 10000
-    );
-    if (times.length >= 8) {
-      socket.emit("chat-blocked", {
-        reason: "You're sending messages too fast. Slow down!",
-      });
-      return;
-    }
-    times.push(now);
-    chatTimes.set(socket.id, times);
-
     let text = String(data.text || "").trim().slice(0, 200);
     if (!text) return;
+
+    // [RP-V7.842] Spam protection: max 8 messages per 10 seconds — counts
+    // only real typed messages. The app's own room signals (the \u2726PX\u2726
+    // protocol that rides this same event) used to fill the bucket, so a
+    // host's first normal message tripped the "too fast" block (Branden,
+    // Dec 28, 2026). Signals skip the counter but still relay below,
+    // exactly as before.
+    if (!text.startsWith("\u2726PX\u2726")) {
+      const now = Date.now();
+      const times = (chatTimes.get(socket.id) || []).filter(
+        (t) => now - t < 10000
+      );
+      if (times.length >= 8) {
+        socket.emit("chat-blocked", {
+          reason: "You're sending messages too fast. Slow down!",
+        });
+        return;
+      }
+      times.push(now);
+      chatTimes.set(socket.id, times);
+    }
     text = filterProfanity(text);
     try { chatSignal521(p, text); } catch (e) { } // [RP-V7.521] room signals observed as they pass (share milestones, fan-club joins) — observation only, the relay below is untouched
     io.to(p.room).emit("chat-message", {
