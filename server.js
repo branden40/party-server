@@ -10196,6 +10196,7 @@ app.post("/api/reel", (req, res) => {
       ...(eventId554 ? { eventId: eventId554 } : {}), // [RP-V7.554]
       ...(origSoundId335 ? { origSoundId: origSoundId335, musicStart, musicVol, origVol, ...(musicDur649 ? { musicDur: musicDur649 } : {}) } : {}), // [RP-V7.335] // [RP-V7.649]
     });
+    if (authorUser) rpRewardsMark861(authorUser.id, "reel"); // [RP-V7.861] server-verified Rewards progress
     // [RP-V7.453] Composer collab invite (optional; account authors
     // only — a guest post has no account to hold the invite). A bad
     // invite NEVER fails the post: it simply doesn't attach, and the
@@ -10595,6 +10596,7 @@ app.post("/api/reel/r2-complete786", async (req, res) => {
       ...(origSoundId335 ? { origSoundId: origSoundId335, musicStart, musicVol, origVol, ...(musicDur649 ? { musicDur: musicDur649 } : {}) } : {}),
       r2direct786: 1, // [RP-V7.786] bytes live only in R2 — see the ledger below
     });
+    rpRewardsMark861(u.id, "reel"); // [RP-V7.861] server-verified Rewards progress
     {
       const led = rp786LedgerLoad(); led.files[file] = { size, at: Date.now(), base: rpStoragePublicBase804() }; rp786LedgerSave(); // [RP-V7.804] stamp the base this object was written under
     }
@@ -15209,6 +15211,7 @@ app.post("/api/reel/like", (req, res) => {
   const has = entry.heartLikes.includes(ctx.user.id);
   if (want && !has) {
     entry.heartLikes.push(ctx.user.id);
+    rpRewardsMark861(ctx.user.id, "like"); // [RP-V7.861] server-verified Rewards progress
     updateReelEntry(id, { heartLikes: entry.heartLikes });
   } else if (!want && has) {
     entry.heartLikes = entry.heartLikes.filter((x) => x !== ctx.user.id);
@@ -17491,6 +17494,7 @@ app.post("/api/photo/like", (req, res) => {
   const set = Array.isArray(db.photos[id]) ? db.photos[id].slice() : [];
   const has = set.includes(ctx.user.id);
   if (want && !has) set.push(ctx.user.id);
+  if (want && !has) rpRewardsMark861(ctx.user.id, "like"); // [RP-V7.861] server-verified Rewards progress
   if (!want && has) set.splice(set.indexOf(ctx.user.id), 1);
   if (set.length) db.photos[id] = set;
   else delete db.photos[id];
@@ -25230,6 +25234,7 @@ app.post("/api/feed/like", (req, res) => {
       emailText: ctx.user.name + " liked your post on Rizz Plaza.\n\nSee it on Rizz Plaza: https://rizzplaza.com\n\n— The Rizz Plaza team",
       go: { screen: "ownprofile" },
     });
+  if (liked) rpRewardsMark861(ctx.user.id, "like"); // [RP-V7.861] server-verified Rewards progress
   writeFeed(db);
   res.json({ ok: true, likes: p.likes.length, likedByMe: liked });
 });
@@ -37751,6 +37756,7 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
       }
     }
     writeMoney(mdb714);
+    rpRewardsMark861(ctx.user.id, "gift"); // [RP-V7.861] server-verified Rewards progress
     return res.json(resp714);
   }
   if (b.pay === "play") {
@@ -37796,6 +37802,7 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
       }
     }
     writeMoney(mdb643);
+    rpRewardsMark861(ctx.user.id, "gift"); // [RP-V7.861] server-verified Rewards progress
     return res.json(resp643);
   }
   const db = readMoney();
@@ -38237,6 +38244,7 @@ app.post("/api/money/gift", lockedHandler("gift", (req, res) => {
         : "/",
     tag: "gift:" + ctx.user.id,
   });
+  rpRewardsMark861(ctx.user.id, "gift"); // [RP-V7.861] server-verified Rewards progress
   res.json(giftResponse);
 }));
 // ---------------------------------------------------------------------------
@@ -48218,6 +48226,7 @@ io.on("connection", (socket) => {
     if (!prev) showOnLiveStart385(socket, liveRegistry.get(devKey)); // [RP-V7.385] flip a matching scheduled show live + notify its bookmarkers
     if (!prev) eventOnLiveStart554(socket, liveRegistry.get(devKey)); // [RP-V7.554] claim a due LIVE Event + notify its registrants exactly once
     if (!prev) boardLiveStarted740(socket, liveRegistry.get(devKey)); // [RP-V7.740] a NEW live posts its live_start bulletin + alerts board members
+    if (!prev && socket.data && socket.data.accountId) rpRewardsMark861(socket.data.accountId, "golive"); // [RP-V7.861] server-verified Rewards progress
     broadcastLives();
     emitLiveAccess138(socket, devKey);
     // [RP-V7.537] battle discovery rides the directory's proof of
@@ -50388,6 +50397,7 @@ function readArcade643() {
   if (!d.vault || typeof d.vault !== "object" || Array.isArray(d.vault)) d.vault = {};
   if (!d.entrances || typeof d.entrances !== "object" || Array.isArray(d.entrances)) d.entrances = {};
   if (!d.premDrop692 || typeof d.premDrop692 !== "object" || Array.isArray(d.premDrop692)) d.premDrop692 = {}; // [RP-V7.692]
+  if (!d.rewards861 || typeof d.rewards861 !== "object" || Array.isArray(d.rewards861)) d.rewards861 = {}; // [RP-V7.861]
   return d;
 }
 function writeArcade643(db) { storeWriteJson(ARCADE_FILE643, db); }
@@ -50931,6 +50941,124 @@ function rpArcadeBoard643() {
     };
   } catch (e) { return null; }
 }
+// ---------------------------------------------------------------------------
+// [RP-V7.861] REWARDS PAGE — daily tasks for PLAY charms (Branden approved
+// the demo, then ordered the build, Dec 29, 2026). Eight daily tasks pay
+// PLAY charms only, through the same arcade rail the Premium monthly drop
+// uses (readArcade643 / playBal643 / playTx643 / writeArcade643). NO real
+// charms are issued anywhere in this build — the money ledger is never
+// touched. Per-member daily state rides the arcade store (db.rewards861),
+// keyed by the ET day (arcadeDayKey643 — America/New_York midnight reset).
+//
+// SERVER-VERIFIED tasks (the server marks progress itself, at the moment
+// it processes the real action — see the rpRewardsMark861 hooks):
+//   like   — feed / reel / photo like transitions to liked (target 3)
+//   reel   — a reel post lands (POST /api/reel or the r2-complete path)
+//   gift   — a gift send settles on /api/money/gift (any of its rails)
+//   golive — a NEW live registers (socket live-register, first register)
+// CLAIM-ON-REPORT tasks (small demo amounts, daily-once cap; the client
+// reports and the server trusts the report — stated plainly, the same
+// honesty rule as the approved demo): checkin (the claim itself is the
+// report), watch (10 minutes in a live, timed client-side), explore
+// (opened the Video page), effect (opened the camera from the task).
+// Claims are idempotent: one claim per task per ET day, replay-safe, and
+// serialized on the money lock via lockedHandler.
+const RP_REWARDS861_TASKS = [
+  { id: "checkin", amt: 5, kind: "report" },
+  { id: "like", amt: 5, kind: "server", target: 3 },
+  { id: "explore", amt: 5, kind: "report" },
+  { id: "watch", amt: 10, kind: "report" },
+  { id: "gift", amt: 15, kind: "server" },
+  { id: "reel", amt: 20, kind: "server" },
+  { id: "golive", amt: 25, kind: "server" },
+  { id: "effect", amt: 30, kind: "report" },
+];
+const RP_REWARDS861_EVENT_END = Date.UTC(2027, 0, 1, 5, 0, 0); // Jan 1, 2027 00:00 America/New_York (EST)
+function rpRewards861Task(id) { for (const t of RP_REWARDS861_TASKS) if (t.id === id) return t; return null; }
+function rpRewards861Rec(db, userId, day) {
+  if (!db.rewards861 || typeof db.rewards861 !== "object" || Array.isArray(db.rewards861)) db.rewards861 = {};
+  let r = db.rewards861[userId];
+  if (!r || typeof r !== "object" || Array.isArray(r) || r.day !== day) r = db.rewards861[userId] = { day, prog: {}, rep: {}, claimed: {} };
+  if (!r.prog || typeof r.prog !== "object" || Array.isArray(r.prog)) r.prog = {};
+  if (!r.rep || typeof r.rep !== "object" || Array.isArray(r.rep)) r.rep = {};
+  if (!r.claimed || typeof r.claimed !== "object" || Array.isArray(r.claimed)) r.claimed = {};
+  return r;
+}
+function rpRewards861Done(t, r) {
+  if (t.kind === "server") {
+    if (t.id === "like") return (r.prog.like || 0) >= (t.target || 1);
+    return !!r.prog[t.id];
+  }
+  if (t.id === "checkin") return true; // the claim itself is the check-in
+  return !!r.rep[t.id];
+}
+function rpRewards861State(db, userId) {
+  const day = arcadeDayKey643();
+  const r = rpRewards861Rec(db, userId, day);
+  return {
+    day,
+    play: playBal643(db, userId),
+    event: { id: "newyear-kickoff", endsAt: new Date(RP_REWARDS861_EVENT_END).toISOString() },
+    tasks: RP_REWARDS861_TASKS.map((t) => ({
+      id: t.id, amt: t.amt, kind: t.kind,
+      target: t.target || 1,
+      progress: t.kind === "server"
+        ? (t.id === "like" ? Math.min(t.target || 1, r.prog.like || 0) : (r.prog[t.id] ? 1 : 0))
+        : (rpRewards861Done(t, r) ? 1 : 0),
+      done: rpRewards861Done(t, r),
+      claimed: !!r.claimed[t.id],
+    })),
+  };
+}
+function rpRewardsMark861(userId, kind) {
+  try {
+    if (!userId) return;
+    const db = readArcade643();
+    const r = rpRewards861Rec(db, userId, arcadeDayKey643());
+    let changed = false;
+    if (kind === "like") {
+      const n = Math.min(3, (r.prog.like || 0) + 1);
+      if (n !== (r.prog.like || 0)) { r.prog.like = n; changed = true; }
+    } else if (kind === "reel" || kind === "gift" || kind === "golive") {
+      if (!r.prog[kind]) { r.prog[kind] = 1; changed = true; }
+    }
+    if (changed) writeArcade643(db);
+  } catch (e) { /* rewards bookkeeping must never break the host action */ }
+}
+app.get("/api/rewards/state", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const db = readArcade643();
+  res.json(Object.assign({ ok: true }, rpRewards861State(db, ctx.user.id)));
+});
+app.post("/api/rewards/report", lockedHandler("rewards861-report", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const t = rpRewards861Task(String((req.body || {}).task || ""));
+  if (!t || t.kind !== "report" || t.id === "checkin")
+    return res.status(400).json({ ok: false, error: "unknown-task" });
+  const db = readArcade643();
+  const r = rpRewards861Rec(db, ctx.user.id, arcadeDayKey643());
+  if (!r.rep[t.id]) { r.rep[t.id] = 1; writeArcade643(db); }
+  res.json(Object.assign({ ok: true }, rpRewards861State(db, ctx.user.id)));
+}));
+app.post("/api/rewards/claim", lockedHandler("rewards861-claim", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  const t = rpRewards861Task(String((req.body || {}).task || ""));
+  if (!t) return res.status(400).json({ ok: false, error: "unknown-task" });
+  const db = readArcade643();
+  const r = rpRewards861Rec(db, ctx.user.id, arcadeDayKey643());
+  if (r.claimed[t.id])
+    return res.status(409).json({ ok: false, error: "already-claimed", play: playBal643(db, ctx.user.id) });
+  if (!rpRewards861Done(t, r))
+    return res.status(400).json({ ok: false, error: "not-done", play: playBal643(db, ctx.user.id) });
+  r.claimed[t.id] = 1;
+  db.play[ctx.user.id] = playBal643(db, ctx.user.id) + t.amt;
+  playTx643(db, { type: "rewards861-claim", to: ctx.user.id, charms: t.amt, task: t.id, day: r.day });
+  writeArcade643(db);
+  res.json(Object.assign({ ok: true, amt: t.amt }, rpRewards861State(db, ctx.user.id)));
+}));
 // [RP-V7.643] Rig-only grant (never registered in production — the
 // RP_HIVE_STUB / RP_AI_STUB env-gate pattern).
 if (process.env.RP_ARCADE_TEST === "1") {
