@@ -129959,6 +129959,74 @@ html.rp-day .mom-mode.on { color: #050505 !important; }
       still848();
     }
   }
+  /* [RP-V7.849] Start-signal wiring for the background video — the
+     banner shipped in V7.847 with markup attributes only (autoplay
+     muted playsinline, preload="metadata") and no play() call
+     anywhere: every proven autoplaying decorative clip in this app
+     (RP-V7.6 room scenes, live background scenes, gift films) is
+     wired in JS instead — muted/playsInline/loop set as JS
+     PROPERTIES (the muted ATTRIBUTE only sets defaultMuted, which
+     is not what WebKit's autoplay policy reads), preload="auto",
+     and an explicit play() (the scenes call it on canplay), because
+     the banner is parsed inside #screen-plaza, which is not the
+     boot screen and sits display:none until the member navigates
+     there: an attribute-only video in a hidden subtree is never
+     started by WKWebView, and nothing re-asked. This block mirrors
+     the proven pattern, banner-scoped:
+       - properties set the way the scene builder sets them;
+       - play() on canplay (the scenes' hook) and once immediately;
+       - play() again whenever the Plaza screen is shown, by
+         chaining window.rpSceneOnShow — the hook show() invokes on
+         every screen change, chained in the app's wrapper idiom
+         (original called first, __rpBanner849 guard);
+       - a rejected play() arms a one-time pointerdown retry, so a
+         strict webview still starts the loop on the member's next
+         tap anywhere.
+     The V7.848 reduced-motion gate above still wins outright: this
+     block installs nothing when reduced848 is set, kick849
+     re-checks it, and the 848 play-guard keeps pausing any start
+     under reduced motion. The native play glyph is never hidden by
+     CSS — it clears on its own the moment the video actually
+     plays. */
+  if (!reduced848) {
+    var vid849 = el.querySelector(".rp-br847-vid");
+    if (vid849) {
+      try { vid849.muted = true; } catch (e) { }
+      try { vid849.playsInline = true; } catch (e) { }
+      try { vid849.loop = true; } catch (e) { }
+      try { vid849.preload = "auto"; } catch (e) { }
+      var tapArmed849 = false;
+      var onTap849 = function () {
+        document.removeEventListener("pointerdown", onTap849, true);
+        tapArmed849 = false;
+        kick849();
+      };
+      var armTap849 = function () {
+        if (tapArmed849) return;
+        tapArmed849 = true;
+        document.addEventListener("pointerdown", onTap849, true);
+      };
+      var kick849 = function () {
+        if (reduced848) return;
+        if (!vid849.paused) return;
+        var p849 = null;
+        try { p849 = vid849.play(); } catch (e) { }
+        if (p849 && p849.catch) p849.catch(function () { armTap849(); });
+        else if (vid849.paused) armTap849();
+      };
+      vid849.addEventListener("canplay", kick849);
+      kick849();
+      var prevShow849 = window.rpSceneOnShow;
+      if (!(prevShow849 && prevShow849.__rpBanner849)) {
+        var wrapShow849 = function (screenId) {
+          if (typeof prevShow849 === "function") prevShow849.apply(this, arguments);
+          if (screenId === "screen-plaza") kick849();
+        };
+        wrapShow849.__rpBanner849 = true;
+        window.rpSceneOnShow = wrapShow849;
+      }
+    }
+  }
 })();
 </script>
 <!-- ================= [/RP-V7.847] ================= -->
