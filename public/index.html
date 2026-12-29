@@ -13415,6 +13415,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             railHtml241 =
               '<button class="reel-act like' + (ffi241.myLiked ? " liked" : "") + '" type="button">' + RPICO.heart + '<span class="lc">' + ffi241.likes + "</span></button>" +
               '<button class="reel-act cmt" type="button">' + RPICO.comment + '<span class="cc">' + ffi241.commentCount + "</span></button>" +
+              (ffi241.mine
+                ? '<span class="reel-act gc262-static" aria-hidden="true">' + RPICO.gift + '<span class="gc262" data-gc262="feed:' + escHtml(meta.id) + '"' + ((ffi241.giftCount || 0) > 0 ? ">" + ffi241.giftCount : ' style="display:none">') + "</span></span>" /* [RP-V7.863] own Feed post: static count chip (pre-846 own-post treatment) */
+                : '<button class="reel-act gift pp-gift" type="button" aria-label="Gift" data-i18n-al="act_gift">' + RPICO.gift + '<span class="gc262" data-gc262="feed:' + escHtml(meta.id) + '"' + ((ffi241.giftCount || 0) > 0 ? ">" + ffi241.giftCount : ' style="display:none">') + "</span></button>") + /* [RP-V7.863] GIFT restored at position 3 */
               '<button class="reel-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="reel:' + escHtml(meta.id) + '">' + RPICO.bookmark + '<span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' + // [RP-V7.349]
               '<button class="reel-act share pp-share" type="button">' + RPICO.share + "<span data-i18n=\"act_share\">Share</span></button>" +
               '<button class="reel-act rp-about451" type="button" aria-label="About this reel" data-i18n-al="about_title"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>'; // [RP-V7.846]
@@ -13427,6 +13430,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           railHtml241 =
             '<button class="reel-act like' + (lk241.liked ? " liked" : "") + '" type="button">' + RPICO.heart + '<span class="lc">' + lk241.count + "</span></button>" +
             '<button class="reel-act cmt" type="button">' + RPICO.comment + '<span class="cc">' + fi241.commentCount + "</span></button>" +
+            (fi241.mine
+              ? '<span class="reel-act gc262-static" aria-hidden="true">' + RPICO.gift + '<span class="gc262" data-gc262="reel:' + escHtml(fi241.id) + '"' + ((fi241.giftCount || 0) > 0 ? ">" + fi241.giftCount : ' style="display:none">') + "</span></span>" /* [RP-V7.863] own reel: static count chip (pre-846 own-post treatment) */
+              : '<button class="reel-act gift pp-gift" type="button" aria-label="Gift" data-i18n-al="act_gift">' + RPICO.gift + '<span class="gc262" data-gc262="reel:' + escHtml(fi241.id) + '"' + ((fi241.giftCount || 0) > 0 ? ">" + fi241.giftCount : ' style="display:none">') + "</span></button>") + /* [RP-V7.863] GIFT restored at position 3 */
             '<button class="reel-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="reel:' + escHtml(fi241.id) + '">' + RPICO.bookmark + '<span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' + // [RP-V7.349]
             '<button class="reel-act share pp-share" type="button">' + RPICO.share + "<span data-i18n=\"act_share\">Share</span></button>" +
             '<button class="reel-act rp-about451" type="button" aria-label="About this reel" data-i18n-al="about_title"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>'; // [RP-V7.846]
@@ -13463,6 +13469,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             if (meta.feedPost && ffi241 && window.rpFeedLb409) { // [RP-V7.409] the Feed-post rail rides the Feed handlers
               var fh241 = wrap241.querySelector(".like"); if (fh241) fh241.addEventListener("click", function () { window.rpFeedLb409.like(ffi241, fh241); });
               var fc241 = wrap241.querySelector(".cmt"); if (fc241) fc241.addEventListener("click", function () { window.rpFeedLb409.comments(ffi241); });
+              var fg863 = wrap241.querySelector(".pp-gift"); if (fg863) fg863.addEventListener("click", function () { openGiftSheet(fi241.authorId || fi241.author, fi241.author, { src: "video", post: { kind: "feed", id: meta.id } }); }); // [RP-V7.863] the rail gift button — the menu onGift's own body, verbatim
               var fs241 = wrap241.querySelector(".pp-share"); if (fs241) fs241.addEventListener("click", function () { fi241.feedPost = true; reelShare(fi241); }); // [RP-V7.511] a Feed-post video shares its /f/ page, not a reel lookup
               var fa846 = wrap241.querySelector(".rp-about451"); // [RP-V7.846] the About menu, ridden with the Feed store's own handlers as ctx846
               if (fa846) fa846.addEventListener("click", function () {
@@ -13479,6 +13486,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             } else {
             var hb241 = wrap241.querySelector(".like"); if (hb241) hb241.addEventListener("click", function () { reelToggleLike(fi241, wrap241); });
             var cb241 = wrap241.querySelector(".cmt"); if (cb241) cb241.addEventListener("click", function () { openReelComments(fi241); });
+            var rg863 = wrap241.querySelector(".pp-gift"); if (rg863) rg863.addEventListener("click", function () { openGiftSheet(fi241.authorId || fi241.author, fi241.author, { src: "video", post: meta.feedPost ? undefined : { kind: "reel", id: meta.id } }); }); // [RP-V7.863] the rail gift button — the menu onGift's own body, verbatim
             var sb241 = wrap241.querySelector(".pp-share"); if (sb241) sb241.addEventListener("click", function () { reelShare(fi241); });
             var ra846 = wrap241.querySelector(".rp-about451"); // [RP-V7.846] the About menu, ridden with this player's own handler closures as ctx846
             if (ra846) ra846.addEventListener("click", function () {
@@ -35477,6 +35485,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           '<div class="reel-rail"><span class="reel-ava"' + rpProfAttrs259(item) + ' style="background:' + reelAvColor(item.author) + '">' + escHtml(initialsOf(item.author)) + "</span>" +
             '<button class="reel-act like pp-heart' + (item.myLiked ? " liked" : "") + '" type="button">' + RPICO.heart + '<span class="lc">' + (item.likes || 0) + "</span></button>" +
             '<button class="reel-act cmt pp-cmt" type="button">' + RPICO.comment + '<span class="cc">' + (item.commentCount || 0) + "</span></button>" +
+            (item.mine
+              ? '<span class="reel-act gc262-static" aria-hidden="true">' + RPICO.gift + '<span class="gc262" data-gc262="photo:' + escHtml(item.postId) + '"' + ((item.giftCount || 0) > 0 ? ">" + (item.giftCount || 0) : ' style="display:none">') + "</span></span>" /* [RP-V7.863] own photo: static count chip (pre-846 own-post treatment) */
+              : '<button class="reel-act gift pp-gift" type="button" aria-label="Gift" data-i18n-al="act_gift">' + RPICO.gift + '<span class="gc262" data-gc262="photo:' + escHtml(item.postId) + '"' + ((item.giftCount || 0) > 0 ? ">" + (item.giftCount || 0) : ' style="display:none">') + "</span></button>") + /* [RP-V7.863] GIFT restored at position 3 — rpPhotoActsWire123's .pp-gift wire never left the file */
             '<button class="reel-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + escHtml(item.postId) + '">' + RPICO.bookmark + '<span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' + /* [RP-V7.349] */
             '<button class="reel-act share pp-share" type="button">' + RPICO.share + '<span data-i18n="act_share">Share</span></button>' +
             '<button class="reel-act rp-about451" type="button" aria-label="About this photo" data-i18n-al="about_photo_title846"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>' + /* [RP-V7.846] CORE RAIL: avatar, Like, Comment, Save-bookmark, Share, About — Repost, Gift, Delete and Boost moved under the ••• menu (rpPhotoAbout846, wired below with this card's own item shape and delete body) */
@@ -35532,6 +35543,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         acts.innerHTML =
           '<button type="button" class="hp-act like pp-heart' + (item.myLiked ? " liked" : "") + '"><span class="hp-ico">' + RPICO.heart + '</span><span class="hp-n">' + (item.likes || 0) + "</span></button>" +
           '<button type="button" class="hp-act pp-cmt"><span class="hp-ico">' + RPICO.comment + '</span><span class="hp-n">' + (item.commentCount || 0) + "</span></button>" +
+          (item.mine
+            ? '<span class="hp-act gc262-static" aria-hidden="true"><span class="hp-ico">' + RPICO.gift + '</span><span class="hp-n gc262" data-gc262="photo:' + escHtml(item.postId) + '"' + ((item.giftCount || 0) > 0 ? ">" + (item.giftCount || 0) : ' style="display:none">') + "</span></span>" /* [RP-V7.863] own photo: static count chip (pre-846 own-post treatment) */
+            : '<button type="button" class="hp-act gift pp-gift" aria-label="Gift" data-i18n-al="act_gift"><span class="hp-ico">' + RPICO.gift + '</span><span class="hp-n gc262" data-gc262="photo:' + escHtml(item.postId) + '"' + ((item.giftCount || 0) > 0 ? ">" + (item.giftCount || 0) : ' style="display:none">') + "</span></button>") + /* [RP-V7.863] GIFT restored at position 3 — rpPhotoActsWire123's .pp-gift wire never left the file */
           '<button type="button" class="hp-act rp-save349" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + escHtml(item.postId) + '"><span class="hp-ico">' + RPICO.bookmark + '</span><span class="hp-n sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' + /* [RP-V7.349] */
           '<button type="button" class="hp-act pp-share"><span class="hp-ico">' + RPICO.share + '</span><span class="hp-n">Share</span></button>' +
           '<button type="button" class="hp-act rp-about451" aria-label="About this photo" data-i18n-al="about_photo_title846"><span class="hp-ico"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></span><span data-i18n="rail_about">About</span></button>'; // [RP-V7.846] CORE RAIL: Like, Comment, Save-bookmark, Share, About — Gift, Repost and Delete moved under the ••• menu (rpPhotoAbout846, wired below)
@@ -37903,6 +37917,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var dlBtn512 = dlOk512
           ? '<button class="reel-act pp-dl316" type="button">' + window.rpDlIco513 + '<span data-i18n="act_save">Save</span></button>'
           : window.rpRailPh462("dl");
+        var gc863 = item.giftCount || 0; if (window.rpGiftCount262 && window.rpGiftCount262.seed) gc863 = window.rpGiftCount262.seed("reel", item.id, gc863); // [RP-V7.863] the restored gift button's seeded count (the lbGiftBtn262 rule)
         card.innerHTML =
           videoHtml +
           (window.rpOverlay549 ? window.rpOverlay549(item) : "") + // [RP-V7.549] title card / sticker / AI chip over the video
@@ -37916,6 +37931,9 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           '<div class="reel-rail">' + avHtml +
             '<button class="reel-act like' + (lk.liked ? " liked" : "") + '" type="button">' + RPICO.heart + '<span class="lc">' + lk.count + "</span></button>" +
             '<button class="reel-act cmt" type="button">' + RPICO.comment + '<span class="cc">' + cmtCount + "</span></button>" +
+            (item.mine || authOnly486
+              ? '<span class="reel-act gc262-static gs402" aria-hidden="true">' + RPICO.gift + '<span class="gc262" data-gc262="reel:' + escHtml(item.id) + '"' + (gc863 > 0 ? ">" + gc863 : ' style="display:none">') + "</span></span>" /* [RP-V7.863] your own reel: the static count chip, exactly the pre-846 rail's own-post treatment */
+              : '<button class="reel-act gift pp-gift gs402" type="button" aria-label="Gift" data-i18n-al="act_gift">' + RPICO.gift + '<span class="gc262" data-gc262="reel:' + escHtml(item.id) + '"' + (gc863 > 0 ? ">" + gc863 : ' style="display:none">') + "</span></button>") + /* [RP-V7.863] GIFT RESTORED at position 3 (Branden, Dec 29, 2026) — the counted button the pre-846 rail carried (lbGiftBtn262's markup, RPICO.gift for its icon); the .gift wire below never left the file, and Gift ALSO stays in the About menu */
             (item.server ? '<button class="reel-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="reel:' + escHtml(item.id) + '">' + RPICO.bookmark + '<span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' : window.rpRailPh462("save")) + /* [RP-V7.846] CORE RAIL (Branden, Dec 28, 2026 — his circled screenshot of the full rail): the rail carries ONLY the TikTok core, in TikTok order — avatar+Follow, Like, Comment, Save-bookmark, Share, About. Repost, the download Save, Gift, Collab, Delete, Boost, Remix and the views count moved under the About menu (rpReelAbout451), wired there to these same handlers; a core slot that does not apply keeps its rpRailPh462 stand-in (Save on a device-only reel). */ /* [RP-V7.349] Save (bookmark) — server posts only; a device-only reel has no server post to reference */
             '<button class="reel-act share" type="button">' + RPICO.share + '<span data-i18n="act_share">Share</span></button>' +
             '<button class="reel-act rp-about451" type="button" aria-label="About this reel" data-i18n-al="about_title"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>' + /* [RP-V7.451] the About door */ /* [RP-V7.846] now the FULL action set lives behind it */
@@ -89984,11 +90002,13 @@ button.rp72-chip{ cursor:pointer; }
       ffi = lbFeedFi409(it, ownerId, ownerName, mine);
       html += '<button class="reel-act like pp-heart' + (ffi.myLiked ? " liked" : "") + '" type="button">' + lbIco241("heart") + '<span class="lc">' + ffi.likes + "</span></button>";
       html += '<button class="reel-act cmt pp-cmt" type="button">' + lbIco241("comment") + '<span class="cc">' + ffi.commentCount + "</span></button>";
+      html += (ffi.mine ? lbGiftMine262("feed", it.id, ffi.giftCount) : lbGiftBtn262("feed", it.id, ffi.giftCount)); // [RP-V7.863] GIFT restored at position 3 — counted button; own post gets the static chip
     }
     if (isPost) {
       fi = { postId: it.id, author: ownerName, authorId: ownerId, caption: it.caption || "", likes: it.likes || 0, myLiked: !!it.myLiked, comments: Array.isArray(it.comments) ? it.comments : [], commentCount: it.commentCount || 0, reposts: it.reposts || 0, myReposted: !!it.myReposted, mine: mine, allowComments: it.allowComments !== false /* [RP-V7.549] */ };
       html += '<button class="reel-act like pp-heart' + (fi.myLiked ? " liked" : "") + '" type="button">' + lbIco241("heart") + '<span class="lc">' + fi.likes + "</span></button>";
       html += '<button class="reel-act cmt pp-cmt" type="button">' + lbIco241("comment") + '<span class="cc">' + fi.commentCount + "</span></button>";
+      html += (mine ? lbGiftMine262("photo", it.id, it.giftCount) : lbGiftBtn262("photo", it.id, it.giftCount)); // [RP-V7.863] GIFT restored at position 3 — counted button; own post gets the static chip
     }
     /* [RP-V7.846] CORE RAIL (Branden, Dec 28, 2026): Like, Comment,
        Save-bookmark, Share, About — nothing else rides the rail.
@@ -90007,10 +90027,12 @@ button.rp72-chip{ cursor:pointer; }
         if (fi) {
           var h = root.querySelector(".pp-heart"); if (h && acts.photoLike) h.addEventListener("click", function () { acts.photoLike(fi, h); });
           var c = root.querySelector(".pp-cmt"); if (c && acts.photoComments) c.addEventListener("click", function () { acts.photoComments(fi); });
+          var g863 = root.querySelector(".pp-gift"); if (g863) g863.addEventListener("click", function () { if (typeof window.openGiftSheet === "function") window.openGiftSheet(ownerId || ownerName, ownerName, { src: "picture", post: { kind: "photo", id: it.id } }); }); // [RP-V7.863] the rail gift button — the menu ap846Gift's own body, verbatim
         }
         if (ffi) { // [RP-V7.409] Feed-post actions ride the Feed store handlers
           var fh = root.querySelector(".pp-heart"); if (fh) fh.addEventListener("click", function () { lbFeedLike409(ffi, fh); });
           var fc = root.querySelector(".pp-cmt"); if (fc) fc.addEventListener("click", function () { lbFeedComments409(ffi); });
+          var fg863 = root.querySelector(".pp-gift"); if (fg863) fg863.addEventListener("click", function () { if (typeof window.openGiftSheet === "function") window.openGiftSheet(ownerId || ownerName, ownerName, { src: "picture", post: { kind: "feed", id: it.id } }); }); // [RP-V7.863] the rail gift button — the menu ap846Gift's own body, verbatim
         }
         var s = root.querySelector(".pp-share");
         if (s) s.addEventListener("click", function () { lbShare241("📸", "photo", (isPost || isFeed409) ? (it.caption || "") : "", (isPost && window.rpShareUrl269) ? window.rpShareUrl269("post", it.id) : (isFeed409 && window.rpShareUrl269) ? window.rpShareUrl269("feed", it.id) : ""); }); // [RP-V7.269] a real photo post shares its share page // [RP-V7.511] Feed posts share their /f/ page now (V7.409: they had no share page, so the URL stayed generic)
@@ -90135,6 +90157,7 @@ button.rp72-chip{ cursor:pointer; }
       var ffi = lbFeedFi409(it, ownerId, ownerName, mine);
       var fhtml = '<button class="reel-act like pp-heart' + (ffi.myLiked ? " liked" : "") + '" type="button">' + lbIco241("heart") + '<span class="lc">' + ffi.likes + "</span></button>";
       fhtml += '<button class="reel-act cmt pp-cmt" type="button">' + lbIco241("comment") + '<span class="cc">' + ffi.commentCount + "</span></button>";
+      fhtml += (ffi.mine ? lbGiftMine262("feed", it.id, ffi.giftCount) : lbGiftBtn262("feed", it.id, ffi.giftCount)); // [RP-V7.863] GIFT restored at position 3 — counted button; own post gets the static chip
       fhtml += '<button class="reel-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="reel:' + esc(String(it.id)) + '">' + lbIco241("bookmark") + '<span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>'; // [RP-V7.349]
       fhtml += lbShareBtn241();
       fhtml += '<button class="reel-act rp-about451" type="button" aria-label="About this reel" data-i18n-al="about_title"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>'; // [RP-V7.846]
@@ -90144,6 +90167,7 @@ button.rp72-chip{ cursor:pointer; }
           if (!root) return;
           var fh = root.querySelector(".pp-heart"); if (fh) fh.addEventListener("click", function () { lbFeedLike409(ffi, fh); });
           var fc = root.querySelector(".pp-cmt"); if (fc) fc.addEventListener("click", function () { lbFeedComments409(ffi); });
+          var fg863 = root.querySelector(".pp-gift"); if (fg863) fg863.addEventListener("click", function () { if (typeof window.openGiftSheet === "function") window.openGiftSheet(ownerId || ownerName, ownerName, { src: "video", post: { kind: "feed", id: it.id } }); }); // [RP-V7.863] the rail gift button — the menu onGift's own body, verbatim
           var s = root.querySelector(".pp-share");
           if (s) s.addEventListener("click", function () { lbShare241("🎬", "Reel", ffi.caption || "", (window.rpShareUrl269 ? window.rpShareUrl269("feed", it.id) : "")); }); // [RP-V7.511] a Feed-post video shares its /f/ page
           var fa846 = root.querySelector(".rp-about451"); // [RP-V7.846] the ••• menu, ridden with the Feed store's own handlers as ctx846
@@ -90169,6 +90193,7 @@ button.rp72-chip{ cursor:pointer; }
        under the ••• menu (rpReelAbout451 with this viewer's ctx846). */
     var html = '<button class="reel-act like' + (lk.liked ? " liked" : "") + '" type="button">' + lbIco241("heart") + '<span class="lc">' + lk.count + "</span></button>";
     html += '<button class="reel-act cmt" type="button">' + lbIco241("comment") + '<span class="cc">' + fi.commentCount + "</span></button>";
+    html += (mine ? lbGiftMine262("reel", it.id, it.giftCount) : lbGiftBtn262("reel", it.id, it.giftCount)); // [RP-V7.863] GIFT restored at position 3 — counted button; own post gets the static chip
     html += '<button class="reel-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="reel:' + esc(String(it.id)) + '">' + lbIco241("bookmark") + '<span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>'; // [RP-V7.349]
     html += lbShareBtn241();
     html += '<button class="reel-act rp-about451" type="button" aria-label="About this reel" data-i18n-al="about_title"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>'; // [RP-V7.846]
@@ -90178,6 +90203,7 @@ button.rp72-chip{ cursor:pointer; }
         if (!root) return;
         var h = root.querySelector(".like"); if (h && acts.reelToggleLike) h.addEventListener("click", function () { acts.reelToggleLike(fi, root); });
         var c = root.querySelector(".cmt"); if (c && acts.reelComments) c.addEventListener("click", function () { acts.reelComments(fi); });
+        var g863 = root.querySelector(".pp-gift"); if (g863) g863.addEventListener("click", function () { if (typeof window.openGiftSheet === "function") window.openGiftSheet(ownerId || ownerName, ownerName, { src: "video", post: { kind: "reel", id: it.id } }); }); // [RP-V7.863] the rail gift button — the menu onGift's own body, verbatim
         var s = root.querySelector(".pp-share"); if (s && acts.reelShare) s.addEventListener("click", function () { acts.reelShare(fi); });
         var ra846 = root.querySelector(".rp-about451"); // [RP-V7.846] the ••• menu, ridden with this viewer's own handler closures as ctx846
         if (ra846) ra846.addEventListener("click", function () {
