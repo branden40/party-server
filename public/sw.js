@@ -18,8 +18,16 @@
    stay network-first, so a fresh build still always wins online and
    push can never serve a stale index. The cache name is unchanged —
    the shell contents did not change, only this file did, and a
-   changed worker script is itself what makes browsers update. */
-var CACHE = "dating-game-v2";
+   changed worker script is itself what makes browsers update.
+   [RP-V7.860] Cache bumped to dating-game-v3: activation deletes the
+   v2 cache wholesale — including any stale precached shell and every
+   asset v2's cache-first branch had pinned — and the document paths
+   (/, /index.html, /sw.js) are now network-only in EVERY mode, never
+   served from or written to the cache by the generic branch
+   (navigations were already network-first; they keep their offline
+   fallback, refreshed on every successful load). Push handlers are
+   byte-for-byte the V7.328 behaviour. */
+var CACHE = "dating-game-v3"; // [RP-V7.860] bump evicts the v2 cache (stale shell + pinned assets)
 var CORE = [
   "../",
   "../index.html",
@@ -75,6 +83,16 @@ self.addEventListener("fetch", function (event) {
           .then(function (hit) { return hit || caches.match("../", { ignoreSearch: true }); });
       })
     );
+    return;
+  }
+
+  // [RP-V7.860] The document and the worker itself are never served
+  // cache-first in any mode: a non-navigation fetch of one of these
+  // paths goes straight to the network (the server pins them to
+  // no-cache + must-revalidate, so this is a revalidation, not a
+  // blind re-download) and is never written back to the cache here.
+  if (url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/sw.js") {
+    event.respondWith(fetch(req));
     return;
   }
 
