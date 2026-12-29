@@ -5856,6 +5856,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
                 <input autocomplete="off" type="text" id="pfCityInput" maxlength="40" placeholder="Your city" aria-label="Your city" data-i18n-ph="prof_city_ph" data-i18n-al="prof_city_al" />
               </div>
               <p class="age-note" data-i18n="prof_city_note">Only used on this device: your ✨ For You live list puts hosts near you first — and when you host, it helps viewers near you find your live.</p>
+              <div id="pfGeoBlock844" style="margin-top:10px;"></div>
             </div>
                                     <!-- [RP-V7.94] The Background picker is deleted with the whole live-wallpaper feature (Branden, Oct 28: "No just delete."). -->
             <div class="field" id="fanSubSetup296">
@@ -10822,6 +10823,54 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             inp.addEventListener("input", function () { me.city = inp.value.trim(); });
             inp.addEventListener("change", function () { me.city = inp.value.trim(); saveProfile(); if (typeof renderLiveNow === "function") renderLiveNow(); });
           }
+        }
+        syncGeo844(); // [RP-V7.844] the GPS opt-in block under these fields syncs in the same pass
+      }
+      /* [RP-V7.844] Dating GPS opt-in (Branden, Dec 28, 2026): the
+         block under "Where you're based". Its state is learned the
+         way the saved area is — from the account (GET
+         /api/account/me; the owner payload carries geoOn, a bare
+         boolean, never coords) — and it saves through the same
+         POST /api/account/profile route the area save uses, with a
+         geo field instead. Coordinates are rounded to 2 decimals
+         HERE, before anything is sent, and the server rounds again:
+         an exact spot is never sent or stored. */
+      var geoOn844 = false, geoKnown844 = false, geoFetch844 = false;
+      function geoSave844(geo) {
+        var tok = datingToken276();
+        if (!tok) return;
+        fetch("/api/account/profile", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok }, body: JSON.stringify({ geo: geo }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (j && j.ok && j.user) { geoOn844 = !!j.user.geoOn; geoKnown844 = true; } syncGeo844(); })
+          .catch(function () { syncGeo844(); });
+      }
+      function syncGeo844() {
+        var box = $("pfGeoBlock844");
+        if (!box) return;
+        if (!geoKnown844 && !geoFetch844) {
+          geoFetch844 = true;
+          var tok = datingToken276();
+          if (tok) fetch("/api/account/me", { headers: { "Authorization": "Bearer " + tok } })
+            .then(function (r) { return r.json(); })
+            .then(function (j) { if (j && j.user) { geoOn844 = !!j.user.geoOn; geoKnown844 = true; } syncGeo844(); })
+            .catch(function () { });
+        }
+        if (geoOn844) {
+          box.innerHTML = '<p class="age-note" style="margin:0 0 8px;">' + rpT("geo_on844") + "</p>" +
+            '<button type="button" class="btn-mini" id="pfGeoOff844" style="padding:10px 14px;">' + rpT("geo_off844") + "</button>";
+          var off844 = $("pfGeoOff844");
+          if (off844) off844.addEventListener("click", function () { geoSave844({ on: false }); });
+        } else {
+          box.innerHTML = '<button type="button" class="btn-mini" id="pfGeoUse844" style="padding:10px 14px;">' + rpT("geo_use844") + "</button>";
+          var use844 = $("pfGeoUse844");
+          if (use844) use844.addEventListener("click", function () {
+            if (!navigator.geolocation) { toast(rpT("geo_fail844"), 3200); return; }
+            navigator.geolocation.getCurrentPosition(function (pos) {
+              var lat = Math.round(pos.coords.latitude * 100) / 100;
+              var lng = Math.round(pos.coords.longitude * 100) / 100;
+              geoSave844({ on: true, lat: lat, lng: lng });
+            }, function () { toast(rpT("geo_fail844"), 3200); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+          });
         }
       }
       var detailsBound = false;
@@ -50461,6 +50510,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: " — that's YOU! 🎉",
     pot_wrong_class: "You can watch this live and enjoy the show — this pot is for the other age class.",
     pot_youre_in: "You're in ✓ — good luck!",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 About {n} miles away",
+    dist_far844: "📍 Far away (500+ miles)",
+    geo_use844: "📍 Use my location",
+    geo_on844: "Location on — matches can show your distance. Rounded area only, never your exact spot.",
+    geo_off844: "Turn off location",
+    geo_fail844: "Couldn't get your location — check the location permission and try again.",
     toast_pot_cancelled: "🪙 Pot cancelled — your seed went back to your balance.",
     toast_pot_in: "🪙 You're in the pot — good luck! 🍀",
     toast_pot_open: "🪙 Plaza Pot is OPEN — {n} charms!",
@@ -54332,6 +54388,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: " — ¡eres TÚ! 🎉",
     pot_wrong_class: "Puedes ver este vivo y disfrutar el show — este bote es para la otra clase de edad.",
     pot_youre_in: "Ya estás dentro ✓ — ¡buena suerte!",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 A unas {n} millas de distancia",
+    dist_far844: "📍 Muy lejos (más de 500 millas)",
+    geo_use844: "📍 Usar mi ubicación",
+    geo_on844: "Ubicación activada — los matches pueden ver tu distancia. Solo un área redondeada, nunca tu ubicación exacta.",
+    geo_off844: "Desactivar ubicación",
+    geo_fail844: "No se pudo obtener tu ubicación — revisa el permiso de ubicación e inténtalo de nuevo.",
     toast_pot_cancelled: "🪙 Bote cancelado — tu aporte volvió a tu saldo.",
     toast_pot_in: "🪙 Ya estás en el bote — ¡buena suerte! 🍀",
     toast_pot_open: "🪙 ¡El Bote de la Plaza está ABIERTO — {n} amuletos!",
@@ -58140,6 +58203,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: " — c'est VOUS ! 🎉",
     pot_wrong_class: "Vous pouvez regarder ce direct et profiter du spectacle — ce pot est pour l'autre classe d'âge.",
     pot_youre_in: "Vous y êtes ✓ — bonne chance !",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 À environ {n} miles",
+    dist_far844: "📍 Très loin (plus de 500 miles)",
+    geo_use844: "📍 Utiliser ma position",
+    geo_on844: "Position activée — les matchs peuvent voir votre distance. Zone arrondie uniquement, jamais votre position exacte.",
+    geo_off844: "Désactiver la position",
+    geo_fail844: "Impossible d'obtenir votre position — vérifiez l'autorisation de localisation et réessayez.",
     toast_pot_cancelled: "🪙 Pot annulé — votre mise est retournée dans votre solde.",
     toast_pot_in: "🪙 Vous êtes dans le pot — bonne chance ! 🍀",
     toast_pot_open: "🪙 Le Pot Plaza est OUVERT — {n} charmes !",
@@ -61948,6 +62018,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: " — é VOCÊ! 🎉",
     pot_wrong_class: "Você pode assistir a esta live e aproveitar o show — este pote é para a outra faixa etária.",
     pot_youre_in: "Você entrou ✓ — boa sorte!",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 A cerca de {n} milhas de distância",
+    dist_far844: "📍 Muito longe (mais de 500 milhas)",
+    geo_use844: "📍 Usar minha localização",
+    geo_on844: "Localização ativada — os matches podem ver sua distância. Apenas uma área arredondada, nunca seu local exato.",
+    geo_off844: "Desativar localização",
+    geo_fail844: "Não foi possível obter sua localização — verifique a permissão de localização e tente de novo.",
     toast_pot_cancelled: "🪙 Pote cancelado — sua semente voltou ao seu saldo.",
     toast_pot_in: "🪙 Você está no pote — boa sorte! 🍀",
     toast_pot_open: "🪙 O Pote da Plaza está ABERTO — {n} amuletos!",
@@ -65756,6 +65833,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: " — das bist DU! 🎉",
     pot_wrong_class: "Du kannst dieses Live ansehen und die Show genießen — dieser Pot ist für die andere Altersklasse.",
     pot_youre_in: "Du bist dabei ✓ — viel Glück!",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 Etwa {n} Meilen entfernt",
+    dist_far844: "📍 Weit weg (über 500 Meilen)",
+    geo_use844: "📍 Meinen Standort verwenden",
+    geo_on844: "Standort an — Matches können deine Entfernung sehen. Nur ein gerundeter Bereich, nie dein genauer Standort.",
+    geo_off844: "Standort ausschalten",
+    geo_fail844: "Dein Standort konnte nicht ermittelt werden — prüfe die Standortberechtigung und versuch es erneut.",
     toast_pot_cancelled: "🪙 Pot abgebrochen — dein Seed ging zurück auf dein Guthaben.",
     toast_pot_in: "🪙 Du bist im Pot — viel Glück! 🍀",
     toast_pot_open: "🪙 Plaza Pot ist OFFEN — {n} Charms!",
@@ -69564,6 +69648,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: " — sei TU! 🎉",
     pot_wrong_class: "Puoi guardare questa diretta e goderti lo show — questo montepremi è per l'altra classe di età.",
     pot_youre_in: "Sei dentro ✓ — buona fortuna!",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 A circa {n} miglia di distanza",
+    dist_far844: "📍 Molto lontano (oltre 500 miglia)",
+    geo_use844: "📍 Usa la mia posizione",
+    geo_on844: "Posizione attiva — i match possono vedere la tua distanza. Solo un'area arrotondata, mai la tua posizione esatta.",
+    geo_off844: "Disattiva la posizione",
+    geo_fail844: "Impossibile ottenere la tua posizione — controlla il permesso di localizzazione e riprova.",
     toast_pot_cancelled: "🪙 Montepremi annullato — la tua puntata è tornata nel tuo saldo.",
     toast_pot_in: "🪙 Sei nel montepremi — buona fortuna! 🍀",
     toast_pot_open: "🪙 Il Montepremi Plaza è APERTO — {n} amuleti!",
@@ -73372,6 +73463,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: " — هذا أنت! 🎉",
     pot_wrong_class: "يمكنك مشاهدة هذا البث والاستمتاع بالعرض — هذا الوعاء لفئة العمر الأخرى.",
     pot_youre_in: "أنت داخل ✓ — حظًا سعيدًا!",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 على بُعد نحو {n} ميل",
+    dist_far844: "📍 بعيد جدًا (أكثر من 500 ميل)",
+    geo_use844: "📍 استخدام موقعي",
+    geo_on844: "الموقع مفعّل — يمكن للمطابقات رؤية المسافة بينكما. منطقة مقرّبة فقط، وليس موقعك الدقيق أبدًا.",
+    geo_off844: "إيقاف الموقع",
+    geo_fail844: "تعذّر الحصول على موقعك — تحقق من إذن الموقع وحاول مرة أخرى.",
     toast_pot_cancelled: "🪙 تم إلغاء الوعاء — عادت بذرتك إلى رصيدك.",
     toast_pot_in: "🪙 أنت في الوعاء — حظًا سعيدًا! 🍀",
     toast_pot_open: "🪙 وعاء البلازا مفتوح — {n} سحر!",
@@ -77180,6 +77278,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: "——那是你！🎉",
     pot_wrong_class: "你可以观看此直播并欣赏节目——此奖池属于另一个年龄组。",
     pot_youre_in: "你已加入 ✓——祝你好运！",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 距离约 {n} 英里",
+    dist_far844: "📍 很远（500 英里以上）",
+    geo_use844: "📍 使用我的位置",
+    geo_on844: "位置已开启——匹配对象可以看到你们的距离。仅保留取整后的大致区域，绝不保存你的确切位置。",
+    geo_off844: "关闭位置",
+    geo_fail844: "无法获取你的位置——请检查位置权限后重试。",
     toast_pot_cancelled: "🪙 奖池已取消——你的种子已退回你的余额。",
     toast_pot_in: "🪙 你已加入奖池——祝你好运！🍀",
     toast_pot_open: "🪙 Plaza 奖池已开启——{n} 魅力值！",
@@ -80988,6 +81093,13 @@ function stageStreakBump(key, add) {
     pot_won_you_suffix: " — वह आप हैं! 🎉",
     pot_wrong_class: "आप इस लाइव को देख सकते हैं और शो का आनंद ले सकते हैं — यह पॉट दूसरी आयु वर्ग के लिए है।",
     pot_youre_in: "आप अंदर हैं ✓ — शुभकामनाएं!",
+    // [RP-V7.844] dating GPS: distance labels + the opt-in block
+    dist_about844: "📍 लगभग {n} मील दूर",
+    dist_far844: "📍 बहुत दूर (500+ मील)",
+    geo_use844: "📍 मेरा स्थान उपयोग करें",
+    geo_on844: "स्थान चालू है — मैच आपकी दूरी देख सकते हैं। केवल गोल किया गया क्षेत्र, कभी आपका सटीक स्थान नहीं।",
+    geo_off844: "स्थान बंद करें",
+    geo_fail844: "आपका स्थान नहीं मिल सका — स्थान की अनुमति जांचें और फिर से कोशिश करें।",
     toast_pot_cancelled: "🪙 पॉट रद्द — आपका सीड आपके बैलेंस में वापस गया।",
     toast_pot_in: "🪙 आप पॉट में हैं — शुभकामनाएं! 🍀",
     toast_pot_open: "🪙 Plaza पॉट खुला है — {n} चार्म्स!",
@@ -88279,6 +88391,7 @@ button.rp72-chip{ cursor:pointer; }
       return '<div class="rpm666-prompt"><b>' + esc(p.q) + "</b><span>" + esc(p.a) + "</span></div>";
     }).join("");
     var loc = [c.city, c.state].filter(Boolean).join(", ");
+    var distTxt844 = c.distMi === "far" ? rpT("dist_far844") : (typeof c.distMi === "number" ? rpTf("dist_about844", { n: c.distMi }) : ""); // [RP-V7.844] bucketed distance, when both members opted into GPS
     sheet(headHtml("♥ Matching") +
       '<div class="rpm666-count">Card ' + (M.idx + 1) + " of " + M.deck.length + "</div>" +
       '<div class="rpm666-card" id="rpm666Card">' +
@@ -88286,7 +88399,7 @@ button.rp72-chip{ cursor:pointer; }
       avaHtml(c.photo, c.name, "rpm666-photo") +
       '<div class="rpm666-info"><h3' + (c.prem692 ? ' class="prem692-gold"' : "") + '>' + esc(c.name) + (c.age ? ", " + c.age : "") + (c.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + (c.live ? '<span class="rpm766-livechip">🔴 LIVE</span>' : "") + (c.near ? '<span class="rpm766-nearchip">📍 Near you</span>' : "") + "</h3>" + // [RP-V7.692] // [RP-V7.766] live + near chips ride the server's stamps
       (cardSub(c) ? '<p class="rpm666-sub">' + esc(cardSub(c)) + "</p>" : "") +
-      (loc ? '<p class="rpm666-loc">📍 ' + esc(loc) + "</p>" : "") +
+      ((loc || distTxt844) ? '<p class="rpm666-loc">' + (loc ? "📍 " + esc(loc) : "") + (distTxt844 ? (loc ? " · " + esc(distTxt844.replace(/^📍 /, "")) : esc(distTxt844)) : "") + "</p>" : "") + // [RP-V7.844] distance appended to the city/state line, never replacing it
       (c.bio ? '<p class="rpm666-bio">' + esc(c.bio) + "</p>" : "") +
       (tags ? '<div class="rpm666-tags">' + tags + "</div>" : "") +
       prompts +
@@ -123844,7 +123957,20 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
     if (S.areaOpen766) return; // [RP-V7.766] the set-area form owns the panel until it is saved or dismissed
     renderPanel(
       '<div class="rpmm677-searchbox">' +
-      '<div class="rpmm677-pulse">❤️</div>' +
+      // [RP-V7.844] the heart pulse becomes the match radar (Branden's
+      // Deadliest-Catch-style demo, approved Dec 28): rings, a rotating
+      // sweep, decorative blips and the YOU dot, over the member's own
+      // camera. The title, pool note and buttons below are unchanged.
+      '<div class="rpmm677-radar" id="rpmm677Radar" aria-hidden="true">' +
+        '<div class="rpmm677-radar-sweep"></div>' +
+        '<span class="rpmm677-radar-blip locktarget" style="left:64%;top:30%;animation-delay:.2s"></span>' +
+        '<span class="rpmm677-radar-blip" style="left:27%;top:57%;animation-delay:1.1s"></span>' +
+        '<span class="rpmm677-radar-blip" style="left:73%;top:67%;animation-delay:1.9s"></span>' +
+        '<span class="rpmm677-radar-blip" style="left:37%;top:21%;animation-delay:2.6s"></span>' +
+        '<span class="rpmm677-radar-blip" style="left:52%;top:79%;animation-delay:3.1s"></span>' +
+        '<span class="rpmm677-radar-you"></span>' +
+        '<span class="rpmm677-radar-lock"><i></i><i></i><i></i><i></i></span>' +
+      "</div>" +
       '<div class="rpmm677-searchtitle">Finding someone for you…</div>' +
       '<p class="rpmm677-searchnote" id="rpmm677PoolNote">' + poolNote766(poolEmpty) + "</p>" +
       '<div class="rpmm677-panelbtns">' +
@@ -124023,6 +124149,9 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       var tags766 = "";
       if (view.partnerLive) tags766 += " · 🔴 Live now";
       if (S.near && view.partnerNear) tags766 += " · 📍 Near you";
+      var dist844 = typeof view.distMi !== "undefined" ? view.distMi : (view.partner ? view.partner.distMi : null); // [RP-V7.844] bucketed miles from the pair view (or the card it carries)
+      if (dist844 === "far") tags766 += " · " + rpT("dist_far844");
+      else if (typeof dist844 === "number") tags766 += " · " + rpTf("dist_about844", { n: dist844 });
       pi.innerHTML = (view.partner.photo ? '<img src="' + esc(view.partner.photo) + '" alt=""/>' : "") +
         "<span><b>" + esc(view.partner.name || "Member") + "</b><small>" + esc(basicsLine(view.partner)) + esc(tags766) + "</small></span>";
       if (S.near && view.partnerNear === false) toast2("No one near was looking — this pairing is from outside your area", 3600); // [RP-V7.766] said plainly — a worldwide pairing is never dressed up as near
@@ -124047,7 +124176,22 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
   }
   function onMatchEvent(d) {
     if (!S.open || !d || !d.t) return;
-    if (d.t === "paired") { attachSocket(); applyPair(d); return; }
+    if (d.t === "paired") {
+      attachSocket();
+      // [RP-V7.844] lock-on beat: while the radar is on screen, let it
+      // catch the match (gold brackets on the blip + "Match found!")
+      // for a beat, THEN the pair screen takes over. applyPair itself
+      // is unmodified; with no radar up, the pair applies at once,
+      // exactly as before.
+      var radar844 = $("rpmm677Radar"), panel844 = $("rpmm677Panel");
+      if (radar844 && panel844 && !panel844.hidden) {
+        radar844.classList.add("locked");
+        var title844 = panel844.querySelector(".rpmm677-searchtitle");
+        if (title844) title844.textContent = "🎯 Match found!";
+        setTimeout(function () { if (S.open) applyPair(d); }, 800);
+      } else applyPair(d);
+      return;
+    }
     if (d.t === "searching") {
       if (S.state === "paired") endToSearching();
       var n = $("rpmm677PoolNote");
@@ -124239,7 +124383,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       '<div class="rpmm677-searchbox">' +
       '<div class="rpmm677-pulse">📍</div>' +
       '<div class="rpmm677-searchtitle">Set your area</div>' +
-      '<p class="rpmm677-searchnote">Near matches your saved area — the same city and state behind Nearby lives. We never track your location, and no distance is ever shown.</p>' +
+      '<p class="rpmm677-searchnote">Set your area here, or turn on location in your dating profile for distance matching. Location is optional — we keep only a rounded area, never your exact spot.</p>' +
       '<div class="rpmm677-areaform">' +
         '<label>City <input type="text" id="rpmm766City" maxlength="60" placeholder="e.g. Daytona Beach" autocomplete="off"/></label>' +
         '<label>State <input type="text" id="rpmm766State" maxlength="30" placeholder="e.g. FL" autocomplete="off"/></label>' +
@@ -124500,6 +124644,22 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
 .rpmm677-searchbox { text-align: center; max-width: 320px; }
 .rpmm677-pulse { font-size: 44px; animation: rpmm677Pulse 1.2s ease-in-out infinite; }
 @keyframes rpmm677Pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+/* ================= [RP-V7.844] Match radar — the searching state's face (demo approved Dec 28, 2026) ================= */
+.rpmm677-radar { position: relative; width: 190px; height: 190px; margin: 2px auto 6px; border-radius: 50%; overflow: hidden; background: repeating-radial-gradient(circle at 50% 50%, transparent 0 30px, rgba(34,211,238,.30) 30px 31px, transparent 31px 62px), linear-gradient(rgba(34,211,238,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,.12) 1px, transparent 1px), radial-gradient(circle at 50% 50%, rgba(10,32,54,.88) 0%, rgba(6,20,35,.88) 70%, rgba(4,13,24,.92) 100%); background-size: auto, 31px 31px, 31px 31px, auto; border: 2px solid rgba(34,211,238,.55); box-shadow: 0 0 34px rgba(34,211,238,.20), inset 0 0 44px rgba(34,211,238,.10); }
+.rpmm677-radar-sweep { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, rgba(74,222,128,.55), rgba(74,222,128,.12) 60deg, transparent 90deg); animation: rpmm677RadarSpin 3.6s linear infinite; }
+@keyframes rpmm677RadarSpin { to { transform: rotate(360deg); } }
+.rpmm677-radar-you { position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 4px rgba(74,222,128,.25), 0 0 14px #4ade80; }
+.rpmm677-radar-blip { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #f0abfc; box-shadow: 0 0 10px #e879f9, 0 0 3px #fff; opacity: .15; animation: rpmm677RadarBlip 3.6s ease-in-out infinite; }
+@keyframes rpmm677RadarBlip { 0%,100% { opacity: .15; } 12% { opacity: 1; } 45% { opacity: .35; } }
+.rpmm677-radar-lock { position: absolute; left: 64%; top: 30%; width: 40px; height: 40px; margin: -20px 0 0 -20px; display: none; }
+.rpmm677-radar-lock i { position: absolute; width: 12px; height: 12px; border: 2.5px solid #fde047; }
+.rpmm677-radar-lock i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+.rpmm677-radar-lock i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+.rpmm677-radar-lock i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+.rpmm677-radar-lock i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+.rpmm677-radar.locked .rpmm677-radar-lock { display: block; animation: rpmm677RadarLock 1.1s ease-in-out infinite; }
+@keyframes rpmm677RadarLock { 0%,100% { transform: scale(1); } 50% { transform: scale(1.13); } }
+.rpmm677-radar.locked .rpmm677-radar-blip.locktarget { background: #fde047; box-shadow: 0 0 16px #facc15, 0 0 4px #fff; opacity: 1; animation: none; }
 .rpmm677-searchtitle { font-weight: 900; font-size: 19px; margin-top: 8px; }
 .rpmm677-searchnote { color: #cfcfda; font-size: 13.5px; line-height: 1.45; margin: 8px 0 14px; }
 .rpmm677-panelbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
