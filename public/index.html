@@ -1311,7 +1311,8 @@
          close button — at 34px its rim overlapped and covered the ✕
          (Branden, device screenshot Oct 26). Size, fill and swell
          behavior are untouched; only the hang point moved down. */
-      .lv-potvisual { position: absolute; left: 2px; top: 88px; width: 224px; z-index: 6; pointer-events: auto; cursor: pointer; filter: drop-shadow(0 6px 18px rgba(0,0,0,.55)); --potfill: 0; }
+      .lv-potvisual { position: absolute; left: 2px; top: 88px; width: 120px; z-index: 6; pointer-events: auto; cursor: pointer; filter: drop-shadow(0 6px 18px rgba(0,0,0,.55)); --potfill: 0; } /* [RP-V7.842] was 224px wide \u2014 at 53% of the stage it sat on the host\u2019s face (Branden, Dec 28); 120px keeps it a corner piece */
+.lv-sell842 [data-ledit], .lv-sell842 [data-ldel] { display: none !important; } /* [RP-V7.842] Edit/Delete live on the Auctions screen; the in-live Sell sheet is Run/Pin only */
       .lv-potvisual[hidden] { display: none; }
       .lv-potglow { position: absolute; inset: -36% -24%; background: radial-gradient(ellipse at 50% 46%, rgba(255,196,64,.85) 0%, rgba(255,150,30,.38) 42%, rgba(255,120,20,0) 70%); opacity: calc(.26 + var(--potfill) * .62); animation: lvPotGlowPulse 3.4s ease-in-out infinite; pointer-events: none; }
       @keyframes lvPotGlowPulse { 0%, 100% { transform: scale(.94); } 50% { transform: scale(1.07); } }
@@ -2792,6 +2793,9 @@
       .lv-pollcard[hidden] { display: none !important; }
       #livePanel.live-fs .lv-pollcard { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
       #livePanel.poll-on .lv-comments { bottom: 224px; }
+/* [RP-V7.842] while a poll is open, its card covers the goal wrap and the boost/giveaway row \u2014 and those rows paint back over the card (the goal pill sat on poll option 4, the Boost chip on the card\u2019s footer; rig-measured, Branden Dec 28). The rows are unusable under the card, so they stand down until the poll ends; the card and the comments keep their seats. */
+#livePanel.live-fs.poll-on .lk-gwrow389 { visibility: hidden; }
+body:has(#livePanel.poll-on) #rpLive519 { visibility: hidden; } /* #rpLive519 is a body-level fixed wrap, not a panel child */
       #livePanel.live-fs.poll-on .lv-comments { bottom: calc(268px + env(safe-area-inset-bottom, 0px)); }
       .lv-pollhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-weight: 900; color: #ff8fa3; }
       .lv-pollq { font-weight: 900; font-size: 15.5px; line-height: 1.25; margin: 3px 0 7px; }
@@ -12182,7 +12186,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         // the chat box.
         if (Party.protoAt && Party.protoAt >= (Online.lastChatAt || 0) && Date.now() - Party.protoAt < 3500) return;
         var reason = (d && d.reason) ? String(d.reason) : "You\u2019re sending messages too fast. Slow down!";
-        addChatSystem(reason, true);
+        // [RP-V7.842] a rate-limit notice shows ONCE (the toast) \u2014 it used to print in the chat AND toast at the same time (Branden, Dec 28)
+        if (reason.indexOf("sending messages too fast") === -1) addChatSystem(reason, true);
         toast(reason, 3200);
         // the blocked message was never broadcast — put the words back in the box
         var ocInp = $("onlineChatInput"); // [RP-V7.47] the room-chat box is back — the restore below works again
@@ -21164,9 +21169,13 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         Live.bgId691 = "none";
         bgSave691();
         toast(why === "slow"
-          ? "🖼️ Backgrounds are too heavy for this device — you're on plain camera."
+          ? "🖼️ The background was turned off to keep your live smooth — you're on plain camera."
           : "🖼️ Backgrounds couldn't load — you're on plain camera.");
-        if (mode === "live") fxSwapSenderTracks();
+        // [RP-V7.842] re-render the tiles like the fx/avatar fail paths do:
+        // without it the host's own tile keeps the stopped canvas stream
+        // and sits black / "camera is off" after a background failure
+        // (Branden, Dec 28, 2026 — on an iPhone 17 Pro Max, mid-live).
+        if (mode === "live") { fxSwapSenderTracks(); if (typeof renderLiveTiles === "function") renderLiveTiles(); }
         else { if (typeof fxPreviewSync === "function") fxPreviewSync(); if (typeof avPreviewSync680 === "function") avPreviewSync680(); }
         bgPaintAll691();
       }
@@ -24138,6 +24147,38 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var pin = $("liveAucPin");
         return !!(pin && !pin.hidden);
       }
+      function openLiveSellSheet842() {
+        // [RP-V7.842] Sell stays INSIDE the live. The old row navigated to
+        // the Auctions screen, and leaving the live room tears the
+        // broadcast down (Branden, Dec 28, 2026: "when I added the auction
+        // it kicked me off live"). This sheet reuses the Auctions screen's
+        // own listings card and start/pin actions, so running an auction
+        // or pinning an offer happens right here \u2014 the live never stops.
+        var html = '<button class="close-x" data-act="close" aria-label="Close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
+          '<div class="lv-sell842"><h3 style="text-align:center;">\uD83D\uDD28 Sell in this live</h3>';
+        if (typeof Auc !== "undefined" && Auc.cur && !Auc.cur.ended && Auc.cur.hostId === Online.myId) {
+          html += '<p style="text-align:center; font-weight:700;">Your auction \u201C' + escHtml(Auc.cur.title) + '\u201D is running \u2014 it is pinned at the top of this live.</p>';
+        }
+        if (typeof Auc !== "undefined" && Auc.listings && Auc.listings.length) {
+          html += aucListingsHtml();
+        } else {
+          html += '<p style="font-weight:700; line-height:1.45;">You have no listings yet. Listings are built in the Seller Hub (the Auctions tab) before you go live \u2014 once saved, you can run an auction or pin an offer right here without ever leaving your live.</p>';
+        }
+        html += '<div class="btn-row" style="justify-content:center; margin-top:12px;"><button type="button" class="btn-mini" id="lvSellDone842">Done</button></div></div>';
+        openSheet(html);
+        var sh = $("sheet"); if (!sh) return;
+        var cx = sh.querySelector("[data-act='close']"); if (cx) cx.addEventListener("click", closeSheet);
+        var dn = $("lvSellDone842"); if (dn) dn.addEventListener("click", closeSheet);
+        sh.querySelectorAll("[data-lrun]").forEach(function (b) {
+          b.addEventListener("click", function () { var L = aucFindListing(b.getAttribute("data-lrun")); if (L) { aucStartFromListing(L); closeSheet(); } });
+        });
+        sh.querySelectorAll("[data-lpin]").forEach(function (b) {
+          b.addEventListener("click", function () { var L = aucFindListing(b.getAttribute("data-lpin")); if (L) { aucPinOffer(L); openLiveSellSheet842(); } });
+        });
+        sh.querySelectorAll("[data-lunpin]").forEach(function (b) {
+          b.addEventListener("click", function () { var L = aucFindListing(b.getAttribute("data-lunpin")); if (L) { aucUnpinOffer(L, true); openLiveSellSheet842(); } });
+        });
+      }
       function openLiveMoreSheet() {
         if (!Live.active) { toast(rpT("toast_nobody_live")); return; }
         var host = iAmHost(), onStage = iAmOnStage();
@@ -24203,7 +24244,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         wire("lvMoreInvitePeople469", function () { closeSheet(); rpOpenLiveInvitePicker469(); }); // [RP-V7.469]
         wire("lvMoreReport", function () { closeSheet(); openOnlineReport(Online.players[Live.hostId] || { id: Live.hostId, name: Live.hostName || rpT("live_host_cap") }); });
         wire("lvMoreHide", function () { closeSheet(); liveMuteHide(Live.hostId); });
-        wire("lvMoreSell", function () { closeSheet(); openAuctions(); });
+        wire("lvMoreSell", function () { openLiveSellSheet842(); }); // [RP-V7.842] was closeSheet(); openAuctions(); \u2014 leaving the live to sell tore the broadcast down
         wire("lvMoreBattle", function () { closeSheet(); if (window.rpBattleOpen) window.rpBattleOpen(); }); // [RP-V7.83]
         wire("lvMoreAddPeople", function () { closeSheet(); if (window.rpAddPeopleOpen) window.rpAddPeopleOpen(); }); // [RP-V7.83]
         wire("lvMorePot", function () { closeSheet(); openPotSheet(); }); // [RP-V7.41]
@@ -116216,6 +116257,9 @@ body.rp519goal #livePanel.live-fs .lv-comments{ bottom:calc(342px + env(safe-are
 /* [RP-V7.838] MORE ROWS LIKE TIKTOK (Branden, Dec 27, 2026 — "it should be at least a few more rows like TikTok but never overlapping"): the 519 comments seats were sized in V7.578 for the tallest wrap (goal card + gallery + button = 128px; seat 342 = wrap bottom 190 + 128 + 24 gap, re-measured exact in the 838 rig). The host's everyday state shows only the 26px "Set a live goal" button in the wrap, so on a phone the V7.837 pot fence plus the 342 seat crushed the band to about one visible row. renderGoal519 now stamps body.rp519card838 only when the goal card or gallery is actually in the wrap; without it the plain bar/goal seats drop to 224 (= wrap bottom 190 + button 26 + 8 gap, the watch seat's own math) and the band holds several rows again, TikTok-style. Every card state keeps its existing seat — the poll/pin/lobby rules tie or out-rank these and come later, the giveaway-chip and watch rules out-rank them — so nothing those seats protect is overlapped, and the pot fence is untouched. */
 body.rp519bar:not(.rp519card838) #livePanel.live-fs .lv-comments{ bottom:calc(224px + env(safe-area-inset-bottom, 0px)); }
 body.rp519goal:not(.rp519card838) #livePanel.live-fs .lv-comments{ bottom:calc(224px + env(safe-area-inset-bottom, 0px)); }
+/* [RP-V7.842] the giveaway/boost chip is a 27px row BELOW the goal wrap, but the V7.519 :has(.lk-gwchip389) seats (326/400) clear it as if a full card were in the wrap \u2014 with the chip on and no goal card, the comment band was crushed to ~1 visible row (Branden\u2019s Dec 28 live: chat nearly vanished with the Rewards chip on; rig-measured 67px band). The 224 seat already clears the chip, so the no-card chip state uses it too; card states keep their taller seats. */
+body.rp519bar:not(.rp519card838):has(.lk-gwchip389:not([hidden])) #livePanel.live-fs .lv-comments{ bottom:calc(224px + env(safe-area-inset-bottom, 0px)); }
+body.rp519goal:not(.rp519card838):has(.lk-gwchip389:not([hidden])) #livePanel.live-fs .lv-comments{ bottom:calc(224px + env(safe-area-inset-bottom, 0px)); }
 body.rp519goal #livePanel.live-fs.poll-on .lv-comments{ bottom:calc(530px + env(safe-area-inset-bottom, 0px)); }
 body.rp519goal #livePanel.live-fs.pin-on .lv-comments{ bottom:calc(420px + env(safe-area-inset-bottom, 0px)); }
 body.rp519goal #livePanel.live-fs:has(.lk-gwchip389:not([hidden])) .lv-comments{ bottom:calc(400px + env(safe-area-inset-bottom, 0px)); }
