@@ -1868,13 +1868,51 @@ app.get("/avatar680/locked/:file", (req, res) => {
    overridden here: its middleware runs before this mount and
    setHeaders stays silent for giftfx-*.mp4 / trex-roar5.mp4 so their
    forced `no-cache` survives exactly as before. */
+/* [RP-V7.860] CACHE-REVALIDATION HARDENING (Branden, Dec 29, 2026:
+   "Add the fix so phones always grab the newest version" — his phone
+   ran a pre-V7.858 cached client for hours across the V7.858/V7.859
+   ships; diagnosis in rizz-giftfreeze2/DIAGNOSIS.md, candidate A).
+   The V7.772 policy above already pinned index.html/sw.js to
+   `no-cache` AT THE ORIGIN (rig-verified then and re-verified for
+   this build: `/` and `/index.html` answer no-cache + Last-Modified,
+   and a conditional request answers 304). Two measured gaps sat
+   OUTSIDE that pin, both visible on the live edge on Dec 29:
+   (1) `/sw.js` came back from Cloudflare with
+   `Cache-Control: max-age=14400` (cf-cache-status EXPIRED — the edge
+   held its own copy) even though the origin sends no-cache — the
+   same 14400 rewrite the edge applies to gift films whose origin
+   header is likewise no-cache (V7.464). A worker script a phone may
+   reuse for up to 4 h is a worker that cannot evict a stale shell
+   for up to 4 h. (2) `must-revalidate` was only implicit in
+   `no-cache`. This middleware therefore runs BEFORE the static
+   mount and stamps the three freshness-critical paths — `/`,
+   `/index.html`, `/sw.js` — and nothing else: Cache-Control gains
+   explicit must-revalidate (the mount's setHeaders stamps the same
+   value, so file responses agree whichever responder answers), and
+   CDN-Cache-Control / Cloudflare-CDN-Cache-Control: no-store tell
+   the edge itself never to store these three, so no edge rule can
+   rewrite them to a long TTL again. Stored phone copies remain
+   legal — they must simply revalidate, and the ETag/Last-Modified
+   validators make an unchanged build a cheap 304. Every other path
+   is untouched: public media keeps its deliberate max-age (the
+   replaced-media-under-new-URL law depends on it), the icon buffer
+   routes keep theirs, API responses are not on these paths. */
+app.use(function (req, res, next) {
+  if ((req.method === "GET" || req.method === "HEAD") &&
+      (req.path === "/" || req.path === "/index.html" || req.path === "/sw.js")) {
+    res.setHeader("Cache-Control", "no-cache, must-revalidate");
+    res.setHeader("CDN-Cache-Control", "no-store");
+    res.setHeader("Cloudflare-CDN-Cache-Control", "no-store");
+  }
+  next();
+});
 app.use(express.static(path.join(__dirname, "public"), {
   etag: true,
   lastModified: true,
   setHeaders: (res, filePath772) => {
     const base772 = path.basename(filePath772);
     if (base772 === "index.html" || base772 === "sw.js") {
-      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Cache-Control", "no-cache, must-revalidate"); // [RP-V7.860] must-revalidate made explicit
     }
   },
 }));
