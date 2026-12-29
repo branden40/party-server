@@ -23761,9 +23761,25 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           }
           dead830 = true; clearTimeout(camTimer830);
           if (!stream) { Live.starting830 = false; return; } // liveGetCamera already put its help sheet up
+          if (Online.state !== "on" || !Online.socket || Online.socket.connected === false) {
+            // [RP-V7.862] the connection flapped while the camera was
+            // coming up: never run the start sequence into a dead socket —
+            // the register would ride a dying connection and the host
+            // would be left half-started. Nothing has been mutated yet at
+            // this point, so: stop this camera take, clear the in-flight
+            // flag, and re-enter through the top of liveStartHosting,
+            // whose startWait830 loop waits with the sheet still open and
+            // either retries the whole start once the connection is back
+            // or fails cleanly with its own toast after 10s.
+            if (stream && stream.getTracks) stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { } });
+            Live.starting830 = false;
+            liveStartHosting();
+            return;
+          }
           try {
             stopLivePreview();
             closeSheet();
+            show("screen-online"); // [RP-V7.862] a successful start ALWAYS lands the host on the live screen — whichever door opened the setup, the sheet closing can never strand a live host on Home
           // PERSONAL LIVE: leave any live I'm watching or on stage in, then
           // host my own broadcast in my own live room — nobody can beat me
           // to it and I never wait for another host to finish.
@@ -112188,7 +112204,7 @@ window.rpOpenSavedSheet349 = function () {
     }
     if (task === "reel") { if (typeof window.openCamera === "function") window.openCamera(); return; }
     if (task === "effect") { locSet({ effectOpened: true }); if (typeof window.openCamera === "function") window.openCamera(); return; }
-    if (task === "golive") { if (typeof openLiveSetup === "function") openLiveSetup(); return; }
+    if (task === "golive") { if (typeof startOwnLiveEntry === "function") startOwnLiveEntry(); return; } // [RP-V7.862] the Rewards Go rides the NORMAL live-entry door — same adult/reconnect guards, live-screen landing and lobby hop as the Live tab — never a bare openLiveSetup()
   }
 
   function claim861(task) {
