@@ -2590,7 +2590,7 @@ function publicAccount(u) {
   // [RP-V7.88] face rides along too: photo stays the EFFECTIVE face
   // (every surface already reads it); facePhoto is the member's own
   // uploaded photo, kept apart so switching back never loses it.
-  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, ...(founder698(u) ? { founder: true } : {}), bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, profilePrivate: !!u.profilePrivate, profileSong: profileSongOf795(u), profileSongEnabled: u.profileSongOn !== false, /* [RP-V7.795] pick + Music switch ride the owner payloads (V7.794 lesson) */ faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u) }; // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
+  return { id: u.id, name: u.name, username: u.username || "", email: u.email, phone: u.phone, profileType: profileTypeOf(u), lang: normLang499(u.lang), photo: u.photo || null, prem692: prem692Active(u.id) ? 1 : 0, ...(founder698(u) ? { founder: true } : {}), bio: typeof u.bio === "string" ? u.bio : "", photos: accountPhotos(u), photoViews: photoViewsFor(u), link: typeof u.link === "string" ? u.link : "", likedPrivate: !!u.likedPrivate, profilePrivate: !!u.profilePrivate, profileSong: profileSongOf795(u), profileSongEnabled: u.profileSongOn !== false, /* [RP-V7.795] pick + Music switch ride the owner payloads (V7.794 lesson) */ faceMode: faceModeOf(u), faceRack: typeof u.faceRack === "string" ? u.faceRack : "", faceBuild: (u.faceBuild && typeof u.faceBuild === "object" && !Array.isArray(u.faceBuild)) ? u.faceBuild : null, facePhoto: facePhotoOrig(u), extProfile: extProfileOf(u), settings: settingsOf(u), socials: socialsOf(u), dating: datingOf(u), datingSavedAt: (typeof u.datingSavedAt === "number" ? u.datingSavedAt : null), gifter: gifterPublic338(u), area: areaOf663(u), geoOn: !!geoOf844(u) }; // [RP-V7.844] dating GPS state rides the owner payloads as a bare boolean — the rounded coords themselves NEVER leave the server // [RP-V7.338] gifter summary (xp/level/tier/persona) rides the owner payloads // [RP-V7.663] the member's saved area {city, state} (or null) rides the owner payloads too, so any device restores it // [RP-V7.144] linked handles on other apps (Find friends) // [RP-V7.276] dating profile + its sync stamp ride the owner's payloads
 }
 // [RP-V7.62] The gallery as the rest of the app sees it: the stored
 // array when the record has one. A legacy account that only ever set
@@ -4698,6 +4698,22 @@ app.post("/api/account/profile", (req, res) => {
         return res.status(400).json({ ok: false, error: "That area needs a city and a state" });
       if (JSON.stringify(a663) !== JSON.stringify(areaOf663(ctx.user))) { ctx.user.area = a663; changed = true; }
     }
+  }
+  // [RP-V7.844] Dating GPS opt-in (Branden, Dec 28, 2026 — dating
+  // matching only; Marketplace stays no-GPS): an absent key changes
+  // nothing; {on:false} turns it off and DROPS the coords; {on:true}
+  // must carry finite coords, which the server clamps to the globe
+  // and rounds to 2 decimals (~1 km) no matter what was sent — the
+  // exact spot is never stored. A present-but-invalid value is a
+  // 400, the V7.94 discipline — the server never invents a location.
+  if ("geo" in b) {
+    const g844 = geoClean844(b.geo);
+    if (g844 === null)
+      return res.status(400).json({ ok: false, error: "That location didn't save — try again" });
+    const next844 = g844.on ? { on: true, lat: g844.lat, lng: g844.lng, at: Date.now() } : { on: false };
+    const cur844 = ctx.user.geo && typeof ctx.user.geo === "object" && !Array.isArray(ctx.user.geo) ? ctx.user.geo : null;
+    const same844 = !!cur844 && cur844.on === next844.on && (!next844.on || (cur844.lat === next844.lat && cur844.lng === next844.lng));
+    if (!same844) { ctx.user.geo = next844; changed = true; }
   }
   if (changed) writeAccounts(ctx.db);
   res.json({ ok: true, user: publicAccount(ctx.user) });
@@ -27817,13 +27833,15 @@ function match666FaithCard(u, prof) {
     testimony: prof.testimony || "",
   };
 }
-function match666MatchPayload(other, scope) {
+function match666MatchPayload(other, scope, viewer) {
   if (scope === "faith") {
     const f = readFaith();
     const prof = f.profiles[other.id];
     if (prof) return match666FaithCard(other, prof);
   }
-  return match666DatingCard(other);
+  const card844 = match666DatingCard(other);
+  if (viewer) card844.distMi = distMi844(viewer, other); // [RP-V7.844] bucketed miles / "far" / null — never coords
+  return card844;
 }
 app.get("/api/match/state", (req, res) => {
   const ctx = requireAccount(req, res);
@@ -27899,7 +27917,7 @@ app.get("/api/match/deck", (req, res) => {
       rows.push(other);
     }
     rows.sort((x, y) => (y.datingSavedAt || 0) - (x.datingSavedAt || 0)); // [RP-V7.766] recency is the base order now — live, near and Premium compose in the final sort below (692's Premium tier is preserved there, inside the live/near tiers)
-    for (const other of rows) cards.push(match666DatingCard(other));
+    for (const other of rows) { const card844 = match666DatingCard(other); card844.distMi = distMi844(ctx.user, other); cards.push(card844); } // [RP-V7.844] bucketed distance rides the dating cards (null unless both opted in)
   }
   // [RP-V7.766] The two honest stamps ride every card: really live
   // right now, and same saved area as the viewer (only stamped when
@@ -27963,7 +27981,7 @@ app.post("/api/match/like", (req, res) => {
   if (matched) match666ClearUnmatch(ctx.user.id, targetId);
   res.json({
     ok: true, matched,
-    match: matched ? match666MatchPayload(target, scope) : null,
+    match: matched ? match666MatchPayload(target, scope, ctx.user) : null, // [RP-V7.844] the liker is the viewer for the distance
   });
 });
 app.post("/api/match/pass", (req, res) => {
@@ -28232,11 +28250,13 @@ function mm677Eligible(aId, bId, scope) {
 function mm677PairView(pair, forId) {
   const otherId = pair.a === forId ? pair.b : pair.a;
   const other = mm677User(otherId);
+  const viewer844 = mm677User(forId);
   return {
     pairId: pair.id, scope: pair.scope,
     startedAt: pair.startedAt, introEndsAt: pair.introEndsAt,
     matched: pair.matched, youOffer: pair.offerer === forId,
-    partner: other ? match666MatchPayload(other, pair.scope) : null,
+    partner: other ? match666MatchPayload(other, pair.scope, viewer844) : null,
+    distMi: distMi844(viewer844, other), // [RP-V7.844] bucketed miles / "far" / null (both opted in only) — never coords
     partnerSock: mm677SockId(otherId),
     partnerLive: mm677IsLive(otherId), // [RP-V7.766] the partner is really broadcasting right now (the 745 fact — the live-register flag)
     partnerNear: mm677NearLinked(mm677AreaKey(forId), mm677AreaKey(otherId)), // [RP-V7.766] same saved area — a plain fact for the UI, never a distance
@@ -28513,7 +28533,7 @@ io.on("connection", (socket677) => {
       pair.matched = true;
       if (pair.timer) { clearTimeout(pair.timer); pair.timer = null; }
       const meUser = mm677User(acctId);
-      mm677Emit(otherId, { t: "matched", match: meUser ? match666MatchPayload(meUser, pair.scope) : null });
+      mm677Emit(otherId, { t: "matched", match: meUser ? match666MatchPayload(meUser, pair.scope, mm677User(otherId)) : null }); // [RP-V7.844] the recipient is the viewer for the distance
       mm677Emit(acctId, { t: "matched-ok" });
       return;
     }
@@ -32591,6 +32611,41 @@ function mktLocation636(v) {
 // reads null here, and its lives simply carry no area (they never
 // appear in anyone's Nearby — the regular directory is untouched).
 function areaOf663(u) { return mktLocation636(u && u.area); }
+// [RP-V7.844] DATING GPS — the sanitizer + reader + distance for the
+// opt-in above. user.geo is { on:true, lat, lng, at } with lat/lng
+// ALWAYS rounded to 2 decimals (written only through geoClean844),
+// or { on:false } with no coords at all. geoOf844 is the defensive
+// read: anything that isn't an on-record with finite in-range coords
+// reads as no-location. distMi844 is the ONLY way the stored coords
+// are ever used: it answers a bucketed mile count (or "far"), and
+// the raw numbers never enter any payload.
+function geoClean844(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  if (v.on === false) return { on: false };
+  if (v.on !== true) return null;
+  const lat = Number(v.lat), lng = Number(v.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  return { on: true, lat: Math.round(clamp(lat, -90, 90) * 100) / 100, lng: Math.round(clamp(lng, -180, 180) * 100) / 100 };
+}
+function geoOf844(u) {
+  const g = u && u.geo;
+  if (!g || typeof g !== "object" || g.on !== true) return null;
+  const lat = Number(g.lat), lng = Number(g.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+function distMi844(a, b) {
+  const ga = geoOf844(a), gb = geoOf844(b);
+  if (!ga || !gb) return null; // distance exists only when BOTH members opted in
+  const rad = Math.PI / 180, R = 3958.8;
+  const dLat = (gb.lat - ga.lat) * rad, dLng = (gb.lng - ga.lng) * rad;
+  const s = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(ga.lat * rad) * Math.cos(gb.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const mi = 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+  const buckets844 = [1, 2, 3, 5, 8, 12, 20, 35, 50, 75, 100, 150, 250, 400];
+  for (const bkt of buckets844) if (mi <= bkt) return bkt;
+  return "far"; // beyond 400 miles the card just says far away (500+)
+}
 function mktDeliveryOf636(l) { return mktDelivery636(l && l.delivery); }
 function mktLocationOf636(l) { return mktLocation636(l && l.location); }
 function mktPickupCapable636(l) { const d = mktDeliveryOf636(l); return d === "pickup" || d === "both"; }
