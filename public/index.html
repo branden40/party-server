@@ -13616,7 +13616,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           : myFace();
         $("onlineMeName").textContent = Online.name || me.name || rpT("name_you");
         $("onlineMeStatus").textContent = Online.state === "on"
-          ? rpTf("online_live_in", { room: onlineRoomMeta(Online.room).title })
+          ? rpTf((typeof Live !== "undefined" && Live.active && typeof iAmHost === "function" && iAmHost()) ? "online_live_in" : "online_in_room", { room: onlineRoomMeta(Online.room).title }) // [RP-V7.866] B: mere room presence reads "In the {room}"; "Live in {room}" only while actually hosting (Live.active && iAmHost())
           : Online.state === "reconnecting" ? rpT("online_reconnecting")
           : Online.state === "connecting" ? rpT("online_connecting")
           : rpT("online_not_connected");
@@ -43094,7 +43094,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
   <script>
   (function () {
     var TABS = { "screen-home243": "home", "screen-plaza": "home", "screen-online": "live", "screen-auctions": "auctions", "screen-moments": "moments", "screen-profile": "profile", "screen-store": "market" }; // [RP-V7.632] the Marketplace screen lights the Market tab // [RP-V7.243] Home tab lights on the new home screen too
-    var SHOWABLE = { "screen-home243": 1, "screen-plaza": 1, "screen-auctions": 1, "screen-moments": 1, "screen-profile": 1, "screen-store": 1 }; // [RP-V7.240] + [RP-V7.243] home screen shows the tab bar
+    var SHOWABLE = { "screen-home243": 1, "screen-plaza": 1, "screen-auctions": 1, "screen-moments": 1, "screen-profile": 1, "screen-store": 1, "screen-online": 1 }; // [RP-V7.240] + [RP-V7.243] home screen shows the tab bar // [RP-V7.866] A1: the room/online screen shows the tab bar too — it was the one surface with no exit once scrolled down (SHOWABLE omission, tabbar diagnosis Dec 29); fullscreen lives still suppress via document.fullscreenElement in sync(), sheets via the overlay gate
     var bar = document.getElementById("tabbar");
     if (!bar) return;
     function activeScreen() { var s = document.querySelectorAll(".screen.active"); return s.length ? s[s.length - 1].id : null; }
@@ -51552,6 +51552,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "Your handles — so friends can find you",
     online_connecting: "Connecting…",
     online_live_in: "Live in the {room}",
+    online_in_room: "In the {room}",
     online_not_connected: "Not connected",
     online_reconnecting: "Reconnecting…",
     report_body: "What’s going on? Reports go straight to the Plaza team. You can also mute this player so you stop seeing them right away.",
@@ -55465,6 +55466,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "Tus usuarios — para que tus amigos te encuentren",
     online_connecting: "Conectando…",
     online_live_in: "En vivo en {room}",
+    online_in_room: "En {room}",
     online_not_connected: "No conectado",
     online_reconnecting: "Reconectando…",
     report_body: "¿Qué está pasando? Los reportes van directo al equipo de la Plaza. También puedes silenciar a este jugador para dejar de verlo de inmediato.",
@@ -59325,6 +59327,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "Vos identifiants — pour que vos amis vous trouvent",
     online_connecting: "Connexion…",
     online_live_in: "En direct dans {room}",
+    online_in_room: "Dans {room}",
     online_not_connected: "Non connecté",
     online_reconnecting: "Reconnexion…",
     report_body: "Que se passe-t-il ? Les signalements vont directement à l'équipe Plaza. Vous pouvez aussi mettre ce joueur en sourdine pour ne plus le voir tout de suite.",
@@ -63185,6 +63188,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "Seus usuários — para amigos encontrarem você",
     online_connecting: "Conectando…",
     online_live_in: "Ao vivo em {room}",
+    online_in_room: "Em {room}",
     online_not_connected: "Não conectado",
     online_reconnecting: "Reconectando…",
     report_body: "O que está acontecendo? As denúncias vão direto para a equipe da Plaza. Você também pode silenciar este jogador para parar de vê-lo imediatamente.",
@@ -67045,6 +67049,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "Deine Handles — damit Freunde dich finden",
     online_connecting: "Verbinde…",
     online_live_in: "Live in {room}",
+    online_in_room: "In {room}",
     online_not_connected: "Nicht verbunden",
     online_reconnecting: "Verbindung wird wiederhergestellt…",
     report_body: "Was ist los? Meldungen gehen direkt an das Plaza-Team. Du kannst diesen Spieler auch stummschalten, damit du ihn sofort nicht mehr siehst.",
@@ -70905,6 +70910,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "I tuoi handle — così gli amici possono trovarti",
     online_connecting: "Connessione…",
     online_live_in: "In diretta in {room}",
+    online_in_room: "In {room}",
     online_not_connected: "Non connesso",
     online_reconnecting: "Riconnessione…",
     report_body: "Cosa sta succedendo? Le segnalazioni vanno dirette al team Plaza. Puoi anche silenziare questo giocatore per smettere di vederlo subito.",
@@ -74765,6 +74771,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "معرّفاتك — حتى يتمكن الأصدقاء من العثور عليك",
     online_connecting: "جارٍ الاتصال…",
     online_live_in: "مباشر في {room}",
+    online_in_room: "في {room}",
     online_not_connected: "غير متصل",
     online_reconnecting: "جارٍ إعادة الاتصال…",
     report_body: "ما الذي يحدث؟ التقارير تذهب مباشرة إلى فريق البلازا. يمكنك أيضًا كتم هذا اللاعب حتى تتوقف عن رؤيته فورًا.",
@@ -78625,6 +78632,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "你的账号——让朋友找到你",
     online_connecting: "连接中…",
     online_live_in: "正在 {room} 直播",
+    online_in_room: "在 {room}",
     online_not_connected: "未连接",
     online_reconnecting: "重新连接中…",
     report_body: "发生了什么？举报会直接发送给 Plaza 团队。你也可以将该玩家静音，立即不再看到他们。",
@@ -82485,6 +82493,7 @@ function stageStreakBump(key, add) {
     ff_your_handles: "आपके हैंडल — ताकि मित्र आपको खोज सकें",
     online_connecting: "कनेक्ट हो रहा है…",
     online_live_in: "{room} में लाइव",
+    online_in_room: "{room} में",
     online_not_connected: "कनेक्ट नहीं है",
     online_reconnecting: "फिर से कनेक्ट हो रहा है…",
     report_body: "क्या हो रहा है? रिपोर्ट सीधे Plaza टीम को जाती हैं। आप इस खिलाड़ी को म्यूट भी कर सकते हैं ताकि आप उसे तुरंत देखना बंद कर दें।",
