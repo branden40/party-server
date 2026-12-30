@@ -44562,8 +44562,8 @@ body.live-fs #rpStage.fs327.rp-norm535 .rp-stage-art.film.portrait { height: min
    mechanical 24 s the show is 16000 ms — the film plays once in
    full and holds its end phase for the rest (see pumpStage). */
 var RP_SHOW_DUR = {
-  plazadiamond: 14600, crownjewel: 14600, supernova: 14600, universe: 14600, ascension: 16000,
-  galaxy: 14600, phoenix: 15800, trex: 10200, // [RP-V7.353] the T-Rex V3 film is a real ~10 s show: it plays ONCE in full on its own stage (no loop-fill)
+  plazadiamond: 5833, crownjewel: 5833, supernova: 5875, universe: 5875, ascension: 5875, // [RP-V7.865] D: prestige film-truth windows = film + 250 ms (phoenix/ascension/galaxy/universe/supernova films measure 5.625 s; crownjewel/plazadiamond 5.583 s) — the old 14600-16000 ms windows froze each end frame for ~9-10 s
+  galaxy: 5875, phoenix: 5875, trex: 10200, // [RP-V7.353] the T-Rex V3 film is a real ~10 s show: it plays ONCE in full on its own stage (no loop-fill)
   skystepper: 9000, // [RP-V7.362] the Deluxe 3 film's real duration (9.000 s) — plays ONCE in full on its own full-scene stage, WITH its music
   goldengoal: 10000, // [RP-V7.370] the film's real duration (10.000 s) — plays ONCE in full on its own full-scene stage, WITH its crowd-cheering audio
   auroracrown: 10000, pegasus: 10000, goldeneagle: 10000, yacht: 10000, jet: 10000, nebuladragon: 10000,
@@ -44577,7 +44577,8 @@ var RP_SHOW_DUR = {
   kiss: 5200, bubblewand: 5200, fingerheart: 5200, thunderbolt: 5200, heartburst: 5200,
   honeybee: 5200, clap: 5200, donut: 5200, icecream: 5200, coffee: 5200, rose: 5200, heart: 5200, musicnote: 5200, guitarpick: 5200, maraca: 5200, cloverpop: 5200, foamfinger: 5200, confettipop: 5200,
   clocktea: 10250, // [RP-V7.474] corrected: the film actually served measures 10.000 s (audit, build-7474) — the 5250 entry was the old V19 film's length, left stale by the V7.459 file swap; window = film + 250 ms end-hold (the film clock in fxGate398 also derives from the element, so a future swap self-corrects)
-  biggbell: 5850 // [RP-V7.662] Bigg Bell: the film measures 5.600 s; window = film + 250 ms end-hold (the clocktea pattern)
+  biggbell: 5850, // [RP-V7.662] Bigg Bell: the film measures 5.600 s; window = film + 250 ms end-hold (the clocktea pattern)
+  auraclash: 4750, saiyan: 10250 // [RP-V7.865] D: film-truth windows (film + 250 ms): auraclash's film is 4.500 s and it had NO entry — it took the 10000 ms big default and froze its end frame FULL-SCREEN for ~5.5 s of every show; saiyan's film is 10.000 s and it had NO entry — it took the 14600 ms prestige default (~4.6 s frozen tail)
 };
 function rpDurFor(g) {
   if (!g) return 7120; // [RP-V7.219] x2 of the old 3560 fallback
@@ -44682,6 +44683,7 @@ var RpKey = (function () {
     "  return 1.0;",
     "}",
     "void main(){",
+    "  if (vUv.x < 0.0 || vUv.x > 1.0 || vUv.y < 0.0 || vUv.y > 1.0) { gl_FragColor = vec4(0.0); return; }", /* [RP-V7.865] B: outside the film's own UV frame the keyer writes NOTHING — with CLAMP_TO_EDGE the pad window used to streak the film's edge rows outward as straight bars (the seat856 smear); the pad ring is now truly transparent on both key profiles */
     "  vec3 c = grade(texture2D(uTex, vUv).rgb);",
     "  float aCore = keyA(lum(c));",
     "  vec2 t = uTexel * 2.0;",
@@ -44722,6 +44724,7 @@ var RpKey = (function () {
     "float lum(vec3 c){ return dot(c, vec3(0.213,0.715,0.072)); }",
     "float keyS(float l){ if (l <= 0.035) return 0.0; if (l >= 0.165) return 1.0; return smoothstep(0.035, 0.165, l); }",
     "void main(){",
+    "  if (vUv.x < 0.0 || vUv.x > 1.0 || vUv.y < 0.0 || vUv.y > 1.0) { gl_FragColor = vec4(0.0); return; }", /* [RP-V7.865] B: UV guard (see FSH above) — the solid profile's pad ring keys to alpha 0 instead of clamp-smearing edge pixels */
     "  vec3 c = texture2D(uTex, vUv).rgb;",
     "  float aCore = keyS(lum(c));",
     "  vec2 t = uTexel * 1.5;",
@@ -44832,14 +44835,15 @@ var RpKey = (function () {
          source whose aspect equals the canvas box, so a band hero
          fills its box without distortion (portrait film in the 16:9
          band, square art in the band box). */
-      if ((opts.cover || opts.pad856) && G.uCrop) {
+      if ((opts.cover || opts.pad856 || opts.pad865) && G.uCrop) {
         var bw = cv.clientWidth || 0, bh = cv.clientHeight || 0;
         var sw = cur.videoWidth || cur.naturalWidth || 0, sh = cur.videoHeight || cur.naturalHeight || 0;
         if (bw && bh && sw && sh) {
           var ba = bw / bh, sa = sw / sh, cox = 0, coy = 0, csx = 1, csy = 1;
           if (sa > ba) { csx = ba / sa; cox = (1 - csx) / 2; }
           else if (ba > sa) { csy = sa / ba; coy = (1 - csy) / 2; }
-          if (opts.pad856) { var pk856 = opts.pad856; cox = (1 - pk856) / 2; coy = (1 - pk856) / 2; csx = pk856; csy = pk856; } /* [RP-V7.856] PAD window (see RpKeyUpgrade): the sample window is 1.75x the film on both axes, centred — the film draws small in the middle of its generous canvas and the overflow room around it samples the film's pure-black border, which the solid key renders transparent */
+          if (opts.pad856) { var pk856 = opts.pad856; cox = (1 - pk856) / 2; coy = (1 - pk856) / 2; csx = pk856; csy = pk856; }
+          else if (opts.pad865) { var pk865 = opts.pad865; cox = (1 - pk865) / 2; coy = (1 - pk865) / 2; csx = pk865; csy = pk865; } /* [RP-V7.865] B: PAD 1.4 window for the identity-draw keyed paths (lane portrait seat + fs327/fs372 stage): the film draws at 1/1.4 of its canvas, centred, and the ring around it samples UVs outside [0,1] — which the V7.865 shader guard now keys to alpha 0, so a bloom that filled the old raster gains real transparent spill room past the old frame edge instead of a straight cut at the seat edge (films cut INSIDE their own raster still end at the raster's last line — no client code can invent those pixels) */ /* [RP-V7.856] PAD window (see RpKeyUpgrade): the sample window is 1.75x the film on both axes, centred — the film draws small in the middle of its generous canvas and the overflow room around it samples the film's pure-black border, which the solid key renders transparent */
           gl.uniform4f(G.uCrop, cox, coy, csx, csy);
         }
       }
@@ -44940,6 +44944,51 @@ window.RpKeyFill530 = function (feeder, hero, overlay) {
    a keyed canvas in place: the canvas inherits the element's classes
    and inline style (size, position, CSS animation); the original
    element stays in the DOM as the hidden texture feeder. */
+/* [RP-V7.865] F — MID-FILM SCENE PROBE (shared by the stage detector
+   and the new lane detector): the V7.492 detector sampled only the
+   loadeddata frame — the FIRST frame, which is black for most films
+   even when the bloom is a full scene, so scene films kept printing
+   as walls. This probe loads the same film on a throwaway element
+   (the show's own element is never seeked or disturbed), seeks to
+   50% of the film, samples the four corners on a 2D canvas and
+   reports scene = mean corner luma > 60 (the detector's own
+   threshold). Any failure (no duration, tainted canvas, timeout)
+   reports false — the registered routing and the caller's fallback
+   stand untouched. */
+window.rpSceneProbe865 = function (src, cb) {
+  var done865 = false;
+  var finish865 = function (isScene) { if (done865) return; done865 = true; try { cb(!!isScene); } catch (e) { } };
+  try {
+    if (!src) { finish865(false); return; }
+    var pv865 = document.createElement("video");
+    pv865.muted = true; pv865.playsInline = true; pv865.preload = "auto";
+    pv865.style.cssText = "position:absolute;width:8px;height:8px;opacity:.001;pointer-events:none;left:0;top:0;";
+    var kill865 = function () { try { pv865.removeAttribute("src"); pv865.load(); } catch (e) { } try { if (pv865.parentNode) pv865.parentNode.removeChild(pv865); } catch (e) { } };
+    var to865 = setTimeout(function () { kill865(); finish865(false); }, 3000);
+    pv865.addEventListener("loadedmetadata", function () {
+      try { var d865 = pv865.duration; if (d865 && isFinite(d865) && d865 > 0.5) pv865.currentTime = d865 * 0.5; else { clearTimeout(to865); kill865(); finish865(false); } } catch (e) { clearTimeout(to865); kill865(); finish865(false); }
+    });
+    pv865.addEventListener("seeked", function () {
+      var is865 = false;
+      try {
+        var cw865 = 48, ch865 = Math.max(8, Math.min(64, Math.round(48 * (pv865.videoHeight || 9) / (pv865.videoWidth || 16))));
+        var c865 = document.createElement("canvas"); c865.width = cw865; c865.height = ch865;
+        var x865 = c865.getContext("2d");
+        if (x865) {
+          x865.drawImage(pv865, 0, 0, cw865, ch865);
+          var pts865 = [[0, 0], [cw865 - 3, 0], [0, ch865 - 3], [cw865 - 3, ch865 - 3]], sum865 = 0;
+          for (var i865 = 0; i865 < 4; i865++) { var dd865 = x865.getImageData(pts865[i865][0], pts865[i865][1], 3, 3).data, px865 = 0; for (var j865 = 0; j865 < dd865.length; j865 += 4) px865 += 0.213 * dd865[j865] + 0.715 * dd865[j865 + 1] + 0.072 * dd865[j865 + 2]; sum865 += px865 / (dd865.length / 4); }
+          is865 = (sum865 / 4) > 60;
+        }
+      } catch (e) { is865 = false; }
+      clearTimeout(to865); kill865(); finish865(is865);
+    });
+    pv865.addEventListener("error", function () { clearTimeout(to865); kill865(); finish865(false); });
+    (document.body || document.documentElement).appendChild(pv865);
+    pv865.src = src;
+  } catch (e) { finish865(false); }
+};
+
 window.RpKeyUpgrade = function (el, g, opts327) {
   try {
     /* [RP-V7.337] dim-master gifts present screen-blended, never keyed
@@ -45042,7 +45091,9 @@ window.RpKeyUpgrade = function (el, g, opts327) {
        stretched; opts327.keepBox: fixAspect below must not shrink
        the canvas back to the film's 16:9 raster box. Default (no
        opts) is byte-for-byte the pre-327 behaviour. */
+    var seat856Pre865 = !!(opts327 && opts327.seat856); /* [RP-V7.865] hoisted seat856 test for the pad opt below (the seat856 var itself is declared at its V7.856 site further down, unchanged) */
     var att530 = (opts327 && opts327.cover) ? { cover: true } : {};
+    if (!att530.cover && !seat856Pre865) att530.pad865 = 1.4; /* [RP-V7.865] B: identity-draw lane heroes take the 1.4 pad (seat856 heroes keep their own 1.75 pad856 window, set below; cover heroes keep their cover window) */
     if (el.tagName === "VIDEO") att530.key530 = "solid"; /* [RP-V7.530] film heroes key with the solid profile on every surface (see the retired FREEZE-FIX note above) */
     var seat856 = !!(opts327 && opts327.seat856); /* [RP-V7.856] TIKTOK-SIZE BOTTOM SEAT (Branden, Dec 29, 2026 — the V7.855 full-screen spill was "too Bigg": "Shrink it a quarter size of half of the screen" / "Towards the bottom, the same size TikTok gifts are"): the float/burst lane call sites pass this opt so a landscape film's keyed canvas takes the modest bottom seat in fixAspect below (a ~53vw canvas at the film's own aspect, seated low) AND the film is drawn at 1/1.75 of that canvas, centred, via the keyer's pad window (att530.pad856, set at the attach call below) — the drawn film is ~119px wide on a 390px screen and its subject reads at ~25-30% of the screen width, TikTok Rose-class size, while the canvas's transparent overflow room around the draw means no canvas edge, mask or layout bound ever cuts the bloom: it ends only where the film's own black surround keys transparent, and spills softly past the old V7.853 strip's bounds inside the seat. The stage/cinematic call sites do not pass it, portrait films stand down in fixAspect, and the big-six #rpStage lane is untouched. DEMO build: the opt applies on BOTH surfaces; to ship ONE surface only, gate this line on body.live-fs (posts only: append && !(document.body && document.body.classList.contains("live-fs")) — lives only: append && !!(document.body && document.body.classList.contains("live-fs"))). */
     if (seat856) att530.pad856 = 1.75; /* [RP-V7.856] the pad window: the keyer samples a 1.75x window of the film, so the film draws at 1/1.75 of the canvas box, centred, with transparent overflow room on every side (the films' own border rows/cols are pure black — rig-verified — so the clamped pad region keys transparent, never a smear or a frame) */
@@ -45133,6 +45184,43 @@ window.RpKeyUpgrade = function (el, g, opts327) {
        post/reel presentation is untouched. */
     try { if (window.rpMeltCanvas406 && !(document.body && document.body.classList && document.body.classList.contains("live-fs"))) window.rpMeltCanvas406(cv); } catch (e) { } /* [RP-V7.686] in a LIVE the canvas takes NO melt mask: the mask is a rectangular alpha ramp drawn at the seat's borders — a drawn frame edge — and it clips the spill the V7.686 seat exists to create. The films carry their own post-melt (V7.382/V7.406 profile, measured 0.00 box step), so in a live the gift's edges are the asset's own. Off-live the V7.495 hairline stands, byte-identical. */
     try { if (ov && cv.__rpSeat856 && window.rpSeat856) window.rpSeat856(cv); else if (ov && cv.__rpBottom718 && window.rpBottomSeatLive718) window.rpBottomSeatLive718(cv); else if (window.rpCenterSeatLive501 && ov) window.rpCenterSeatLive501(cv); } catch (e) { } // [RP-V7.856] a seat856 canvas (marked in fixAspect) takes the rpSeat856 bottom seat on BOTH surfaces instead of the centre seat // [RP-GSFIX] centre the keyed canvas on the live screen — the float/burst film seat leaves the bottom strip (see rpCenterSeatLive501) // [RP-V7.718] a live non-big-six portrait spill canvas (marked __rpBottom718 in fixAspect) takes the BOTTOM seat instead: rpBottomSeatLive718 holds bottom:0 on the same settle schedule, so the show spills up from the bottom of the live like TikTok's. Every other canvas (big six, landscape, off-live) keeps the GSFIX centring exactly as before.
+    /* [RP-V7.865] F — THE LANE DETECTOR: detectScene492 only ever ran
+       inside rpStageMedia, so an unregistered scene film on the
+       float/burst lanes keyed straight into a wall (audit §3 flag 5 —
+       the hand-kept registry was the lanes' only protection). Probe
+       this film at its 50% point; on a scene verdict, tear the keyer
+       down and present the film RAW and WHOLE exactly like the
+       RP_SCENE_BAKED556 lane branch above (normal compositing,
+       contain, no melt, overlay marked rp-keyed, centred live seat).
+       Registered films keep their routing — the guard list is the
+       stage detector's own. A show that has already ended is left
+       alone (both elements must still be in the document). */
+    try {
+      if (el.tagName === "VIDEO" && g && g.id && window.rpSceneProbe865
+        && !(typeof RP_SCENE_FILMS !== "undefined" && RP_SCENE_FILMS[g.id])
+        && !(typeof RP_PORTRAIT_FILMS !== "undefined" && RP_PORTRAIT_FILMS[g.id])
+        && !(typeof RP_BAND_SCENE492 !== "undefined" && RP_BAND_SCENE492[g.id])
+        && !(typeof RP_PORTRAIT_SCENE494 !== "undefined" && RP_PORTRAIT_SCENE494[g.id])
+        && !(window.RP_SCENE_BAKED556 && window.RP_SCENE_BAKED556[g.id])
+        && !(window.RP_SCREEN_FILMS337 && window.RP_SCREEN_FILMS337[g.id])) {
+        window.rpSceneProbe865(el.src || (window.rpGiftFilmUrl ? window.rpGiftFilmUrl(g.id) : ""), function (sc865) {
+          try {
+            if (!sc865 || !cv.isConnected || !el.isConnected) return;
+            try { h.destroy(); } catch (e) { }
+            el.className = (cv.className || "").replace(" rp-key-canvas", "").replace("rp-key-canvas ", "");
+            el.style.cssText = cv.style.cssText;
+            el.classList.remove("rp-key-src");
+            el.classList.add("rp-scenewhole556");
+            el.style.mixBlendMode = "normal";
+            el.style.objectFit = "contain";
+            try { el.style.setProperty("mask-image", "none", "important"); el.style.setProperty("-webkit-mask-image", "none", "important"); } catch (e) { }
+            if (cv.parentNode) { cv.parentNode.insertBefore(el, cv); cv.parentNode.removeChild(cv); }
+            if (ov) ov.classList.add("rp-keyed");
+            try { if (window.rpCenterSeatLive501) window.rpCenterSeatLive501(el); } catch (e) { }
+          } catch (e) { }
+        });
+      }
+    } catch (e) { }
     /* [RP-V7.530] OFF-LIVE SEAT — the raw video's frame was centred
        inside its full-viewport box by object-fit; the keyed canvas
        has no object-fit (its box IS the film frame), so off-live the
@@ -45495,6 +45583,16 @@ function rpStageMedia(div, gid, icon) {
       if (gate492.detected) return; gate492.detected = true;
       if (RP_SCENE_FILMS[aid] || RP_PORTRAIT_FILMS[aid] || RP_BAND_SCENE492[aid] || RP_PORTRAIT_SCENE494[aid] || (window.RP_SCENE_BAKED556 && window.RP_SCENE_BAKED556[aid])) return; /* [RP-V7.556] scene-baked registrations keep their routing too */ /* [RP-V7.494] portrait-scene registrations keep their routing too (they never reach this branch — the guard list stays complete) */
       if (window.RP_SCREEN_FILMS337 && window.RP_SCREEN_FILMS337[aid]) return;
+      var rebuildScene865 = function () {
+        if (ctl.h) { try { ctl.h.destroy(); } catch (e) { } ctl.h = null; }
+        var st492 = div.closest ? div.closest("#rpStage") : null; if (st492) st492.classList.remove("rp-keyed");
+        div.innerHTML = "";
+        gate492.artImg = null; gate492.visEl = null;
+        v.classList.remove("rp-key-src");
+        sceneWhole556(true); /* [RP-V7.556] a detected scene rebuilds to the whole-frame presentation (contain, no melt) — the old band seat cover-cropped it and melted its corners */
+      };
+      /* [RP-V7.865] F — sample at the film's 50% point (rpSceneProbe865 seeks a throwaway probe element to mid-film; the show element's playback is never touched). Only if the probe cannot run does the original loadeddata first-frame sample below stand as the fallback. */
+      try { if (window.rpSceneProbe865) { window.rpSceneProbe865(window.rpGiftFilmUrl(aid), function (sc865) { if (sc865 && !ctl.dead) rebuildScene865(); }); return; } } catch (e) { }
       try {
         var cw492 = 48, ch492 = Math.max(8, Math.min(64, Math.round(48 * (v.videoHeight || 9) / (v.videoWidth || 16))));
         var c492 = document.createElement("canvas"); c492.width = cw492; c492.height = ch492;
@@ -45509,12 +45607,7 @@ function rpStageMedia(div, gid, icon) {
         if (sum492 / 4 <= 60) return;
         /* full-bleed scene: tear the keyer down and present the same
            element raw — fetch and playback position carry over */
-        if (ctl.h) { try { ctl.h.destroy(); } catch (e) { } ctl.h = null; }
-        var st492 = div.closest ? div.closest("#rpStage") : null; if (st492) st492.classList.remove("rp-keyed");
-        div.innerHTML = "";
-        gate492.artImg = null; gate492.visEl = null;
-        v.classList.remove("rp-key-src");
-        sceneWhole556(true); /* [RP-V7.556] a detected scene rebuilds to the whole-frame presentation (contain, no melt) — the old band seat cover-cropped it and melted its corners */
+        rebuildScene865(); /* [RP-V7.865] F: the teardown lives in rebuildScene865 (shared with the mid-film probe above) */
       } catch (e) { }
     }
     if (window.RP_SCREEN_FILMS337 && window.RP_SCREEN_FILMS337[aid]) {
@@ -45533,7 +45626,7 @@ function rpStageMedia(div, gid, icon) {
     if (window.RP_SCENE_BAKED556 && window.RP_SCENE_BAKED556[aid]) { sceneWhole556(false); return; } /* [RP-V7.556] measured scene-baked films present whole and raw — never keyed into a scenery island, never cover-cropped (see RP_SCENE_BAKED556) */
     if (RP_BAND_SCENE492[aid] || RP_PORTRAIT_SCENE494[aid]) { bandScene492(false); return; } /* [RP-V7.492] C1 — registered full-bleed scenes never touch the keyer. [RP-V7.494] + the portrait-scene class: same unkeyed raw presentation (the C2 reseat hands the seat the film's own portrait aspect) */
     if (RpKey.supported()) {
-      var h = RpKey.attach(v, { key530: "solid" }); // [RP-V7.530] the stage keys with the solid profile too — the legacy curve's grade crush left mid-tone subjects at partial alpha (ghosts over bright rooms); the solid profile renders the subject at the film's own color and full alpha (see FSH530). // [RP-V7.337] identity window — the WHOLE film frame keys (the V7.218 cover window cropped any film whose raster differs from the band box: portrait films lost their top and bottom in live rooms — Branden, Nov 11, 2026: "you can see part of the sides not showing because it's boxed in"); the art box now matches the film's own aspect (see the .film.portrait rule), so identity = whole scene, nothing cut
+      var h = RpKey.attach(v, { key530: "solid", pad865: 1.4 }) /* [RP-V7.865] B: the fs327/fs372 stage identity draw takes the same 1.4 pad as the lanes — transparent spill room around the film frame, no straight cut at the seat edge */; // [RP-V7.530] the stage keys with the solid profile too — the legacy curve's grade crush left mid-tone subjects at partial alpha (ghosts over bright rooms); the solid profile renders the subject at the film's own color and full alpha (see FSH530). // [RP-V7.337] identity window — the WHOLE film frame keys (the V7.218 cover window cropped any film whose raster differs from the band box: portrait films lost their top and bottom in live rooms — Branden, Nov 11, 2026: "you can see part of the sides not showing because it's boxed in"); the art box now matches the film's own aspect (see the .film.portrait rule), so identity = whole scene, nothing cut
       if (h) {
         ctl.h = h;
         h.canvas.style.width = "100%"; h.canvas.style.height = "100%";
@@ -45543,7 +45636,7 @@ function rpStageMedia(div, gid, icon) {
            until the gate releases, so the art hold is untouched. */
         var fill530 = null;
         try { var st530 = div.closest ? div.closest("#rpStage") : null; if (st530 && window.RpKeyFill530 && window.RpIsBigSix535 && window.RpIsBigSix535(aid)) { fill530 = window.RpKeyFill530(v, h.canvas, st530); if (fill530) { fill530.style.transition = "opacity 300ms ease-out"; fill530.style.opacity = "0"; } } } catch (e) { } // [RP-V7.535] stage fill is big-six only, like the lane fill
-        if (!(document.body && document.body.classList && document.body.classList.contains("live-fs"))) rpMeltCanvas406(h.canvas); /* [RP-V7.406] border-accurate melt on the keyed canvas: its box IS the film frame, and the V7.337 element feather still leaked 3-9% of the film in the outer 1-3px — the hairline the audit measured on 10 stage gifts. The 406 profile takes the outer rows to exactly transparent. [RP-V7.686] skipped in a live — no rectangular mask on a live show (see the RpKeyUpgrade note); off-live unchanged. */
+        /* [RP-V7.865] C: NO rpMeltCanvas406 on the stage keyed canvas on ANY surface — the V7.686 live rule is extended off-live (posts/reels): the melt's rectangular ramp + 3px dead zone carve a visible frame around any bloom that reaches the canvas edge, and the films already carry their own post-melt (V7.382/V7.406 profile). The raw-element hairline melt (rpMeltHairline492) is untouched. Historical note: [RP-V7.406] border-accurate melt on the keyed canvas: its box IS the film frame, and the V7.337 element feather still leaked 3-9% of the film in the outer 1-3px — the hairline the audit measured on 10 stage gifts. The 406 profile takes the outer rows to exactly transparent. [RP-V7.686] skipped in a live — no rectangular mask on a live show (see the RpKeyUpgrade note); off-live unchanged. */
         v.classList.add("rp-key-src");
         div.appendChild(v);
         /* [RP-V7.492] C6 — markKeyed is DEFERRED to the gate's
@@ -45560,7 +45653,7 @@ function rpStageMedia(div, gid, icon) {
         };
         v.addEventListener("loadedmetadata", function () { // [RP-V7.360] portrait stage seat: the .portrait CSS box hardcodes 720/1280 — hand the box the film's OWN aspect so 1440x2160 films (Fox Shot, UFO Beam) show whole AND undistorted. [RP-V7.492] C2: EVERY film hands the box its own aspect now, not just portrait — a 3:2 landscape (Star Cruiser) was squashed ~16% by the identity draw into the 16:9 band
           aspect492();
-          try { if (!(document.body && document.body.classList && document.body.classList.contains("live-fs"))) rpMeltCanvas406(h.canvas); } catch (e) { } /* [RP-V7.406] re-aim the canvas melt at the settled box — [RP-V7.686] live shows take no melt (see above) */
+          /* [RP-V7.865] C: the loadedmetadata melt re-aim is removed with the melt itself (see the attach site above) — historical: [RP-V7.406] re-aim the canvas melt at the settled box — [RP-V7.686] live shows take no melt (see above) */
         });
         v.addEventListener("loadeddata", function () { detectScene492(); }); /* [RP-V7.492] C1 detector */
         v.src = window.rpGiftFilmUrl(aid);
@@ -45636,7 +45729,7 @@ function stageStreakBump(key, add) {
        bright subject stays solid in BOTH rooms and only the dark
        surroundings dissolve, where the blend saturates to a haze
        over a bright room. Empty = every scene film blends/ghosts. */
-    var RP_BAND_KEYED = { supernova: 1, ferriswheel: 1, nebuladragon: 1 };
+    var RP_BAND_KEYED = { supernova: 1, ferriswheel: 1, nebuladragon: 1, biggbell: 1 }; /* [RP-V7.865] E: +biggbell — it was registered in RP_SCENE_FILMS (V7.662, a full-frame scene film) but in NONE of the V7.218 band maps, so the stage gave it no scene treatment and its lanes never consult RP_SCENE_FILMS; RP_BAND_KEYED matches its measured dark-surround scene content */
     var RP_BAND_PORTRAIT = { ascension: 1, nebuladragon: 1 };
     ov.setAttribute("data-gid", sgid);
     ov.setAttribute("data-icon", g.icon || GIFT_ICONS[said] || "🎁");
