@@ -107228,7 +107228,7 @@ body:not(.live-fs) #rpBoostChips306, body:not(.live-fs) #rpBoostTray306{ display
       var myMute458 = B.youSide === "a" ? !!B.muteA : !!B.muteB;
       var oppMuteMe458 = B.youSide === "a" ? !!B.muteB : !!B.muteA;
       var oppName458 = sideName(oppSide458);
-      var sig = JSON.stringify(st) + "|" + Math.floor(left / 1000) + "|" + (e2 ? [e2.mist > 0, e2.gloves > 0, e2.booster > 0, e2.timerUsed].join(",") : "") + "|m" + (myMute458 ? 1 : 0) + (oppMuteMe458 ? 1 : 0) + "|" + oppName458;
+      var sig = JSON.stringify(st) + "|" + (left <= 5000 ? "late" : "open") + "|" + (e2 ? [e2.mist > 0, e2.gloves > 0, e2.booster > 0, e2.timerUsed].join(",") : "") + "|m" + (myMute458 ? 1 : 0) + (oppMuteMe458 ? 1 : 0) + "|" + oppName458; /* [RP-V7.868] was Math.floor(left/1000): the tray carries no countdown text, so the per-second term forced a full innerHTML rebuild of the BOOSTERS tray every second of every battle (render306 ticks every 600ms) — while a battler typed, the tray was destroyed and re-created amid the keyboard churn. The only time-dependent tray behaviour is the last-5s disable in dis(), so the sig now carries just that flag. */
       if (tray.__sig !== sig) {
         tray.__sig = sig;
         tray.innerHTML = (oppMuteMe458 ? '<p class="bt-mutedby458">🔇 ' + esc(oppName458) + " has muted you — they can't hear you right now</p>" : "") +
@@ -107675,7 +107675,7 @@ body:not(.live-fs) #rpTeamBar336, body:not(.live-fs) #rpBoostChips336, body:not(
       return false;
     }
     var btn = function (item, label) { return '<button type="button" class="bt-chip540" data-boost336="' + item + '"' + (dis(item) ? " disabled" : "") + ">" + label + '<span class="n">×' + (st[item] || 0) + "</span></button>"; }; // [RP-V7.540] compact chip
-    var sig = JSON.stringify(st) + "|" + Math.floor(left / 1000) + "|" + (e2 ? [e2.mist > 0, e2.gloves > 0, e2.booster > 0, myS && myS.timerUsed].join(",") : "");
+    var sig = JSON.stringify(st) + "|" + (left <= 5000 ? "late" : "open") + "|" + (e2 ? [e2.mist > 0, e2.gloves > 0, e2.booster > 0, myS && myS.timerUsed].join(",") : ""); /* [RP-V7.868] same per-second sig churn as the 306 tray — see the note there */
     if (tray.__sig !== sig) {
       tray.__sig = sig;
       tray.innerHTML = '<div class="bt-strip540"><span class="bt-lab540">⚔️ BOOSTERS · EARNED, NEVER SOLD</span>' +
@@ -117835,6 +117835,8 @@ body.rp-trayup671 #livePanel.live-fs:has(.lk-gwchip389:not([hidden])) .lv-commen
 body.rp-trayup671.rp519bar #livePanel.live-fs .lv-comments{ bottom:calc(298px + env(safe-area-inset-bottom, 0px)); }
 body.rp-trayup671.rp519goal #livePanel.live-fs .lv-comments{ bottom:calc(390px + env(safe-area-inset-bottom, 0px)); }
 body.rp-trayup671.rp519goal #livePanel.live-fs:has(.lk-gwchip389:not([hidden])) .lv-comments{ bottom:calc(390px + env(safe-area-inset-bottom, 0px)); }
+/* [RP-V7.868] BATTLE CHAT BAND (Branden, Dec 30, 2026 — battle live screenshot: the chat stack crushed to ~1 visible row, top row half-covered): the V7.838 no-card relief (bottom:224 when only the 26px "Set a live goal" button shows) never reached the V7.671 tray-up seats above — in a host battle the BOOSTERS tray is up for the whole battle (render306 adds rp-trayup671 for every host battler), so the tray-up + goal seat stayed at the goal-CARD height 390px while the V7.837 pot fence pins the column top at 385px: on an 844px stage the band between them is 69px (rig-measured comments box height 39px, ~1 full row). With no goal card/gallery in the wrap, the tray-up seat now follows the same arithmetic as V7.838: tray-up goal wrap bottom 258px (V7.671 seat) + 26px button + 8px gap = 292px. Card/gallery states keep the 390px seat above, untouched. */
+body.rp-trayup671.rp519goal:not(.rp519card838) #livePanel.live-fs .lv-comments, body.rp-trayup671.rp519bar:not(.rp519card838) #livePanel.live-fs .lv-comments, body.rp-trayup671.rp519goal:not(.rp519card838) #livePanel.live-fs:has(.lk-gwchip389:not([hidden])) .lv-comments{ bottom:calc(292px + env(safe-area-inset-bottom, 0px)); }
 /* --- tools tray open: the fixed stage stack steps aside (returns on close) --- */
 body.rp-trayopen671 #rpLive519, body.rp-trayopen671 #rpGoalLadder519, body.rp-trayopen671 .lk-gwrow389, body.rp-trayopen671 .lk-watchwrap389, body.rp-trayopen671 #rpBoostTray306, body.rp-trayopen671 #rpBoostTray336{ visibility:hidden; }
 /* --- battle top chrome + boosters tray seat --- */
@@ -131569,5 +131571,69 @@ html.rp-day .mom-mode.on { color: #050505 !important; }
 })();
 </script>
 
+
+<style>
+/* [RP-V7.868] LIVE COMPOSER KEYBOARD SEAT: while the keyboard is up over a
+   full-screen live, the body-level battle chrome that is anchored to the
+   layout viewport's bottom (BOOSTERS tray, boost chips row, goal wrap) is
+   hidden — iOS pans the visual viewport to the focused input, so those
+   fixed bars otherwise paint mid-screen, shifted and ghosting over the
+   composer (Branden's Dec 30 battle recording). They return untouched on
+   blur. The comments fence relaxes while typing so the column keeps a
+   usable band inside the visible viewport (the pot fence returns with
+   the keyboard). */
+body.rp-kb868 #rpBoostTray306, body.rp-kb868 #rpBoostChips306, body.rp-kb868 #rpLive519 { visibility: hidden !important; pointer-events: none !important; }
+body.rp-kb868 #livePanel.live-fs .lv-comments { top: calc(118px + env(safe-area-inset-top, 0px)); }
+body.rp-kb868 #livePanel.live-fs .lv-comments { bottom: calc(118px + env(safe-area-inset-bottom, 0px)) !important; } /* while typing, the tray/goal stack that the tall bottom seats clear is hidden, so the column seats just above the composer bar instead of keeping the battle tray-up seat */
+</style>
+<script>
+/* [RP-V7.868] LIVE COMPOSER KEYBOARD SEAT (Branden, Dec 30, 2026 — battle
+   recording: tapping "Say something nice…" with the keyboard open left the
+   composer floating mid-screen and the goal / Boost / BOOSTERS chrome
+   shifted and doubled). The live composer had NO keyboard handling at all:
+   the V7.601 seat only serves fields inside #sheet (the live input lives in
+   #livePanel), and the V7.514 --rp-vvd var has no live-fs consumer. On iOS
+   the keyboard shrinks/pans the VISUAL viewport while position:fixed and
+   100dvh stay with the layout viewport, so the panel kept full height and
+   its bottom bar sat behind/under the keyboard's visible band. This seat
+   follows the V7.601 pattern (same 80px threshold): while #liveCommentInput
+   is focused and the keyboard overlap is real, #livePanel.live-fs is sized
+   to the visual viewport (height + offsetTop) so its own bottom bar rides
+   directly above the keyboard, and body.rp-kb868 stands the battle's
+   bottom-anchored fixed chrome down (see the style block above). Every
+   write is guarded and restored exactly on blur / keyboard close. */
+(function () {
+  "use strict";
+  var inp = document.getElementById("liveCommentInput");
+  var panel = document.getElementById("livePanel");
+  if (!inp || !panel || !window.visualViewport) return;
+  var applied = false;
+  function overlap() { var vv = window.visualViewport; return Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0))); }
+  function apply(simH) {
+    if (document.activeElement !== inp) { restore(); return; }
+    var vv = window.visualViewport;
+    var h = (typeof simH === "number") ? simH : Math.round(vv.height);
+    var kb = (typeof simH === "number") ? 999 : overlap();
+    if (kb < 80 || !panel.classList.contains("live-fs")) { if (applied) restore(); return; }
+    var top = (typeof simH === "number") ? 0 : Math.round(vv.offsetTop || 0);
+    var hs = h + "px", ts = top + "px";
+    if (panel.style.height !== hs) panel.style.height = hs;
+    if (panel.style.top !== ts) panel.style.top = ts;
+    if (!document.body.classList.contains("rp-kb868")) document.body.classList.add("rp-kb868");
+    applied = true;
+  }
+  function restore() {
+    if (panel.style.height) panel.style.height = "";
+    if (panel.style.top) panel.style.top = "";
+    if (document.body.classList.contains("rp-kb868")) document.body.classList.remove("rp-kb868");
+    applied = false;
+  }
+  inp.addEventListener("focus", function () { apply(); setTimeout(function () { apply(); }, 350); });
+  inp.addEventListener("blur", function () { setTimeout(function () { if (document.activeElement !== inp) restore(); }, 60); });
+  window.visualViewport.addEventListener("resize", function () { if (applied || document.activeElement === inp) apply(); });
+  window.visualViewport.addEventListener("scroll", function () { if (applied) apply(); });
+  window.__rpKb868 = { apply: apply, restore: restore, state: function () { return { applied: applied, overlap: overlap() }; } };
+})();
+</script>
 </body>
 </html>
