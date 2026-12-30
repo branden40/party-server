@@ -127222,6 +127222,9 @@ ASK RIZZ: POST /api/rizz/ask693 — the grounded Plaza knowledge set lives in th
 #rpAsk693 .ra93-in:disabled { opacity: .55; }
 #rpAsk693 .ra93-send { background: #e82127; color: #fff; border: none; border-radius: 999px; padding: 0 18px; font-size: 15px; font-weight: 700; cursor: pointer; }
 #rpAsk693 .ra93-send:disabled { opacity: .55; }
+#rpAsk693 .ra93-acts { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 6px; max-width: 92%; } /* [RP-V7.867] Take-me button row, copied in shape from V7.573 .rpa-acts */
+#rpAsk693 .ra93-act { background: #fff; color: #111; border: none; padding: 8px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+#rpAsk693 .ra93-act.red { background: #e82127; color: #fff; }
 </style>
 <div id="rpIntro693" aria-hidden="true">
   <video id="rpIntroVid693" src="/rizz-intro.mp4" playsinline preload="auto"></video>
@@ -127338,12 +127341,123 @@ ASK RIZZ: POST /api/rizz/ask693 — the grounded Plaza knowledge set lives in th
     }
     // "tap" mode: the member never left their screen — closing just lifts the overlay.
   }
+  /* ---------------- [RP-V7.867] Take-me pre-router ----------------
+     Deterministic navigation inside the 693 flow, modeled on the
+     V7.573 acts[]/runAction pattern in this same file. Nav-shaped
+     input ("take me to…", "go to…", "open…", or a bare destination
+     name) is answered here with a working Go button and NEVER reaches
+     the model endpoint. Question-shaped input ("How do I go live?",
+     the chips, anything starting with a question word) and every
+     other input fall through to the /api/rizz/ask693 call below,
+     unchanged. Rooms join through window.rpJoinLive so every door /
+     age gate the app applies to a member's own tap applies here too. */
+  function addActs693(list) {
+    if (!list || !list.length) return;
+    var row = document.createElement("div"); row.className = "ra93-acts";
+    list.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "ra93-act" + (a.red ? " red" : "");
+      b.textContent = a.label;
+      b.addEventListener("click", function () { runAction867(a); });
+      row.appendChild(b);
+    });
+    thread.appendChild(row); thread.scrollTop = thread.scrollHeight;
+  }
+  function sayActs693(text, acts) { say693(text); addActs693(acts); }
+  function act867(fn) { closeChat693(); setTimeout(function () { try { fn(); } catch (e) { } }, 260); }
+  function goTab867(name) { var b = document.querySelector('#tabbar .tab-btn[data-tab="' + name + '"]'); if (b) b.click(); }
+  function runAction867(a) {
+    if (!a) return;
+    if (a.kind === "tab") act867(function () { goTab867(a.arg); });
+    else if (a.kind === "matchtab") act867(function () { var b = document.getElementById("btnMatch677"); if (b) b.click(); });
+    else if (a.kind === "match") act867(function () { if (window.rpMatch677 && typeof window.rpMatch677.openMatch === "function") window.rpMatch677.openMatch(a.arg || "dating"); });
+    else if (a.kind === "room") act867(function () { if (typeof window.rpJoinLive === "function") window.rpJoinLive(a.arg); });
+    else if (a.kind === "store") act867(function () { if (typeof window.rpStoreOpen === "function") window.rpStoreOpen(); else goTab867("market"); });
+    else if (a.kind === "premium") act867(function () { if (window.rpMoney && typeof window.rpMoney.openPremium === "function") window.rpMoney.openPremium(); else if (typeof openPremiumSheet === "function") openPremiumSheet(); });
+    else if (a.kind === "golive") act867(function () { if (typeof goLive === "function") { goLive(); return; } if (typeof openLiveSetup === "function") { openLiveSetup(); return; } var rg = document.getElementById("btnRoomGoLive"); if (rg) { rg.click(); return; } var hs = document.getElementById("hsLive"); if (hs) { hs.click(); return; } goTab867("live"); }); // the setup door: goLive/openLiveSetup live in the main closure (V7.573's chain reaches only its tab fallback from out here), so the static #btnRoomGoLive / #hsLive buttons — whose own handlers call the canonical startOwnLiveEntry — are the same door a member's tap takes
+    else if (a.kind === "rewards") act867(function () { if (typeof window.rpRewardsOpen861 === "function") window.rpRewardsOpen861(); });
+    else if (a.kind === "arcade") act867(function () { if (typeof window.rpOpenArcade643 === "function") window.rpOpenArcade643(); });
+    else if (a.kind === "earn") act867(function () { if (typeof window.openEarnings === "function") window.openEarnings(); });
+  }
+  /* kind / arg / button label / spoken line per destination. Order
+     matters: specific entries are scanned before general ones. */
+  var NAV867 = [
+    { k: ["chirp room", "chirp"], kind: "room", arg: "chaos-room", label: "Go to the Chaos Room", say: "There is no room named Chirp Room — chirp is the hold-to-talk voice, and the Chaos Room is where anyone can chirp-talk on the open channel, no match needed. Tap below and I will take you there." },
+    { k: ["chaos room", "chaos"], kind: "room", arg: "chaos-room", label: "Go to the Chaos Room", say: "The Chaos Room — that is where anyone can chirp-talk on the walkie-talkie channel, no match needed. Tap below and I will take you in." },
+    { k: ["faith match"], kind: "match", arg: "faith", label: "Open Faith Match", say: "Opening Faith Match inside Matchmaking — faith-first matching. Tap below." },
+    { k: ["matchmaking", "match me", "match"], kind: "matchtab", label: "Open Matchmaking", say: "Opening Matchmaking — face-to-face intros, and a mutual like makes a match. Tap below." },
+    { k: ["dating"], kind: "matchtab", label: "Open Matchmaking", say: "Dating lives in Matchmaking now — tap below and I will open it." },
+    { k: ["prayer room", "prayer"], kind: "room", arg: "faith", label: "Go to Christian Fellowship", say: "The Prayer Room is inside Christian Fellowship — always free, no selling, just fellowship and prayer. Tap below and I will take you in." },
+    { k: ["christian fellowship", "fellowship", "church"], kind: "room", arg: "faith", label: "Go to Christian Fellowship", say: "Christian Fellowship is the Plaza's church room — always free, with the Prayer Room inside it. Tap below and I will take you in." },
+    { k: ["live stage"], kind: "room", arg: "live-stage", label: "Go to the Live Stage", say: "The Live Stage — tap below and I will take you there." },
+    { k: ["premium"], kind: "premium", label: "Open Premium", say: "Opening Premium for you — tap below." },
+    { k: ["rewards", "reward"], kind: "rewards", label: "Open Rewards", say: "Rewards is where the daily tasks and play charms live — tap below." },
+    { k: ["arcade"], kind: "arcade", label: "Open the Arcade", say: "The Arcade — 7 free Rizz Games that pay play charms. Tap below." },
+    { k: ["games", "game room"], kind: "arcade", label: "Open the Arcade", say: "Rizz Games live in the Arcade — 7 free games that pay play charms. Tap below." },
+    { k: ["earnings", "earn"], kind: "earn", label: "Open Earnings", say: "Opening your Earnings — tap below." },
+    { k: ["marketplace", "market", "store", "shop"], kind: "tab", arg: "market", label: "Open Marketplace", say: "The Marketplace is where members sell — sellers keep 90%. Tap below and I will take you there." },
+    { k: ["auctions", "auction"], kind: "tab", arg: "auctions", label: "Open Auctions", say: "Auctions — live auction rooms where sellers keep 90%. Tap below." },
+    { k: ["neon nights club", "neon nights", "neon"], kind: "room", arg: "neon", label: "Go to Neon Nights Club", say: "Neon Nights Club — where everyone lands first. Tap below and I will take you in." },
+    { k: ["rooftop sunset lounge", "rooftop", "sunset lounge"], kind: "room", arg: "roof", label: "Go to Rooftop Sunset Lounge", say: "Rooftop Sunset Lounge — golden-hour views and slow songs. Tap below and I will take you in." },
+    { k: ["beach bonfire", "beach"], kind: "room", arg: "beach", label: "Go to Beach Bonfire", say: "Beach Bonfire — tap below and I will take you in." },
+    { k: ["garden masquerade", "masquerade", "garden"], kind: "room", arg: "garden", label: "Go to Garden Masquerade", say: "Garden Masquerade — tap below and I will take you in." },
+    { k: ["friends hangout"], kind: "room", arg: "friends", label: "Go to Friends Hangout", say: "Friends Hangout — no pressure, just laughs and finding your people. Tap below." },
+    { k: ["music lovers lounge", "music lovers", "music room"], kind: "room", arg: "music", label: "Go to Music Lovers Lounge", say: "Music Lovers Lounge — tap below and I will take you in." },
+    { k: ["foodie table", "foodie"], kind: "room", arg: "foodie", label: "Go to Foodie Table", say: "Foodie Table — tap below and I will take you in." },
+    { k: ["wanderlust corner", "wanderlust", "travel room"], kind: "room", arg: "travel", label: "Go to Wanderlust Corner", say: "Wanderlust Corner — tap below and I will take you in." },
+    { k: ["movie night room", "movie night", "movies room"], kind: "room", arg: "movies", label: "Go to Movie Night Room", say: "Movie Night Room — tap below and I will take you in." },
+    { k: ["game night arena", "game night"], kind: "room", arg: "games", label: "Go to Game Night Arena", say: "Game Night Arena — tap below and I will take you in." },
+    { k: ["book and poetry corner", "book poetry", "poetry corner", "books room"], kind: "room", arg: "books", label: "Go to Book & Poetry Corner", say: "Book & Poetry Corner — tap below and I will take you in." },
+    { k: ["comedy corner", "comedy"], kind: "room", arg: "comedy", label: "Go to Comedy Corner", say: "Comedy Corner — tap below and I will take you in." },
+    { k: ["podcast"], kind: "room", arg: "podcast", label: "Go to Podcast", say: "The Podcast room — tap below and I will take you in." },
+    { k: ["art studio loft", "art studio"], kind: "room", arg: "art", label: "Go to Art Studio Loft", say: "Art Studio Loft — tap below and I will take you in." },
+    { k: ["wellness garden", "wellness"], kind: "room", arg: "wellness", label: "Go to Wellness Garden", say: "Wellness Garden — tap below and I will take you in." },
+    { k: ["workout room", "workout"], kind: "room", arg: "workout", label: "Go to Workout Room", say: "Workout Room — tap below and I will take you in." },
+    { k: ["sports fans zone", "sports fans", "sports room"], kind: "room", arg: "sports", label: "Go to Sports Fans Zone", say: "Sports Fans Zone — tap below and I will take you in." },
+    { k: ["dream builders", "dream builder", "career room"], kind: "room", arg: "career", label: "Go to Dream Builders", say: "Dream Builders — tap below and I will take you in." },
+    { k: ["home", "lobby"], kind: "tab", arg: "home", label: "Go Home", say: "Taking you Home — tap below." },
+    { k: ["plaza"], kind: "tab", arg: "live", label: "Open the Plaza", say: "The Plaza is the Live tab — that is where everyone's lives are. Tap below." },
+    { k: ["live", "lives", "live room", "watch live"], kind: "tab", arg: "live", label: "Open Live", say: "Opening Live — that is where everyone's lives are. Tap below." },
+    { k: ["friends", "find friends", "people"], kind: "tab", arg: "friends", label: "Open Friends", say: "Opening Friends — tap below." },
+    { k: ["reels", "moments", "videos"], kind: "tab", arg: "moments", label: "Open Reels", say: "Opening Reels — tap below." },
+    { k: ["inbox", "messages", "dms", "chats"], kind: "tab", arg: "inbox", label: "Open your messages", say: "Opening your messages — tap below." },
+    { k: ["profile", "my page", "my account"], kind: "tab", arg: "profile", label: "Open your profile", say: "Opening your profile — tap below." }
+  ];
+  function hit867(t, key) { return t.indexOf(" " + key + " ") >= 0; }
+  function route867(raw) {
+    var t = " " + String(raw || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ") + " ";
+    /* Question-shaped input is a question, never a command: it falls
+       through to the model exactly as before (the chips included). */
+    if (/^\s*(how|what|why|when|who|can|do|does|is|are|should|where)\b/.test(String(raw || "").toLowerCase())) return false;
+    /* "go live" is the host door, never the Live tab — checked before
+       everything else so "take me to live" and "go live" can never
+       be confused. */
+    if (hit867(t, "go live") || hit867(t, "start a live") || hit867(t, "start live") || hit867(t, "go on live")) {
+      sayActs693("Let's get you on stage — opening the live setup. Tap below.", [{ label: "Go Live", kind: "golive", red: true }]);
+      return true;
+    }
+    var wantsNav = /(take me|take us|open|go to|show me|bring me|jump to|head to|let s go|enter|visit)/.test(t);
+    var bare = t.trim().replace(/^the /, "").replace(/^(to|into) /, "");
+    for (var i = 0; i < NAV867.length; i++) {
+      var n = NAV867[i], hit = false;
+      for (var j = 0; j < n.k.length; j++) {
+        if (wantsNav && hit867(t, n.k[j])) { hit = true; break; }
+        if (bare === n.k[j]) { hit = true; break; }
+      }
+      if (!hit) continue;
+      sayActs693(n.say, [{ label: n.label, kind: n.kind, arg: n.arg, red: true }]);
+      return true;
+    }
+    return false;
+  }
+
   function send693() {
     if (busy || recharging) return;
     var v = (input.value || "").trim();
     if (!v) return;
     input.value = "";
     addMsg693(v, "me");
+    if (route867(v)) return; // [RP-V7.867] navigation is answered here, with a button — it never reaches the model
     busy = true;
     var tp = document.createElement("div");
     tp.className = "ra93-typing"; tp.textContent = "Rizz is thinking…";
