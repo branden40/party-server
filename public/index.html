@@ -1096,6 +1096,29 @@
       .reel-rail .rx-chip.mine { border-color: var(--rose); background: rgba(254,44,44,.45); color: #fff; }
       .reel-rail .rx-add { border-color: rgba(255,255,255,.45); color: #fff; }
       .rx-add:active, .rx-chip:active { transform: scale(.93); }
+      /* [RP-V7.864] reactions + quote-reply + copy, all surfaces */
+      .rpdm-wrap864 { display: flex; flex-direction: column; }
+      .rpdm-wrap864.me { align-self: flex-end; align-items: flex-end; }
+      .rpdm-wrap864.them { align-self: flex-start; align-items: flex-start; }
+      .rpdm-rx864 { display: flex; gap: 4px; margin-top: 3px; flex-wrap: wrap; }
+      .rpdm-rx864 span { background: rgba(127,127,140,.28); border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 700; color: #fff; }
+      .rpdm-rx864 span.mine { background: rgba(254,44,44,.45); }
+      .rp864-quote { margin-bottom: 6px; }
+      .rpdm-replybar864 { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: #17171d; color: #fff; font-size: 13px; font-weight: 600; }
+      .rpdm-replybar864[hidden] { display: none; }
+      .rpdm-replybar864 span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .rpdm-replybar864 button { flex: none; background: none; border: none; color: #fff; font-size: 17px; cursor: pointer; font-family: inherit; padding: 2px 6px; }
+      .dmrx864-bar { display: flex; gap: 4px; margin: 8px 0 10px; }
+      .dmrx864-bar button { flex: 1; background: var(--chip); border: 1.5px solid var(--line); border-radius: 12px; font-size: 20px; padding: 7px 0; cursor: pointer; font-family: inherit; line-height: 1.2; }
+      .dmrx864-bar button.mine { border-color: var(--rose); background: rgba(254,44,44,.22); }
+      .cmt864-rxrow { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 0 8px; }
+      .cmt864-rxrow button { background: #1d1d24; color: #fff; border: 1px solid #2a2a33; border-radius: 999px; font-size: 15px; padding: 4px 9px; cursor: pointer; font-family: inherit; line-height: 1.2; }
+      .cmt864-rxrow button.mine { border-color: #fe2c2c; background: rgba(254,44,44,.32); }
+      .rp864-crx { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+      .rp864-crx button { background: rgba(127,127,140,.16); border: 1px solid rgba(127,127,140,.32); color: inherit; border-radius: 999px; padding: 1px 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; line-height: 1.5; }
+      .rp864-crx button.mine { border-color: var(--rose); background: rgba(254,44,44,.18); }
+      .rp864-cquote { font-size: 12px; opacity: .78; border-left: 3px solid rgba(127,127,140,.55); padding: 1px 0 1px 7px; margin: 2px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-weight: 600; }
+      .lv-rx864 { font-weight: 800; white-space: nowrap; }
       .cmt-emoji { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--chip); font-size: 19px; line-height: 1; cursor: pointer; font-family: inherit; }
       .cmt-emoji:active { transform: scale(.92); }
       /* ============ PLAZA REELS (RP-V7.3) ============ */
@@ -12312,14 +12335,14 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         var goBtn = $("btnRoomGoLive");
         if (goBtn) goBtn.hidden = !(eligible && (rpAdultOk())); // [RP-V7.75] a signed-in teen sees Go LIVE too — their live runs charms-only
       }
-      function addChatLine(name, text, mine, mid, fromId, glv338, fx392, rcb393, sub521, gn681, prem692) { // [RP-V7.692] prem692 = Premium (server-stamped) // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge (server-stamped) // [RP-V7.338] glv338 = sender's gifter level (0/absent = no badge) // [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
+      function addChatLine(name, text, mine, mid, fromId, glv338, fx392, rcb393, sub521, gn681, prem692, mid864) { // [RP-V7.864] mid864 rides to the live overlay rows // [RP-V7.692] prem692 = Premium (server-stamped) // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge (server-stamped) // [RP-V7.338] glv338 = sender's gifter level (0/absent = no badge) // [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
         // [RP-V7.24] chat also lives in the LIVE overlay stream (and
         // the Teen Hangout's bubble stream) — feed those FIRST.
         // [RP-V7.47] the meet rooms' floating stream is fed the same
         // way, through the room stage module's hook (it renders only
         // while its room layout is up). Sender id rides along so a
         // report/mute can purge the sender's bubbles on screen.
-        try { if (typeof Live !== "undefined" && Live.active && typeof inLiveRoom === "function" && inLiveRoom()) pushLiveComment(name, text, "", glv338, fx392, rcb393, sub521, gn681, prem692); } catch (e) { } // [RP-V7.338] the badge rides into the live stream too // [RP-V7.392] the chat effect rides too // [RP-V7.393] the club badge rides too // [RP-V7.681] the gold name rides too
+        try { if (typeof Live !== "undefined" && Live.active && typeof inLiveRoom === "function" && inLiveRoom()) pushLiveComment(name, text, "", glv338, fx392, rcb393, sub521, gn681, prem692, mid864 || ""); } catch (e) { } // [RP-V7.338] the badge rides into the live stream too // [RP-V7.392] the chat effect rides too // [RP-V7.393] the club badge rides too // [RP-V7.681] the gold name rides too
         try { if (window.rpRoomBubble) window.rpRoomBubble(name, text, false, fromId || (mid ? String(mid).split(":")[0] : "")); } catch (e) { }
         var log = $("onlineChatLog"); if (!log) return;
         var isQ = chatIsQuestion(text);
@@ -12387,7 +12410,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (fromId) statBump("chat", fromId, name);
         // 🔥 a real comment in a live room counts toward that live's engagement score
         try { if (fromId && typeof Live !== "undefined" && Live.active && Live.hostId && typeof inLiveRoom === "function" && inLiveRoom()) engRecord(Live.hostId, fromId, "comment", 1); } catch (e) { }
-        addChatLine(name, text, fromId === Online.myId, mid, fromId, (d && d.glv) || 0, (d && d.fx392) || null, (d && d.rcb393) || null, (d && d.sub521) ? 1 : 0, (d && d.gn681) ? 1 : 0, (d && d.prem692) ? 1 : 0); // [RP-V7.692] the server's Premium stamp // [RP-V7.681] the server's Golden Name stamp // [RP-V7.521] the server's SUB stamp // [RP-V7.338] [RP-V7.392] fx392 = points-shop chat effect // [RP-V7.393] rcb393 = rewards-club tier badge with this live's host
+        addChatLine(name, text, fromId === Online.myId, mid, fromId, (d && d.glv) || 0, (d && d.fx392) || null, (d && d.rcb393) || null, (d && d.sub521) ? 1 : 0, (d && d.gn681) ? 1 : 0, (d && d.prem692) ? 1 : 0, (d && d.mid864) || ""); // [RP-V7.864] the server-minted message id // [RP-V7.692] the server's Premium stamp // [RP-V7.681] the server's Golden Name stamp // [RP-V7.521] the server's SUB stamp // [RP-V7.338] [RP-V7.392] fx392 = points-shop chat effect // [RP-V7.393] rcb393 = rewards-club tier badge with this live's host
       }
       function onChatBlocked(d) {
         // If the spam cap caught a live-room signal (not a typed message),
@@ -24519,7 +24542,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (Online.room !== LIVE_ROOM_ID) switchOnlineRoom(LIVE_ROOM_ID);
       }
       /* ---------- TikTok-style live overlay: host chip, viewer row, comments, rail, host tools ---------- */
-      function pushLiveComment(name, text, kind, glv338, fx392, rcb393, sub521, gn681, prem692) { // [RP-V7.692] prem692 = Premium (server-stamped) // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge // [RP-V7.338] [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
+      function pushLiveComment(name, text, kind, glv338, fx392, rcb393, sub521, gn681, prem692, mid864) { // [RP-V7.864] mid864 = the server-minted per-message id (reactions attach to it) // [RP-V7.692] prem692 = Premium (server-stamped) // [RP-V7.681] gn681 = Golden Name (server-stamped) // [RP-V7.521] sub521 = fan-club SUB badge // [RP-V7.338] [RP-V7.392] fx392 = chat effect // [RP-V7.393] rcb393 = rewards-club tier badge
         var box = $("liveComments"); if (!box || !Live.active) return;
         var row = document.createElement("div");
         row.className = "lv-comment" + (kind ? " " + kind : "");
@@ -24532,6 +24555,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           row.innerHTML = '<span class="lv-cav">' + cav + '</span><span class="lv-cbody"><b' + (fx392 && fx392.n === "gold" ? ' class="fx392-gold"' : fx392 && fx392.n === "rainbow" ? ' class="fx392-rainbow"' : prem692 ? ' class="prem692-gold"' : gn681 ? ' class="gn681-gold"' : "") + '>' + escHtml(name) + "</b>" + (glv338 ? rpGifterBadge338(glv338) : "") + (rcb393 ? ' <span class="rp393-badge">' + rcb393 + "</span>" : "") + (sub521 ? ' <span class="rp-sub521">SUB</span>' : "") + (prem692 ? ' <span class="prem692-badge">⭐ PREMIUM</span>' : "") + " " + escHtml(text) + "</span>"; // [RP-V7.392] // [RP-V7.393] club badge beside the name // [RP-V7.681] Golden Name paints the live comment name gold
           if (fx392 && fx392.hl) row.classList.add("fx392-hl"); // [RP-V7.392]
           if (cp2) row.addEventListener("click", function () { openOnlinePlayerCard(cp2); });
+          if (mid864 && window.RP864Live) window.RP864Live.attach(row, mid864, text); // [RP-V7.864] HOLD (550ms, tap swallowed) opens the reaction sheet; the tap above still opens the player card
         }
         box.appendChild(row);
         while (box.children.length > 24) box.removeChild(box.firstChild);
@@ -33402,13 +33426,22 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         if (add) add.addEventListener("click", function (ev) {
           ev.stopPropagation();
           if (!rxRequireSignIn()) return;
-          var pk = rxPicker();
-          if (pk && pk.pick) {
-            pk.pick(function (g) { rxToggle(kind, id, g, row); });
-          } else {
-            toast("Emoji picker is warming up — try again in a second.");
-          }
+          rxRenderSet864(row, kind, id); // [RP-V7.864] the Plaza-wide 8-emoji set only (the full picker is retired for reactions)
         });
+      }
+      var RX_SET864 = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉"]; // [RP-V7.864] one set Plaza-wide
+      function rxRenderSet864(row, kind, id) {
+        if (!row) return;
+        var st = rxState(kind, id);
+        row.innerHTML = RX_SET864.map(function (e) {
+          var mine = st.mine.indexOf(e) >= 0;
+          return '<button type="button" class="rx-chip' + (mine ? " mine" : "") + '" data-rx864e="' + e + '" aria-label="React ' + e + '">' + e + "</button>";
+        }).join("") + '<button type="button" class="rx-add" data-rx864x="1" aria-label="Close reactions">✕</button>';
+        Array.prototype.forEach.call(row.querySelectorAll("[data-rx864e]"), function (b) {
+          b.addEventListener("click", function (ev) { ev.stopPropagation(); rxToggle(kind, id, b.getAttribute("data-rx864e"), row); });
+        });
+        var x = row.querySelector("[data-rx864x]");
+        if (x) x.addEventListener("click", function (ev) { ev.stopPropagation(); rxRenderRow(row, kind, id); });
       }
       function rxRequireSignIn() {
         if (reelToken()) return true;
@@ -34495,7 +34528,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
               (p.srv ? '<button class="mom-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + escHtml(p.id) + '">' + RPICO.bookmark + ' <span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' : "") + /* [RP-V7.409] Save joins the Moments card (server posts only — the same rule as its Repost) */
               (p.srv && (p.mine || (p.collabId && myAcctId486 && String(p.collabId) === String(myAcctId486))) ? '<button class="mom-act collab453" type="button" aria-label="Collaborator" title="Collaborator" data-i18n-al="rail_collaborator">🤝</button>' : "") + /* [RP-V7.453] collab manage — the author and the collaborator only */ /* [RP-V7.486] collaborator test now reads the session account id (myAcctId486), not Online.myId the socket id */
               (p.srv && (p.mine || rpIsOwner435()) ? '<button class="mom-act pp-del243" type="button" aria-label="Delete" data-i18n-al="act_delete">🗑 <span class="del-lbl412" data-i18n="act_delete">Delete</span></button>' : "") + /* [RP-V7.409] your own post — delete it right here */
-            '</div>'; /* [RP-V7.107] reactions removed everywhere (Branden) */
+            '</div>' + (p.srv ? '<div class="rx-row" data-rx864row="1"></div>' : ""); /* [RP-V7.864] reactions RE-ACTIVATED (Branden's fresh order, Dec 29, 2026 — explicitly reversing the V7.107 removal) */
           card.querySelector(".like").addEventListener("click", function () { momToggleLike(p.id); });
           /* [RP-V7.123] in-card set flip (manual only — no auto-advance in feeds) */
           card.querySelectorAll("[data-momflip]").forEach(function (z) {
@@ -34554,6 +34587,19 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           }
           feed.appendChild(card);
         });
+        /* [RP-V7.864] paint this render's reaction rows — ONE batch fetch for every server photo post on screen */
+        (function () {
+          var rows864 = feed.querySelectorAll("[data-rx864row]");
+          if (!rows864.length) return;
+          var ids864 = Moments.posts.filter(function (p) { return p.srv; }).map(function (p) { return p.id; });
+          rxFetchPhotos(ids864, function () {
+            rows864.forEach(function (r) {
+              var card864 = r.closest ? r.closest("[data-mid]") : null;
+              var pid864 = card864 ? card864.getAttribute("data-mid") : "";
+              if (pid864) rxRenderRow(r, "photo", pid864);
+            });
+          });
+        })();
       }
       /* [RP-V7.252] Count-only refresh for the Photos feed: a fetch
          that returns the same posts with different counters updates
@@ -35481,7 +35527,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         rest.innerHTML =
           '<div class="reel-shade"></div>' +
           '<div class="reel-meta"><span class="reel-author"' + rpProfAttrs259(item) + '>' + escHtml(item.author) + (window.rpCollabByline453 ? window.rpCollabByline453(item) : "") + '</span><span class="reel-when">' + escHtml(reelWhen(item.createdAt)) + (item.urls.length > 1 ? /* [RP-V7.453] dual byline on accepted collabs */ " · <svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"14.5\" rx=\"2.5\"/><circle cx=\"9\" cy=\"10\" r=\"1.8\"/><path d=\"m5 17.8 4.3-4.3 3 3 3.5-3.5 3.2 3.2\"/></svg> " + item.urls.length + " photos" : " · 📸 Photo") + "</span>" +
-          (item.caption ? '<p class="reel-cap">' + reelCaptionHtml(item.caption, "photos") + "</p>" : "") + postMetaLineHtml156(item) + rpPhotoMusicChip123(item) + "</div>" + // [RP-V7.258] pager photo card: photos context
+          (item.caption ? '<p class="reel-cap">' + reelCaptionHtml(item.caption, "photos") + "</p>" : "") + postMetaLineHtml156(item) + rpPhotoMusicChip123(item) + '<div class="rx-row" data-rx864row="1"></div>' + "</div>" + // [RP-V7.258] pager photo card: photos context // [RP-V7.864] reactions re-activated
           '<div class="reel-rail"><span class="reel-ava"' + rpProfAttrs259(item) + ' style="background:' + reelAvColor(item.author) + '">' + escHtml(initialsOf(item.author)) + "</span>" +
             '<button class="reel-act like pp-heart' + (item.myLiked ? " liked" : "") + '" type="button">' + RPICO.heart + '<span class="lc">' + (item.likes || 0) + "</span></button>" +
             '<button class="reel-act cmt pp-cmt" type="button">' + RPICO.comment + '<span class="cc">' + (item.commentCount || 0) + "</span></button>" +
@@ -35494,6 +35540,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           "</div>";
         while (rest.firstChild) card.appendChild(rest.firstChild);
         rpPhotoActsWire123(item, card);
+        var rxp864 = card.querySelector("[data-rx864row]"); if (rxp864 && item.postId) { rxFetchPhotos([item.postId], function () { rxRenderRow(rxp864, "photo", item.postId); }); } // [RP-V7.864]
         var ab846 = card.querySelector(".rp-about451"); // [RP-V7.846] the ••• menu for this card
         if (ab846) ab846.addEventListener("click", function () {
           if (typeof window.rpPhotoAbout846 !== "function") return;
@@ -37927,6 +37974,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           '<div class="reel-meta"><span class="reel-author"' + rpProfAttrs259(item) + '>' + escHtml(item.author) + (window.rpCollabByline453 ? window.rpCollabByline453(item) : "") + '</span><span class="reel-when">' + reelWhen(item.createdAt) + "</span>" + /* [RP-V7.453] dual byline on accepted collabs */
           (item.caption ? '<p class="reel-cap">' + reelCaptionHtml(item.caption, "reels") + "</p>" : "") + postMetaLineHtml156(item) + chip + provHtml + // [RP-V7.258] pager reel card: reels context
           (item.musicTrackId ? '<div class="reel-sound rp-snd" data-tid="' + escHtml(item.musicTrackId) + '" role="button" title="Open sound page" data-i18n-ti="rail_open_sound"><span>♪ ' + escHtml(window.rpTrackName ? window.rpTrackName(item.musicTrackId) : rpT("about_plaza_sound")) + '</span><button type="button" class="rp-sndfav" data-tid="' + escHtml(item.musicTrackId) + '" aria-label="Favorite this sound" data-i18n-al="rail_fav_sound_al">☆</button></div>' : (item.soundId ? '<div class="reel-sound rp-osnd" data-sid="' + escHtml(item.soundId) + '" role="button" title="Open sound page" data-i18n-ti="rail_open_sound"><span>♪ ' + escHtml(item.soundName || rpT("about_original_sound_name")) + ' · ' + escHtml(item.soundOwnerName || "") + '</span></div>' : '<div class="reel-sound"><span>' + rpTf("about_original_sound", { name: escHtml(item.author) }) + "</span></div>")) /* [RP-V7.335] a registered member sound gets its real credit + page */ + crChip286 + (item.eventChip ? '<div class="reel-sound rp-evchip554" data-evchip554="' + escHtml(item.eventChip.id) + '" role="button" title="Open this LIVE Event"><span>📅 LIVE Event · ' + escHtml(window.rpEventChipWhen554 ? window.rpEventChipWhen554(item.eventChip.startsAt) : "") + '</span></div>' : "") /* [RP-V7.554] the attached event's chip, under the sound credit */ + // [RP-V7.286]
+          (item.server ? '<div class="rx-row" data-rx864row="1"></div>' : "") + // [RP-V7.864] reactions re-activated, tap-based (tap=play/pause, double-tap=like and tap-to-show chrome are taken — no long-press on the video)
           "</div>" +
           '<div class="reel-rail">' + avHtml +
             '<button class="reel-act like' + (lk.liked ? " liked" : "") + '" type="button">' + RPICO.heart + '<span class="lc">' + lk.count + "</span></button>" +
@@ -37939,6 +37987,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
             '<button class="reel-act rp-about451" type="button" aria-label="About this reel" data-i18n-al="about_title"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>' + /* [RP-V7.451] the About door */ /* [RP-V7.846] now the FULL action set lives behind it */
           "</div>" +
           '<div class="reel-progress"><div class="reel-progress-track"><div class="reel-progress-fill"></div></div></div>';
+        var rxr864 = card.querySelector("[data-rx864row]"); if (rxr864 && item.server) { rxSeed("reel", item.id, item.reactions, item.myReactions); rxRenderRow(rxr864, "reel", item.id); } // [RP-V7.864]
         var vMine = card.querySelector('[data-rv="mine"]') || card.querySelector("video");
         var vSrc = card.querySelector('[data-rv="src"]');
         if (vSrc && item.sourceUrl) vSrc.src = item.sourceUrl;
@@ -38476,7 +38525,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       function rpCmt497Heart497(on) {
         return '<svg viewBox="0 0 24 24" fill="' + (on ? "var(--rose)" : "none") + '" stroke="' + (on ? "var(--rose)" : "currentColor") + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.7 5c1.7 0 3.3.9 4.3 2.4C13 5.9 14.6 5 16.3 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z"/></svg>';
       }
-      function rpCmt497RowHtml(c, sub) {
+      function rpCmt497RowHtml(c, sub, parent864) { // [RP-V7.864] parent864 = the thread parent (quote look for replies)
         var st = rpCmt497; if (!st) return "";
         var cid = c.cid || "";
         var canAct = !!(st.cfg.canInteract && cid);
@@ -38485,10 +38534,14 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           '<span class="cmt497-ava"' + (st.cfg.ctx604 && cid ? ' data-cmt604-ava="' + escHtml(cid) + '"' : '') + '>' + personFace({ name: c.name || rpT("name_someone"), photo: c.avatar || null }, "cmt497-face") + '</span>' +
           '<div class="cmt497-main">' +
           '<div class="cmt497-name' + (c.prem692 ? " prem692-gold" : c.gn681 ? " gn681-gold" : "") + '">' + escHtml(c.name || rpT("name_someone")) + (c.glv ? rpGifterBadge338(c.glv) : "") + (c.prem692 ? '<span class="prem692-badge">⭐ PREMIUM</span>' : "") + (c.byAuthor ? '<span class="cmt497-creator">' + rpT("cmt_creator") + '</span>' : "") + '</div>' + // [RP-V7.681] Golden Name paints the commenter's name gold
+          (sub && parent864 ? '<div class="rp864-cquote">↩ ' + escHtml(parent864.name || "") + ": " + escHtml(String(parent864.text || "").slice(0, 60)) + (String(parent864.text || "").length > 60 ? "…" : "") + "</div>" : "") + // [RP-V7.864] quote look: the parent's own words ride the reply row (render-only — parentId already links them)
           (c.text ? '<p class="cmt497-text">' + rpLinkifyRaw259(c.text, st.cfg.linkMode || "reels") + '</p>' : "") +
           (c.photo ? '<img class="cmt497-photo" src="' + escHtml(c.photo) + '" alt="" loading="lazy" data-cmt497-img="' + escHtml(c.photo) + '"/>' : "") +
           '<div class="cmt497-meta"><span class="cmt497-when">' + escHtml(reelWhen(c.ts)) + '</span>' +
           (canAct ? '<button type="button" class="cmt497-replybtn" data-cmt497-reply="' + escHtml(cid) + '">' + rpT("act_reply") + '</button>' : "") + (st.cfg.ctx604 && cid ? '<button type="button" class="cmt497-replybtn cmt604-menubtn" data-cmt604-menu="' + escHtml(cid) + '" aria-label="Comment options">•••</button>' : "") + '</div>';
+        if (cid && c.reactions && Object.keys(c.reactions).length) { // [RP-V7.864] reaction counts under the comment; mine lit
+          h += '<div class="rp864-crx">' + Object.keys(c.reactions).map(function (e864) { return '<button type="button" data-crx864="' + escHtml(cid) + '" data-crx864e="' + escHtml(e864) + '"' + (c.myReaction === e864 ? ' class="mine"' : "") + ">" + escHtml(e864) + " " + c.reactions[e864] + "</button>"; }).join("") + "</div>";
+        }
         if (st.cfg.ctx604 && Array.isArray(c.reelReplies) && c.reelReplies.length && window.rpCmt604ReelRowHtml) {
           h += '<div class="cmt604-reelrows">' + c.reelReplies.map(function (rr) { return window.rpCmt604ReelRowHtml(rr); }).join("") + '</div>'; // [RP-V7.604] video replies under the comment, resolved live server-side
         }
@@ -38497,7 +38550,7 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           if (th.length && !st.expanded[cid]) {
             h += '<button type="button" class="cmt497-viewrep" data-cmt497-toggle="' + escHtml(cid) + '"><span class="cmt497-vline"></span>' + rpTf(th.length === 1 ? "cmt_view_reply" : "cmt_view_replies", { n: th.length }) + ' <span class="cmt497-chev">⌄</span></button>';
           } else if (th.length) {
-            h += '<div class="cmt497-threads">' + th.map(function (r) { return rpCmt497RowHtml(r, true); }).join("") +
+            h += '<div class="cmt497-threads">' + th.map(function (r) { return rpCmt497RowHtml(r, true, c); }).join("") +
               '<button type="button" class="cmt497-viewrep" data-cmt497-toggle="' + escHtml(cid) + '"><span class="cmt497-vline"></span>' + rpT("cmt_hide_replies") + ' <span class="cmt497-chev">⌃</span></button></div>';
           }
         }
@@ -38572,6 +38625,23 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         return fd;
       }
       window.rpCmt498Form = rpCmt498Form; // the V7.409 lightbox module's feed adapter builds its body through this bridge
+      /* [RP-V7.864] Comment reaction toggle through the ONE server
+         endpoint (all three comment stores resolve server-side). */
+      function rpCmt864React(cid, emoji, cObj) {
+        var st = rpCmt497; if (!st || !st.cfg.ctx604 || !cid || !emoji) return;
+        var tk = st.cfg.token ? st.cfg.token() : "";
+        if (!tk) { toast("Sign in to react."); return; }
+        fetch("/api/comment/react", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tk },
+          body: JSON.stringify({ kind: st.cfg.ctx604.kind, id: st.cfg.ctx604.postId, cid: cid, emoji: emoji })
+        }).then(function (r) { return r.json().catch(function () { return null; }); })
+          .then(function (j) {
+            if (rpCmt497 !== st) return;
+            if (j && j.ok) { cObj.reactions = j.reactions || {}; cObj.myReaction = j.myReaction || null; rpCmt497Render(false); }
+            else toast((j && j.error) || "That reaction didn't land.");
+          }).catch(function () { toast("That reaction didn't land — check your connection."); });
+      }
       function rpCmt497Send() {
         var st = rpCmt497; if (!st || st.sending) return;
         var inp = $("cmt497Input");
@@ -38653,6 +38723,13 @@ window.rpCopyText760 = function (text, onOk, onFail) {
           function closest(sel) { var n = t; while (n && n !== listEl) { if (n.matches && n.matches(sel)) return n; n = n.parentNode; } return null; }
           var imgB = closest("[data-cmt497-img]"); // [RP-V7.498] tap a comment photo → full-screen view
           if (imgB) { rpCmt498View(imgB.getAttribute("data-cmt497-img")); return; }
+          var crxB864 = closest("[data-crx864]"); // [RP-V7.864] tap a reaction chip = toggle/switch my reaction on that comment
+          if (crxB864) {
+            var crCid864 = crxB864.getAttribute("data-crx864"), crEm864 = crxB864.getAttribute("data-crx864e"), crC864 = null;
+            (st.cfg.comments || []).forEach(function (x8) { if (x8 && x8.cid === crCid864) crC864 = x8; });
+            if (crC864) rpCmt864React(crCid864, crEm864, crC864);
+            return;
+          }
           var likeB = closest("[data-cmt497-like]");
           if (likeB) {
             var cid = likeB.getAttribute("data-cmt497-like");
@@ -39005,6 +39082,8 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         '<button type="button" class="cmt604-mrow" data-cmt604-act="reel">🎬<span>Reply with a reel</span></button>' +
         '<button type="button" class="cmt604-mrow" data-cmt604-act="story" hidden>📖<span>Add to story</span></button>' +
         '<button type="button" class="cmt604-mrow" data-cmt604-act="share">↗<span>Share</span></button>' +
+        '<div class="cmt864-rxrow">' + ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉"].map(function (e864) { return '<button type="button" data-cmt864e="' + e864 + '"' + (c.myReaction === e864 ? ' class="mine"' : "") + ">" + e864 + "</button>"; }).join("") + "</div>" + // [RP-V7.864] reaction strip in the existing menu (the 550ms hold already opens it — no new gesture)
+        '<button type="button" class="cmt604-mrow" data-cmt604-act="copy864">📋<span>Copy text</span></button>' + // [RP-V7.864]
         '<div class="cmt604-mcond" data-cmt604-cond><div class="cmt604-load">Loading…</div></div>' +
         '<button type="button" class="cmt604-mrow cancel" data-cmt604-close>Cancel</button>' +
         '</div>';
@@ -39074,6 +39153,25 @@ window.rpCopyText760 = function (text, onOk, onFail) {
         closeOverlay604();
         toast604(j.deduped ? "Already reported — the owner has it." : "Reported — the owner will take a look.");
       }).catch(function () { toast604("Couldn't file that report."); });
+    }
+    /* [RP-V7.864] Copy + react from the comment menu. */
+    function doCopy864(cid) {
+      var c = findComment(cid);
+      if (!c) return;
+      var txt = String(c.text || "");
+      if (window.rpCopyText760) window.rpCopyText760(txt, function () { toast604("Copied ✓"); }, function () { toast604("Couldn't copy."); });
+      else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { toast604("Copied ✓"); }, function () { toast604("Couldn't copy."); });
+      else toast604("Couldn't copy.");
+    }
+    function doReact864(cid, emoji) {
+      api604("/api/comment/react", { method: "POST", body: { kind: curCtx.kind, id: curCtx.postId, cid: cid, emoji: emoji } }).then(function (j) {
+        if (!j || !j.ok) { toast604((j && j.error) || "That reaction didn't land."); return; }
+        var c = findComment(cid);
+        if (c) { c.reactions = j.reactions || {}; c.myReaction = j.myReaction || null; }
+        closeOverlay604();
+        toast604("Reaction saved ✓");
+        if (closeCommentSheet604()) reopenThread604();
+      }).catch(function () { toast604("That reaction didn't land."); });
     }
     function doShare604(cid) {
       var menuBtn = document.querySelector('#cmt497List [data-cmt604-menu="' + cid + '"]');
@@ -39201,9 +39299,12 @@ window.rpCopyText760 = function (text, onOk, onFail) {
       }
       var reason = closest("[data-cmt604-reason]");
       if (reason) { if (overlayCid) doReport604(overlayCid, reason.getAttribute("data-cmt604-reason")); return; }
+      var rxB864 = closest("[data-cmt864e]"); // [RP-V7.864]
+      if (rxB864 && overlayCid) { doReact864(overlayCid, rxB864.getAttribute("data-cmt864e")); return; }
       var act = closest("[data-cmt604-act]");
       if (act && overlayCid) {
         var a = act.getAttribute("data-cmt604-act");
+        if (a === "copy864") { doCopy864(overlayCid); closeOverlay604(); return; }
         if (a === "reel") doReplyReel604(overlayCid);
         else if (a === "story") addToStory604(overlayCid);
         else if (a === "share") doShare604(overlayCid);
@@ -87093,12 +87194,12 @@ button.rp72-chip{ cursor:pointer; }
   }
 
   /* ---------------- conversation ---------------- */
-  var conv = { userId: "", name: "", timer: null, msgs: [], blocked: false, loaded: false, deleted: false, disap: null, theme: null }; // [RP-V7.442] disap: the pair's disappearing setting, mirrored from the thread fetch // [RP-V7.444] theme: the pair's chat color, same mirror
+  var conv = { userId: "", name: "", timer: null, msgs: [], blocked: false, loaded: false, deleted: false, disap: null, theme: null, replyTo864: null, rxSig864: "" }; // [RP-V7.864] replyTo864 = the armed quote-reply target; rxSig864 = reaction signature for the poll re-render // [RP-V7.442] disap: the pair's disappearing setting, mirrored from the thread fetch // [RP-V7.444] theme: the pair's chat color, same mirror
   function stopPoll() { if (conv.timer) { clearInterval(conv.timer); conv.timer = null; } }
   function openConversation(userId, name) {
     if (!userId || !acctRec()) return;
     stopPoll();
-    conv.userId = userId; conv.name = name || rpT("name_friend"); conv.msgs = []; conv.blocked = false; conv.loaded = false; conv.deleted = false; conv.disap = null; conv.theme = null; // [RP-V7.444]
+    conv.userId = userId; conv.name = name || rpT("name_friend"); conv.msgs = []; conv.blocked = false; conv.loaded = false; conv.deleted = false; conv.disap = null; conv.theme = null; conv.replyTo864 = null; conv.rxSig864 = ""; // [RP-V7.444] // [RP-V7.864]
     renderConversation();
     loadThread();
     conv.timer = setInterval(function () {
@@ -87126,6 +87227,7 @@ button.rp72-chip{ cursor:pointer; }
       '<div class="rpdm-disap442" id="rpDmDisap442" hidden></div>' + // [RP-V7.442] slim chip: the active disappearing mode, visible to both sides while on
       '<div class="rpdm-msgs" id="rpDmMsgs"><div class="rpdm-empty">' + esc(rpT("gen_loading")) + '</div></div>' +
       '<div id="rpDmBlockedNote"></div>' +
+      '<div class="rpdm-replybar864" id="rpDmReplyBar864" hidden><span id="rpDmReplyTxt864"></span><button type="button" id="rpDmReplyX864" aria-label="Cancel reply">×</button></div>' + // [RP-V7.864] quote-reply bar above the composer (the cmt497ReplyBar pattern)
       '<div class="rpdm-react249" id="rpDmReactRow">' + // [RP-V7.249] quick-react chips — one tap sends the emoji as a real message (wired below)
       ["❤️", "😂", "👍", "🤙"].map(function (e249) { return '<button type="button" class="rpdm-rchip249" data-react249="' + e249 + '" aria-label="' + esc(rpTf("dm_send_emoji_aria", { e: e249 })) + '">' + e249 + "</button>"; }).join("") +
       "</div>" +
@@ -87141,6 +87243,8 @@ button.rp72-chip{ cursor:pointer; }
       "</div></div>";
     window.openSheet(html);
     dmPresKey471 = ""; // [RP-V7.471] fresh header DOM — the next loadThread repaints presence
+    var rx864 = $("rpDmReplyX864"); if (rx864) rx864.addEventListener("click", function () { conv.replyTo864 = null; dmPaintReply864(); var inp864 = $("rpDmInput"); if (inp864) inp864.focus(); }); // [RP-V7.864]
+    dmPaintReply864(); // [RP-V7.864]
     var ovDm = document.getElementById("overlay"); // [RP-V7.222] full-screen flag (CSS above)
     if (ovDm) ovDm.classList.add("rpdm-full");
     var back = $("rpDmBack");
@@ -87186,6 +87290,23 @@ button.rp72-chip{ cursor:pointer; }
     var inp = $("rpDmInput");
     if (inp) inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); sendCurrent(); } });
   }
+  /* [RP-V7.864] The quote-reply bar: who/what is being answered, × cancels. */
+  function dmPaintReply864() {
+    var bar = $("rpDmReplyBar864"), txt = $("rpDmReplyTxt864");
+    if (!bar || !txt) return;
+    if (!conv.replyTo864) { if (!bar.hidden) bar.hidden = true; return; }
+    var who864 = conv.replyTo864.from === myId() ? "yourself" : (conv.name || "them");
+    txt.textContent = "↩ Replying to " + who864 + ": " + String(conv.replyTo864.text || "").slice(0, 60);
+    if (bar.hidden) bar.hidden = false;
+  }
+  /* [RP-V7.864] Back to the conversation view WITHOUT the full
+     openConversation reset (which would drop the armed reply state):
+     rebuild the conversation DOM from the live conv state. */
+  function dmShowConv864() {
+    renderConversation();
+    renderMessages();
+    dmPaintReply864();
+  }
   function renderMessages() {
     var box = $("rpDmMsgs");
     if (!box) return;
@@ -87205,6 +87326,18 @@ button.rp72-chip{ cursor:pointer; }
       } else {
         inner = esc(m.text);
       }
+      if (m.replyTo) {
+        // [RP-V7.864] Quote-reply block (the .rpdm-storyref card shape):
+        // the server resolved the reference live — a deleted/expired
+        // original arrives as unavailable and shows exactly that.
+        var qLabel864;
+        if (m.replyTo.unavailable) qLabel864 = "<span>Original message unavailable</span>";
+        else {
+          var qWho864 = m.replyTo.from === mine ? "You" : esc(conv.name || "");
+          qLabel864 = "<span><b>" + qWho864 + "</b> " + esc(String(m.replyTo.text || "").slice(0, 80)) + "</span>";
+        }
+        inner = '<span class="rpdm-storyref rp864-quote">' + qLabel864 + "</span>" + inner;
+      }
       if (m.storyRef && m.storyRef.url) {
         // [RP-V7.354] Story reply: the bubble carries the story it
         // answers (a server-verified reference) as a thumbnail card.
@@ -87216,8 +87349,12 @@ button.rp72-chip{ cursor:pointer; }
       }
       var hold442 = m.id ? ' data-dmhold442="1" data-dmmid442="' + esc(m.id) + '"' : ""; // [RP-V7.442]
       var exp442 = (m.exp || m.expAfterView) ? '<span class="rpdm-exp442" title="' + esc(rpT("dm_disappearing")) + '">⏳</span>' : "";
-      return '<div class="rpdm-bub ' + (meSide ? "me" : "them") + '"' + hold442 + ">" + inner + exp442 +
-        '<span class="rpdm-btime">' + esc(clockText(m.at)) + "</span></div>";
+      var rx864 = "";
+      if (m.reactions && Object.keys(m.reactions).length) { // [RP-V7.864] counts under the bubble; my own pick lit
+        rx864 = '<div class="rpdm-rx864">' + Object.keys(m.reactions).map(function (e864) { return "<span" + (m.myReaction === e864 ? ' class="mine"' : "") + ">" + esc(e864) + " " + m.reactions[e864] + "</span>"; }).join("") + "</div>";
+      }
+      return '<div class="rpdm-wrap864 ' + (meSide ? "me" : "them") + '"><div class="rpdm-bub ' + (meSide ? "me" : "them") + '"' + hold442 + ">" + inner + exp442 +
+        '<span class="rpdm-btime">' + esc(clockText(m.at)) + "</span></div>" + rx864 + "</div>";
     }).join("");
     /* [RP-V7.442] Hold a bubble -> its options sheet. The lookup is
        by message id against the live conv.msgs at fire time, so a
@@ -87257,6 +87394,12 @@ button.rp72-chip{ cursor:pointer; }
       var had = conv.loaded;
       var grew = !had || msgs.length !== conv.msgs.length ||
         (msgs.length && conv.msgs.length && msgs[msgs.length - 1].id !== conv.msgs[conv.msgs.length - 1].id);
+      // [RP-V7.864] a partner's reaction (or a quote target expiring)
+      // changes no ids and no count — signature it so the 5s poll
+      // repaints it, guarded like every other poll write (V7.226).
+      var rxSig864 = msgs.map(function (m8) { return m8.id + ":" + (m8.myReaction || "") + ":" + Object.keys(m8.reactions || {}).map(function (k8) { return k8 + (m8.reactions || {})[k8]; }).join(",") + ":" + (m8.replyTo ? (m8.replyTo.unavailable ? "u" : "q") : ""); }).join("|");
+      var grewRx864 = rxSig864 !== conv.rxSig864;
+      conv.rxSig864 = rxSig864;
       conv.msgs = msgs;
       conv.loaded = true;
       conv.blocked = !!r.json.blocked;
@@ -87283,7 +87426,7 @@ button.rp72-chip{ cursor:pointer; }
       if (attB) attB.disabled = conv.blocked || conv.deleted;
       var camB249 = $("rpDmCam249"); // [RP-V7.249]
       if (camB249) camB249.disabled = conv.blocked || conv.deleted;
-      if (grew || !had) renderMessages();
+      if (grew || !had || grewRx864) renderMessages();
       api("/api/dm/read", "POST", { userId: conv.userId }).then(function () { refreshBadge(); });
     });
   }
@@ -87295,8 +87438,10 @@ button.rp72-chip{ cursor:pointer; }
     var text = (inp.value || "").trim();
     if (!text) return;
     inp.value = "";
-    api("/api/dm/send", "POST", { to: conv.userId, text: text }).then(function (r) {
+    var replyToId864 = conv.replyTo864 ? conv.replyTo864.id : null; // [RP-V7.864]
+    api("/api/dm/send", "POST", { to: conv.userId, text: text, replyToId: replyToId864 }).then(function (r) {
       if (r.json && r.json.ok && r.json.message) {
+        conv.replyTo864 = null; dmPaintReply864(); // [RP-V7.864] the quote is spent
         conv.msgs.push(r.json.message);
         renderMessages();
         api("/api/dm/read", "POST", { userId: conv.userId });
@@ -87412,13 +87557,37 @@ button.rp72-chip{ cursor:pointer; }
     var mine = msg.from === myId();
     var isMedia = !!(msg.media && msg.media.url);
     var html = '<h3 style="margin:4px 0">' + esc(rpT("dm_msg_title")) + '</h3>' +
+      // [RP-V7.864] the reaction bar across the TOP of the EXISTING hold
+      // sheet (no new gesture — the 500ms hold already opens this sheet)
+      '<div class="dmrx864-bar">' + ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉"].map(function (e864) { return '<button type="button" data-dmrx864="' + e864 + '"' + (msg.myReaction === e864 ? ' class="mine"' : "") + ">" + e864 + "</button>"; }).join("") + "</div>" +
       '<div class="btn-row" style="flex-direction:column;align-items:stretch;gap:8px;margin-top:8px;">' +
+      (!msg.sys ? '<button type="button" class="btn-mini" id="rpDmMsgReply864" style="padding:12px;">↩ Reply</button>' : "") + // [RP-V7.864] quote-reply
       (mine ? '<button type="button" class="btn-mini" id="rpDmMsgDel442" style="padding:12px;">' + esc(rpT("dm_delete_btn")) + '</button>' : "") +
       ((isMedia && msg.media.kind === "video") ? '<button type="button" class="btn-mini" id="rpDmMsgSave442" style="padding:12px;">⬇ Save video</button>' : "") + /* [RP-V7.512] */
       (!isMedia ? '<button type="button" class="btn-mini" id="rpDmMsgCopy442" style="padding:12px;">' + esc(rpT("dm_copy_text")) + '</button>' : "") +
       '<button type="button" class="btn-mini" id="rpDmMsgCancel442" style="padding:12px;">' + esc(rpT("gen_cancel")) + '</button>' +
       "</div>";
     window.openSheet(html);
+    // [RP-V7.864] reaction taps: POST, fold the server's public shape
+    // back into the live message, repaint in place.
+    document.querySelectorAll("[data-dmrx864]").forEach(function (rb864) {
+      rb864.addEventListener("click", function () {
+        var emoji864 = rb864.getAttribute("data-dmrx864");
+        api("/api/dm/react", "POST", { partnerId: conv.userId, messageId: msg.id, emoji: emoji864 }).then(function (r) {
+          if (r.json && r.json.ok && r.json.message) {
+            msg.reactions = r.json.message.reactions; msg.myReaction = r.json.message.myReaction;
+            toast2("Reaction saved ✓", 1600);
+          } else toast2((r.json && r.json.error) || "That reaction didn't land", 3000);
+          dmShowConv864();
+        });
+      });
+    });
+    var rp864 = $("rpDmMsgReply864"); // [RP-V7.864] arm the quote, back to the composer
+    if (rp864) rp864.addEventListener("click", function () {
+      conv.replyTo864 = { id: msg.id, from: msg.from, text: msg.text || "" };
+      dmShowConv864();
+      var inp864 = $("rpDmInput"); if (inp864) { try { inp864.focus(); } catch (e) { } }
+    });
     var del = $("rpDmMsgDel442");
     if (del) del.addEventListener("click", function () {
       if (del.getAttribute("data-confirm") !== "1") {
@@ -131079,6 +131248,110 @@ html.rp-day .mom-mode.on { color: #050505 !important; }
 })();
 </script>
 <!-- ================= [/RP-V7.847] ================= -->
+
+<script>
+/* [RP-V7.864] LIVE CHAT reactions bridge (Branden, Dec 29, 2026 — "All
+   of it, live chat too"). The server mints a per-message id (mid864) in
+   the chat relay and keeps the last ~100 messages per room IN MEMORY
+   ONLY; this bridge gives each live-chat row a 550ms HOLD (movement
+   cancels, the trailing tap is swallowed — the dmHold442 discipline)
+   that opens a reaction sheet with the Plaza-wide 8-emoji set + Copy.
+   A plain TAP still opens the sender's player card (unchanged wire in
+   pushLiveComment). Reaction counts render as an INLINE span inside
+   the row's own text body — no block, no padding — so row heights and
+   the V7.838 chat-band seat math are untouched. One reaction per
+   member per message: a different emoji switches, the same removes. */
+(function () {
+  "use strict";
+  var SET864 = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉"];
+  var mine864 = {};
+  var counts864 = {};
+  var rows864 = {};
+  function sock864() { try { return window.rpSocket ? window.rpSocket() : null; } catch (e) { return null; } }
+  var bound864 = null;
+  setInterval(function () {
+    var sk = sock864();
+    if (sk && sk !== bound864) { bound864 = sk; try { sk.on("chat-reaction", onRx864); } catch (e) { } }
+  }, 1500);
+  function onRx864(d) {
+    if (!d || !d.mid) return;
+    counts864[d.mid] = d.counts || {};
+    if (Object.prototype.hasOwnProperty.call(d, "mine")) mine864[d.mid] = d.mine || null;
+    paint864(d.mid);
+  }
+  function paint864(mid) {
+    var rec = rows864[mid];
+    if (!rec || !rec.row || !rec.row.isConnected) return;
+    var body = rec.row.querySelector(".lv-cbody");
+    if (!body) return;
+    var c = counts864[mid] || {};
+    var keys = Object.keys(c);
+    var sp = body.querySelector(".lv-rx864");
+    if (!keys.length) { if (sp) sp.remove(); return; }
+    if (!sp) { sp = document.createElement("span"); sp.className = "lv-rx864"; body.appendChild(sp); }
+    var txt = " · " + keys.map(function (e) { return e + " " + c[e] + (mine864[mid] === e ? " ✓" : ""); }).join(" ");
+    if (sp.textContent !== txt) sp.textContent = txt;
+  }
+  function swallow864() {
+    var h = function (e) { e.preventDefault(); e.stopPropagation(); };
+    document.addEventListener("click", h, { capture: true, once: true });
+    setTimeout(function () { document.removeEventListener("click", h, { capture: true }); }, 800);
+  }
+  function esc864(t) { var d = document.createElement("div"); d.textContent = String(t == null ? "" : t); return d.innerHTML; }
+  function openRx864(mid) {
+    var rec = rows864[mid];
+    if (!rec || typeof window.openSheet !== "function") return;
+    var html = '<h3 style="margin:4px 0">React</h3>' +
+      '<p class="age-note" style="margin:2px 0 6px;">' + esc864(String(rec.text || "").slice(0, 90)) + "</p>" +
+      '<div class="dmrx864-bar">' + SET864.map(function (e) { return '<button type="button" data-lvrx864="' + e + '"' + (mine864[mid] === e ? ' class="mine"' : "") + ">" + e + "</button>"; }).join("") + "</div>" +
+      '<div class="btn-row" style="flex-direction:column;align-items:stretch;gap:8px;">' +
+      '<button type="button" class="btn-mini" id="lvRxCopy864" style="padding:12px;">📋 Copy text</button>' +
+      '<button type="button" class="btn-mini" id="lvRxCancel864" style="padding:12px;">Cancel</button></div>';
+    window.openSheet(html);
+    document.querySelectorAll("[data-lvrx864]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var sk = sock864();
+        if (sk) sk.emit("chat-react", { mid: mid, emoji: b.getAttribute("data-lvrx864") });
+        if (window.closeSheet) window.closeSheet();
+      });
+    });
+    var cp = document.getElementById("lvRxCopy864");
+    if (cp) cp.addEventListener("click", function () {
+      var txt = String(rec.text || "");
+      if (window.rpCopyText760) window.rpCopyText760(txt, function () { if (window.toast) window.toast("Copied ✓", 1800); }, function () { });
+      else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+      if (window.closeSheet) window.closeSheet();
+    });
+    var cc = document.getElementById("lvRxCancel864");
+    if (cc) cc.addEventListener("click", function () { if (window.closeSheet) window.closeSheet(); });
+  }
+  window.RP864Live = {
+    attach: function (row, mid, text) {
+      if (!row || !mid) return;
+      rows864[mid] = { row: row, text: text };
+      row.setAttribute("data-mid864", mid);
+      var keys = Object.keys(rows864);
+      if (keys.length > 80) for (var i = 0; i < keys.length - 60; i++) { var r0 = rows864[keys[i]]; if (r0 && (!r0.row || !r0.row.isConnected)) delete rows864[keys[i]]; }
+      var timer = null, sx = 0, sy = 0;
+      row.addEventListener("pointerdown", function (e) {
+        sx = e.clientX; sy = e.clientY;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () {
+          timer = null;
+          if (!row.isConnected) return;
+          swallow864();
+          openRx864(mid);
+        }, 550);
+      });
+      row.addEventListener("pointermove", function (e) { if (timer && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) { clearTimeout(timer); timer = null; } });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) { row.addEventListener(ev, function () { if (timer) { clearTimeout(timer); timer = null; } }); });
+      row.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      paint864(mid);
+    },
+    _test864: { onRx: onRx864, counts: counts864, mine: mine864, rows: rows864, openRx: openRx864 }
+  };
+})();
+</script>
 
 </body>
 </html>
