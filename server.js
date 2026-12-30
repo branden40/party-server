@@ -151,6 +151,9 @@ function storeWriteJson(file, obj) {
 const players = new Map();
 // socket.id -> recent chat timestamps (spam protection)
 const chatTimes = new Map();
+// [RP-V7.864] Live-chat reactions: in-memory per-room message map (NO disk) + mint counter.
+const liveChatRx864 = new Map();
+let liveChatSeq864 = 0;
 const clientKeys = new Map(); // [RP-V7.24] socket.id -> stable per-device key from the client's join
 // [RP-V7.28] Server-side LIVE REGISTRY: devKey -> { key, room, name, title,
 // topic, photo, startedAt, lastBeat }. The old discovery model filed a host
@@ -12697,11 +12700,17 @@ app.post("/api/reactions/toggle", (req, res) => {
   if (!emoji)
     return res.status(400).json({ ok: false, error: "Pick one emoji" });
   const uid = ctx.user.id;
+  // [RP-V7.864] New picks are restricted to the Plaza-wide 8-emoji set.
+  // A legacy (pre-864) hold outside the set may still be tapped OFF —
+  // removing is always allowed, adding outside the set is not.
+  const held864 = (map) => !!(map && typeof map === "object" && Object.keys(map).some((e) => Array.isArray(map[e]) && map[e].includes(uid) && e === emoji));
   if (kind === "reel") {
     const entry = listReels().find((r) => r.id === id);
     if (!entry) return res.status(404).json({ ok: false, error: "No such reel" });
     if (!entry.reactions || typeof entry.reactions !== "object")
       entry.reactions = {};
+    if (!reactInSet864(emoji) && !held864(entry.reactions))
+      return res.status(400).json({ ok: false, error: "Pick one of the reaction emoji" });
     if (!rxToggle(entry.reactions, uid, emoji))
       return res
         .status(400)
@@ -12712,6 +12721,8 @@ app.post("/api/reactions/toggle", (req, res) => {
   }
   const db = readPhotoReactions();
   const map = db.photos[id] || (db.photos[id] = {});
+  if (!reactInSet864(emoji) && !held864(map))
+    return res.status(400).json({ ok: false, error: "Pick one of the reaction emoji" });
   if (!rxToggle(map, uid, emoji))
     return res
       .status(400)
@@ -13334,6 +13345,13 @@ const CHANNEL_MSGS_KEEP455 = 500;
 const CHANNEL_MSGS_RETURN455 = 100;
 const CHANNEL_JOIN_AFF455 = 12; // [RP-V7.455] a follow's weight — see the header
 const CHANNEL_REACT_EMOJI455 = ["❤️", "🔥", "🙏", "😂", "😮", "👍"];
+// [RP-V7.864] ONE emoji set Plaza-wide for every NEW reaction surface
+// (Branden, Dec 29, 2026 — the set from the demo he showed): one
+// reaction per member per item, tapping a different emoji switches,
+// tapping the same one removes it (the V7.89/V7.455 rule).
+const REACT_SET864 = ["👍","❤️","😂","😮","😢","🙏","🔥","🎉"];
+function reactInSet864(e) { return REACT_SET864.indexOf(String(e || "")) >= 0; }
+function reactCounts864(map) { const counts = {}; if (map && typeof map === "object") for (const uid of Object.keys(map)) { const e = map[uid]; if (reactInSet864(e)) counts[e] = (counts[e] || 0) + 1; } return counts; }
 function readChannels455() {
   return storeReadJson(
     CHANNELS_FILE455,
@@ -14576,6 +14594,8 @@ function reelPublicComments(r, nameOf313, opts497) {
       cid: commentCid497(c), // [RP-V7.497]
       likes: likes497.length, // [RP-V7.497]
       myLike: !!(o.viewerId && likes497.includes(o.viewerId)), // [RP-V7.497]
+      reactions: reactCounts864(c && c.reactions), // [RP-V7.864] counts only — the stored account map never leaves the server
+      myReaction: (o.viewerId && c && c.reactions && typeof c.reactions === "object" && reactInSet864(c.reactions[o.viewerId])) ? c.reactions[o.viewerId] : null, // [RP-V7.864]
       parentId: (c && c.parentId) || null, // [RP-V7.497]
       photo: (c && c.photo) || null, // [RP-V7.498] comment photo — a /photos/ URL from the shared upload pipeline; legacy comments simply have none
       avatar: o.avatarOf && c && c.uid ? o.avatarOf(c.uid) : null, // [RP-V7.497]
@@ -14750,6 +14770,25 @@ function commentResolve604(req, res, body) {
   if (!c) { res.status(404).json({ ok: false, error: "Comment not found" }); return null; }
   return { kind, id, cid, t, c };
 }
+// [RP-V7.864] Comment reactions (Branden, Dec 29, 2026): one endpoint
+// for all three comment stores through the V7.604 resolver. Storage on
+// the comment record: reactions: { "<accountId>": emoji } — the channel
+// shape; one per member, a different emoji switches, the same removes.
+app.post("/api/comment/react", (req, res) => {
+  const ctx = commentCtx604(req, res);
+  if (!ctx) return;
+  const r = commentResolve604(req, res, req.body || {});
+  if (!r) return;
+  const emoji = String((req.body || {}).emoji || "");
+  if (!reactInSet864(emoji))
+    return res.status(400).json({ ok: false, error: "Pick one of the reaction emoji" });
+  const c = r.c;
+  if (!c.reactions || typeof c.reactions !== "object" || Array.isArray(c.reactions)) c.reactions = {};
+  if (c.reactions[ctx.user.id] === emoji) delete c.reactions[ctx.user.id];
+  else c.reactions[ctx.user.id] = emoji;
+  r.t.save();
+  res.json({ ok: true, kind: r.kind, id: r.id, cid: commentCid497(c), reactions: reactCounts864(c.reactions), myReaction: c.reactions[ctx.user.id] || null });
+});
 // [RP-V7.604] The story-preview popup's data: the comment author's
 // public brief + their LATEST ACTIVE story (newest item), resolved
 // from the stored comment — the client never learns or guesses a uid
@@ -25882,6 +25921,26 @@ app.get("/api/dm/threads", (req, res) => {
   if (dmDirty442) writeDms(db); // [RP-V7.442]
   res.json({ ok: true, inbox, requests, unreadTotal });
 });
+// [RP-V7.864] The public shape of one DM message: the stored reactions
+// map ({accountId: emoji}) NEVER leaves the server — clients receive
+// counts + their own pick only (the standing attribution rule). The
+// replyTo quote is resolved LIVE from the thread at read time —
+// REFERENCE ONLY, no text snapshot is ever stored, so a deleted or
+// expired original renders "unavailable" and quoted text can never
+// outlive a disappearing message (the V7.442 discipline).
+function dmMsgPublic864(m, viewerId, threadMsgs) {
+  if (!m || typeof m !== "object") return m;
+  const out = {};
+  for (const k of Object.keys(m)) { if (k !== "reactions" && k !== "replyTo") out[k] = m[k]; }
+  out.reactions = reactCounts864(m.reactions);
+  out.myReaction = (m.reactions && typeof m.reactions === "object" && reactInSet864(m.reactions[viewerId])) ? m.reactions[viewerId] : null;
+  if (m.replyTo && m.replyTo.id) {
+    const orig = Array.isArray(threadMsgs) ? threadMsgs.find((x) => x && String(x.id) === String(m.replyTo.id) && !x.sys) : null;
+    if (orig) out.replyTo = { id: String(orig.id), from: orig.from, text: String(orig.text || "").slice(0, 120) };
+    else out.replyTo = { id: String(m.replyTo.id), unavailable: true };
+  }
+  return out;
+}
 app.get("/api/dm/thread/:userId", (req, res) => {
   const ctx = requireAccount(req, res);
   if (!ctx) return;
@@ -25916,7 +25975,7 @@ app.get("/api/dm/thread/:userId", (req, res) => {
     user: gone
       ? { id: otherId, name: "Deleted user", deleted: true }
       : { id: other.id, name: other.name, presence: presenceOf471(other, ctx.user.id) }, // [RP-V7.471] thread-header Active line
-    messages: t ? t.messages : [],
+    messages: t ? t.messages.map((m) => dmMsgPublic864(m, ctx.user.id, t.messages)) : [], // [RP-V7.864] counts-only reactions + live-resolved quotes
     accepted: t ? !!t.accepted : false,
     isRequest: t ? dmIsRequestFor(socialDb, t, ctx.user.id) : false,
     blocked: dmEitherBlocked(db, ctx.user.id, otherId),
@@ -26013,9 +26072,20 @@ app.post("/api/dm/send", (req, res) => {
         url: "/photos/stories/" + st354.file,
       };
   }
+  // [RP-V7.864] Quote-reply: the client names a message IN THIS THREAD;
+  // the server stores a REFERENCE ONLY ({id, from} — no text snapshot,
+  // so the quote dies with the original; see dmMsgPublic864). A forged,
+  // foreign-thread, system or already-expired target never lands.
+  if (b.replyToId) {
+    const t864 = db.threads[dmThreadKey(ctx.user.id, other.id)];
+    const orig864 = t864 && Array.isArray(t864.messages) ? t864.messages.find((x) => x && String(x.id) === String(b.replyToId) && !x.sys) : null;
+    if (orig864 && !(orig864.exp && Date.parse(orig864.exp) <= Date.now()))
+      msg.replyTo = { id: String(orig864.id), from: orig864.from };
+  }
   dmDeliver(ctx, other, msg);
   if (adsNewThread673) { try { adsNoteMessageStart673(other.id, ctx.user); } catch (e) { } } // [RP-V7.673]
-  res.json({ ok: true, message: msg });
+  const tPub864 = readDms().threads[dmThreadKey(ctx.user.id, other.id)];
+  res.json({ ok: true, message: dmMsgPublic864(msg, ctx.user.id, tPub864 ? tPub864.messages : [msg]) }); // [RP-V7.864]
 });
 // [RP-V7.68] Send a photo or video in a DM. Auth runs BEFORE multer
 // so an unauthenticated request never writes a file; every later
@@ -26190,6 +26260,44 @@ app.get("/api/dm/blocked", (req, res) => {
     return { id, name: "Deleted user", deleted: true };
   });
   res.json({ ok: true, blocked, hiddenIds: Array.from(blockHiddenIds(ctx.user.id)) });
+});
+// [RP-V7.864] DM reactions (Branden, Dec 29, 2026): POST
+// /api/dm/react {partnerId, messageId, emoji} — cloned from the
+// channel react endpoint with the delete-message guards: the thread
+// must exist and include both parties, a blocked pair is refused,
+// system notes can't be reacted to. Storage rides the message record
+// (reactions: {accountId: emoji}) so a reaction dies with its message
+// when a disappearing message expires. One per member: a different
+// emoji switches, the same emoji removes it.
+app.post("/api/dm/react", (req, res) => {
+  const ctx = requireAccount(req, res);
+  if (!ctx) return;
+  if (isPendingDeletion(ctx.user))
+    return res.status(403).json({ ok: false, error: "This account is scheduled for deletion" });
+  const b = req.body || {};
+  const partnerId = String(b.partnerId || "");
+  const messageId = String(b.messageId || "");
+  const emoji = String(b.emoji || "");
+  if (!reactInSet864(emoji))
+    return res.status(400).json({ ok: false, error: "Pick one of the reaction emoji" });
+  const db = readDms();
+  const t = db.threads[dmThreadKey(ctx.user.id, partnerId)];
+  if (!t) return res.status(404).json({ ok: false, error: "Conversation not found" });
+  if (dmEitherBlocked(db, ctx.user.id, partnerId))
+    return res.status(403).json({ ok: false, error: "Messages are blocked between you and this person" });
+  const purged864 = dmPurgeExpired442(t, Date.now());
+  const m = Array.isArray(t.messages) ? t.messages.find((x) => x && String(x.id) === messageId) : null;
+  if (!m) {
+    if (purged864) writeDms(db);
+    return res.status(404).json({ ok: false, error: "Message not found" });
+  }
+  if (m.sys)
+    return res.status(403).json({ ok: false, error: "That note can't be reacted to" });
+  if (!m.reactions || typeof m.reactions !== "object" || Array.isArray(m.reactions)) m.reactions = {};
+  if (m.reactions[ctx.user.id] === emoji) delete m.reactions[ctx.user.id];
+  else m.reactions[ctx.user.id] = emoji;
+  writeDms(db);
+  res.json({ ok: true, message: dmMsgPublic864(m, ctx.user.id, t.messages) });
 });
 // [RP-V7.442] Hold-for-options deletes + the disappearing setting
 // (Branden, Nov 19, 2026). Delete-message is an UNSEND: only the
@@ -48030,6 +48138,31 @@ io.on("connection", (socket) => {
     socket.to(p.room).emit("player-danced", { id: p.id, dancing: p.dancing });
   });
 
+  // [RP-V7.864] Live-chat reactions: per-message ids are minted in the
+  // relay below and the last ~100 messages per room are kept IN MEMORY
+  // ONLY (mid -> {name, text, reactions:{key:emoji}}) — no disk store;
+  // the map dies with the process and each room map is dropped when it
+  // empties out of the window. One reaction per member per message.
+  socket.on("chat-react", (data = {}) => {
+    const p = players.get(socket.id);
+    if (!p) return;
+    if (!socketMayEnterRoom(socket, p.room)) return;
+    const mid = String(data.mid || "");
+    const emoji = String(data.emoji || "");
+    if (!mid || !reactInSet864(emoji)) return;
+    const roomMap = liveChatRx864.get(p.room);
+    const rec = roomMap ? roomMap.get(mid) : null;
+    if (!rec) return;
+    const key = (socket.data && socket.data.accountId) || p.id;
+    if (!key) return;
+    if (rec.reactions[key] === emoji) delete rec.reactions[key];
+    else rec.reactions[key] = emoji;
+    const counts = {};
+    for (const k of Object.keys(rec.reactions)) { const e = rec.reactions[k]; counts[e] = (counts[e] || 0) + 1; }
+    io.to(p.room).emit("chat-reaction", { mid, counts });
+    socket.emit("chat-reaction", { mid, counts, mine: rec.reactions[key] || null });
+  });
+
   // Player sends a chat message
   socket.on("chat", (data = {}) => {
     const p = players.get(socket.id);
@@ -48099,11 +48232,24 @@ io.on("connection", (socket) => {
     }
     text = filterProfanity(text);
     try { chatSignal521(p, text); } catch (e) { } // [RP-V7.521] room signals observed as they pass (share milestones, fan-club joins) — observation only, the relay below is untouched
+    // [RP-V7.864] Mint a per-message id and remember the message
+    // (in memory only) so reactions have something to attach to.
+    // The app's own \u2726PX\u2726 signals are not chat messages and
+    // get no id.
+    let mid864 = null;
+    if (!text.startsWith("\u2726PX\u2726")) {
+      mid864 = "m" + Date.now().toString(36) + (liveChatSeq864 = (liveChatSeq864 + 1) % 100000).toString(36) + Math.random().toString(36).slice(2, 6);
+      let roomMap864 = liveChatRx864.get(p.room);
+      if (!roomMap864) { roomMap864 = new Map(); liveChatRx864.set(p.room, roomMap864); }
+      roomMap864.set(mid864, { name: p.name, text, reactions: {}, at: Date.now() });
+      while (roomMap864.size > 100) roomMap864.delete(roomMap864.keys().next().value);
+    }
     io.to(p.room).emit("chat-message", {
+      mid864,
       id: p.id,
       name: p.name,
       text,
-      at: now,
+      at: Date.now(), // [RP-V7.864] was "now" — the V7.842 spam-cap edit left that name block-scoped inside the if above, so EVERY chat relay threw ReferenceError and killed the process (reproduced on the UNMODIFIED V7.861 base in this rig, boot log saved). One-word repair inside the exact emit this build extends; disclosed in BUILD.md.
       glv: gifterLevelOf338(p.acctId || (socket.data && socket.data.accountId)), // [RP-V7.338] sender's gifter level rides the relay (0 = no badge)
       gn681: goldNameActive681(socket.data && socket.data.accountId) ? 1 : 0, // [RP-V7.681] Golden Name: the sender's name renders gold in this room
       prem692: prem692Active(socket.data && socket.data.accountId) ? 1 : 0, // [RP-V7.692] Premium: badge + gold name in this room
