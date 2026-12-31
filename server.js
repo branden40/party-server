@@ -17424,10 +17424,30 @@ app.get("/api/photo/posts", (req, res) => {
   const mdb296pp = readMoney(); // [RP-V7.298] one money read feeds both access sets
   const fanAccess296pp = fanSubAccessSet296(mdb296pp, uid); // [RP-V7.296] one lookup set per request gates every locked payload below
   const clubAccess298pp = fanClubAccessSet298(mdb296pp, uid); // [RP-V7.298]
-  const posts = rawPosts99
-    .slice(0, PHOTO_POSTS_RETURN)
+  const rawSlice876 = rawPosts99.slice(0, PHOTO_POSTS_RETURN); // [RP-V7.876] the slice is named so the payload additions below can read each post's own record
+  const posts = rawSlice876
     .map((p) => photoPublicPost(p, uid, likesDb, commentsDb, repostsDb, pg262, fanAccess296pp, clubAccess298pp, nameResolver313(adb313pp), avatarThumbResolver776(adb313pp))); // [RP-V7.313] // [RP-V7.497]
-  for (const pp673 of posts) if (pp673 && (adsPhotoMap673.has(pp673.id) || adsPhotoOwn673.has(pp673.id))) pp673.boosted = true; // [RP-V7.673] the Boosted label rides the payload
+  const rawById876 = new Map(rawSlice876.map((p876) => [p876 && p876.id, p876])); // [RP-V7.876]
+  let vdb876 = null; try { vdb876 = readViews(); } catch (e) { vdb876 = null; } // [RP-V7.876] one views read per request, like pg262 above
+  for (const pp673 of posts) {
+    if (pp673 && (adsPhotoMap673.has(pp673.id) || adsPhotoOwn673.has(pp673.id))) pp673.boosted = true; // [RP-V7.673] the Boosted label rides the payload
+    // [RP-V7.876] TRUTHFUL About-menu fields for the feed cards, this
+    // endpoint only (photoPublicPost itself is untouched, so every
+    // other payload keeps its exact shape): views = the SAME counter
+    // the photo lightbox counts — mediaViewCount over the views
+    // store's "photopost:<id>" key, the key POST /api/media/view
+    // writes and rpViewsPing reads back; allowDownloads = the post
+    // record's own flag with the app-wide absent = ON convention (the
+    // /api/photo/:id/download route gates on visibility only, V7.507).
+    // Locked placeholders keep the locked convention used by every
+    // other serializer (views 0, downloads off — feedPublic V7.316);
+    // locked cards render no action row, so neither value can print.
+    if (pp673) {
+      const raw876 = rawById876.get(pp673.id);
+      if (pp673.locked) { pp673.views = 0; pp673.allowDownloads = false; }
+      else { pp673.views = vdb876 ? mediaViewCount(vdb876, "photopost:" + pp673.id) : 0; pp673.allowDownloads = raw876 ? raw876.allowDownloads !== false : true; }
+    }
+  }
   res.json({ ok: true, posts, ...(ranked276 ? { ranked: true } : {}) });
 });
 // [RP-V7.85] Batch social state for posts that have no server post
