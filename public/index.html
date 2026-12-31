@@ -35377,12 +35377,12 @@ html.rp-day #overlay.rp-setfull799 .rp792-ava{ box-shadow:0 8px 18px rgba(15,23,
             '<div class="mom-acts">' +
               '<button class="mom-act like' + (p.liked ? " liked" : "") + '" type="button">' + RPICO.heart + ' <span class="lc">' + momLikeCount(p) + '</span></button>' +
               '<button class="mom-act cmt" type="button">' + RPICO.comment + ' <span class="cc">' + momCommentTotal(p) + '</span></button>' +
-              ((p.srv) ? '<button class="mom-act repost' /* [RP-V7.101] own photos too — reshare */ + (p.reposted ? " reposted" : "") + '" type="button">' + RPICO.repost + ' <span class="rc">' + (p.srvReposts || 0) + '</span></button>' : "") + /* [RP-V7.89] server posts only — seed/demo posts have no server record to repost */
+              "" + /* [RP-V7.880] Repost removed from the server-post Moments row — it lives in the About menu (ap846Repost, same handler) */
               (p.mine ? "" : '<button class="mom-act gift" type="button" aria-label="Gift" data-i18n-al="act_gift">' + RPICO.gift + '<span class="gf-lb416" data-i18n="act_gift">Gift</span>' + (p.srv ? ' <span class="gc262" data-gc262="photo:' + escHtml(p.id) + '"' + ((p.giftCount || 0) > 0 ? ">" + p.giftCount : ' style="display:none">') + "</span>" : "") + "</button>") + /* [RP-V7.262] the post's gift count, in this row's own count idiom — server posts only (a demo post has no server record to count against) */
               '<button class="mom-act share" type="button" aria-label="Share" title="Share" data-i18n-al="act_share" data-i18n-ti="act_share">' + RPICO.share + '</button>' + // [SHARE-ICON] RP-V7.381 icon-only share pill (Branden) — [RP-V7.243] Facebook parity: Share on every photo post
-              (p.srv ? '<button class="mom-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + escHtml(p.id) + '">' + RPICO.bookmark + ' <span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' : "") + /* [RP-V7.409] Save joins the Moments card (server posts only — the same rule as its Repost) */
-              (p.srv && (p.mine || (p.collabId && myAcctId486 && String(p.collabId) === String(myAcctId486))) ? '<button class="mom-act collab453" type="button" aria-label="Collaborator" title="Collaborator" data-i18n-al="rail_collaborator">🤝</button>' : "") + /* [RP-V7.453] collab manage — the author and the collaborator only */ /* [RP-V7.486] collaborator test now reads the session account id (myAcctId486), not Online.myId the socket id */
-              (p.srv && (p.mine || rpIsOwner435()) ? '<button class="mom-act pp-del243" type="button" aria-label="Delete" data-i18n-al="act_delete">🗑 <span class="del-lbl412" data-i18n="act_delete">Delete</span></button>' : "") + /* [RP-V7.409] your own post — delete it right here */
+              "" + /* [RP-V7.880] Save removed from the server-post Moments row — it lives in the About menu (ap846Save, RpSave349 delegated handler) */
+              "" + /* [RP-V7.880] Collaborator removed from the server-post Moments row — it lives in the About menu (ap846Collab) */
+              "" + /* [RP-V7.880] Delete removed from the server-post Moments row — it lives in the About menu (ap846Del via ctx.onDelete846, same rpLbDel243 body) */
               (p.srv ? '<button class="mom-act rp-about451 mom-about876" type="button" aria-label="About this photo" data-i18n-al="about_photo_title846"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>' : "") + /* [RP-V7.876] the ••• About door — LAST .mom-acts slot; server posts only (a device-local post has no server record and no truthful views/downloads data to show). Its menu is rpFeedAbout876 -> rpPhotoAbout846, wired below; every existing button stays exactly where it was */
             '</div>' + (p.srv ? '<div class="rx-row" data-rx864row="1"></div>' : ""); /* [RP-V7.864] reactions RE-ACTIVATED (Branden's fresh order, Dec 29, 2026 — explicitly reversing the V7.107 removal) */
           card.querySelector(".like").addEventListener("click", function () { momToggleLike(p.id); });
@@ -91245,6 +91245,7 @@ button.rp72-chip{ cursor:pointer; }
       (audio846 ? '<p style="color:var(--ink-soft); font-weight:700; margin:8px 0 0;">' + esc(audio846) + "</p>" : "") +
       viewsRow846 +
       ((isPost || isFeed409) ? '<button class="about451-row' + (rpSrc846 && rpSrc846.myReposted ? " on" : "") + '" id="ap846Repost" type="button"><span>' + rpT("menu_repost846") + '</span><span class="a451-state rc">' + ((rpSrc846 ? rpSrc846.reposts : it.reposts) || 0) + "</span></button>" : "") +
+      ((ctx.rpFeed880 && isPost) ? '<button class="about451-row rp-save349" id="ap846Save" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + esc(String(it.id)) + '"><span>🔖 <span class="sv-lb349" data-i18n="act_save">Save</span></span><span class="a451-state">›</span></button>' : "") + /* [RP-V7.880] Save row — feed-card invocation only (ctx.rpFeed880 set by rpFeedAbout876); the RpSave349 delegated capture handler owns the tap and its paintBtn reflects Save/Saved + .saved, exactly as the removed row bookmark did */
       (canDl846 ? '<button class="about451-row" id="ap846Dl" type="button"><span>' + rpT("menu_download846") + '</span><span class="a451-state">›</span></button>' : "") +
       (((ownerId || ownerName) && !mine) ? '<button class="about451-row" id="ap846Gift" type="button"><span>🎁 ' + rpT("act_gift") + '</span><span class="a451-state">›</span></button>' : "") +
       collabRow846 +
@@ -91261,6 +91262,8 @@ button.rp72-chip{ cursor:pointer; }
     function el846(id) { return document.getElementById(id); }
     var vw846 = el846("ap846Views");
     if (vw846 && whoOk846 && window.rpWhoWatchedWire303) window.rpWhoWatchedWire303(vw846, isPost ? "photopost" : "photo", it.id, it.owner || null); // openPhoto's own 👁 wire, same kinds
+    var sv880 = el846("ap846Save"); // [RP-V7.880] no click wire — RpSave349's delegated handler owns it; just paint its current saved state on open
+    if (sv880 && window.RpSave349 && window.RpSave349.paintAll && sh846) { try { window.RpSave349.paintAll(sh846); } catch (e) { } }
     var rp846 = el846("ap846Repost");
     if (rp846) rp846.addEventListener("click", function () {
       var acts = window.rpFeedActs241 || {};
@@ -91305,6 +91308,7 @@ button.rp72-chip{ cursor:pointer; }
      flag truthfully means downloads are on. */
   function rpFeedAbout876(it, ctx) {
     var viewsOk876 = !!(it && typeof it.views === "number" && isFinite(it.views));
+    ctx = ctx || {}; ctx.rpFeed880 = true; /* [RP-V7.880] feed-card invocation — enables the Save row in rpPhotoAbout846 */
     rpPhotoAbout846(it, ctx);
     if (viewsOk876) return;
     try {
@@ -105315,12 +105319,12 @@ html, body { overflow-x: clip; }
         '<div class="mom-acts">' +
           '<button class="mom-act like' + (fi.myLiked ? " liked" : "") + '" type="button">' + (ico.heart || "") + ' <span class="lc">' + fi.likes + "</span></button>" +
           '<button class="mom-act cmt" type="button">' + (ico.comment || "") + ' <span class="cc">' + fi.commentCount + "</span></button>" +
-          '<button class="mom-act repost' + (fi.myReposted ? " reposted" : "") + '" type="button">' + (ico.repost || "") + ' <span class="rc">' + fi.reposts + "</span></button>" +
+          (pp.kind !== "text" ? "" : '<button class="mom-act repost' + (fi.myReposted ? " reposted" : "") + '" type="button">' + (ico.repost || "") + ' <span class="rc">' + fi.reposts + "</span></button>") + /* [RP-V7.880] Repost removed from media feed cards (text unchanged) — About menu ap846Repost */
           (fi.mine ? "" : '<button class="mom-act gift" type="button" aria-label="Gift" data-i18n-al="act_gift">' + (ico.gift || "") + '<span class="gf-lb416" data-i18n="act_gift">Gift</span><span class="gc262" data-gc262="photo:' + esc243(pp.id) + '"' + ((pp.giftCount || 0) > 0 ? ">" + pp.giftCount : ' style="display:none">') + "</span></button>") + /* [RP-V7.262] the post's gift count beside the word, hidden at zero */
           '<button class="mom-act share" type="button" aria-label="Share" title="Share" data-i18n-al="act_share" data-i18n-ti="act_share">' + (ico.share || "") + "</button>" + /* [SHARE-ICON] RP-V7.381 icon-only share pill (Branden) */
-          '<button class="mom-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + esc243(pp.id) + '">' + (ico.bookmark || "") + ' <span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' + /* [RP-V7.409] Save joins the Home-stream card */
-          ((fi.mine || rpIsOwner435()) ? '<button class="mom-act pp-del243" type="button" aria-label="Delete" data-i18n-al="act_delete">🗑 <span class="del-lbl412" data-i18n="act_delete">Delete</span></button>' : "") + /* [RP-V7.409] your own post — delete it right here */
-          (fi.mine ? '<button class="mom-act rp-boost673" type="button" data-boost673-kind="photo" data-boost673-id="' + esc243(pp.id) + '" data-boost673-label="' + esc243(pp.caption || "Photo post") + '">🚀 <span>Boost</span></button>' : "") + /* [RP-V7.673] boost your own photo post */
+          (pp.kind !== "text" ? "" : '<button class="mom-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + esc243(pp.id) + '">' + (ico.bookmark || "") + ' <span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>') + /* [RP-V7.880] Save removed from media feed cards (text unchanged) — About menu ap846Save */
+          ((pp.kind === "text" && (fi.mine || rpIsOwner435())) ? '<button class="mom-act pp-del243" type="button" aria-label="Delete" data-i18n-al="act_delete">🗑 <span class="del-lbl412" data-i18n="act_delete">Delete</span></button>' : "") + /* [RP-V7.409] your own post — delete it right here */
+          (pp.kind === "text" && fi.mine ? '<button class="mom-act rp-boost673" type="button" data-boost673-kind="photo" data-boost673-id="' + esc243(pp.id) + '" data-boost673-label="' + esc243(pp.caption || "Photo post") + '">🚀 <span>Boost</span></button>' : "") + /* [RP-V7.673] boost your own photo post */
           (pp.kind !== "text" ? '<button class="mom-act rp-about451 fb-about876" type="button" aria-label="About this photo" data-i18n-al="about_photo_title846"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>' : "") + /* [RP-V7.876] the ••• About door — LAST .mom-acts slot; media posts only (a text post has no media and gets NO menu). Its menu is rpFeedAbout876 -> rpPhotoAbout846, wired below */
         "</div>";
       var lk = card.querySelector(".like"); if (lk && acts.photoLike) lk.addEventListener("click", function () { acts.photoLike(fi, lk); });
