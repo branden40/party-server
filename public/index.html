@@ -13762,7 +13762,8 @@ html.rp-day #overlay.rp-setfull799 .rp792-ava{ box-shadow:0 8px 18px rgba(15,23,
           '<button class="reel-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + escHtml(fi241.postId) + '">' + RPICO.bookmark + '<span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' + /* [RP-V7.349] */
           (postFull && !(post && post.kind === "text") ? '<button class="reel-act pp-dl507" type="button">' + window.rpDlIco513 + '<span data-i18n="act_save">Save</span></button>' : "") + /* [RP-V7.507] the photo twin of the video rail's ⬇ Save: downloads the STAMPED export */
           (((postFull && j.id && j.id === rpMyId243()) || (it.owner && it.owner === rpMyId243()) || rpIsOwner435()) ? '<button class="reel-act pp-del243" type="button" aria-label="Delete" data-i18n-al="act_delete"><span style="font-size:19px;line-height:1;">🗑</span><span class="del-lbl412" data-i18n="act_delete">Delete</span></button>' : "") +
-          (fi241.mine ? '<button class="reel-act rp-boost673" type="button" data-boost673-kind="photo" data-boost673-id="' + escHtml(fi241.postId) + '" data-boost673-label="' + escHtml(fi241.caption || "Photo post") + '"><span style="font-size:19px;line-height:1;">🚀</span><span>Boost</span></button>' : ""); // [RP-BOOST-DEMO] boost your own photo post
+          (fi241.mine ? '<button class="reel-act rp-boost673" type="button" data-boost673-kind="photo" data-boost673-id="' + escHtml(fi241.postId) + '" data-boost673-label="' + escHtml(fi241.caption || "Photo post") + '"><span style="font-size:19px;line-height:1;">🚀</span><span>Boost</span></button>' : "") + /* [RP-BOOST-DEMO] boost your own photo post */
+          '<button class="reel-act rp-about451 pp-about875" type="button" aria-label="About this photo" data-i18n-al="about_photo_title846"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>'; // [RP-V7.875] the ••• About door — LAST rail slot; this sheet never got the V7.846 treatment (its rail still carries Repost/Download/Delete/Boost inline). The menu is rpPhotoAbout846, wired below — nothing existing moved or removed
         openSheet(
           '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
           '<div class="task-head"><h3>' + ((post && post.kind === "text") ? rpT("postkind_text") : rpT("postkind_photo")) + '</h3></div>' + // [RP-V7.278]
@@ -13783,6 +13784,19 @@ html.rp-day #overlay.rp-setfull799 .rp792-ava{ box-shadow:0 8px 18px rgba(15,23,
         var rb241 = sheet241.querySelector(".pp-repost"); if (rb241) rb241.addEventListener("click", function () { photoRepostToggle123(fi241, rb241); });
         var dl507 = sheet241.querySelector(".pp-dl507"); if (dl507) dl507.addEventListener("click", function () { if (window.rpDownloadPhoto507) window.rpDownloadPhoto507("/api/photo/" + encodeURIComponent(fi241.postId) + "/download"); }); // [RP-V7.507]
         var db243 = sheet241.querySelector(".pp-del243"); if (db243) db243.addEventListener("click", function () { rpArmDel243(db243, function () { rpAcctDel243("/api/photo/" + encodeURIComponent(it.id)).then(function (ok) { if (ok) rpAfterDel243((post && post.kind === "text") ? "Post deleted" : "Photo deleted"); else /* [RP-V7.278] text-aware delete toast */ { try { toast("Couldn't delete that photo."); } catch (e) { } } }); }); });
+        var ab875 = sheet241.querySelector(".pp-about875"); // [RP-V7.875] the ••• menu for this sheet — rpPhotoAbout846 fed this post's own fields (the lightbox menu's item shape); Delete rides THIS sheet's own rpArmDel243/rpAcctDel243 body via ctx.onDelete846, so a menu delete behaves exactly like the rail's
+        if (ab875) ab875.addEventListener("click", function () {
+          if (typeof window.rpPhotoAbout846 !== "function") return;
+          window.rpPhotoAbout846({
+            kind: "photopost", id: it.id, textPost: !!(post && post.kind === "text"),
+            owner: fi241.authorId, ownerName: fi241.author,
+            caption: cap, src: (post && post.kind === "text") ? "" : src,
+            views: postFull ? (post.views || 0) : (it.views || 0),
+            allowDownloads: postFull ? post.allowDownloads : it.allowDownloads,
+            collabId: postFull ? (post.collabId || null) : (it.collabId || null), collabName: postFull ? (post.collabName || "") : (it.collabName || ""), collabStatus: postFull ? (post.collabStatus || null) : (it.collabStatus || null),
+            musicTrackId: postFull ? (post.musicTrackId || null) : (it.musicTrackId || null), soundName: postFull ? (post.soundName || "") : (it.soundName || "")
+          }, { fi: fi241, onDelete846: function (btn) { rpArmDel243(btn, function () { rpAcctDel243("/api/photo/" + encodeURIComponent(it.id)).then(function (ok) { if (ok) rpAfterDel243((post && post.kind === "text") ? "Post deleted" : "Photo deleted"); else { try { toast("Couldn't delete that photo."); } catch (e) { } } }); }); } });
+        });
         // [RP-V7.301] This sheet IS a full view of the post — count
         // it for the Creator Pool through the same ping the media
         // lightbox uses (fire-and-forget, no counter lives here).
@@ -53282,6 +53296,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 Repost",
     menu_download846: "⬇ Download",
     about_photo_title846: "About this photo",
+    about_story_title875: "About this story",
     about_why: "Why you're seeing this post",
     act_close: "Close",
     act_reply: "Reply",
@@ -57143,6 +57158,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 Republicar",
     menu_download846: "⬇ Descargar",
     about_photo_title846: "Sobre esta foto",
+    about_story_title875: "Acerca de esta historia",
     about_why: "Por qué ves esta publicación",
     act_close: "Cerrar",
     act_reply: "Responder",
@@ -61004,6 +61020,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 Republier",
     menu_download846: "⬇ Télécharger",
     about_photo_title846: "À propos de cette photo",
+    about_story_title875: "À propos de cette story",
     about_why: "Pourquoi vous voyez cette publication",
     act_close: "Fermer",
     act_reply: "Répondre",
@@ -64865,6 +64882,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 Republicar",
     menu_download846: "⬇ Baixar",
     about_photo_title846: "Sobre esta foto",
+    about_story_title875: "Sobre esta história",
     about_why: "Por que você está vendo esta publicação",
     act_close: "Fechar",
     act_reply: "Responder",
@@ -68726,6 +68744,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 Repost",
     menu_download846: "⬇ Herunterladen",
     about_photo_title846: "Über dieses Foto",
+    about_story_title875: "Über diese Story",
     about_why: "Warum du diesen Beitrag siehst",
     act_close: "Schließen",
     act_reply: "Antworten",
@@ -72587,6 +72606,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 Ripubblica",
     menu_download846: "⬇ Scarica",
     about_photo_title846: "Informazioni su questa foto",
+    about_story_title875: "Informazioni su questa storia",
     about_why: "Perché vedi questo post",
     act_close: "Chiudi",
     act_reply: "Rispondi",
@@ -76448,6 +76468,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 إعادة النشر",
     menu_download846: "⬇ تنزيل",
     about_photo_title846: "حول هذه الصورة",
+    about_story_title875: "حول هذه القصة",
     about_why: "لماذا ترى هذا المنشور",
     act_close: "إغلاق",
     act_reply: "رد",
@@ -80309,6 +80330,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 转发",
     menu_download846: "⬇ 下载",
     about_photo_title846: "关于这张照片",
+    about_story_title875: "关于此故事",
     about_why: "你为何看到这条帖子",
     act_close: "关闭",
     act_reply: "回复",
@@ -84170,6 +84192,7 @@ function stageStreakBump(key, add) {
     menu_repost846: "🔁 रीपोस्ट",
     menu_download846: "⬇ डाउनलोड",
     about_photo_title846: "इस फ़ोटो के बारे में",
+    about_story_title875: "इस स्टोरी के बारे में",
     about_why: "आप यह पोस्ट क्यों देख रहे हैं",
     act_close: "बंद करें",
     act_reply: "जवाब दें",
@@ -97341,6 +97364,7 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
       '<button type="button" class="sv-save rp-save349" data-save349=""><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path class=\"bf\" d=\"M6.5 4h11v16L12 15.9 6.5 20z\"/></svg><small class="sv-lb349" data-i18n="act_save">Save</small></button>' + // [RP-V7.409] by-reference Save — data-save349 re-points per story in showStory; the RpSave349 delegated handler owns the tap
       '<button type="button" class="sv-repost"><svg class=\"rpi\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 3.8 20.2 7 17 10.2\"/><path d=\"M4.5 12.8v-1.6a3.7 3.7 0 0 1 3.7-3.7h11.5\"/><path d=\"M7 20.2 3.8 17 7 13.8\"/><path d=\"M19.5 11.2v1.6a3.7 3.7 0 0 1-3.7 3.7H4.3\"/></svg><small>0</small></button>' + // [RP-V7.409] by-reference Repost — the original's clock, dies with it
       '<button type="button" class="sv-dl" aria-label="Download this story" hidden>' + window.rpDlIco513 + '<small data-i18n="act_save">Save</small></button>' + // [RP-V7.512] story download — shown per story by showStory under the reel rule
+      '<button type="button" class="sv-about875 rp-about451" aria-label="About this story" data-i18n-al="about_story_title875"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><small data-i18n="rail_about">About</small></button>' + // [RP-V7.875] the ••• About door — LAST rail slot, the reel/photo standard (rpReelAbout451 / rpPhotoAbout846); its menu is rpStoryAbout875 below. Every existing rail button stays exactly where it was.
       "</div>" +
       '<div class="sv-bottom"><span class="sv-views"></span>' +
       '<button type="button" class="sv-follow" data-i18n="follow_btn_follow" hidden>Follow</button></div>' +
@@ -97363,6 +97387,7 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
     d.querySelector(".sv-share").addEventListener("click", onShare);
     d.querySelector(".sv-repost").addEventListener("click", onRepost); // [RP-V7.409] (.sv-save needs no wire — RpSave349's delegated handler owns every .rp-save349 tap)
     d.querySelector(".sv-dl").addEventListener("click", onStoryDownload512); // [RP-V7.512]
+    d.querySelector(".sv-about875").addEventListener("click", onStoryAbout875); // [RP-V7.875]
     d.querySelector(".sv-follow").addEventListener("click", onFollow);
     V.replyIn.addEventListener("focus", replyHold); // [RP-V7.354]
     V.replyIn.addEventListener("blur", replyRelease);
@@ -97726,6 +97751,88 @@ h1, h2, h3, .display { font-family: inherit; letter-spacing: -.2px; font-weight:
       return;
     }
     try { if (window.closeSheet) window.closeSheet(); } catch (e) { }
+  }
+  /* [RP-V7.875] ABOUT THIS STORY — the story viewer's ••• menu, the
+     missing third of the V7.846/863 standard (reels rpReelAbout451,
+     photos rpPhotoAbout846). The rail keeps every button it has and
+     gains the ••• as its LAST slot; the menu rides the viewer's own
+     sheet host (openSheet450 — the shared #sheet sits under this
+     viewer) in the standard .about451-row style, and every row fires
+     the SAME handler the rail / bottom bar already uses — no new
+     business logic. Deliberately absent: Remix and Collaborator
+     (stories have neither concept anywhere in this module), the
+     interested / not-interested feedback rows (reel-feed tuning,
+     no story equivalent), a caption / sound line (stories carry
+     neither field here) and Boost — the ads checkout rejects
+     kind "story" server-side (ADS_KINDS673 is post/reel/photo/
+     profile only), so a Boost row here would dead-end at
+     checkout; the photo-post sheet's kind "photo" Boost is
+     supported and stays. */
+  function onStoryAbout875() {
+    var c = cur(); if (!c) return;
+    viewerPause();
+    rpStoryAbout875(c);
+  }
+  function rpStoryAbout875(c) {
+    var e = c.entry, s = c.story;
+    var ownStory875 = !!(e.isSelf && !s.repostOf); // the author's own story — the .sv-del / paintViewsWire439 condition
+    var ownerOk875 = false; try { ownerOk875 = !!rpIsOwner435(); } catch (err875) { }
+    var whoOk875 = ownStory875 || ownerOk875; // Who watched: author or app owner ([RP-V7.460], paintViewsWire439's rule)
+    var canDl875 = (s.allowDownloads !== false || e.isSelf); // the .sv-dl gate from showStory, verbatim
+    var giftSelf875 = ownStory875; // your own non-repost story gifts yourself — the standard menus carry no Gift row there; a repost in your tray gifts its original author, exactly like .sv-gift
+    var views875 = (window.fmtViews ? window.fmtViews(s.views || 0) : (s.views || 0));
+    var viewsRow875 = whoOk875
+      ? '<button class="about451-row" id="as875Views" type="button"><span>👁 ' + escS(rpTf("own_views_n", { n: views875 })) + '</span><span class="a451-state">' + rpT("who_watched") + ' ›</span></button>'
+      : '<div class="about451-row" style="cursor:default;"><span>👁 ' + escS(rpTf("own_views_n", { n: views875 })) + '</span><span class="a451-state"></span></div>'; // everyone sees the count; author/owner tap into Who watched, everyone else's line is inert — the reel/photo menus' rule
+    var host875 = openSheet450(
+      '<button class="close-x" data-act="close" aria-label="Close" data-i18n-al="act_close"><svg class="rpi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
+      '<div class="game-box" style="text-align:left;"><h3 style="text-align:center;">' + rpT("about_story_title875") + '</h3>' +
+      viewsRow875 +
+      '<button class="about451-row' + (s.myReposted ? " on" : "") + '" id="as875Repost" type="button"><span>' + rpT("menu_repost846") + '</span><span class="a451-state rc">' + (s.reposts || 0) + '</span></button>' +
+      (canDl875 ? '<button class="about451-row" id="as875Dl" type="button"><span>' + rpT("menu_download846") + '</span><span class="a451-state">›</span></button>' : "") +
+      (!giftSelf875 ? '<button class="about451-row" id="as875Gift" type="button"><span>🎁 ' + rpT("act_gift") + '</span><span class="a451-state">›</span></button>' : "") +
+      '<button class="about451-row" id="as875Copy" type="button"><span>🔗 ' + rpT("share_copy_link") + '</span><span class="a451-state">›</span></button>' +
+      ((ownStory875 || ownerOk875) ? '<button class="about451-row" id="as875Del" type="button"><span>🗑 ' + rpT("act_delete") + '</span><span class="a451-state">›</span></button>' : "") + // author OR app owner — the standard's canDelete846 rule; the top-bar .sv-del stays author-only and untouched
+      (!e.isSelf ? '<button class="about451-row" id="as875Report" type="button"><span>' + rpT("about_report") + '</span><span class="a451-state">›</span></button>' : "") +
+      "</div>"
+    );
+    if (!host875) { viewerResume(); return; }
+    var cx875 = host875.querySelector("[data-act=close]");
+    if (cx875) cx875.addEventListener("click", function () { closeSheet450(); viewerResume(); });
+    function el875(id) { return document.getElementById(id); }
+    var vw875 = el875("as875Views");
+    if (vw875 && whoOk875) vw875.addEventListener("click", function () { closeSheet450(); viewerResume(); if (window.rpWhoWatchedOpen303) window.rpWhoWatchedOpen303("story", s.id, null); }); // rpWhoWatchedWire303's own opener, reached exactly as the bottom-bar .sv-views tap reaches it
+    var rp875 = el875("as875Repost");
+    if (rp875) rp875.addEventListener("click", function () { closeSheet450(); viewerResume(); onRepost(); }); // .sv-repost's own handler
+    var dl875 = el875("as875Dl");
+    if (dl875) dl875.addEventListener("click", function () { closeSheet450(); viewerResume(); onStoryDownload512(); }); // .sv-dl's own handler (photo funnel / video funnel, flag re-checked inside)
+    var gf875 = el875("as875Gift");
+    if (gf875) gf875.addEventListener("click", function () { closeSheet450(); onGift(); }); // .sv-gift's own handler — it closes the viewer itself when the gift sheet opens
+    var cp875 = el875("as875Copy");
+    if (cp875) cp875.addEventListener("click", function () {
+      // Copy link: onShare's own story URL and clipboard path, named as its own row (the reel/photo menus' Copy-link pattern)
+      var url875 = (window.rpShareUrl269 && window.rpShareUrl269("story", s.id)) || ("https://rizzplaza.com/story/" + s.id);
+      if (window.rpCopyText760) window.rpCopyText760(url875, function () { toastS(rpT("toast_story_link_copied"), 3000); }, function () { toastS(rpTf("toast_story_share_link", { url: url875 }), 4200); });
+      else if (navigator.clipboard) navigator.clipboard.writeText(url875).then(function () { toastS(rpT("toast_story_link_copied"), 3000); });
+      else toastS(rpTf("toast_story_share_link", { url: url875 }), 4200);
+    });
+    var del875 = el875("as875Del");
+    if (del875) del875.addEventListener("click", function () {
+      // two-tap arm on the row itself (story_sure, 2.6s — onDeleteStory's own pattern), then onDeleteStory's own settle: same DELETE route, same tray splice, same toasts
+      if (!del875.dataset.armed) { del875.dataset.armed = "1"; var lb875 = del875.querySelector("span"); if (lb875) lb875.textContent = "🗑 " + rpT("story_sure"); setTimeout(function () { del875.dataset.armed = ""; var lb2 = del875.querySelector("span"); if (lb2) lb2.textContent = "🗑 " + rpT("act_delete"); }, 2600); return; }
+      closeSheet450();
+      api("/api/story/" + encodeURIComponent(s.id), "DELETE").then(function (r) {
+        if (r.json && r.json.ok) {
+          toastS(rpT("toast_story_deleted"), 2400);
+          e.stories.splice(V.si, 1);
+          if (!e.stories.length) { V.authors.splice(V.ai, 1); if (!V.authors.length) { closeViewer(); return; } V.ai = Math.min(V.ai, V.authors.length - 1); V.si = 0; }
+          else V.si = Math.min(V.si, e.stories.length - 1);
+          showStory(); loadTray();
+        } else { toastS(rpT("toast_story_delete_fail"), 3000); viewerResume(); }
+      });
+    });
+    var rep875 = el875("as875Report");
+    if (rep875) rep875.addEventListener("click", function () { closeSheet450(); viewerResume(); if (window.rpReportMember451) window.rpReportMember451({ id: (s.repostOf && s.repostOf.authorId) || e.author.id, name: (s.repostOf && s.repostOf.authorName) || e.author.name }); }); // the reel menu's Report wire, aimed at the story's author (a repost reports its original author, like .sv-gift gifts them)
   }
   /* [RP-V7.450] The author's poll results sheet — totals, per-option
      counts and who voted (GET /api/story/poll-voters, author-only on
