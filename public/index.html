@@ -11889,11 +11889,18 @@ html.rp-day #overlay.rp-setfull799 .rp792-ava{ box-shadow:0 8px 18px rgba(15,23,
           var use844 = $("pfGeoUse844");
           if (use844) use844.addEventListener("click", function () {
             if (!navigator.geolocation) { toast(rpT("geo_fail844"), 3200); return; }
+            /* [RP-V7.882] watchdog: some shells (the iOS app before its
+               location permission line) never call either callback, so
+               the button looked dead. If no answer in 6s, say so with
+               the existing fail toast; a late fix still saves. */
+            var answered882 = false;
+            var wd882 = setTimeout(function () { if (!answered882) toast(rpT("geo_fail844"), 3200); }, 6000);
             navigator.geolocation.getCurrentPosition(function (pos) {
+              answered882 = true; clearTimeout(wd882);
               var lat = Math.round(pos.coords.latitude * 100) / 100;
               var lng = Math.round(pos.coords.longitude * 100) / 100;
               geoSave844({ on: true, lat: lat, lng: lng });
-            }, function () { toast(rpT("geo_fail844"), 3200); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+            }, function () { if (!answered882) { answered882 = true; clearTimeout(wd882); toast(rpT("geo_fail844"), 3200); } }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
           });
         }
       }
