@@ -93051,7 +93051,7 @@ button.rp72-chip{ cursor:pointer; }
     var useUnlock771 = !!(st771 && st771.active && Date.parse(st771.expiresAt) > Date.now() && st771.packs && st771.packs[packId] && st771.packs[packId].eligible);
     toast2(rpT("money_opening_checkout"), 2000);
     api("/api/money/checkout", "POST", useUnlock771 ? { packId: packId, useUnlock: true } : { packId: packId }, 30000).then(function (r) { // [RP-V7.63] 30s money timeout
-      if (r.json && r.json.ok && r.json.url) { location.href = r.json.url; return; }
+      if (r.json && r.json.ok && r.json.url) { rpOpenCheckout879(r.json.url); return; }
       if (r.json && r.json.error === "payments-not-configured") { notConfiguredSheet("Charm packs"); return; }
       if (r.json && (r.json.error === "unlock-not-available" || r.json.error === "unlock-pack-too-big")) {
         // [RP-V7.771] The window closed or shrank between render and
@@ -94499,7 +94499,7 @@ button.rp72-chip{ cursor:pointer; }
     if (b) { b.disabled = true; b.textContent = rpT("earn_opening_stripe"); }
     toast2(rpT("money_opening_checkout"), 2000);
     api("/api/money/subscribe", "POST", { plan: plan }, 30000).then(function (r) { // [RP-V7.63] 30s money timeout
-      if (r.json && r.json.ok && r.json.url) { location.href = r.json.url; return; }
+      if (r.json && r.json.ok && r.json.url) { rpOpenCheckout879(r.json.url); return; }
       if (b) { b.disabled = false; b.textContent = bLabel; } // [RP-V7.63] reset on EVERY non-success path
       if (r.json && r.json.error === "payments-not-configured") { notConfiguredSheet("Premium"); return; }
       if (!r.json) { offlineToast(); return; }
@@ -94514,7 +94514,7 @@ button.rp72-chip{ cursor:pointer; }
     if (b) { b.disabled = true; b.textContent = rpT("earn_opening_stripe"); }
     toast2(rpT("money_opening_checkout"), 2000);
     api("/api/money/bizads/subscribe", "POST", {}, 30000).then(function (r) {
-      if (r.json && r.json.ok && r.json.url) { location.href = r.json.url; return; }
+      if (r.json && r.json.ok && r.json.url) { rpOpenCheckout879(r.json.url); return; }
       if (b) { b.disabled = false; b.textContent = bLabel; }
       if (r.json && r.json.error === "payments-not-configured") { notConfiguredSheet("Business Ads"); return; }
       if (!r.json) { offlineToast(); return; }
@@ -103886,7 +103886,7 @@ html, body { overflow-x: clip; }
       if (go) go.addEventListener("click", function () {
         go.disabled = true; go.textContent = "Opening checkout…";
         api("/api/store/promote/checkout", "POST", { listingId: l.id, daily: daily }, 30000).then(function (r) {
-          if (r.json && r.json.ok && r.json.url) { location.href = r.json.url; return; }
+          if (r.json && r.json.ok && r.json.url) { rpOpenCheckout879(r.json.url); return; }
           go.disabled = false; go.textContent = "Promote now — $" + (daily * MKT_PROMOTE_DAYS640);
           if (r.json && r.json.error === "payments-not-configured") {
             var msg = $("mktPromoteMsg640");
@@ -125936,7 +125936,7 @@ GUARDS: none but the app being off-screen (document.hidden) — the rivals follo
       audienceName: S.audienceName || "My audience", areas: areas,
       interests: Object.keys(S.interests), daily: S.daily, days: S.days
     } }).then(function (j) {
-      if (j && j.ok && j.url) { location.href = j.url; return; }
+      if (j && j.ok && j.url) { rpOpenCheckout879(j.url); return; }
       if (btn) { btn.disabled = false; btn.textContent = "Pay $" + (S.daily * S.days); }
       if (j && j.error === "payments-not-configured") {
         S.err = "Boost payments aren't switched on yet — nothing was charged.";
@@ -128699,7 +128699,7 @@ ASK RIZZ: POST /api/rizz/ask693 — the grounded Plaza knowledge set lives in th
     if (!member714()) { if (typeof window.rpGuestJoin641 === "function") window.rpGuestJoin641(); return Promise.resolve(null); }
     toast714("Opening secure checkout\u2026", 2000);
     return fetch("/api/money/giftpass/checkout", { method: "POST", headers: headers714(), body: JSON.stringify({ tier: tierId, hostName: hostName }) }).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.ok && j.url) { location.href = j.url; return j; }
+      if (j && j.ok && j.url) { rpOpenCheckout879(j.url); return j; }
       if (j && j.error === "payments-not-configured") { toast714("Payments are being switched on \u2014 Gift Passes aren't on sale yet.", 4200); return j; }
       if (j && j.error === "host-not-found") { toast714("Couldn't find that host's account \u2014 nothing was charged.", 4200); return j; }
       if (j && j.error === "pass-host-under-18") { toast714("Gift Passes can't be bought for under-18 hosts.", 4200); return j; }
@@ -132696,5 +132696,48 @@ html:not(.rp-day) .gift-cell span.prem692-cellpill { color: #171106; }
 html.rp-day .gp714-head, html.rp-day .gp714-row .t { color: #050505; }
 html.rp-day .gp714-left { color: #b91c1c; }
 </style>
+<script>
+/* [RP-V7.879] iOS purchase link-out (Apple submission blocker #1; PAYMENTS.md Option B, decided Dec 27 2026).
+   ONLY inside the native iOS app (Capacitor getPlatform() === "ios") the six digital-goods Stripe
+   Checkout opens are routed through rpOpenCheckout879() so the checkout opens OUTSIDE the app
+   (US-storefront link-out, Guideline 3.1.1(a)): it prefers the Capacitor Browser plugin when a
+   future shell build provides it (SFSafariViewController), else window.open(url, "_blank") - the
+   stock Capacitor 9 WKWebView UIDelegate (createWebViewWith) hands that to UIApplication.shared.open,
+   i.e. Safari - and finally falls back to location.href, which this shell's navigation delegate
+   also hands to the system browser for off-host top-level navigations. Everywhere else (plain web,
+   Android shell, any non-iOS context) rpOpenCheckout879() is exactly the old behavior:
+   location.href = url. Prices, checkout-creation endpoints, success/cancel handling and the
+   server-webhook credit path are untouched. Deliberately NOT routed here (PAYMENTS.md: those
+   rails stay as-is): Marketplace physical-goods checkout (/api/store/checkout), Stripe Connect
+   onboarding (/api/money/connect/onboard) and seller store-connect OAuth (/api/store/connect/*).
+   Charm-paid surfaces (Boost, FanSub, tips) have no Stripe checkout and are untouched. */
+(function () {
+  function rpIsIOSApp879() {
+    try {
+      var C = window.Capacitor;
+      if (!C) return false;
+      if (typeof C.getPlatform === "function") return C.getPlatform() === "ios";
+      if (typeof C.isNativePlatform === "function" && C.isNativePlatform()) {
+        return /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+      }
+    } catch (e) {}
+    return false;
+  }
+  window.__rpIsIOSApp879 = rpIsIOSApp879;
+  window.rpOpenCheckout879 = function (url) {
+    if (!url) return;
+    if (rpIsIOSApp879()) {
+      try {
+        var B = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+        if (B && typeof B.open === "function") { B.open({ url: url }); return; }
+      } catch (e) {}
+      var w = null;
+      try { w = window.open(url, "_blank"); } catch (e) { w = null; }
+      if (w) return;
+    }
+    location.href = url;
+  };
+})();
+</script>
 </body>
 </html>
