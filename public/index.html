@@ -5246,6 +5246,313 @@ html:not(.rp-day) #overlay.rp-setfull799 .rp792-ava{ box-shadow:0 8px 18px rgba(
   #rpmm677 .rpmm677-scopebtn, #rpmm677 .rpmm677-iconbtn, #overlay.rpdm-full .btn-mini{ transition:none !important; animation:none !important; }
 }
 </style>
+<style id="rp871Css">
+/* ===== [RP-V7.871] PLAZA 3D CLEAN — PHASE 3: Plaza hub + Inbox list + Auctions + Profile page =====
+   Same system as V7.869 (rp869Css): no cards — full-width full-bleed sections, depth in the elements
+   themselves (glossy bevelled buttons, carved-in fields, imagery as objects with deep shadow + sheen,
+   dividers made of light). CSS-only: no JS, no markup changes, no new assets/requests.
+   Every selector is scoped to its own surface container; no global/shared rule is edited
+   (.btn-mini, .btn-primary, .field, .grow untouched). Depth is dark-look only, gated
+   html:not(.rp-day) exactly like V7.869 — day mode is byte-for-byte the shipped look.
+   ABSOLUTE FENCES (zero selectors below name any of these):
+   - THE POT in all forms: #dailyPotCard and everything inside it, every element whose class
+     carries a dpot, lv-pot or pot prefix, #livePotVisual and all live-pot ids (full enumeration
+     in BUILD.md). NOTE: no
+     background is set on #screen-plaza itself and no ancestor glow behind the pot card, because
+     the pot card is transparent (V7.203) — a screen background would show through it.
+   - The Bigg Raffle banner #rpBigRaffle847 / .rp-br847-* / .rp-br851-* — untouched.
+   - DM thread: message bubbles (.rpdm-bub, .rpdm-tail, .rpdm-bimg, .rpdm-bvid) and the V7.444
+     bubble themes — untouched; only inbox LIST chrome (.rpdm-row and list-only classes) is styled.
+     .rpdm-empty is shared with the thread and is therefore NOT styled. .rpdm-ava is not re-styled
+     (V7.869 depth stays; story-ring rules outrank it exactly as shipped).
+   - Story rings (.sc-ring / .sring-on / .sring-seen) and the Premium gold ring (.rp811-ring):
+     avatar depth rules carry :not() guards so ringed avatars render byte-identically to base.
+   - PROFILE PHOTO LOCK: avatar rules style AROUND the existing avatar element (shadow/ring on the
+     photo element itself); no photo, upload control or member picture is added, changed or removed.
+     #pfPortraitEdit729 and the .pf-tile-btns photo controls are never selected.
+   - The in-live auction pin (#liveAucPin / .ap-*) and fullscreen-live glass are untouched.
+   - The hub keeps the settled V7.203 no-cards structure; V7.871 layers depth onto it. The settled
+     V7.270 gold Earn banner keeps its gradient/glow/pulse — only its shadow stack is deepened. */
+
+/* ---------- PLAZA HUB (#screen-plaza) ---------- */
+/* Sections stay full-bleed and card-free; the flat hairline becomes a divider made of light. */
+html:not(.rp-day) #screen-plaza .plaza-card,
+html:not(.rp-day) #screen-plaza .online-card{
+  border-bottom:0 !important;
+  background-image:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.13) 15%, rgba(255,255,255,.13) 85%, rgba(255,255,255,0)) !important;
+  background-size:100% 1px; background-repeat:no-repeat; background-position:bottom center;
+}
+html:not(.rp-day) #screen-plaza .plaza-card h3,
+html:not(.rp-day) #screen-plaza .online-card h3{ text-shadow:0 2px 10px rgba(0,0,0,.7); }
+/* Speed buttons: glossy red pills (same recipe as the approved demo). */
+html:not(.rp-day) #screen-plaza .speed-btn{
+  background:linear-gradient(180deg,#ff5a68,#e0001a 55%,#a80014) !important;
+  border:1px solid rgba(255,160,170,.55) !important; border-radius:999px !important; color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -7px 13px rgba(0,0,0,.35), 0 10px 24px rgba(254,44,44,.38), 0 0 14px rgba(254,44,44,.45) !important;
+  text-shadow:0 1px 2px rgba(0,0,0,.45);
+}
+html:not(.rp-day) #screen-plaza .speed-btn:active{ transform:translateY(1px) scale(.98); }
+/* Earn banner (V7.270 gold, settled): shadow stack deepened only — gradient/glow/pulse untouched. */
+html:not(.rp-day) #screen-plaza #earnCard{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55), inset 0 -12px 24px rgba(122,64,0,.38), 0 16px 34px rgba(0,0,0,.6), 0 0 22px rgba(255,186,8,.55), 0 0 52px rgba(255,170,0,.30) !important;
+}
+/* Rewards entry (V7.861 violet banner): deeper object shadow + sheen. */
+html:not(.rp-day) #screen-plaza .rp-rewards-entry861{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38), inset 0 -8px 16px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.12), 0 14px 30px rgba(40,10,90,.55), 0 0 18px rgba(124,58,237,.35);
+}
+html:not(.rp-day) #screen-plaza .rp-rewards-entry861:active{ transform:translateY(1px) scale(.99); }
+html:not(.rp-day) #screen-plaza .rp-re861-ic{ filter:drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
+/* Support the Plaza: light divider; the support button keeps its own green identity, glossed. */
+html:not(.rp-day) #screen-plaza .support-card{
+  border-bottom:0 !important;
+  background-image:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.13) 15%, rgba(255,255,255,.13) 85%, rgba(255,255,255,0)) !important;
+  background-size:100% 1px; background-repeat:no-repeat; background-position:bottom center;
+}
+html:not(.rp-day) #screen-plaza .support-head{ text-shadow:0 2px 10px rgba(0,0,0,.7); }
+html:not(.rp-day) #screen-plaza .support-card .support-btn{
+  background:linear-gradient(180deg,#4be38a,#1db954 55%,#0f7a36) !important;
+  border:1px solid rgba(170,255,205,.55) !important; color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -7px 13px rgba(0,0,0,.32), 0 10px 24px rgba(46,224,111,.32), 0 0 14px rgba(46,224,111,.35) !important;
+  text-shadow:0 1px 2px rgba(0,0,0,.4);
+}
+html:not(.rp-day) #screen-plaza .support-card .support-btn:active{ transform:translateY(1px) scale(.98); }
+/* Live Now / nearby rows: glossy dark filter chips; rows become red-tinted glass (gold for auctions).
+   Only container paint is set — the pot-amount text inside (.lnr-pot) is never selected and
+   inherits nothing from background/border/box-shadow. */
+html:not(.rp-day) #screen-plaza .live-now-head{ text-shadow:0 2px 8px rgba(0,0,0,.8); }
+html:not(.rp-day) #screen-plaza .live-now-chip{
+  background:linear-gradient(180deg,#2c2c37,#17171f); border:1px solid rgba(255,255,255,.12); color:#f7f7fa;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 5px 12px rgba(0,0,0,.42);
+}
+html:not(.rp-day) #screen-plaza .live-now-chip:active{ transform:translateY(1px) scale(.98); }
+html:not(.rp-day) #screen-plaza .live-now-row{
+  background:linear-gradient(180deg, rgba(254,44,44,.17), rgba(254,44,44,.06));
+  border:1px solid rgba(255,120,130,.38);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 10px 22px rgba(0,0,0,.5);
+}
+html:not(.rp-day) #screen-plaza .live-now-row.auc-row{
+  background:linear-gradient(180deg, rgba(245,185,63,.18), rgba(245,185,63,.06)); border-color:rgba(245,185,63,.45);
+}
+html:not(.rp-day) #screen-plaza .lnr-av{ box-shadow:0 6px 14px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.25); }
+/* Reels rail on the hub: tiles as objects; the "more" tile becomes a glossy dark pill. */
+html:not(.rp-day) #screen-plaza .rp-rail242 .rpmedia-tile{ box-shadow:0 12px 24px rgba(0,0,0,.55); }
+html:not(.rp-day) #screen-plaza .rp-rail242-more{
+  background:linear-gradient(180deg,#2b2b35,#16161d);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), 0 8px 18px rgba(0,0,0,.5);
+}
+/* Story tray avatars: object depth, ringed avatars excluded (ring rules own them). */
+html:not(.rp-day) #screen-plaza #storyTrayHome .story-cell .sc-ava:not(.sc-ring){
+  box-shadow:0 8px 18px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.25);
+}
+/* Rooms-by-state: gold light divider; state chips get a sheen over their settled gold tint. */
+html:not(.rp-day) #screen-plaza .state-rooms-box{
+  border-bottom:0 !important;
+  background-image:linear-gradient(90deg, rgba(245,185,63,0), rgba(245,185,63,.4) 15%, rgba(245,185,63,.4) 85%, rgba(245,185,63,0)) !important;
+  background-size:100% 1px; background-repeat:no-repeat; background-position:bottom center;
+}
+html:not(.rp-day) #screen-plaza .state-rooms-head{ text-shadow:0 2px 10px rgba(0,0,0,.7); }
+html:not(.rp-day) #screen-plaza .state-chip{
+  border-color:rgba(255,213,94,.85);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -5px 9px rgba(0,0,0,.22), 0 6px 14px rgba(0,0,0,.45), 0 2px 10px rgba(242,169,59,.3);
+}
+html:not(.rp-day) #screen-plaza .state-chip:active{ transform:translateY(1px) scale(.98); }
+/* Lobby + matches headers; match rows de-boxed to the light divider (avatar faces untouched). */
+html:not(.rp-day) #screen-plaza #lobbyTitle,
+html:not(.rp-day) #screen-plaza #matchesSection h3{ text-shadow:0 2px 10px rgba(0,0,0,.7); }
+html:not(.rp-day) #screen-plaza .match-row{
+  background:transparent; border:0; border-radius:0; box-shadow:none;
+  background-image:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.13) 15%, rgba(255,255,255,.13) 85%, rgba(255,255,255,0));
+  background-size:100% 1px; background-repeat:no-repeat; background-position:bottom center;
+}
+
+/* ---------- INBOX LIST (#overlay.rpdm-full — list chrome only; thread untouched) ---------- */
+/* The current inbox has no search field and no tab chips (removed in V7.249); the treated chrome is
+   the list header, the Requests back pill, conversation rows, the unread/count badges, the
+   request/activity avatar orbs, the camera glyph and the story tray. */
+html:not(.rp-day) #overlay.rpdm-full .rpdm-head249{
+  background-image:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.13) 15%, rgba(255,255,255,.13) 85%, rgba(255,255,255,0));
+  background-size:100% 1px; background-repeat:no-repeat; background-position:bottom center;
+}
+html:not(.rp-day) #overlay.rpdm-full .rpdm-title249{ text-shadow:0 2px 10px rgba(0,0,0,.7); }
+/* (The header close button keeps its settled V7.165 glow skin — fully !important app law.) */
+html:not(.rp-day) #overlay.rpdm-full .rpdm-reqback249{
+  background:linear-gradient(180deg,#363640,#1b1b23); border:1px solid rgba(255,255,255,.16); border-radius:999px; color:#f7f7fa;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28), inset 0 -6px 10px rgba(0,0,0,.42), 0 7px 16px rgba(0,0,0,.5);
+}
+html:not(.rp-day) #overlay.rpdm-full .rpdm-row{
+  border-bottom:0;
+  background-image:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.10) 12%, rgba(255,255,255,.10) 88%, rgba(255,255,255,0));
+  background-size:100% 1px; background-repeat:no-repeat; background-position:bottom center;
+}
+html:not(.rp-day) #overlay.rpdm-full .rpdm-row:active{ background-color:rgba(255,255,255,.05); }
+html:not(.rp-day) #overlay.rpdm-full .rpdm-row .rpdm-unread,
+html:not(.rp-day) #overlay.rpdm-full #rpDmReqRow .rpdm-cnt{
+  background:linear-gradient(180deg,#ff5a68,#d8001c 60%,#a80014);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45), 0 4px 10px rgba(254,44,44,.4);
+}
+html:not(.rp-day) #overlay.rpdm-full .rpdm-reqava249,
+html:not(.rp-day) #overlay.rpdm-full .rpdm-actava249{
+  background:radial-gradient(80% 80% at 32% 26%, #ff8a94, #d8001c 58%, #7d000d);
+  box-shadow:inset 0 2px 3px rgba(255,255,255,.5), inset 0 -7px 11px rgba(0,0,0,.35), 0 8px 18px rgba(254,44,44,.35);
+}
+html:not(.rp-day) #overlay.rpdm-full .rpdm-cam{ filter:drop-shadow(0 3px 6px rgba(0,0,0,.55)); }
+html:not(.rp-day) #overlay.rpdm-full #rpDmStoryRow .story-cell .sc-ava:not(.sc-ring){
+  box-shadow:0 8px 18px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.25);
+}
+
+/* ---------- AUCTIONS (#screen-auctions — styling only; no behavior change) ---------- */
+html:not(.rp-day) #screen-auctions .auc-head h2{ text-shadow:0 2px 10px rgba(0,0,0,.7); }
+html:not(.rp-day) #screen-auctions .auc-head .btn-mini{
+  background:linear-gradient(180deg,#363640,#1b1b23) !important; border:1px solid rgba(255,255,255,.16) !important; color:#f7f7fa;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28), inset 0 -6px 10px rgba(0,0,0,.42), 0 7px 16px rgba(0,0,0,.5), 0 0 10px rgba(254,44,44,.16) !important;
+  text-shadow:0 1px 2px rgba(0,0,0,.5);
+}
+html:not(.rp-day) #screen-auctions .auc-head .btn-mini:active{ transform:translateY(1px) scale(.98); }
+/* Auction cards de-boxed to the light divider; photos/video become objects with deep shadow. */
+html:not(.rp-day) #screen-auctions .auc-card{
+  background:transparent; border:0; border-radius:0; box-shadow:none; overflow:visible;
+  background-image:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.13) 15%, rgba(255,255,255,.13) 85%, rgba(255,255,255,0));
+  background-size:100% 1px; background-repeat:no-repeat; background-position:bottom center;
+}
+html:not(.rp-day) #screen-auctions .auc-photo,
+html:not(.rp-day) #screen-auctions .auc-video{
+  border-radius:16px; box-shadow:0 16px 30px rgba(0,0,0,.62), 0 4px 9px rgba(0,0,0,.5);
+}
+/* (The LIVE tag keeps its settled V7.165 glow — its box-shadow is !important app law, not overridden.) */
+/* Sticky bid strip: dark glass panel with a red edge (its countdown color is settled — untouched). */
+html:not(.rp-day) #screen-auctions .auc-bidstrip{
+  background:linear-gradient(180deg,#23232e,#12121a); border:1px solid rgba(255,120,130,.45);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), inset 0 -8px 16px rgba(0,0,0,.4), 0 16px 34px rgba(0,0,0,.55), 0 8px 26px rgba(224,36,36,.25);
+}
+html:not(.rp-day) #screen-auctions .auc-bidstrip .auc-clock{ box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 4px 10px rgba(0,0,0,.45); }
+html:not(.rp-day) #screen-auctions .auc-bidbtn{
+  background:linear-gradient(180deg,#ff5a68,#e0001a 55%,#a80014) !important; border:1px solid rgba(255,160,170,.55);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -7px 13px rgba(0,0,0,.35), 0 12px 26px rgba(254,44,44,.42), 0 0 14px rgba(254,44,44,.4) !important;
+  text-shadow:0 1px 2px rgba(0,0,0,.45);
+}
+html:not(.rp-day) #screen-auctions .auc-bidbtn:active{ transform:translateY(1px) scale(.99); }
+html:not(.rp-day) #screen-auctions .auc-bidbtn.winning{
+  background:linear-gradient(180deg,#3ce68f,#12805c 60%,#0a5c40) !important; border-color:rgba(170,255,205,.5);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -7px 13px rgba(0,0,0,.32), 0 12px 26px rgba(18,128,92,.4) !important;
+}
+html:not(.rp-day) #screen-auctions .auc-chip{
+  background:linear-gradient(180deg,#2c2c37,#17171f); border:1px solid rgba(255,255,255,.14) !important; color:#f7f7fa;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 5px 12px rgba(0,0,0,.42);
+}
+html:not(.rp-day) #screen-auctions .auc-chip:active{ transform:translateY(1px) scale(.98); }
+html:not(.rp-day) #screen-auctions .auc-amt{
+  background:linear-gradient(180deg,#090910,#13131c); border:1px solid rgba(255,255,255,.12); color:#f7f7fa;
+  box-shadow:inset 0 3px 9px rgba(0,0,0,.8), inset 0 -1px 0 rgba(255,255,255,.05);
+}
+html:not(.rp-day) #screen-auctions .auc-bidrow .btn-primary{
+  background:linear-gradient(180deg,#ff5a68,#e0001a 55%,#a80014) !important; border:1px solid rgba(255,160,170,.55) !important; color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -7px 13px rgba(0,0,0,.35), 0 10px 24px rgba(254,44,44,.38), 0 0 14px rgba(254,44,44,.45) !important;
+  text-shadow:0 1px 2px rgba(0,0,0,.45);
+}
+/* Composer: format toggles (selected keeps its settled gold identity, glossed); fields carved in. */
+html:not(.rp-day) #screen-auctions .auc-fmt button{
+  background:linear-gradient(180deg,#2b2b35,#16161d); border:1px solid rgba(255,255,255,.11); color:#aeb0c4;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), 0 6px 14px rgba(0,0,0,.45);
+}
+html:not(.rp-day) #screen-auctions .auc-fmt button.on{
+  background:linear-gradient(180deg,#ffd75e,#e79a12 60%,#b96f00); border-color:rgba(255,220,130,.7); color:#231a00;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55), inset 0 -6px 11px rgba(120,70,0,.3), 0 9px 20px rgba(245,169,33,.35); text-shadow:none;
+}
+html:not(.rp-day) #screen-auctions .field input,
+html:not(.rp-day) #screen-auctions .field select{
+  background:linear-gradient(180deg,#090910,#13131c) !important; border:1px solid rgba(255,255,255,.12) !important; color:#f7f7fa;
+  box-shadow:inset 0 3px 9px rgba(0,0,0,.8), inset 0 -1px 0 rgba(255,255,255,.05);
+}
+/* Listing/sale rows: light divider (also in the auctions sheets, same row classes). */
+html:not(.rp-day) #screen-auctions .auc-list-row,
+html:not(.rp-day) #screen-auctions .auc-sale-row,
+html:not(.rp-day) #overlay #sheet .auc-list-row,
+html:not(.rp-day) #overlay #sheet .auc-sale-row{
+  border-bottom:0;
+  background-image:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.10) 12%, rgba(255,255,255,.10) 88%, rgba(255,255,255,0));
+  background-size:100% 1px; background-repeat:no-repeat; background-position:bottom center;
+}
+html:not(.rp-day) #screen-auctions .auc-itemrow img.thumb{ box-shadow:0 10px 22px rgba(0,0,0,.55); }
+html:not(.rp-day) #screen-auctions .auc-itemrow .thumb-ph{ box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 8px 18px rgba(0,0,0,.45); }
+/* Rules box de-boxed to a top light line. */
+html:not(.rp-day) #screen-auctions .auc-rules{
+  background:transparent; border:0; border-radius:0; box-shadow:none;
+  background-image:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.13) 15%, rgba(255,255,255,.13) 85%, rgba(255,255,255,0));
+  background-size:100% 1px; background-repeat:no-repeat; background-position:top center;
+}
+
+/* ---------- PROFILE PAGE (#sheet .pprof) ---------- */
+/* Avatar presentation: deep object shadow + light ring + soft red halo AROUND the photo.
+   The :not() guards keep story-ringed avatars (and the Premium .rp811-ring, never named here)
+   rendering exactly as shipped. The photo element, its src and its controls are untouched. */
+html:not(.rp-day) #sheet .pprof-avatar:not(.sring-on):not(.sring-seen) .p-photo,
+html:not(.rp-day) #sheet .pprof-avatar:not(.sring-on):not(.sring-seen) .pface{
+  box-shadow:0 18px 36px rgba(0,0,0,.65), 0 4px 10px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.15), 0 0 28px rgba(254,44,44,.16);
+}
+/* (The LIVE badge keeps its settled glow — its box-shadow is !important app law, not overridden.) */html:not(.rp-day) #sheet .pprof-name{ text-shadow:0 2px 10px rgba(0,0,0,.7); }
+/* Stat row: the sheet layer's own "·" separators stay (a second line separator would double up);
+   only the numbers gain depth. */
+html:not(.rp-day) #sheet .pprof-stat b{ text-shadow:0 2px 8px rgba(0,0,0,.8); }
+/* Action buttons: primary (Follow / Edit profile) glossy red; the rest glossy dark;
+   Following keeps the dark state. The V7.165 clean-glow skin owns these classes with
+   !important paint, so the gloss lands with !important too (the V7.869 compromise);
+   V7.165's 1.5px outline is left in place — it is the settled glow law. */
+html:not(.rp-day) #sheet .pprof-actions .follow-btn.big{
+  background:linear-gradient(180deg,#363640,#1b1b23) !important; color:#f7f7fa;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28), inset 0 -6px 10px rgba(0,0,0,.42), 0 7px 16px rgba(0,0,0,.5), 0 0 10px rgba(254,44,44,.16) !important;
+  text-shadow:0 1px 2px rgba(0,0,0,.5);
+}
+html:not(.rp-day) #sheet .pprof-actions .follow-btn.big[data-follow]:not(.on),
+html:not(.rp-day) #sheet .pprof-actions .follow-btn.big[data-act="editprof"]{
+  background:linear-gradient(180deg,#ff5a68,#e0001a 55%,#a80014) !important; color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -7px 13px rgba(0,0,0,.35), 0 10px 24px rgba(254,44,44,.38), 0 0 12px rgba(254,44,44,.4) !important;
+}
+html:not(.rp-day) #sheet .pprof-actions .follow-btn.big:active{ transform:translateY(1px) scale(.98); }
+html:not(.rp-day) #sheet .pprof-more{
+  background:linear-gradient(180deg,#363640,#1b1b23); border:1px solid rgba(255,255,255,.16); color:#f7f7fa;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28), inset 0 -6px 10px rgba(0,0,0,.42), 0 7px 16px rgba(0,0,0,.5);
+}
+/* Tabs: glossy dark pills; the active tab is glossy red (its settled identity).
+   Scoped through #overlay:not(.rpdm-full) to outrank the sheet's own profile layer. */
+html:not(.rp-day) #overlay:not(.rpdm-full) #sheet .pprof-tab{
+  background:linear-gradient(180deg,#2b2b35,#16161d); border:1px solid rgba(255,255,255,.11); color:#aeb0c4;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), 0 6px 14px rgba(0,0,0,.45);
+}
+html:not(.rp-day) #overlay:not(.rpdm-full) #sheet .pprof-tab.on{
+  background:linear-gradient(180deg,#ff5a68,#d8001c 60%,#a80014); border-color:rgba(255,160,170,.5); color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45), inset 0 -6px 11px rgba(0,0,0,.3), 0 9px 20px rgba(254,44,44,.4);
+  text-shadow:0 1px 2px rgba(0,0,0,.45);
+}
+/* Photo/reel grids: frame-less tiles with depth (lock overlays inside tiles untouched). */
+html:not(.rp-day) #sheet .pprof .rpmedia-grid{ gap:3px; }
+html:not(.rp-day) #sheet .pprof .rpmedia-tile{ border-radius:10px; box-shadow:0 10px 22px rgba(0,0,0,.55); }
+/* Profile sheet menu rows: glossy dark (V7.165 owns .action-btn paint with !important — matched). */
+html:not(.rp-day) #sheet .pprof-menu .action-btn{
+  background:linear-gradient(180deg,#2b2b35,#16161d) !important; border:1px solid rgba(255,255,255,.11) !important; color:#f7f7fa;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), 0 6px 14px rgba(0,0,0,.45) !important;
+}
+
+/* ---------- OWN PROFILE SCREEN (#screen-profile) — additions to V7.869 ---------- */
+/* (The hero keeps its own settled cover treatment — no wash added.) *//* Own avatar: same orb depth as the profile page, ring-guarded. The generated-avatar SVG body
+   and the edit control (#pfPortraitEdit729, a sibling) are never selected. */
+html:not(.rp-day) #screen-profile #pfPortrait:not(.sring-on):not(.sring-seen) .pf-hero-ava,
+html:not(.rp-day) #screen-profile #pfPortrait:not(.sring-on):not(.sring-seen) .p-photo,
+html:not(.rp-day) #screen-profile #pfPortrait:not(.sring-on):not(.sring-seen) .pface{
+  box-shadow:0 18px 36px rgba(0,0,0,.65), 0 4px 10px rgba(0,0,0,.5), 0 0 26px rgba(254,44,44,.16);
+}
+html:not(.rp-day) #screen-profile .pf-stat b{ text-shadow:0 2px 8px rgba(0,0,0,.8); }
+/* Gender/age chips: unselected state glossed; the settled white selected state is never named. */
+html:not(.rp-day) #screen-profile .chip-btn:not(.sel):not(.on){
+  background:linear-gradient(180deg,#2c2c37,#17171f) !important; border:1px solid rgba(255,255,255,.12) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 5px 12px rgba(0,0,0,.42) !important;
+}
+
+@media (prefers-reduced-motion: reduce){
+  #screen-plaza .speed-btn, #screen-plaza .state-chip, #screen-plaza .live-now-chip,
+  #screen-auctions .auc-head .btn-mini, #screen-auctions .auc-bidbtn, #screen-auctions .auc-chip, #screen-auctions .auc-fmt button,
+  #overlay.rpdm-full .rpdm-row, #sheet .pprof .follow-btn.big, #sheet .pprof-tab, #sheet .pprof-more{ transition:none !important; animation:none !important; }
+}
+</style>
   </head>
   <body>
     
