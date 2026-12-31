@@ -34498,7 +34498,7 @@ html.rp-day #overlay.rp-setfull799 .rp792-ava{ box-shadow:0 8px 18px rgba(15,23,
       function momSrvPost(sp) {
         return {
           id: sp.id, srv: true, mine: !!sp.mine, name: sp.author || "Someone", authorPhoto: sp.authorPhoto || "", locked: !!sp.locked, subsOnly: !!sp.subsOnly, clubOnly: !!sp.clubOnly, shoutoutFor: sp.shoutoutFor || null, authorId: sp.authorId || "", collabId: sp.collabId || null, collabName: sp.collabName || "", collabUsername: sp.collabUsername || "", collabStatus: sp.collabStatus || null, /* [RP-V7.296] */ /* [RP-V7.298] */ /* [RP-V7.300] */ /* [RP-V7.453] */ /* [RP-V7.812] authorPhoto: the author's face from the payload */
-          photo: sp.photo || "", photoThumb: sp.photoThumb || "", thumbUrls: (Array.isArray(sp.thumbUrls) ? sp.thumbUrls.slice() : []), /* [RP-V7.485] */ urls: (sp.urls && sp.urls.length ? sp.urls.slice() : (sp.photo ? [sp.photo] : [])), /* [RP-V7.123] */ caption: sp.caption || "", location: sp.location || "", link: sp.link || "", audience: sp.audience || "everyone", allowComments: sp.allowComments !== false, aiLabel: !!sp.aiLabel, /* [RP-V7.549] */ when: momWhenLabel(sp.createdAt), createdAt: sp.createdAt || "",
+          photo: sp.photo || "", photoThumb: sp.photoThumb || "", thumbUrls: (Array.isArray(sp.thumbUrls) ? sp.thumbUrls.slice() : []), /* [RP-V7.485] */ urls: (sp.urls && sp.urls.length ? sp.urls.slice() : (sp.photo ? [sp.photo] : [])), /* [RP-V7.123] */ caption: sp.caption || "", location: sp.location || "", link: sp.link || "", audience: sp.audience || "everyone", allowComments: sp.allowComments !== false, aiLabel: !!sp.aiLabel, /* [RP-V7.549] */ views: (typeof sp.views === "number" ? sp.views : null), allowDownloads: (typeof sp.allowDownloads === "boolean" ? sp.allowDownloads : null), /* [RP-V7.876] the truthful About-menu fields, straight off the V7.876 server payload; null = the server did not send them (older server) — rpFeedAbout876 hides what it cannot prove instead of printing it */ when: momWhenLabel(sp.createdAt), createdAt: sp.createdAt || "",
           likeBase: 0, srvLikes: sp.likes || 0, liked: !!sp.myLiked, srvReposts: sp.reposts || 0, reposted: !!sp.myReposted, /* [RP-V7.89] */ gifts: 0, giftCount: sp.giftCount || 0, /* [RP-V7.262] gifts RECEIVED (units) — not the charms sum in gifts */
           comments: Array.isArray(sp.comments) ? sp.comments : [],
           commentCount: (typeof sp.commentCount === "number" ? sp.commentCount : (Array.isArray(sp.comments) ? sp.comments.length : 0)),
@@ -35383,6 +35383,7 @@ html.rp-day #overlay.rp-setfull799 .rp792-ava{ box-shadow:0 8px 18px rgba(15,23,
               (p.srv ? '<button class="mom-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + escHtml(p.id) + '">' + RPICO.bookmark + ' <span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' : "") + /* [RP-V7.409] Save joins the Moments card (server posts only — the same rule as its Repost) */
               (p.srv && (p.mine || (p.collabId && myAcctId486 && String(p.collabId) === String(myAcctId486))) ? '<button class="mom-act collab453" type="button" aria-label="Collaborator" title="Collaborator" data-i18n-al="rail_collaborator">🤝</button>' : "") + /* [RP-V7.453] collab manage — the author and the collaborator only */ /* [RP-V7.486] collaborator test now reads the session account id (myAcctId486), not Online.myId the socket id */
               (p.srv && (p.mine || rpIsOwner435()) ? '<button class="mom-act pp-del243" type="button" aria-label="Delete" data-i18n-al="act_delete">🗑 <span class="del-lbl412" data-i18n="act_delete">Delete</span></button>' : "") + /* [RP-V7.409] your own post — delete it right here */
+              (p.srv ? '<button class="mom-act rp-about451 mom-about876" type="button" aria-label="About this photo" data-i18n-al="about_photo_title846"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>' : "") + /* [RP-V7.876] the ••• About door — LAST .mom-acts slot; server posts only (a device-local post has no server record and no truthful views/downloads data to show). Its menu is rpFeedAbout876 -> rpPhotoAbout846, wired below; every existing button stays exactly where it was */
             '</div>' + (p.srv ? '<div class="rx-row" data-rx864row="1"></div>' : ""); /* [RP-V7.864] reactions RE-ACTIVATED (Branden's fresh order, Dec 29, 2026 — explicitly reversing the V7.107 removal) */
           card.querySelector(".like").addEventListener("click", function () { momToggleLike(p.id); });
           /* [RP-V7.123] in-card set flip (manual only — no auto-advance in feeds) */
@@ -35408,6 +35409,21 @@ html.rp-day #overlay.rp-setfull799 .rp792-ava{ box-shadow:0 8px 18px rgba(15,23,
           if (cb453) cb453.addEventListener("click", function () { if (window.rpCollabManage453) window.rpCollabManage453("photo", p, function () { try { momLoadServer(function () { renderMoments(); }); } catch (e) { } }); });
           var dlb409 = card.querySelector(".pp-del243"); // [RP-V7.409] (Save needs no wire — the RpSave349 delegated handler owns every .rp-save349 tap)
           if (dlb409) dlb409.addEventListener("click", function () { if (window.rpLbDel243) window.rpLbDel243("photo", p.id, dlb409, { stay: true, after: function (ok) { if (ok) { try { momLoadServer(function () { renderMoments(); }); } catch (e) { } } } }); });
+          var ab876 = card.querySelector(".mom-about876"); // [RP-V7.876] the ••• menu for this card — rpFeedAbout876 (rpPhotoAbout846's feed variant) fed the post's CURRENT record (momPostById, the like/repost handlers' own lookup, so a count-only refresh cannot leave the menu stale); Delete rides this card's own rpLbDel243 stay-and-refresh body via ctx.onDelete846, exactly like the pager photo cards (V7.846)
+          if (ab876) ab876.addEventListener("click", function () {
+            if (typeof window.rpFeedAbout876 !== "function") return;
+            var cur876 = momPostById(p.id) || p;
+            window.rpFeedAbout876({
+              kind: "photopost", id: cur876.id, owner: cur876.authorId || null, ownerName: cur876.name || "",
+              caption: cur876.caption || "", src: cur876.photo || "",
+              views: (typeof cur876.views === "number" ? cur876.views : null),
+              allowDownloads: (typeof cur876.allowDownloads === "boolean" ? cur876.allowDownloads : undefined),
+              likes: cur876.srvLikes || 0, myLiked: !!cur876.liked, comments: Array.isArray(cur876.comments) ? cur876.comments : [], commentCount: (typeof cur876.commentCount === "number" ? cur876.commentCount : (cur876.comments || []).length), reposts: cur876.srvReposts || 0, myReposted: !!cur876.reposted, giftCount: cur876.giftCount || 0,
+              collabId: cur876.collabId || null, collabName: cur876.collabName || "", collabStatus: cur876.collabStatus || null,
+              musicTrackId: cur876.musicTrackId || null, origSoundId: cur876.origSoundId || null, soundName: cur876.soundName || null, musicStart: cur876.musicStart, musicVol: cur876.musicVol, musicDur: cur876.musicDur, voiceUrl: cur876.voiceUrl || null, link: cur876.link || "", allowComments: cur876.allowComments !== false
+            }, { fi: { postId: cur876.id, author: cur876.name || "", authorId: cur876.authorId || null, caption: cur876.caption || "", likes: cur876.srvLikes || 0, myLiked: !!cur876.liked, comments: Array.isArray(cur876.comments) ? cur876.comments : [], commentCount: (typeof cur876.commentCount === "number" ? cur876.commentCount : (cur876.comments || []).length), reposts: cur876.srvReposts || 0, myReposted: !!cur876.reposted, mine: !!cur876.mine, allowComments: cur876.allowComments !== false },
+                 onDelete846: function (row) { if (window.rpLbDel243) window.rpLbDel243("photo", cur876.id, row, { stay: true, after: function (ok) { if (ok) { try { momLoadServer(function () { renderMoments(); }); } catch (e) { } } } }); } });
+          });
           var gb = card.querySelector(".gift");
           if (gb) gb.addEventListener("click", function () {
             // [RP-V7.104] Server photo posts send a REAL gift to the
@@ -91272,6 +91288,39 @@ button.rp72-chip{ cursor:pointer; }
     if (rep846) rep846.addEventListener("click", function () { window.closeSheet(); if (window.rpReportMember451) window.rpReportMember451({ id: ownerId, name: ownerName }); }); // the reel menu's Report wire
   }
   window.rpPhotoAbout846 = rpPhotoAbout846; // [RP-V7.846]
+  /* [RP-V7.876] The FEED-CARD variant of the photo About menu (Moments
+     Photos feed + the Home/Friends stream — the two .mom-acts card
+     builders on GET /api/photo/posts). It opens the standard
+     rpPhotoAbout846 with the post's own fields; the ONE difference is
+     honesty under an older server: when the payload carried no numeric
+     views (the pre-V7.876 server sends none), the standard menu would
+     print a false "0 views", so the views row is hidden after the
+     open instead. With the V7.876 server the row shows the real
+     mediaViewCount("photopost:<id>") count and, for the author / app
+     owner, keeps its Who-watched tap (wired inside rpPhotoAbout846
+     before the hide, and the hide never runs then). allowDownloads
+     needs no such guard: the menu's own gate (flag !== false || mine)
+     is the photo download route's actual rule — photo posts carry no
+     per-post downloads gate server-side (V7.507 note), so an absent
+     flag truthfully means downloads are on. */
+  function rpFeedAbout876(it, ctx) {
+    var viewsOk876 = !!(it && typeof it.views === "number" && isFinite(it.views));
+    rpPhotoAbout846(it, ctx);
+    if (viewsOk876) return;
+    try {
+      var sh876 = document.getElementById("sheet");
+      if (!sh876) return;
+      var vrow876 = sh876.querySelector("#ap846Views");
+      if (!vrow876) {
+        var rows876 = sh876.querySelectorAll(".about451-row");
+        for (var i876 = 0; i876 < rows876.length; i876++) {
+          if (rows876[i876].textContent && rows876[i876].textContent.indexOf("\uD83D\uDC41") >= 0) { vrow876 = rows876[i876]; break; }
+        }
+      }
+      if (vrow876) { vrow876.style.display = "none"; vrow876.setAttribute("data-rp876-noviews", "1"); }
+    } catch (e) { }
+  }
+  window.rpFeedAbout876 = rpFeedAbout876; // [RP-V7.876]
   function railForReel241(it) {
     var ownerId = it.owner || null;
     var ownerName = it.ownerName || "";
@@ -105272,6 +105321,7 @@ html, body { overflow-x: clip; }
           '<button class="mom-act rp-save349" type="button" aria-label="Save" data-i18n-al="act_save" data-save349="photo:' + esc243(pp.id) + '">' + (ico.bookmark || "") + ' <span class="sv-lb349 sv-lb413" data-i18n="act_save">Save</span></button>' + /* [RP-V7.409] Save joins the Home-stream card */
           ((fi.mine || rpIsOwner435()) ? '<button class="mom-act pp-del243" type="button" aria-label="Delete" data-i18n-al="act_delete">🗑 <span class="del-lbl412" data-i18n="act_delete">Delete</span></button>' : "") + /* [RP-V7.409] your own post — delete it right here */
           (fi.mine ? '<button class="mom-act rp-boost673" type="button" data-boost673-kind="photo" data-boost673-id="' + esc243(pp.id) + '" data-boost673-label="' + esc243(pp.caption || "Photo post") + '">🚀 <span>Boost</span></button>' : "") + /* [RP-V7.673] boost your own photo post */
+          (pp.kind !== "text" ? '<button class="mom-act rp-about451 fb-about876" type="button" aria-label="About this photo" data-i18n-al="about_photo_title846"><svg class="rpi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span data-i18n="rail_about">About</span></button>' : "") + /* [RP-V7.876] the ••• About door — LAST .mom-acts slot; media posts only (a text post has no media and gets NO menu). Its menu is rpFeedAbout876 -> rpPhotoAbout846, wired below */
         "</div>";
       var lk = card.querySelector(".like"); if (lk && acts.photoLike) lk.addEventListener("click", function () { acts.photoLike(fi, lk); });
       var cm = card.querySelector(".cmt"); if (cm && acts.photoComments) cm.addEventListener("click", function () { acts.photoComments(fi); });
@@ -105279,6 +105329,20 @@ html, body { overflow-x: clip; }
       var gf = card.querySelector(".gift"); if (gf) gf.addEventListener("click", function () { if (typeof window.openGiftSheet === "function") window.openGiftSheet(pp.author || "", pp.author || "", pp.kind === "text" ? { post: { kind: "photo", id: pp.id } } : { src: "picture", post: { kind: "photo", id: pp.id } }); }); // [RP-V7.262] the post rides as the gift's post — [RP-V7.278] no src on a text post, so its gift notice keeps the honest generic wording
       var sh = card.querySelector(".share"); if (sh) sh.addEventListener("click", function () { share243(pp); });
       var dl409 = card.querySelector(".pp-del243"); if (dl409) dl409.addEventListener("click", function () { if (window.rpLbDel243) window.rpLbDel243("photo", pp.id, dl409, { stay: true, after: function (ok) { if (ok) { fSig = null; try { loadFeed243(); } catch (e) { } } } }); }); // [RP-V7.409]
+      var ab876f = card.querySelector(".fb-about876"); // [RP-V7.876] the ••• menu for this card — rpFeedAbout876 fed this post's own payload fields (the same object every other button on this card reads); Delete rides this card's own rpLbDel243 stay-and-refresh body via ctx.onDelete846
+      if (ab876f) ab876f.addEventListener("click", function () {
+        if (typeof window.rpFeedAbout876 !== "function") return;
+        window.rpFeedAbout876({
+          kind: "photopost", id: pp.id, owner: pp.authorId || null, ownerName: pp.author || "",
+          caption: pp.caption || "", src: pp.photo || "",
+          views: (typeof pp.views === "number" ? pp.views : null),
+          allowDownloads: (typeof pp.allowDownloads === "boolean" ? pp.allowDownloads : undefined),
+          likes: pp.likes || 0, myLiked: !!pp.myLiked, comments: Array.isArray(pp.comments) ? pp.comments : [], commentCount: (typeof pp.commentCount === "number" ? pp.commentCount : (Array.isArray(pp.comments) ? pp.comments.length : 0)), reposts: pp.reposts || 0, myReposted: !!pp.myReposted, giftCount: pp.giftCount || 0,
+          collabId: pp.collabId || null, collabName: pp.collabName || "", collabStatus: pp.collabStatus || null,
+          musicTrackId: pp.musicTrackId || null, origSoundId: pp.origSoundId || null, soundName: pp.soundName || null, musicStart: pp.musicStart, musicVol: pp.musicVol, musicDur: pp.musicDur, voiceUrl: pp.voiceUrl || null, link: pp.link || "", allowComments: pp.allowComments !== false
+        }, { fi: fi,
+             onDelete846: function (row) { if (window.rpLbDel243) window.rpLbDel243("photo", pp.id, row, { stay: true, after: function (ok) { if (ok) { fSig = null; try { loadFeed243(); } catch (e) { } } } }); } });
+      });
       var idx = 0;
       card.querySelectorAll("[data-fbflip]").forEach(function (z) {
         z.addEventListener("click", function () {
